@@ -306,6 +306,24 @@ One PR.
 
 Done, each with its record in its own file: [M188](docs/milestones/M188.md).
 
+## Roadmap — editing and saving signatures and stamps (M189–M190; planned 2026-11-28)
+
+**Planned 2026-11-28**, from two of the owner's requests: to change a placed signature without
+deleting it and starting over, and to save signatures and stamps under names. The designs, the
+owner's decisions, the questions still open and the options not chosen are in
+[`docs/milestones/M189.md`](docs/milestones/M189.md) and
+[`docs/milestones/M190.md`](docs/milestones/M190.md), and are **not restated here**. One PR for
+each. M189 comes first, because it is smaller.
+
+- [ ] **M189** **Edit a placed signature or stamp** — double-click it, or right-click and choose
+  Edit…, and its window opens on the mark. OK changes the mark where it is, in one undo step.
+  *App only.*
+- [ ] **M190** **Saved signatures and stamps, under names you choose** — Save as… in the Signature
+  / Image window and in the Stamp window. Saved entries are listed by name in those windows and
+  stay until deleted. A saved signature keeps its own copy of the image. *App only.*
+
+Done, each with its record in its own file: none yet.
+
 ## Roadmap — GUI feature tranche R1–R6 (planned; M45–M79)
 
 Spec, per-milestone scope, and the binding **design budgets** (UI / lightness / honesty) in
