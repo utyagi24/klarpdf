@@ -324,6 +324,38 @@ each. M189 comes first, because it is smaller.
 
 Done, each with its record in its own file: none yet.
 
+## Roadmap — a signature's soft edges keep their colour (M191; planned 2026-11-28)
+
+**Planned 2026-11-28**, from [#477](https://github.com/utyagi24/klarpdf/issues/477) and the worse
+case the owner found while reproducing it. The design is in
+[`docs/milestones/M191.md`](docs/milestones/M191.md), and is **not restated here**. One PR. The
+owner chose to build it first: before M189 and M190, and before M192, which changes the same
+drawing code.
+
+- [ ] **M191** **A signature's soft edges keep their colour when its background is removed** —
+  fixes #477. Removing the background changes only how see-through each part is, never its colour.
+  Today a pale blue edge can turn red. *The engine's image drawing, which the app uses and the
+  bridge does not reach.*
+
+Done, each with its record in its own file: none yet.
+
+## Roadmap — a signature image stored at the size it prints (M192; planned 2026-11-28)
+
+**Planned 2026-11-28**, from the owner's answer to an open follow-up found in M188: store a
+signature image smaller, at a size chosen for printing on A4, Letter and Legal paper. The design,
+the measurements, the owner's decisions and the options not chosen are in
+[`docs/milestones/M192.md`](docs/milestones/M192.md), and are **not restated here**. One PR. It
+does not depend on M189 or M190. It comes after M191, which fixes the colour of a signature's soft
+edges: both change the same drawing code, and M192 checks that soft edges come out as before.
+Planned as M191, renumbered M192 on 2026-11-28 when the owner put the #477 fix first.
+
+- [ ] **M192** **Store a signature image at the size it prints** — a placed image is stored at 600
+  pixels per inch of its size on the page, never larger than the image itself. A 12-megapixel
+  photo signature makes the saved file several times smaller, and editing a page with several of
+  them quicker. *The engine's image drawing, which the app uses and the bridge does not reach.*
+
+Done, each with its record in its own file: none yet.
+
 ## Roadmap — GUI feature tranche R1–R6 (planned; M45–M79)
 
 Spec, per-milestone scope, and the binding **design budgets** (UI / lightness / honesty) in
@@ -487,18 +519,9 @@ the PR that fixes it. See `CLAUDE.md` §How we work for the split and why. Items
 were not migrated wholesale: each is listed because a decision is outstanding, which is what keeps
 it on this side of the line.
 
-- **Store a large signature photo smaller?** — not decided (2026-11-27, found while making
-  signatures quicker to move in M188). A signature image is saved at the photo's full size, with
-  its pixels unpacked. A 12-megapixel photo placed 200 points wide is stored at about 1,400 pixels
-  per inch. In a test with a made-up 3.4 MB JPEG photo with grainy paper, the saved file grew by
-  20 MB in the original colours, and by 0.5 MB with the background removed and the ink recoloured.
-  The full size also slows editing: with six such signatures on a page, each edit still takes
-  about 0.3 s after M188's fix. 164 ms of that copies the six pictures (48 MB each) into the
-  document the thumbnails are built from, and 104 ms draws the thumbnails
-  ([`docs/milestones/M188.md`](docs/milestones/M188.md) §Progress). Storing the image at the size
-  it is shown would cut both. **Open question:** may KlarPDF store a signature at less than the
-  photo's full size, and how many pixels per inch should it keep? It changes the saved file, and a
-  reader may want the full photo kept.
+- **Store a large signature photo smaller?** — graduated to **M192** (owner, 2026-11-28: store it
+  smaller, sized for printing on A4, Letter and Legal paper).
+  The design is in [`docs/milestones/M192.md`](docs/milestones/M192.md).
 - **Reopen OCR, for the app and the bridge?** — graduated to **M182–M185** (owner, 2026-11-24).
   The measurements are in [`docs/milestones/M182-M185.md`](docs/milestones/M182-M185.md).
 - **Tell clients that the bridge's tool list never changes?** — not decided (2026-11-17, found
