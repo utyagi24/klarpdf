@@ -332,12 +332,7 @@ case the owner found while reproducing it. The design is in
 owner chose to build it first: before M189 and M190, and before M192, which changes the same
 drawing code.
 
-- [ ] **M191** **A signature's soft edges keep their colour when its background is removed** —
-  fixes #477. Removing the background changes only how see-through each part is, never its colour.
-  Today a pale blue edge can turn red. *The engine's image drawing, which the app uses and the
-  bridge does not reach.*
-
-Done, each with its record in its own file: none yet.
+Done, each with its record in its own file: [M191](docs/milestones/M191.md).
 
 ## Roadmap — a signature image stored at the size it prints (M192; planned 2026-11-28)
 
