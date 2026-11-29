@@ -324,6 +324,21 @@ each. M189 comes first, because it is smaller.
 
 Done, each with its record in its own file: none yet.
 
+## Roadmap — a signature's soft edges keep their colour (M191; planned 2026-11-28)
+
+**Planned 2026-11-28**, from [#477](https://github.com/utyagi24/klarpdf/issues/477) and the worse
+case the owner found while reproducing it. The design is in
+[`docs/milestones/M191.md`](docs/milestones/M191.md), and is **not restated here**. One PR. The
+owner chose to build it first: before M189 and M190, and before M192, which changes the same
+drawing code.
+
+- [ ] **M191** **A signature's soft edges keep their colour when its background is removed** —
+  fixes #477. Removing the background changes only how see-through each part is, never its colour.
+  Today a pale blue edge can turn red. *The engine's image drawing, which the app uses and the
+  bridge does not reach.*
+
+Done, each with its record in its own file: none yet.
+
 ## Roadmap — a signature image stored at the size it prints (M192; planned 2026-11-28)
 
 **Planned 2026-11-28**, from the owner's answer to an open follow-up found in M188: store a
