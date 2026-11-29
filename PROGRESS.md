@@ -324,15 +324,17 @@ each. M189 comes first, because it is smaller.
 
 Done, each with its record in its own file: none yet.
 
-## Roadmap — a signature image stored at the size it prints (M191; planned 2026-11-28)
+## Roadmap — a signature image stored at the size it prints (M192; planned 2026-11-28)
 
 **Planned 2026-11-28**, from the owner's answer to an open follow-up found in M188: store a
 signature image smaller, at a size chosen for printing on A4, Letter and Legal paper. The design,
 the measurements, the owner's decisions and the options not chosen are in
-[`docs/milestones/M191.md`](docs/milestones/M191.md), and are **not restated here**. One PR. It
-does not depend on M189 or M190.
+[`docs/milestones/M192.md`](docs/milestones/M192.md), and are **not restated here**. One PR. It
+does not depend on M189 or M190. It comes after M191, which fixes the colour of a signature's soft
+edges: both change the same drawing code, and M192 checks that soft edges come out as before.
+Planned as M191, renumbered M192 on 2026-11-28 when the owner put the #477 fix first.
 
-- [ ] **M191** **Store a signature image at the size it prints** — a placed image is stored at 600
+- [ ] **M192** **Store a signature image at the size it prints** — a placed image is stored at 600
   pixels per inch of its size on the page, never larger than the image itself. A 12-megapixel
   photo signature makes the saved file several times smaller, and editing a page with several of
   them quicker. *The engine's image drawing, which the app uses and the bridge does not reach.*
@@ -502,9 +504,9 @@ the PR that fixes it. See `CLAUDE.md` §How we work for the split and why. Items
 were not migrated wholesale: each is listed because a decision is outstanding, which is what keeps
 it on this side of the line.
 
-- **Store a large signature photo smaller?** — graduated to **M191** (owner, 2026-11-28: store it
+- **Store a large signature photo smaller?** — graduated to **M192** (owner, 2026-11-28: store it
   smaller, sized for printing on A4, Letter and Legal paper).
-  The design is in [`docs/milestones/M191.md`](docs/milestones/M191.md).
+  The design is in [`docs/milestones/M192.md`](docs/milestones/M192.md).
 - **Reopen OCR, for the app and the bridge?** — graduated to **M182–M185** (owner, 2026-11-24).
   The measurements are in [`docs/milestones/M182-M185.md`](docs/milestones/M182-M185.md).
 - **Tell clients that the bridge's tool list never changes?** — not decided (2026-11-17, found
