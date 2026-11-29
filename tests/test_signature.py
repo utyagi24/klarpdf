@@ -683,6 +683,120 @@ def test_a_huge_image_recolours_without_stalling(tmp_path, fresh_art):
     assert time.perf_counter() - started < 3.0
 
 
+# ---- soft edges keep their colour (M191, #477) ---------------------------------------------
+#
+# Removing the background changes only how see-through each part of the picture is. The expected
+# colours are #477's: the square's colour times how solid it is, plus the page's colour times the
+# rest. MuPDF drops a fraction when it writes a see-through colour into the file and again when it
+# draws it, so a colour seen can be up to 2 levels low: `_near`'s default slack. The fault was 7 to
+# 166 levels off.
+
+PALE_BLUE = (170, 180, 215)
+LIGHT_GREY = (200, 200, 200)
+REMOVE_15, REMOVE_19 = 0.85, 0.81            # the window's Remove setting, as `white_threshold`
+# The owner's test picture comes as two kinds of file: one with no transparency, and one saved with
+# transparency but opaque everywhere, as the owner's was.
+_BOTH_KINDS = pytest.mark.parametrize("alphas", [None, [255, 255, 255]],
+                                      ids=["no-transparency", "opaque-with-transparency"])
+
+
+def _owners_picture(tmp_path, alphas: list[int] | None) -> str:
+    """Blue, pale blue and light grey squares, the picture the owner reproduced #477 with."""
+    return _squares(tmp_path, "squares.png", [BALLPOINT, PALE_BLUE, LIGHT_GREY], alphas=alphas)
+
+
+@_BOTH_KINDS
+def test_soft_edges_keep_their_colour_at_the_default_setting(tmp_path, alphas):
+    """#477 saw pale blue as (169, 178, 213) and light grey as (91, 91, 91) over black."""
+    picture = _owners_picture(tmp_path, alphas)
+    blue, pale_blue, light_grey = _seen(picture, 3, background=(0, 0, 0), white_to_alpha=True,
+                                        white_threshold=REMOVE_15)
+    assert _near(blue, BALLPOINT)
+    assert _near(pale_blue, (161, 170, 203))
+    assert _near(light_grey, (84, 84, 84))
+
+
+@_BOTH_KINDS
+@pytest.mark.parametrize(("background", "expected"), [
+    ((0, 0, 0), [BALLPOINT, (116, 123, 147), (31, 31, 31)]),
+    ((1, 1, 1), [BALLPOINT, (197, 204, 228), (246, 246, 246)]),
+], ids=["over-black", "on-white"])
+def test_pale_blue_stays_pale_blue_at_a_remove_setting_of_19(tmp_path, alphas, background, expected):
+    """#477's worst case: pale blue showed dark red (170, 4, 39) over black and pink
+    (250, 84, 119) on white."""
+    seen = _seen(_owners_picture(tmp_path, alphas), 3, background=background, white_to_alpha=True,
+                 white_threshold=REMOVE_19)
+    for square, colour in zip(seen, expected, strict=True):
+        assert _near(square, colour)
+    red, green, blue = seen[1]
+    assert blue > green > red                       # still blue: not red, not pink
+
+
+@_BOTH_KINDS
+@pytest.mark.parametrize("threshold", [REMOVE_15, REMOVE_19], ids=["remove-15", "remove-19"])
+def test_the_saved_file_holds_the_pictures_own_colours(tmp_path, alphas, threshold):
+    """The saved file keeps each colour and, beside it, how solid it is. #477 saved each colour
+    divided by how solid it is, so pale blue's green, 180, was saved as 7.
+
+    MuPDF keeps a see-through colour multiplied by its alpha, so the colour reads back only to within
+    255 / alpha levels: under 2 for pale blue, and about 6 for light grey at 19, which is 84% see-through.
+    """
+    src = str(tmp_path / "form.pdf")
+    doc = fitz.open()
+    doc.new_page()
+    doc.save(src)
+    doc.close()
+    own = [BALLPOINT, PALE_BLUE, LIGHT_GREY]
+    vdoc = VirtualDocument.from_path(src)
+    try:
+        vdoc.add_annotation(0, ImageStamp((100, 100, 400, 200), _owners_picture(tmp_path, alphas),
+                                          white_to_alpha=True, white_threshold=threshold))
+        out = str(tmp_path / "signed.pdf")
+        PyMuPDFEngine().materialize(vdoc, out)
+    finally:
+        vdoc.close()
+    saved = fitz.open(out)
+    try:
+        xref, smask = saved[0].get_images()[0][:2]
+        colours, solid = fitz.Pixmap(saved, xref), fitz.Pixmap(saved, smask)
+        middles = [(_SQUARE * i + _SQUARE // 2, _SQUARE // 2) for i in range(len(own))]
+        alpha = [solid.pixel(x, y)[0] for x, y in middles]
+        assert alpha[0] == 255 and 0 < alpha[1] < 255 and 0 < alpha[2] < 255   # the soft edges
+        for (x, y), colour, solid_by in zip(middles, own, alpha, strict=True):
+            assert _near(colours.pixel(x, y), colour, slack=255 / solid_by)
+    finally:
+        saved.close()
+
+
+RED = (200, 50, 50)
+
+
+@pytest.mark.parametrize(("alphas", "solid"), [
+    (None, 0.5), ([255], 0.5), ([128], 128 / 255 * 0.5),
+], ids=["no-transparency", "opaque-with-transparency", "half-see-through"])
+def test_opacity_mixes_the_images_own_colour_with_the_page(tmp_path, alphas, solid):
+    """#477: a red (200, 50, 50) image at 50% opacity showed (200, 178, 178) over white, where
+    (228, 152, 152) is right. A pixel the PNG already makes half see-through is 25% solid at 50%."""
+    path = _squares(tmp_path, "red.png", [RED], alphas=alphas)
+    [on_white] = _seen(path, 1, background=(1, 1, 1), opacity=0.5)
+    [over_black] = _seen(path, 1, background=(0, 0, 0), opacity=0.5)
+    assert _near(on_white, tuple(round(c * solid + 255 * (1 - solid)) for c in RED))
+    assert _near(over_black, tuple(round(c * solid) for c in RED))
+
+
+def test_a_see_through_edge_keeps_its_colour_when_the_background_is_removed(tmp_path):
+    """A transparent PNG's pale edge is already partly see-through, and the removal makes it more so.
+    Its colour must not change: what shows is its colour times how solid it is, plus the page."""
+    edge = _squares(tmp_path, "edge.png", [(230, 230, 230)], alphas=[220])
+    alpha = _alpha_at(ImageStamp((0, 0, _SQUARE, _SQUARE), edge, white_to_alpha=True), 5, 5)
+    assert 0 < alpha < 220                     # precondition: the removal lowered it, and kept it
+    solid = alpha / 255
+    [over_black] = _seen(edge, 1, background=(0, 0, 0), white_to_alpha=True)
+    [on_white] = _seen(edge, 1, background=(1, 1, 1), white_to_alpha=True)
+    assert _near(over_black, (round(230 * solid),) * 3)
+    assert _near(on_white, (round(230 * solid + 255 * (1 - solid)),) * 3)
+
+
 def test_the_ink_colour_rides_with_the_path(tmp_path, photo_sig):
     import json
 

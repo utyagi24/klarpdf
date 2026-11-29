@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import operator
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass, replace
@@ -417,14 +418,18 @@ def _alpha_channel(pix: fitz.Pixmap) -> bytes:
 def _with_opacity(pix: fitz.Pixmap, opacity: float) -> fitz.Pixmap:
     """``pix`` with its alpha scaled by ``opacity`` — an image has no ``/CA`` to set, so translucency
     has to be carried in the pixels. An already-transparent PNG keeps its shape: existing alpha is
-    scaled, not replaced."""
+    scaled, not replaced.
+
+    MuPDF holds each colour already multiplied by its pixel's alpha (see :func:`_drop_white`). So a
+    pixel's colours and its alpha all scale by ``opacity``, and one table scales every byte. Scaling
+    the alpha alone drew a red ``(200, 50, 50)`` at 50% as ``(200, 178, 178)`` over white (#477).
+    """
     if opacity >= 1.0:
         return pix
     if not pix.alpha:
         pix = fitz.Pixmap(pix, 1)                 # add a fully-opaque alpha channel
-    table = bytes(min(255, int(value * opacity)) for value in range(256))
-    pix.set_alpha(_alpha_channel(pix).translate(table), premultiply=0)  # not premultiplied
-    return pix
+    table = bytes(round(value * opacity) for value in range(256))
+    return fitz.Pixmap(pix.colorspace, pix.width, pix.height, pix.samples.translate(table), 1)
 
 
 def _grey_channel(pix: fitz.Pixmap) -> bytes:
@@ -456,6 +461,15 @@ def _white_key_table(threshold: float) -> bytes:
     )
 
 
+# For a pixel whose alpha is `existing`, `_RESCALE[existing][key]` is what its colours are
+# multiplied by, out of 255, when "make white background transparent" lowers its alpha to
+# min(existing, key). 255 leaves them as they are.
+_RESCALE = [
+    bytes(255 if key >= existing else round(255 * key / existing) for key in range(256))
+    for existing in range(256)
+]
+
+
 def _drop_white(pix: fitz.Pixmap, threshold: float) -> fitz.Pixmap:
     """``pix`` with light pixels made transparent — the "phone photo of a signature" fix (M63).
 
@@ -467,18 +481,32 @@ def _drop_white(pix: fitz.Pixmap, threshold: float) -> fitz.Pixmap:
     Pixels at or above ``threshold`` go fully transparent; below it a short ramp keeps antialiased
     stroke edges soft rather than jagged. Any alpha the image already carries is **intersected**, not
     replaced, so a transparent PNG never gains opaque pixels here.
+
+    Only the alpha changes, never the colour (M191, #477). MuPDF holds each colour already multiplied
+    by its pixel's alpha, and divides by the alpha again when it writes the image into a PDF. So
+    ``set_alpha`` is called with ``premultiply=1``, which multiplies the colours by the new alpha.
+    Left unmultiplied, a soft edge was saved too bright, and past 255 its colour wrapped round: pale
+    blue ``(170, 180, 215)`` turned dark red over black.
     """
     keyed = _grey_channel(pix).translate(_white_key_table(threshold))
     if not pix.alpha:
         pix = fitz.Pixmap(pix, 1)
-        pix.set_alpha(keyed, premultiply=0)
+        pix.set_alpha(keyed, premultiply=1)
         return pix
     existing = _alpha_channel(pix)                       # honour the image's own transparency too
     # `map` with the builtin `min`, not a generator expression: the loop then runs inside CPython
-    # rather than one interpreter frame per pixel (~1.6x here). Still the slowest step in this
-    # function, and the reason an *already transparent* PNG costs several times what an opaque one
-    # does — MuPDF has no per-pixel alpha-intersect to hand it off to, and numpy is not a dependency.
-    pix.set_alpha(bytes(map(min, existing, keyed)), premultiply=0)
+    # rather than one interpreter frame per pixel (~1.6x here). These two `map`s are the slowest
+    # steps in this function, and the reason an *already transparent* PNG costs several times what
+    # an opaque one does — MuPDF has no per-pixel alpha-intersect to hand it off to, and numpy is not
+    # a dependency.
+    shown = bytes(map(min, existing, keyed))
+    # The colours are multiplied by `existing` and must end multiplied by `shown`. The first
+    # `set_alpha` multiplies them by shown / existing, and the second puts `shown` in place. The
+    # second `map` looks up each pixel's table by its alpha, then reads the table at its key, all
+    # with builtins, so it runs inside CPython like the first.
+    pix.set_alpha(bytes(map(operator.getitem, map(_RESCALE.__getitem__, existing), keyed)),
+                  premultiply=1)
+    pix.set_alpha(shown, premultiply=0)
     return pix
 
 
