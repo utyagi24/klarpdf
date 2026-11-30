@@ -288,6 +288,16 @@ gh run list --workflow=audit.yml --limit 3      # main must be green before you 
 2. **Docs** (same PR as the bump):
    - `PROGRESS.md` — replace the notes in §Current release with this release's, and link it. Move
      the previous release's notes, unchanged, to the top of `docs/releases.md`, under its intro.
+     The notes start with a heading in this form:
+     `### vX.Y.Z · <date released> · <milestones> · <title>`, such as
+     `### v0.21.0 · 2026-11-09 · M158–M169 · Files that open, …`.
+     - **The date** is the day the release is published on GitHub (step 6). Write the day you
+       expect to publish. If it is published on another day, correct the date in the next PR.
+     - **The milestones** are every milestone merged since the previous published release, as a
+       range. Name any in the range that were not built: `M138–M157, except M142`. A release with
+       none says `no milestone`. Check the range against git, not only against the notes:
+       `git log --format=%s vPREV..main | grep -oE '\bM[0-9]+(\.[0-9]+)?\b' | sort -uV`. Subjects
+       also name milestones that were only planned, so check each one against its file.
    - `CLAUDE.md` — update the **## Status** paragraph.
    - **`README.md` — update the `**Status: vX.Y.Z shipped**` line (with its one-line "New in …"
      summary, current release only — history lives in GitHub Releases), and the **Features**

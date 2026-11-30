@@ -22,10 +22,11 @@ file: `CLAUDE.md` §How we work → *Where things live*.
 
 ## Current release
 
-**Status:** ✅ **v0.21.0 shipped** — **files that open, text boxes that keep their look, and
-checks that keep the code clean** (M158–M169). Nothing here is a new feature, so `RELEASE.md` §3's
-SemVer rule would make it a patch; the owner chose a **minor** for the amount of change since
-v0.20.0. Release: <https://github.com/utyagi24/klarpdf/releases/tag/v0.21.0>.
+### v0.21.0 · 2026-11-09 · M158–M169 · Files that open, text boxes that keep their look, and checks that keep the code clean
+
+Nothing here is a new feature, so `RELEASE.md` §3's SemVer rule would make it a patch; the owner
+chose a **minor** for the amount of change since v0.20.0. Release:
+<https://github.com/utyagi24/klarpdf/releases/tag/v0.21.0>.
 
 **(1) Fixes in the core, so in the app and the bridge alike.** An encrypted file with no `/ID` in
 its trailer could be saved into a copy that asked for a password nobody had set (**M161**). The key
@@ -92,7 +93,8 @@ in this form:
   such line, because its heading says the same. The milestones that are done are on the `Done:`
   line, each linked to its file.
 
-To list every roadmap with its status: `grep '^### ' PROGRESS.md`. To list everything not yet done:
+To list the current release and every roadmap with its status: `grep '^### ' PROGRESS.md`. To list
+everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
 ### 2026-11-28 · M192 · A signature image stored at the size it prints · Not started

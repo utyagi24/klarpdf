@@ -1,9 +1,19 @@
 # Release notes, before the current release
 
-The current release is at the top of [`PROGRESS.md`](../PROGRESS.md). Each release's notes move here when the next one ships.
+The current release is at the top of [`PROGRESS.md`](../PROGRESS.md). Each release's notes move
+here when the next one ships, so the newest is first.
 
-**v0.20.0** — **structure an agent can use, and a window that keeps up**
-(M138–M157). A **minor** under `RELEASE.md` §3's SemVer rule: new tools and app features, no
+Each release starts with a heading in this form:
+
+`### <version> · <date released> · <milestones> · <title>`
+
+The date is the day the release was published on GitHub. The milestones are the ones merged since
+the previous published release, and the heading names any in the range that were not built. A
+release with none says "no milestone".
+
+### v0.20.0 · 2026-09-30 · M138–M157, except M142 · Structure an agent can use, and a window that keeps up
+
+A **minor** under `RELEASE.md` §3's SemVer rule: new tools and app features, no
 breaking change. Release: <https://github.com/utyagi24/klarpdf/releases/tag/v0.20.0>.
 
 **(1) The bridge reads a document's structure and writes it back: 19 tools become 23.**
@@ -36,14 +46,13 @@ lists and menus no longer stay on the desktop after they close (**M153**).
 talks over stdio and makes no HTTP request, but the wheel on PyPI pins its dependencies exactly.
 **pypdf leaves the installer** (**M156**): it served a fallback engine that nothing ever used.
 
-**1.0 is still deliberately not taken.** Item E and the Donate link are done; the clean-machine
-install and the flaky `test_single_instance` remain (§Toward 1.0, below).
-
 2,991 headless tests green on Windows (9 expected skips under PowerShell — see `RELEASE.md` §3).
 
-**v0.19.0** — **the bridge you can actually install (M133–M136)**. Installing
-it was nine commands: clone, check out a tag, make a virtualenv, activate it, two `pip` lines, then
-find the path by hand — and the step that failed was the path. It is now **one**:
+### v0.19.0 · 2026-09-06 · M131–M137 · The bridge you can actually install
+
+Installing the bridge was nine commands: clone, check out a tag, make a virtualenv, activate it,
+two `pip` lines, then find the path by hand — and the step that failed was the path. It is now
+**one**:
 
 ```bash
 pipx install klarpdf            # or: uv tool install klarpdf
@@ -61,8 +70,10 @@ Also shipping: **M137**, the dev lock must be compiled off Windows, and a **pypd
 security bump clearing three crafted-PDF parse-DoS advisories. A **minor** under `RELEASE.md` §3's
 SemVer rule: new user-facing capability, no breaking change.
 
-**v0.18.0** — **the MCP / Agent Bridge (M39–M44)**, the roadmap's last
-unticked box, plus the annotation, save-cost and markup work that landed alongside it. A **minor**
+### v0.18.0 · 2026-08-28 · M38.5, M39–M44 and M93–M130, except M112 · The MCP / Agent Bridge
+
+The bridge was the roadmap's last unticked box. The annotation, save-cost and markup work that
+landed alongside it ships too. A **minor**
 under `RELEASE.md` §3's SemVer rule: a new user-facing component, no breaking change.
 
 **(1) The bridge is complete and verified.** `klarpdf/mcp_bridge/` exposes the same PDF engine the app uses
@@ -95,7 +106,9 @@ unless its outline was exactly 2 pt. **M121** leaves Insert Blank Page looking a
 
 2,401 headless tests green (7 expected skips on Windows / 3 under Git Bash — see `RELEASE.md` §3).
 
-**v0.17.1** — a **security patch plus the last M92 fix**, superseded by v0.18.0 above.
+### v0.17.1 · 2026-08-11 · M92.6 · A security patch plus the last M92 fix
+
+Superseded by v0.18.0 above.
 
 **(1) `pypdf` 6.14.2 → 6.15.0**, clearing two Moderate advisories — **GHSA-fwg2-594c-jp42**
 (CVE-2026-71852, oversized CID font width ranges) and **GHSA-fp3f-mc75-235c** (CVE-2026-71870,
@@ -115,8 +128,9 @@ scaled by the measured pitch so it holds across sidebar widths. Detail in the M9
 
 1672 headless tests green (3 expected skips).
 
-**v0.17.0** — **scrolling that behaves**, delivering **M91** (whitespace
-fidelity, glyph legibility, reading position) and **M92** (mouse-wheel scrolling). The wheel moves a
+### v0.17.0 · 2026-08-01 · M80–M92.5 · Scrolling that behaves
+
+Delivers **M91** (whitespace fidelity, glyph legibility, reading position) and **M92** (mouse-wheel scrolling). The wheel moves a
 **defined distance** — `wheelScrollLines × 32 px × zoom` — instead of Qt's `viewportHeight / 20`,
 which on the owner's full-height window threw the page **183 px, a fifth of a page, ten lines of body
 text per click**; the new rule is window-independent and zoom-scaled, measured at **87 px at Fit
@@ -132,8 +146,9 @@ fidelity in text boxes, and a Rotate glyph that no longer reads as Undo.
 1650 headless tests green (3 expected skips — two Poppler `pdftotext` cross-checks, one off-Windows
 mutex guard).
 
-**v0.16.2** — a reading-bar legibility fix, following the Preview model.
-Undo/Redo and rotate-left/right were four mirrored curved-arrow glyphs that read as two
+### v0.16.2 · 2026-07-24 · no milestone · A reading-bar legibility fix
+
+Following the Preview model. Undo/Redo and rotate-left/right were four mirrored curved-arrow glyphs that read as two
 near-identical pairs at toolbar size, so the resting **reading bar** now drops **Undo/Redo** and the
 **second rotate direction**, leaving a single Rotate button as its only curved arrow — exactly what
 Preview's own toolbar carries. Nothing is lost: undo/redo keep **Ctrl+Z / Ctrl+Y** and the Edit
@@ -142,8 +157,9 @@ menu, and Rotate Right keeps **Ctrl+R**, **Edit ▸ Rotate Right**, and the side
 <https://github.com/utyagi24/klarpdf/releases/tag/v0.16.2>. 1273 headless tests green (1 expected
 skip — the Poppler `pdftotext` cross-check, absent on Windows).
 
-**v0.16.1 "Simplify & Read"** — the GUI tranche's **R6 (M71–M79)**, a
-Preview-inspired simplification built on one idea: *the app at rest is a viewer; the markup kit is
+### v0.16.1 · 2026-07-24 · M71–M79 · "Simplify & Read"
+
+The GUI tranche's **R6**, a Preview-inspired simplification built on one idea: *the app at rest is a viewer; the markup kit is
 chrome you summon on demand.* The single ~29-slot toolbar splits into **two tiers** — a resting
 **reading bar** (Sidebar · Save · Undo/Redo · the zoom cluster · Rotate · a **Markup** toggle · Find)
 and a **markup bar** the toggle reveals, its visibility remembered app-wide like the sidebar
@@ -178,8 +194,9 @@ first public build. Release:
 <https://github.com/utyagi24/klarpdf/releases/tag/v0.16.1>. 1273 headless tests green
 (1 expected skip — the Poppler `pdftotext` cross-check, absent on Windows).
 
-**v0.15.0 "Stamp, Sign & Watermark"** — delivers **R4 (M61–M64)** and **R5
-(M66–M69.16)** together: M65's release cut was skipped by owner call (2026-07-20) so R4 would ship
+### v0.15.0 · 2026-07-22 · M61–M70, except M65 · "Stamp, Sign & Watermark"
+
+Delivers **R4 (M61–M64)** and **R5 (M66–M69.16)** together: M65's release cut was skipped by owner call (2026-07-20) so R4 would ship
 alongside R5 rather than under an unpublished tag. A **unified content-draw engine**
 (`klarpdf/model/content_marks.py`) underlies stamps, signatures and watermarks — two descriptors, `Stamp`
 (text + optional frame) and `ImageStamp` (a placed raster), that bake into the page's **content
@@ -215,7 +232,9 @@ every other text box instead of by hunting for its border
 Release: <https://github.com/utyagi24/klarpdf/releases/tag/v0.15.0>. 1068 headless tests green
 (1 expected skip — the Poppler `pdftotext` cross-check, absent on Windows).
 
-**v0.14.0 "Markup Tools"** — the GUI tranche's **R3 (M56–M60)**, and because the **v0.13.0 tag was
+### v0.14.0 · 2026-07-20 · M51–M60 · "Markup Tools"
+
+The GUI tranche's **R3 (M56–M60)**, and because the **v0.13.0 tag was
 cut but never published** (owner call), this release also delivered **R2 "Document Hygiene"
 (M51–M54)** to users: extract / insert-blank / duplicate pages, **Reduced Size** export, document
 **Properties + metadata** editing (both stores), and **AES-256** password protection. R3 itself is
@@ -235,12 +254,15 @@ share one position ([#142](https://github.com/utyagi24/klarpdf/pull/142)). Relea
 <https://github.com/utyagi24/klarpdf/releases/tag/v0.14.0>. 737 headless tests green (1 expected
 skip — the Poppler `pdftotext` cross-check, absent on Windows).
 
-**v0.12.0 "Navigate & Polish"** — the GUI tranche's **R1 (M45–M50)**. **Outline sidebar**: a document with bookmarks gets a Pages | Outline switcher (no
-TOC → no tab and no tab bar, owner rule) showing the **live** `remapped_toc()` tree — follows
-edits, tracks scroll, click-to-jump — plus **Go to Page…** (Ctrl+G)
-([#117](https://github.com/utyagi24/klarpdf/pull/117)). **Context menus everywhere**, hit-test
-routed — selection / internal link / **external link (Copy Link Address)** / annotation / bare
-page / sidebar ([#118](https://github.com/utyagi24/klarpdf/pull/118)). **Search-all results
+### v0.12.0 · 2026-07-18 · M45–M50, G6, G7 and G8 · "Navigate & Polish"
+
+The GUI tranche's **R1 (M45–M50)**. Release:
+<https://github.com/utyagi24/klarpdf/releases/tag/v0.12.0>. **Outline sidebar**: a document with
+bookmarks gets a Pages | Outline switcher (no TOC → no tab and no tab bar, owner rule) showing the
+**live** `remapped_toc()` tree — follows edits, tracks scroll, click-to-jump — plus **Go to Page…**
+(Ctrl+G) ([#117](https://github.com/utyagi24/klarpdf/pull/117)). **Context menus everywhere**,
+hit-test routed — selection / internal link / **external link (Copy Link Address)** / annotation /
+bare page / sidebar ([#118](https://github.com/utyagi24/klarpdf/pull/118)). **Search-all results
 panel** — List All shows page + context-snippet rows, click-to-jump; the surface M64 reuses
 ([#119](https://github.com/utyagi24/klarpdf/pull/119)). **Crop pages** — `crop_override` rides the
 PageRef like rotation; page/selected/all scopes; *hidden, not removed*; Remove Crop restores the
@@ -253,101 +275,152 @@ the find bar **revives its kept query** on reopen; the sidebar keeps its width b
 switcher mounted; two offscreen-suite deadlock classes fixed (stale-watcher zombie prompts; a
 conftest guard that fails loudly on any unexpected modal); and a **save-fidelity fix** — URI links
 PyMuPDF's `insert_pdf` silently drops (unbalanced-paren URIs, seen in the wild) are restored at
-materialise ([#122](https://github.com/utyagi24/klarpdf/pull/122)). **v0.11.0 stays reserved for
-the MCP / Agent Bridge** (owner decision, PR #116) — hence R1 = v0.12.0. 485 headless tests green.
+materialise ([#122](https://github.com/utyagi24/klarpdf/pull/122)). **v0.11.0 stays reserved for the
+MCP / Agent Bridge** (owner decision, PR #116) — hence R1 = v0.12.0. 485 headless tests green.
 *(That reservation was never used and is now spent — the bridge is scheduled with its version
 assigned at tag time; see the MCP / Agent Bridge roadmap section below. Left as written because it
 is the record of why R1 skipped v0.11.0.)*
 
-**v0.10.1** — a patch fixing the Windows shell integration v0.10.0 got wrong.
-**The app icon is now a tile.** The brand mark is a portrait page, so it spanned only **59%** of the
-square canvas Windows gives an icon (24×24 for the taskbar) — against 82–100% for every other app on a
-typical machine — and read as *tiny*. `ui/icons/klarpdf.svg` is a gradient rounded square that spans
-100%. **`.pdf` files get their own icon**: the ProgID `DefaultIcon` pointed at `klarpdf.exe,0`, so
-every PDF on disk wore the *application's* icon; a new `klarpdf-doc.ico` (from the brand's
-`pdf-file-icon.svg`, drawn for this and never wired up) now shows a page. The free-standing mark
-survives in the About dialog. And **Setup and the uninstaller now refuse to run while KlarPDF is
-open** — the app holds a named mutex Inno watches (`AppMutex`). Without it, uninstalling a running app
-left the install directory behind (Windows won't delete a running `.exe`) and *recreated*
-`%LOCALAPPDATA%\klarpdf`, because the dying process rewrites `view_state.json` on shutdown. It refuses
-rather than force-closes: KlarPDF prompts on unsaved edits, and Restart Manager would bypass that
-prompt.
+### v0.10.1 · 2026-07-10 · no milestone · A patch fixing the Windows shell integration v0.10.0 got wrong
 
-**v0.10.0** — **"KlarPDF"**, the rebrand + open-source release. The app formerly
-built as `pdfproj` is now **KlarPDF** (*klar* = "clear"): new name, new mark and toolbar glyph set, a
-root **AGPL-3.0-or-later `LICENSE`** + `THIRD_PARTY_LICENSES`, and a **Help menu** — About (version,
-licence, no-warranty notice, a link to the source at *this exact tag*) and Open-Source Licenses (the
-bundled texts, offline). Community-health files and a governance policy landed too: issues are open to
-everyone, pull requests are restricted to the maintainer and invited collaborators. Windows-facing
-consequences of the rename: a **fresh Inno `AppId`**, so `klarpdf-setup.exe` installs as a *new* app —
-**uninstall `pdfproj` first** (`RELEASE.md`) — a `KlarPDF.Document` ProgID, `%LOCALAPPDATA%\klarpdf`
-for settings, and the exes finally carry **version metadata** (`ProductName`/`FileVersion`), which the
-spec had never set. Milestones **M0–M38 complete** (v0.1.0 = M0–M9,
-v0.2.0 = M10–M15, v0.3.0 = M16–M19, v0.4.0 = M20–M22, v0.5.0 = M23–M26, v0.6.0 = M27–M30,
-v0.7.0 = M31 + M31.5 + M34, v0.8.0 = M35–M37, v0.9.0 = M32 + M33 + M38). Releases:
-<https://github.com/utyagi24/klarpdf/releases/tag/v0.12.0> ·
-<https://github.com/utyagi24/klarpdf/releases/tag/v0.10.1> ·
-<https://github.com/utyagi24/klarpdf/releases/tag/v0.10.0> ·
-<https://github.com/utyagi24/pdfproj/releases/tag/v0.9.6> ·
-<https://github.com/utyagi24/pdfproj/releases/tag/v0.9.5> ·
-<https://github.com/utyagi24/pdfproj/releases/tag/v0.9.4> ·
-<https://github.com/utyagi24/pdfproj/releases/tag/v0.9.3> ·
-<https://github.com/utyagi24/pdfproj/releases/tag/v0.9.2> ·
-<https://github.com/utyagi24/pdfproj/releases/tag/v0.9.1> ·
-<https://github.com/utyagi24/pdfproj/releases/tag/v0.9.0>. **v0.9.6** is a bug-fix patch: the **Pages
-sidebar thumbnails no longer flicker** at the window height where the bottom edge meets the last
-thumbnail — the thumbnail is sized off a scrollbar-invariant width, so the vertical scrollbar toggling
-on/off can no longer drive a resize→scrollbar→resize loop
-([#87](https://github.com/utyagi24/pdfproj/pull/87)); and **a second PDF opened from Explorer now comes
-to the front** (previously only the first did) — the forwarding launch hands its foreground right to the
-resident instance via `AllowSetForegroundWindow`, which Windows otherwise denies a background process
-([#88](https://github.com/utyagi24/pdfproj/pull/88)). **v0.9.5** is a viewer-polish patch: the page
-opens **centred** and stays centred, and **Fit Width / Fit Page are sticky on resize**
+Release: <https://github.com/utyagi24/klarpdf/releases/tag/v0.10.1>. **The app icon is now a tile.**
+The brand mark is a portrait page, so it spanned only **59%** of the square canvas Windows gives an
+icon (24×24 for the taskbar) — against 82–100% for every other app on a typical machine — and read
+as *tiny*. `ui/icons/klarpdf.svg` is a gradient rounded square that spans 100%. **`.pdf` files get
+their own icon**: the ProgID `DefaultIcon` pointed at `klarpdf.exe,0`, so every PDF on disk wore the
+*application's* icon; a new `klarpdf-doc.ico` (from the brand's `pdf-file-icon.svg`, drawn for this
+and never wired up) now shows a page. The free-standing mark survives in the About dialog. And
+**Setup and the uninstaller now refuse to run while KlarPDF is open** — the app holds a named mutex
+Inno watches (`AppMutex`). Without it, uninstalling a running app left the install directory behind
+(Windows won't delete a running `.exe`) and *recreated* `%LOCALAPPDATA%\klarpdf`, because the dying
+process rewrites `view_state.json` on shutdown. It refuses rather than force-closes: KlarPDF prompts
+on unsaved edits, and Restart Manager would bypass that prompt.
+
+### v0.10.0 · 2026-07-09 · G2–G5 · "KlarPDF", the rebrand and open-source release
+
+The app formerly built as `pdfproj` is now **KlarPDF** (*klar* = "clear"): new name, new mark and
+toolbar glyph set, a root **AGPL-3.0-or-later `LICENSE`** + `THIRD_PARTY_LICENSES`, and a **Help
+menu** — About (version, licence, no-warranty notice, a link to the source at *this exact tag*) and
+Open-Source Licenses (the bundled texts, offline). Community-health files and a governance policy
+landed too: issues are open to everyone, pull requests are restricted to the maintainer and invited
+collaborators. Windows-facing consequences of the rename: a **fresh Inno `AppId`**, so
+`klarpdf-setup.exe` installs as a *new* app — **uninstall `pdfproj` first** (`RELEASE.md`) — a
+`KlarPDF.Document` ProgID, `%LOCALAPPDATA%\klarpdf` for settings, and the exes finally carry
+**version metadata** (`ProductName`/`FileVersion`), which the spec had never set. Release:
+<https://github.com/utyagi24/klarpdf/releases/tag/v0.10.0>.
+
+### v0.9.6 · 2026-07-08 · G1 · Sidebar flicker, and a second window that comes to the front
+
+A bug-fix patch: the **Pages sidebar thumbnails no longer flicker** at the window height where the
+bottom edge meets the last thumbnail — the thumbnail is sized off a scrollbar-invariant width, so
+the vertical scrollbar toggling on/off can no longer drive a resize→scrollbar→resize loop
+([#87](https://github.com/utyagi24/pdfproj/pull/87)); and **a second PDF opened from Explorer now
+comes to the front** (previously only the first did) — the forwarding launch hands its foreground
+right to the resident instance via `AllowSetForegroundWindow`, which Windows otherwise denies a
+background process ([#88](https://github.com/utyagi24/pdfproj/pull/88)). Release:
+<https://github.com/utyagi24/pdfproj/releases/tag/v0.9.6>.
+
+### v0.9.5 · 2026-06-25 · no milestone · A viewer-polish patch
+
+The page opens **centred** and stays centred, and **Fit Width / Fit Page are sticky on resize**
 ([#80](https://github.com/utyagi24/pdfproj/pull/80)); the **Pages sidebar** gets a narrower default
-with a centred single column whose thumbnails **scale with the sidebar width** (Preview-style, capped);
-a **rotated page that's wider than the view is centred** on fit; and the **Highlight** and
+with a centred single column whose thumbnails **scale with the sidebar width** (Preview-style,
+capped); a **rotated page that's wider than the view is centred** on fit; and the **Highlight** and
 **Redact-Text** tools now **preview the armed selection in their final colour** (highlight colour /
-redaction black) while you drag ([#81](https://github.com/utyagi24/pdfproj/pull/81)). **v0.9.4** is a dependency security patch:
-bump **pypdf 6.13.2 → 6.13.3**, clearing GHSA-jm82-fx9c-mx94 (Moderate memory-DoS in the `pypdf`
-fallback edit engine; no functional change). **v0.9.3** is an open-behavior patch
-([#66](https://github.com/utyagi24/pdfproj/pull/66)): a new window opens **on the monitor under the
-cursor** (where you double-clicked in Explorer) instead of always the primary; the **open-from-Explorer
-flicker is gone** — `activate_window` now raises the window with a `SetWindowPos` z-order nudge instead
-of toggling the `WindowStaysOnTopHint` flag (changing a window flag recreates the native window on
-Windows → a visible flash every raise); and the **Pages sidebar is hidden by default**, remembered
-app-wide, for a clean fast open. **v0.9.2** was a load-time / UX patch:
-the open render/zoom **flicker is gone** (the page renders once at Fit Page, at the final geometry, instead of
-being re-sized/re-zoomed after the window is already visible — [#63](https://github.com/utyagi24/pdfproj/pull/63)),
-and the **Pages sidebar renders thumbnails lazily** (only the pages scrolled into view, not every
-page up front), so large documents open far faster — a 320-page doc went ~1010 ms → ~150 ms
-([#64](https://github.com/utyagi24/pdfproj/pull/64)). **v0.9.1** was a UX patch: a document window
-opens at the **full screen height, centred horizontally, at Fit Page**
-([#61](https://github.com/utyagi24/pdfproj/pull/61)). v0.9.0 "Encrypted & Links" adds
-**encrypted / password-protected PDFs** (prompt + `authenticate` on open, then the source is held
-decrypted so the output stays unencrypted) and **internal links** — `links_remap` rebuilds GoTo
+redaction black) while you drag ([#81](https://github.com/utyagi24/pdfproj/pull/81)). Release:
+<https://github.com/utyagi24/pdfproj/releases/tag/v0.9.5>.
+
+### v0.9.4 · 2026-06-24 · no milestone · A dependency security patch
+
+Bumps **pypdf 6.13.2 → 6.13.3**, clearing GHSA-jm82-fx9c-mx94 (Moderate memory-DoS in the `pypdf`
+fallback edit engine; no functional change). Release:
+<https://github.com/utyagi24/pdfproj/releases/tag/v0.9.4>.
+
+### v0.9.3 · 2026-06-22 · no milestone · An open-behaviour patch
+
+From [#66](https://github.com/utyagi24/pdfproj/pull/66): a new window opens **on the monitor under
+the cursor** (where you double-clicked in Explorer) instead of always the primary; the
+**open-from-Explorer flicker is gone** — `activate_window` now raises the window with a
+`SetWindowPos` z-order nudge instead of toggling the `WindowStaysOnTopHint` flag (changing a window
+flag recreates the native window on Windows → a visible flash every raise); and the **Pages sidebar
+is hidden by default**, remembered app-wide, for a clean fast open. Release:
+<https://github.com/utyagi24/pdfproj/releases/tag/v0.9.3>.
+
+### v0.9.2 · 2026-06-21 · no milestone · A load-time and UX patch
+
+The open render/zoom **flicker is gone** (the page renders once at Fit Page, at the final geometry,
+instead of being re-sized/re-zoomed after the window is already visible —
+[#63](https://github.com/utyagi24/pdfproj/pull/63)), and the **Pages sidebar renders thumbnails
+lazily** (only the pages scrolled into view, not every page up front), so large documents open far
+faster — a 320-page doc went ~1010 ms → ~150 ms
+([#64](https://github.com/utyagi24/pdfproj/pull/64)). Release:
+<https://github.com/utyagi24/pdfproj/releases/tag/v0.9.2>.
+
+### v0.9.1 · 2026-06-21 · no milestone · A UX patch
+
+A document window opens at the **full screen height, centred horizontally, at Fit Page**
+([#61](https://github.com/utyagi24/pdfproj/pull/61)). Release:
+<https://github.com/utyagi24/pdfproj/releases/tag/v0.9.1>.
+
+### v0.9.0 · 2026-06-21 · M32, M33 and M38 · "Encrypted & Links"
+
+Adds **encrypted / password-protected PDFs** (prompt + `authenticate` on open, then the source is
+held decrypted so the output stays unencrypted) and **internal links** — `links_remap` rebuilds GoTo
 **and** named-destination links at materialize so reorder/delete/Save keeps them working, and the
-viewer makes them **clickable** (click → jump to the target page; `viewer/links.py`). **v0.8.1** was
-a bug-fix patch: double-click open from a case-sensitive `\\wsl.localhost\` / UNC folder works for
-every file ([#55](https://github.com/utyagi24/pdfproj/pull/55)). v0.8.0 "Images" adds **image import**
-(drag a local PNG/JPEG/… from Explorer onto the Pages sidebar → it inserts as a page, converted via
-PyMuPDF `convert_to_pdf`) and **image export** (`File ▸ Export ▸ Image…`; selected page(s) → PNG/JPEG
-at a chosen DPI, edits-aware off `render_output`), plus UI polish (clearer multi-page selection,
-vertical-centred fitting page, centred text-box text). v0.7.0 "Round-trip & Export" adds
-**annotation round-trip editing** (reopen a saved doc → move / edit / remove our author-tagged
-highlights & text boxes; the page render strips our baked marks so the editable overlay is the single
-source of truth, and text selection reads that stripped page) and a flatten **Export → PDF**
+viewer makes them **clickable** (click → jump to the target page; `viewer/links.py`). Release:
+<https://github.com/utyagi24/pdfproj/releases/tag/v0.9.0>.
+
+### v0.8.1 · 2026-06-20 · no milestone · A bug-fix patch
+
+Double-click open from a case-sensitive `\\wsl.localhost\` / UNC folder works for every file
+([#55](https://github.com/utyagi24/pdfproj/pull/55)). Release:
+<https://github.com/utyagi24/pdfproj/releases/tag/v0.8.1>.
+
+### v0.8.0 · 2026-06-20 · M35–M37 · "Images"
+
+Adds **image import** (drag a local PNG/JPEG/… from Explorer onto the Pages sidebar → it inserts as
+a page, converted via PyMuPDF `convert_to_pdf`) and **image export** (`File ▸ Export ▸ Image…`;
+selected page(s) → PNG/JPEG at a chosen DPI, edits-aware off `render_output`), plus UI polish
+(clearer multi-page selection, vertical-centred fitting page, centred text-box text). Release:
+<https://github.com/utyagi24/klarpdf/releases/tag/v0.8.0>.
+
+### v0.7.0 · 2026-06-20 · M31, M31.5 and M34 · "Round-trip & Export"
+
+Adds **annotation round-trip editing** (reopen a saved doc → move / edit / remove our author-tagged
+highlights & text boxes; the page render strips our baked marks so the editable overlay is the
+single source of truth, and text selection reads that stripped page) and a flatten **Export → PDF**
 (`File ▸ Export`; bakes annotations + form widgets into page content via `Document.bake()`,
-text-preserving — a locked counterpart to the round-trip). v0.6.0 "Rich Text & Live Preview" adds
-**styled text boxes**, **live thumbnails**, and **dynamic theme icons**. v0.5.0 "File Safety & Output"
-adds **Revert to Saved**, an **external-change warning**, and **edits-aware printing**. v0.4.0
-"Annotate & Redact" adds text **highlight** + **text boxes** and **true destructive redaction**.
-**R2 "Document Hygiene" (M51–M54) is merged and tagged `v0.13.0` — no published release** (owner
-call, 2026-07-19): the owner validated the merged build directly and skipped M55's release cut;
-R2's features first *ship* with the next published release. **Next:** two planned roadmaps —
-**v0.11.0 "MCP / Agent Bridge"** (M39–M44; `PLAN.md` §MCP / Agent Bridge roadmap; the version
-number stays reserved for it) and the **GUI feature tranche's remaining releases R3–R5**
-(M56–M70; `PLAN.md` §GUI feature roadmap — next tranche milestone is **M56**; sequencing vs the
-bridge stays the owner's call). Other deferred items live in `PLAN.md` §Future enhancements.
-**Open follow-ups** (carried items) are at the bottom.
+text-preserving — a locked counterpart to the round-trip). Release:
+<https://github.com/utyagi24/klarpdf/releases/tag/v0.7.0>.
+
+### v0.6.0 · 2026-06-19 · M27–M30 · "Rich Text & Live Preview"
+
+Adds **styled text boxes**, **live thumbnails**, and **dynamic theme icons**. Release:
+<https://github.com/utyagi24/klarpdf/releases/tag/v0.6.0>.
+
+### v0.5.0 · 2026-06-19 · M23–M26 · "File Safety & Output"
+
+Adds **Revert to Saved**, an **external-change warning**, and **edits-aware printing**. Release:
+<https://github.com/utyagi24/klarpdf/releases/tag/v0.5.0>.
+
+### v0.4.0 · 2026-06-18 · M20–M22 · "Annotate & Redact"
+
+Adds text **highlight** + **text boxes** and **true destructive redaction**. Release:
+<https://github.com/utyagi24/klarpdf/releases/tag/v0.4.0>.
+
+### v0.3.0 · 2026-06-17 · M16–M19 · "Interaction & Drag-and-Drop"
+
+No notes were written for this release. Release:
+<https://github.com/utyagi24/klarpdf/releases/tag/v0.3.0>.
+
+### v0.2.0 · 2026-06-17 · M10–M15 · "Polish, Print & Forms"
+
+No notes were written for this release. Release:
+<https://github.com/utyagi24/klarpdf/releases/tag/v0.2.0>.
+
+### v0.1.0 · 2026-06-16 · M0–M9 · The first build
+
+No notes were written for this release. Release:
+<https://github.com/utyagi24/klarpdf/releases/tag/v0.1.0>.
 
 Milestones M0 to M38 and their roadmaps are listed in `PROGRESS.md` §Roadmap items.

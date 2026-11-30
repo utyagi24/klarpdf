@@ -18,8 +18,8 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
 
 ## Start here, in order
 1. **`PROGRESS.md`** — what is shipped, what is open, the 1.0 list and the open follow-ups. Read it
-   first. Its first section says what it holds. `grep '^### ' PROGRESS.md` lists every roadmap with
-   its status.
+   first. Its first section says what it holds. `grep '^### ' PROGRESS.md` lists the current
+   release and every roadmap with its status.
 2. **`PLAN.md`** — the design that holds across milestones: product spec, architecture, dependencies
    & packaging, portability, the phased **Build order**, the **Execution** section, the
    **Verification** matrix and the roadmaps.
