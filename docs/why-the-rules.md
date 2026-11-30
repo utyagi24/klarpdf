@@ -478,7 +478,7 @@ thought reachable through `PyPdfEngine`'s `PdfReader`, but nothing in the app ev
 M156 removed pypdf from the installer (`PLAN.md` §M156). The bump was found by the weekly
 `audit` job, not a person, and bumped by hand on Windows per `RELEASE.md` §2 — the episode also
 settled a month-old contradiction where Dependabot security-update PRs were enabled against a policy
-documenting them as off (`PROGRESS.md` §Open follow-ups). **M92.6** rides along, having merged after
+documenting them as off (`docs/closed-follow-ups.md`). **M92.6** rides along, having merged after
 the v0.17.0 tag: the Pages sidebar rolls continuously instead of jumping 2.76 thumbnails a detent.
 Both are fixes, so this stays a patch. It supersedes
 **v0.17.0** — **scrolling that behaves**: M91 (whitespace fidelity, glyph

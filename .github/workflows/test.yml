@@ -628,7 +628,7 @@ jobs:
   # macOS is here deliberately. Nothing else in this repo runs on it, yet install.py prints a macOS
   # path and relies on `venv` writing a /bin/sh exec shebang for the space in "Application Support"
   # — a claim about someone else's machine that was measured on Linux and assumed for Darwin
-  # (PROGRESS.md, Open follow-ups). One leg on the installer is the cheap way to stop assuming.
+  # (docs/closed-follow-ups.md). One leg on the installer is the cheap way to stop assuming.
   installer:
     runs-on: ${{ matrix.os }}
     strategy:

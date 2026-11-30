@@ -144,7 +144,7 @@ and version-update PRs are both disabled**. Dependabot runs on Linux and would w
 tells you *what* and *how severe*, and you do the bump yourself.
 
 > **Verify the two settings actually match this paragraph** — they drifted apart for a month once
-> (see `PROGRESS.md` "Open follow-ups"), which is how Dependabot came to open #234 against this very
+> (see `docs/closed-follow-ups.md`), which is how Dependabot came to open #234 against this very
 > policy:
 > ```sh
 > gh api repos/utyagi24/klarpdf/automated-security-fixes   # -> {"enabled": false}  (PR-writing: OFF)
@@ -248,7 +248,7 @@ tells you *what* and *how severe*, and you do the bump yourself.
 > remain — the same three, with the same reasons, that CI's `windows` job reports. So the rule is
 > **7 under PowerShell, 3 under Git Bash, and the difference is exactly the four Poppler tests**;
 > anything else means a broken environment, investigate before tagging. The reconciliation behind
-> this is in `PROGRESS.md` §Open follow-ups ("Redaction's Poppler-gated tests skip locally on
+> this is in `docs/closed-follow-ups.md` ("Redaction's Poppler-gated tests skip locally on
 > Windows"); it had not reached this runbook, so a releaser in Git Bash was being told to go hunting
 > for a fault that was not there.
 ```sh
@@ -286,7 +286,7 @@ gh run list --workflow=audit.yml --limit 3      # main must be green before you 
    > file, so the mistake fails loudly in three places rather than reaching a user.
 
 2. **Docs** (same PR as the bump):
-   - `PROGRESS.md` — replace the release notes at the top with this release's, and link it. Move
+   - `PROGRESS.md` — replace the notes in §Current release with this release's, and link it. Move
      the previous release's notes, unchanged, to the top of `docs/releases.md`, under its intro.
    - `CLAUDE.md` — update the **## Status** paragraph.
    - **`README.md` — update the `**Status: vX.Y.Z shipped**` line (with its one-line "New in …"

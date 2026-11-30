@@ -18,7 +18,8 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
 
 ## Start here, in order
 1. **`PROGRESS.md`** — what is shipped, what is open, the 1.0 list and the open follow-ups. Read it
-   first.
+   first. Its first section says what it holds. `grep '^### ' PROGRESS.md` lists every roadmap with
+   its status.
 2. **`PLAN.md`** — the design that holds across milestones: product spec, architecture, dependencies
    & packaging, portability, the phased **Build order**, the **Execution** section, the
    **Verification** matrix and the roadmaps.
@@ -64,8 +65,9 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   assumptions as facts.
 - **Where things live — update in exactly one place** (avoid the drift that let a stale status blurb
   triplicate across the docs).
-  * **`PROGRESS.md`**: status. The current release's notes, the open milestones, the 1.0 list and
-    the open follow-ups.
+  * **`PROGRESS.md`**: status. The current release's notes, every roadmap with its status, the 1.0
+    list and the open follow-ups.
+  * **`docs/closed-follow-ups.md`**: follow-ups that need nothing more, each with its reason.
   * **`PLAN.md`**: design that holds across milestones: architecture, packaging, verification and
     the roadmaps.
   * **`docs/milestones/<id>.md`**: everything about one milestone, from the day it is first written
@@ -83,17 +85,25 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
 
   **Where a milestone lives.** A milestone gets its file the first time it is written down. From
   then on, everything about it is in that file. `PLAN.md` never holds a milestone's details.
-  `PROGRESS.md` holds one line for it, and only while it is open.
-  1. **Planned**, in a planning PR: create `docs/milestones/M178.md` with its `## Design`. Add an
-     open `- [ ] **M178**` line to its roadmap in `PROGRESS.md`.
-  2. **Built**, in the PR that builds it: add `## Progress` to the file, with what the PR did and a
-     link to it. Take the `- [ ]` line out of `PROGRESS.md`, and add the milestone to that
-     roadmap's `Done, each with its record…` line.
-  3. **Unplanned**: there is no planning PR. The PR that builds it creates the file with both parts
-     and adds it to the `Done…` line. It never has a `- [ ]` line.
+  In `PROGRESS.md`, every milestone belongs to one roadmap. A roadmap has a heading
+  `### <date planned> · <milestones> · <title> · <status>`, and the roadmaps are listed newest
+  first. The status is Done, In progress, Not started or Put off (`PROGRESS.md` §Roadmap items).
+  1. **Planned**, in a planning PR: create `docs/milestones/M178.md` with its `## Design`. Add a
+     roadmap heading to `PROGRESS.md` with status Not started, and one line for each milestone:
+     `- **M178** · Not started · **<title>** — …`.
+  2. **Built**: each PR that builds a milestone, or a part of one, adds what it did and a link to
+     the file's `## Progress`. After the first part merges, the milestone's line and the roadmap's
+     heading say In progress. When the last part merges, the line is taken out and the milestone is
+     added to the roadmap's `Done:` line. A milestone built in one PR goes straight to Done. When
+     every milestone in the roadmap is done, its heading says Done.
+  3. **Unplanned**: there is no planning PR. The PR that builds it creates the file with both parts,
+     and adds a roadmap of its own to `PROGRESS.md`: dated the day it was written down, with status
+     Done and a `Done:` line.
+  4. **Put off**: when the owner postpones a milestone, its line and its roadmap's heading say Put
+     off, and the line gives the owner's words and the date.
 
   Each step is part of a PR that happens anyway, so nothing waits for a cleanup. At a release, the
-  release PR moves the previous release's notes from the top of `PROGRESS.md` to the top of
+  release PR moves the previous release's notes from `PROGRESS.md` §Current release to the top of
   `docs/releases.md` (`RELEASE.md` §3 step 2).
 
   `PLAN.md` changes only when a milestone changes the design that holds across milestones. It is
@@ -113,13 +123,15 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
 - **Write down every follow-up in the session that found it.** Commit anything deferred, rejected,
   or noticed but not fixed before the session ends. Open questions go to `PROGRESS.md` §Open
   follow-ups, and defects go to GitHub Issues. Give a rejection its reason, so the next session does
-  not argue it again. Do not leave an item only in the chat: a session can end or be compacted at
-  any time. Why: `docs/why-the-rules.md` §Follow-ups.
+  not argue it again. When a follow-up is decided, fixed, or becomes a milestone or an issue, move
+  it to the top of `docs/closed-follow-ups.md`. Do not leave an item only in the chat: a session can
+  end or be compacted at any time. Why: `docs/why-the-rules.md` §Follow-ups.
 - **A reproducible defect in shipped code goes to GitHub Issues. Anything that still needs a
   decision stays in `PROGRESS.md` §Open follow-ups** (owner, 2026-08-25). An item that becomes an
   issue does not also get a follow-up bullet. A follow-up that gets decided becomes an issue or a
-  milestone, and leaves a one-line pointer. The fix still owes its milestone file. A fix built in
-  parts says `Part of #N` in each PR and `Fixes #N` in the last one.
+  milestone, and moves to `docs/closed-follow-ups.md` with a one-line pointer to it. The fix still
+  owes its milestone file. A fix built in parts says `Part of #N` in each PR and `Fixes #N` in the
+  last one.
   **Label every issue** (owner, 2026-09-18) `bug` or `enhancement`, plus each of these that
   applies: `app` (seen in the desktop app), `mcp-bridge` (seen through the bridge's tools) and
   `core` (the fix belongs in `klarpdf/model/` or `klarpdf/util/`, so it owes tests on both
@@ -404,6 +416,6 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
 ## Status
 
 **Current: v0.21.0 shipped.** 1.0 is deliberately not taken yet; the gate is in `PROGRESS.md`
-§Toward 1.0. What each release brought: the top of `PROGRESS.md` for the current release,
+§1.0 release readiness. What each release brought: `PROGRESS.md` §Current release for this one,
 `docs/releases.md` and GitHub Releases for earlier ones. Design and what comes next: `PLAN.md`.
 The Status text this replaced: `docs/why-the-rules.md` §The old Status section.
