@@ -413,11 +413,13 @@ Done: [M113](docs/milestones/M113.md).
 
 A new bridge tool deletes a mark, recolours it, changes its note, and adopts another program's mark
 so that it becomes editable. The app can already do all of this (M66, M67, M68, M90.4). The bridge
-can only read such marks and add its own beside them. *Bridge, over functions the core already has.*
+can only read such marks and add its own beside them. *Core, app and bridge: the bridge tool runs on
+functions the core already has, and the ID below lives in the core.*
 
-The owner asked for it on 2026-08-21, without a roadmap. The unsolved part is how a caller names a
-mark. PyMuPDF names our own marks by their position, so after a save a name can point at a different
-mark. Design: [`docs/milestones/M112.md`](docs/milestones/M112.md).
+The owner asked for it on 2026-08-21, without a roadmap. On 2026-11-30 the owner decided how a
+caller names a mark: every mark has an ID that does not change. Our marks get one written into the
+file. Other tools' marks get one computed from the mark, written only when the mark is adopted.
+Design: [`docs/milestones/M112.md`](docs/milestones/M112.md).
 
 ### 2026-08-21 · M111 · The export paths never followed M93, and one of them reports a number it does not write · Done
 
