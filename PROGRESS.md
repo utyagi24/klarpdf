@@ -418,7 +418,8 @@ functions the core already has, and the ID below lives in the core.*
 
 The owner asked for it on 2026-08-21, without a roadmap. On 2026-11-30 the owner decided how a
 caller names a mark: every mark has an ID that does not change. Our marks get one written into the
-file. Other tools' marks get one computed from the mark, written only when the mark is adopted.
+file. Other tools' marks get one computed from the mark. It is written only when the mark is
+changed: adopted in the bridge or the app, or moved in the app.
 Design: [`docs/milestones/M112.md`](docs/milestones/M112.md).
 
 ### 2026-08-21 · M111 · The export paths never followed M93, and one of them reports a number it does not write · Done
