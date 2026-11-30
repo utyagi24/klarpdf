@@ -144,7 +144,7 @@ and version-update PRs are both disabled**. Dependabot runs on Linux and would w
 tells you *what* and *how severe*, and you do the bump yourself.
 
 > **Verify the two settings actually match this paragraph** — they drifted apart for a month once
-> (see `PROGRESS.md` "Open follow-ups"), which is how Dependabot came to open #234 against this very
+> (see `docs/closed-follow-ups.md`), which is how Dependabot came to open #234 against this very
 > policy:
 > ```sh
 > gh api repos/utyagi24/klarpdf/automated-security-fixes   # -> {"enabled": false}  (PR-writing: OFF)
@@ -248,7 +248,7 @@ tells you *what* and *how severe*, and you do the bump yourself.
 > remain — the same three, with the same reasons, that CI's `windows` job reports. So the rule is
 > **7 under PowerShell, 3 under Git Bash, and the difference is exactly the four Poppler tests**;
 > anything else means a broken environment, investigate before tagging. The reconciliation behind
-> this is in `PROGRESS.md` §Open follow-ups ("Redaction's Poppler-gated tests skip locally on
+> this is in `docs/closed-follow-ups.md` ("Redaction's Poppler-gated tests skip locally on
 > Windows"); it had not reached this runbook, so a releaser in Git Bash was being told to go hunting
 > for a fault that was not there.
 ```sh
@@ -286,8 +286,18 @@ gh run list --workflow=audit.yml --limit 3      # main must be green before you 
    > file, so the mistake fails loudly in three places rather than reaching a user.
 
 2. **Docs** (same PR as the bump):
-   - `PROGRESS.md` — replace the release notes at the top with this release's, and link it. Move
+   - `PROGRESS.md` — replace the notes in §Current release with this release's, and link it. Move
      the previous release's notes, unchanged, to the top of `docs/releases.md`, under its intro.
+     The notes start with a heading in this form:
+     `### vX.Y.Z · <date released> · <milestones> · <title>`, such as
+     `### v0.21.0 · 2026-11-09 · M158–M169 · Files that open, …`.
+     - **The date** is the day the release is published on GitHub (step 6). Write the day you
+       expect to publish. If it is published on another day, correct the date in the next PR.
+     - **The milestones** are every milestone merged since the previous published release, as a
+       range. Name any in the range that were not built: `M138–M157, except M142`. A release with
+       none says `no milestone`. Check the range against git, not only against the notes:
+       `git log --format=%s vPREV..main | grep -oE '\bM[0-9]+(\.[0-9]+)?\b' | sort -uV`. Subjects
+       also name milestones that were only planned, so check each one against its file.
    - `CLAUDE.md` — update the **## Status** paragraph.
    - **`README.md` — update the `**Status: vX.Y.Z shipped**` line (with its one-line "New in …"
      summary, current release only — history lives in GitHub Releases), and the **Features**

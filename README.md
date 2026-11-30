@@ -51,8 +51,8 @@ look and all of its words, and a box's text is saved exactly where KlarPDF shows
 sidebar on a one-page document no longer hangs the window. The MCP bridge gets the same fixes, and
 newer pinned dependencies (see [Use it from an agent](#use-it-from-an-agent-mcp)).
 Full release notes live on
-[GitHub Releases](https://github.com/utyagi24/klarpdf/releases); live status — milestones
-(**M0–M44 + R1–R6 complete**), open follow-ups — in [PROGRESS.md](PROGRESS.md); each milestone's
+[GitHub Releases](https://github.com/utyagi24/klarpdf/releases); live status — every roadmap
+with its status, and the open follow-ups — in [PROGRESS.md](PROGRESS.md); each milestone's
 design and record in [docs/milestones/](docs/milestones/).
 
 ## Features
@@ -283,7 +283,7 @@ access you already have.
 | Doc | What |
 |---|---|
 | [PLAN.md](PLAN.md) | The design across milestones: product spec, architecture, dependencies/packaging, portability, build order, **Execution**, verification, roadmaps |
-| [PROGRESS.md](PROGRESS.md) | The status source of truth: the current release, open milestones, the 1.0 list, **Open follow-ups** |
+| [PROGRESS.md](PROGRESS.md) | The status source of truth: the current release, every roadmap with its status, the 1.0 list, **Open follow-ups** |
 | [docs/milestones/](docs/milestones/) | One file per milestone: its design and its record |
 | [docs/releases.md](docs/releases.md) | The notes of every release before the current one |
 | [RELEASE.md](RELEASE.md) | Maintainer runbook — change a dependency · respond to a Dependabot alert · cut a release (via the `invoke` tasks) |

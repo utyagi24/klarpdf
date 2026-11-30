@@ -9,8 +9,9 @@ and a file we finished writing microseconds ago is exactly what an on-access ant
 opens to inspect. While that handle is up the rename fails with ``ERROR_ACCESS_DENIED`` (WinError
 5) or ``ERROR_SHARING_VIOLATION`` (WinError 32) — Python raises ``PermissionError`` for both — and
 the app reported a "Save failed" modal for a save that was, a few hundred milliseconds later,
-perfectly possible. It surfaced as a flaky test twice while preparing v0.14.0 (PROGRESS.md §Open
-follow-ups), but the test was only the messenger: any user with real-time scanning can hit it.
+perfectly possible. It surfaced as a flaky test twice while preparing v0.14.0
+(docs/closed-follow-ups.md), but the test was only the messenger: any user with real-time
+scanning can hit it.
 
 So: retry a bounded number of times with a short backoff, and only for the error that lock
 contention actually raises. A real permission problem (read-only target, no write access to the
