@@ -87,24 +87,33 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   then on, everything about it is in that file. `PLAN.md` never holds a milestone's details.
   In `PROGRESS.md`, every milestone belongs to one roadmap. A roadmap has a heading
   `### <date planned> · <milestones> · <title> · <status>`, and the roadmaps are listed newest
-  first. The status is Done, In progress, Not started or Put off (`PROGRESS.md` §Roadmap items).
-  1. **Planned**, in a planning PR: create `docs/milestones/M178.md` with its `## Design`. Add a
-     roadmap heading to `PROGRESS.md` with status Not started, and one line for each milestone:
-     `- **M178** · Not started · **<title>** — …`.
-  2. **Built**: each PR that builds a milestone, or a part of one, adds what it did and a link to
-     the file's `## Progress`. After the first part merges, the milestone's line and the roadmap's
-     heading say In progress. When the last part merges, the line is taken out and the milestone is
-     added to the roadmap's `Done:` line. A milestone built in one PR goes straight to Done. When
-     every milestone in the roadmap is done, its heading says Done.
-  3. **Unplanned**: there is no planning PR. The PR that builds it creates the file with both parts,
-     and adds a roadmap of its own to `PROGRESS.md`: dated the day it was written down, with status
-     Done and a `Done:` line.
-  4. **Put off**: when the owner postpones a milestone, its line and its roadmap's heading say Put
-     off, and the line gives the owner's words and the date.
+  first.
 
-  Each step is part of a PR that happens anyway, so nothing waits for a cleanup. At a release, the
-  release PR moves the previous release's notes from `PROGRESS.md` §Current release to the top of
-  `docs/releases.md` (`RELEASE.md` §3 step 2).
+  A status has one of four values, and no others: **Not started**, **In progress**, **Done** and
+  **Put off**. Every roadmap heading has one. In a roadmap of several milestones, each milestone
+  not yet done also has a line with its own status: `- **M178** · Not started · **<title>** — …`.
+  A roadmap of one milestone has no such line, because its heading says the same. The items on
+  `PROGRESS.md` §1.0 release readiness use the same four values.
+
+  The status changes at the four moments below. Each one is part of a PR that happens anyway, so
+  nothing waits for a cleanup.
+  1. **When a milestone is planned**, in a planning PR: create `docs/milestones/M178.md` with its
+     `## Design`. Add its roadmap to `PROGRESS.md` with status Not started. The roadmap says in a
+     few sentences what the milestone does, the order if it matters, and links to the milestone's
+     file. It does not restate the design.
+  2. **When a PR builds a milestone, or a part of one**: the PR adds what it did and a link to the
+     file's `## Progress`. After the first part merges, the status is In progress. When the last
+     part merges, the status is Done: the milestone's line is taken out, and the milestone is added
+     to the roadmap's `Done:` line. A milestone built in one PR goes straight to Done. The roadmap's
+     heading says Done when all its milestones are.
+  3. **When a milestone is built without a plan**: the PR that builds it creates the file with both
+     parts, and adds a roadmap of its own to `PROGRESS.md`, dated the day it was written down, with
+     status Done and a `Done:` line.
+  4. **When the owner postpones a milestone**: its status is Put off, and the roadmap gives the
+     owner's words and the date.
+
+  At a release, the release PR moves the previous release's notes from `PROGRESS.md` §Current
+  release to the top of `docs/releases.md` (`RELEASE.md` §3 step 2).
 
   `PLAN.md` changes only when a milestone changes the design that holds across milestones. It is
   not where a new milestone's write-up goes. Cite a milestone by its file, `docs/milestones/M178.md`.

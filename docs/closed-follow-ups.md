@@ -6,6 +6,18 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **Clean-machine install** and **Code signing** — closed on 2026-11-29, because both are items on
+  `PROGRESS.md` §1.0 release readiness, and keeping them in both places repeated them. Their text
+  as it was:
+
+  - **Clean-machine install** — the one deferred M9 verification item: run `klarpdf-setup-x64.exe`
+    on a Windows VM with **no Python and networking disabled** (Win10 Home has no Sandbox →
+    VirtualBox / spare machine / fresh local user). Everything else in the Verification matrix is
+    green.
+  - **Code signing** — deferred Authenticode step (removes the SmartScreen prompt); needs a cert, so
+    it stays deferred (still unsigned through v0.4.0); slots into `release.yml` before packaging
+    (PLAN.md §Packaging §5). Carry to a future release once a cert is available.
+
 - **Store a large signature photo smaller?** — graduated to **M192** (owner, 2026-11-28: store it
   smaller, sized for printing on A4, Letter and Legal paper).
   The design is in [`docs/milestones/M192.md`](docs/milestones/M192.md).

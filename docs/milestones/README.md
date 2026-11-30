@@ -4,7 +4,7 @@ One file per milestone. A milestone's file is created the first time the milesto
 when it is planned, or, for an unplanned one, in the PR that builds it. `M152.md` holds M152 and its
 parts, M152.1 and M152.2. A group planned as
 one, such as M133–M136, has one file, `M133-M136.md`. The files whose names start with `G` are the
-public-release milestones. G6 is still open, so it is in `PROGRESS.md` and has no file yet.
+public-release milestones.
 
 A file has up to two parts:
 

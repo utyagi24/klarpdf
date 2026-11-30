@@ -2,18 +2,9 @@
 
 ## About this file
 
-This file shows where the project stands. It is written for the owner and for AI agents working on
-the project. An agent starts each session knowing nothing of earlier ones, so it reads this file to
-learn what is done, what is open, and what waits for the owner's decision.
-
-It has four sections:
-
-1. **Current release**: the notes for the version that shipped last. At the next release they move
-   to [`docs/releases.md`](docs/releases.md).
-2. **Roadmap items**: every roadmap, newest first, each with its status.
-3. **1.0 release readiness**: what still has to happen before version 1.0.
-4. **Open follow-ups**: questions that still wait for a decision. Closed ones are in
-   [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md).
+This file shows where the project stands: what is done, what is open, and what waits for the
+owner's decision. It is written for the owner and for AI agents working on the project. An agent
+starts each session knowing nothing of earlier ones, so it reads this file to catch up.
 
 Each milestone's design and record is in its own file in [`docs/milestones/`](docs/milestones/).
 The design that holds across milestones is in `PLAN.md`. Bugs are GitHub issues. How to update this
@@ -62,9 +53,6 @@ no `print` in `klarpdf/`, Python 3.11 syntax everywhere, and a reason on every s
 test removed what only the tests used, among it a view rotation no release ever let a user reach.
 No behaviour a user could reach changed; the owner hand-checked M169.
 
-**1.0 is still deliberately not taken**: the clean-machine install and the flaky
-`test_single_instance` remain (§1.0 release readiness, below).
-
 3,261 headless tests green on Windows (9 expected skips under PowerShell — see `RELEASE.md` §3).
 
 **Verified at release (2026-11-09).** The draft's four checksums match, `install.py` and the `.mcpb`
@@ -88,138 +76,114 @@ in this form:
 
 `### <date planned> · <milestones> · <title> · <status>`
 
-- **The date** is the day the roadmap was planned. A milestone built without a plan has a heading of
-  its own, dated the day it was first written down, which is usually the day it was built.
-- **The status** is one of four:
-  - **Done**: every milestone in it is merged.
+- **The date** is the day the roadmap was planned. A milestone built without a plan has a roadmap of
+  its own, dated the day it was first written down.
+- **The status** is one of four, and no others:
+  - **Not started**: planned, and nothing merged yet.
   - **In progress**: some of its work is merged, and some is not.
-  - **Not started**: planned, and nothing merged yet. The text says if it waits for other work.
+  - **Done**: all of it is merged.
   - **Put off**: the owner chose to postpone it.
 
   When a roadmap's milestones differ, the heading says so after the status, as in
   "Done · M142 put off".
 - **The order** is newest first.
-- **Inside a roadmap**, each open milestone has one line that starts with its number and its status,
-  such as `- **M179** · Not started · …`. Finished milestones are listed on its `Done:` line, each
-  linked to its file.
+- **Inside a roadmap of several milestones**, each one not yet done has a line that starts with its
+  number and its status, such as `- **M189** · Not started · …`. A roadmap of one milestone has no
+  such line, because its heading says the same. The milestones that are done are on the `Done:`
+  line, each linked to its file.
 
-To list every roadmap with its status in one step: `grep '^### ' PROGRESS.md`.
+To list every roadmap with its status: `grep '^### ' PROGRESS.md`. To list everything not yet done:
+`grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
 ### 2026-11-28 · M192 · A signature image stored at the size it prints · Not started
 
-**Planned 2026-11-28**, from the owner's answer to an open follow-up found in M188: store a
-signature image smaller, at a size chosen for printing on A4, Letter and Legal paper. The design,
-the measurements, the owner's decisions and the options not chosen are in
-[`docs/milestones/M192.md`](docs/milestones/M192.md), and are **not restated here**. One PR. It
-does not depend on M189 or M190. It comes after M191, which fixes the colour of a signature's soft
-edges: both change the same drawing code, and M192 checks that soft edges come out as before.
-Planned as M191, renumbered M192 on 2026-11-28 when the owner put the #477 fix first.
+A placed image is stored at 600 pixels per inch of its size on the page, never larger than the
+image itself. A 12-megapixel photo signature makes the saved file several times smaller, and editing
+a page with several of them quicker. *The engine's image drawing, which the app uses and the bridge
+does not reach.*
 
-- **M192** · Not started · **Store a signature image at the size it prints** — a placed image is stored at 600
-  pixels per inch of its size on the page, never larger than the image itself. A 12-megapixel
-  photo signature makes the saved file several times smaller, and editing a page with several of
-  them quicker. *The engine's image drawing, which the app uses and the bridge does not reach.*
+From the owner's answer to a follow-up found in M188. It comes after M191, because both change the
+same drawing code, and M192 checks that soft edges come out as before. It does not depend on M189 or
+M190. Planned as M191, and renumbered on 2026-11-28 when the owner chose to fix #477 first. Design:
+[`docs/milestones/M192.md`](docs/milestones/M192.md).
 
 ### 2026-11-28 · M191 · A signature's soft edges keep their colour · Done
-
-**Planned 2026-11-28**, from [#477](https://github.com/utyagi24/klarpdf/issues/477) and the worse
-case the owner found while reproducing it. The design is in
-[`docs/milestones/M191.md`](docs/milestones/M191.md), and is **not restated here**. One PR. The
-owner chose to build it first: before M189 and M190, and before M192, which changes the same
-drawing code.
 
 Done: [M191](docs/milestones/M191.md).
 
 ### 2026-11-28 · M189–M190 · Editing and saving signatures and stamps · Not started
 
-**Planned 2026-11-28**, from two of the owner's requests: to change a placed signature without
-deleting it and starting over, and to save signatures and stamps under names. The designs, the
-owner's decisions, the questions still open and the options not chosen are in
-[`docs/milestones/M189.md`](docs/milestones/M189.md) and
-[`docs/milestones/M190.md`](docs/milestones/M190.md), and are **not restated here**. One PR for
-each. M189 comes first, because it is smaller.
+From two of the owner's requests. M189 comes first, because it is smaller. The designs and the
+questions still open: [`docs/milestones/M189.md`](docs/milestones/M189.md) and
+[`docs/milestones/M190.md`](docs/milestones/M190.md).
 
-- **M189** · Not started · **Edit a placed signature or stamp** — double-click it, or right-click and choose
-  Edit…, and its window opens on the mark. OK changes the mark where it is, in one undo step.
-  *App only.*
-- **M190** · Not started · **Saved signatures and stamps, under names you choose** — Save as… in the Signature
-  / Image window and in the Stamp window. Saved entries are listed by name in those windows and
-  stay until deleted. A saved signature keeps its own copy of the image. *App only.*
+- **M189** · Not started · **Edit a placed signature or stamp** — double-click it, or right-click
+  and choose Edit…, and its window opens on the mark. OK changes the mark where it is, in one undo
+  step. *App only.*
+- **M190** · Not started · **Saved signatures and stamps, under names you choose** — Save as… in the
+  Signature / Image window and in the Stamp window. Saved entries are listed by name in those
+  windows and stay until deleted. A saved signature keeps its own copy of the image. *App only.*
 
 ### 2026-11-27 · M188 · The ink colour of a signature image · Done
-
-**Planned 2026-11-27**, from the owner's request to change the ink colour of a signature image after
-removing its background. The design, the measurements, the owner's decisions and the options not
-chosen are in [`docs/milestones/M188.md`](docs/milestones/M188.md), and are **not restated here**.
-One PR.
 
 Done: [M188](docs/milestones/M188.md).
 
 ### 2026-11-25 · M187 · The bridge offers skills, as a trial · Not started
 
-**Planned 2026-11-25**, from the owner's question: what is "Skills over MCP", and could it help the
-bridge? What a skill is, which clients support it, the four parts, the order and what was rejected
-are in [`docs/milestones/M187.md`](docs/milestones/M187.md), and are **not restated here**. One PR
-per part. M187.1 waits for a release of the MCP library with skills support. M187.2 needs M179.
+Four parts, one PR each: update the MCP library to the first release with skills support; serve one
+skill, on reading a long PDF without wasting steps; try it by hand in Claude Code and record whether
+Claude loads and follows it; and, only if it does, a second skill on making several edits in one
+call. *Bridge only.*
 
-- **M187** · Not started · **The bridge offers skills, as a trial** — four parts: update the MCP library to
-  the first release with skills support; serve one skill, on reading a long PDF without wasting
-  steps; try it by hand in Claude Code and record whether Claude loads and follows it; and, only if
-  it does, a second skill on making several edits in one call. *Bridge only.*
+From the owner's question: what is "Skills over MCP", and could it help the bridge? M187.1 waits for
+a release of the MCP library with skills support. M187.2 needs M179. Design:
+[`docs/milestones/M187.md`](docs/milestones/M187.md).
 
 ### 2026-11-25 · M186 · Files as tabs in one window · Not started
 
-**Planned 2026-11-25**, from the owner's request to open several files in one window. The design,
-the measurements, the owner's decisions and the options not chosen are in
-[`docs/milestones/M186.md`](docs/milestones/M186.md), and are **not restated here**. Four parts, one
-PR each, built in order.
+Four parts, one PR each, built in order: an outer window around today's window, with nothing changed
+on screen; KlarPDF's own title bar, with the file's tab in place of its name; several tabs in one
+window, with a double-click in File Explorer opening a new tab in the front window; and pulling a
+tab out into its own window and putting it back. Each tab keeps its own menus and toolbars. *App
+only.*
 
-- **M186** · Not started · **Files as tabs in one window** — four parts: an outer window around today's window,
-  with nothing changed on screen; KlarPDF's own title bar, with the file's tab in place of its name;
-  several tabs in one window, with a double-click in File Explorer opening a new tab in the front
-  window; and pulling a tab out into its own window and putting it back. Each tab keeps its own
-  menus and toolbars. *App only.*
+From the owner's request. Design: [`docs/milestones/M186.md`](docs/milestones/M186.md).
 
 ### 2026-11-24 · M182–M185 · OCR, and correcting what it reads · Not started
 
-**Planned 2026-11-24**, from the owner's question: should the app and the bridge read scanned
-pages? The measurements, the owner's decisions and the questions left for each milestone are in
-[`docs/milestones/M182-M185.md`](docs/milestones/M182-M185.md), and are **not restated here**. One
-PR per milestone. Build in number order.
+From the owner's question: should the app and the bridge read scanned pages? Build in number order.
+The measurements, the owner's decisions and the questions left for each milestone:
+[`docs/milestones/M182-M185.md`](docs/milestones/M182-M185.md).
 
-- **M182** · Not started · **Read a scan's words** — the engine reads a page's words with OCR, each with its
-  box, and a bridge tool returns them without writing a file. While the English file is not
+- **M182** · Not started · **Read a scan's words** — the engine reads a page's words with OCR, each
+  with its box, and a bridge tool returns them without writing a file. While the English file is not
   chosen, the caller picks one from a folder. *Core and bridge.*
-- **M183** · Not started · **Make a searchable copy, with corrections** — write the words as hidden text to a
-  new file, from OCR or from a caller's corrections. *Core and bridge.*
-- **M184** · Not started · **"Make Searchable" in the app** — read the pages that have no text, with progress
-  and a cancel button. *App.*
-- **M185** · Not started · **Correct words in the app** — retype a word, add one the OCR missed, delete junk.
-  *App.*
+- **M183** · Not started · **Make a searchable copy, with corrections** — write the words as hidden
+  text to a new file, from OCR or from a caller's corrections. *Core and bridge.*
+- **M184** · Not started · **"Make Searchable" in the app** — read the pages that have no text, with
+  progress and a cancel button. *App.*
+- **M185** · Not started · **Correct words in the app** — retype a word, add one the OCR missed,
+  delete junk. *App.*
 
 ### 2026-11-23 · M181 · Several edits to one document in one call · Not started
 
-**Planned 2026-11-23**, from the owner's question: how can a caller make several edits without
-leaving a file behind after each one? The design, the owner's decisions and what was rejected are in
-[`docs/milestones/M181.md`](docs/milestones/M181.md), and are **not restated here**. One PR. Build
-in number order, after M179 and M180. Only M179 must come first.
+A new write tool takes a list of steps and writes one file. Each step is a call to `fill_form`,
+`annotate`, `redact_text`, `redact_regions`, `set_outline`, `rotate` or `flatten`. No step may delete
+or reorder pages. *Bridge only.*
 
-- **M181** · Not started · **Several edits to one document in one call** — a new write tool takes a list of
-  steps and writes one file. Each step is a call to `fill_form`, `annotate`, `redact_text`,
-  `redact_regions`, `set_outline`, `rotate` or `flatten`. No step may delete or reorder pages.
-  *Bridge only.*
+From the owner's question: how can a caller make several edits without leaving a file behind after
+each one? Build it after M179 and M180. Only M179 has to come first. Design:
+[`docs/milestones/M181.md`](docs/milestones/M181.md).
 
 ### 2026-11-22 · M179 · The bridge's text in one folder · Not started
 
-**Planned 2026-11-22**, from the owner's review of the `annotate` tool's text. Every word the bridge
-shows agents and people about its tools comes from Markdown files in one folder, one file per tool.
-The decisions, the four parts, the order with M180 and what was rejected are in
-[`docs/milestones/M179.md`](docs/milestones/M179.md), and are **not restated here**. One PR per
-part. Build in number order, and all of it before M180.
+Every word the bridge shows agents and people about its tools comes from Markdown files in one
+folder, one file per tool. Four parts, one PR each: move each tool's description and reference into
+its file; move the text that is not about one tool; take Claude Desktop's text from the files; list
+each tool's parameters in its file. *Bridge only.*
 
-- **M179** · Not started · **All the bridge's text in one folder, one file per tool** — four parts: move each
-  tool's description and reference into its file; move the text that is not about one tool; take
-  Claude Desktop's text from the files; list each tool's parameters in its file. *Bridge only.*
+From the owner's review of the `annotate` tool's text. Build it before M180. Design:
+[`docs/milestones/M179.md`](docs/milestones/M179.md).
 
 ### 2026-11-20 · M178 · `annotate`'s description says how to search for a phrase · Done
 
@@ -227,16 +191,15 @@ Done: [M178](docs/milestones/M178.md).
 
 ### 2026-11-17 · M180 · The bridge's cost to every session · Not started
 
-**Planned 2026-11-17**, from the owner's question: how much context does the bridge take in a
-session that never works on a PDF? The measurements, the six parts, what was rejected and the
-owner's open questions are in [`docs/milestones/M180.md`](docs/milestones/M180.md), and are **not
-restated here**. One PR per part. Build in number order, after M179.
+The bridge takes less room in sessions that do not use it. Six parts, one PR each: measure what each
+client loads and pin the sizes; move "what survives a write" out of the instructions; remove the
+parameter titles, and decide whether to drop "or nothing" from optional parameters; shorter
+descriptions; say the cost in the install guides; and, only if a client needs it, a switch to offer
+fewer tools. *Bridge only.*
 
-- **M180** · Not started · **The bridge takes less room in sessions that do not use it** — six parts: measure
-  what each client loads and pin the sizes; move "what survives a write" out of the instructions;
-  remove the parameter titles, and decide whether to drop "or nothing" from optional parameters;
-  shorter descriptions; say the cost in the install guides; and, only
-  if a client needs it, a switch to offer fewer tools. *Bridge only.*
+From the owner's question: how much context does the bridge take in a session that never works on a
+PDF? Build it after M179. The measurements and the owner's open questions:
+[`docs/milestones/M180.md`](docs/milestones/M180.md).
 
 ### 2026-11-12 · M177 · A SHA256SUMS a user can check · Done
 
@@ -252,14 +215,8 @@ Done: [M175](docs/milestones/M175.md).
 
 ### 2026-11-08 · M167–M174 · Linting, dead code and type checking · Done
 
-**Planned 2026-11-08.** The owner answered the proposal's three questions the same day: no formatter
-for now, mypy for types, and `lint` and `typecheck` as required status checks. The strategy, the
-measurements, the rules for each surface, how the checks run in CI, and the decisions with their
-reasons are in `PLAN.md` §*Linting, dead code and type checking*, and are **not restated here**.
-Same conventions as the other roadmaps: one PR per milestone, or per part where a milestone has
-parts. Build in number order, except that M172 needs only M167.
-
-M174 was added to this roadmap on 2026-11-11.
+Design and the owner's decisions: `PLAN.md` §*Linting, dead code and type checking*. M174 was added
+on 2026-11-11.
 
 Done: [M167](docs/milestones/M167.md), [M168](docs/milestones/M168.md), [M169](docs/milestones/M169.md), [M170](docs/milestones/M170.md), [M171](docs/milestones/M171.md), [M172](docs/milestones/M172.md), [M172.1](docs/milestones/M172.md), [M172.2](docs/milestones/M172.md), [M173](docs/milestones/M173.md), [M173.1](docs/milestones/M173.md), [M173.2](docs/milestones/M173.md), [M174](docs/milestones/M174.md), [M174.1](docs/milestones/M174.md), [M174.2](docs/milestones/M174.md), [M174.3](docs/milestones/M174.md).
 
@@ -321,14 +278,9 @@ Done: [M153](docs/milestones/M153.md).
 
 ### 2026-09-19 · M149–M152 · The open issues · Done
 
-Grouping and order in `PLAN.md` §*The open issues, grouped* — **not restated here**. Every open
-GitHub issue except [#352](https://github.com/utyagi24/klarpdf/issues/352) and
-[#370](https://github.com/utyagi24/klarpdf/issues/370) (owner, 2026-09-19). Each milestone's
-diagnosis and design happen in the session that builds it, and its open questions are settled with
-the owner then. Same conventions: **one PR per milestone, or per part** where a milestone has parts;
-record it as done in its file on merge (`CLAUDE.md` §*Where things live*). Build in number order.
-
-Fixes for issues filed after this plan are listed under their own dates.
+Every GitHub issue open on 2026-09-19, except [#352](https://github.com/utyagi24/klarpdf/issues/352)
+and [#370](https://github.com/utyagi24/klarpdf/issues/370) (owner, 2026-09-19). Grouping and order:
+`PLAN.md` §*The open issues, grouped*. Fixes for issues filed later have roadmaps of their own.
 
 Done: [M149](docs/milestones/M149.md), [M150](docs/milestones/M150.md), [M150.1](docs/milestones/M150.md), [M150.2](docs/milestones/M150.md), [M151](docs/milestones/M151.md), [M152](docs/milestones/M152.md), [M152.1](docs/milestones/M152.md), [M152.2](docs/milestones/M152.md).
 
@@ -350,69 +302,18 @@ Done: [M143](docs/milestones/M143.md), [M143.1](docs/milestones/M143.md).
 
 ### 2026-09-07 · M138–M142, M145 and M148 · Document structure for agents · Done · M142 put off
 
-Design in `PLAN.md` §M138–M140 — **not restated here**. Same conventions: **one PR per milestone**,
-record it as done in its file on merge (`CLAUDE.md` §*Where things live*). Scoped **2026-09-07** from a session comparing the bridge against a
-competing multi-format document MCP server, and then against the owner's own three goals: structural information for agents when a PDF has no bookmarks; *enriching* PDFs by writing
-that structure back as real bookmarks; and a Markdown rendering. The third is **not** scheduled —
-it is carried in §Open follow-ups.
-
-The session's finding is what set the order. On the owner's `WH-1000XM6.pdf` — 146 pages, **zero
-bookmarks**, RC4-encrypted — the printed contents page is built from **591 named-destination link
-annotations**, and those links carry title, target page **and** indent-derived level. A throwaway
-script recovered **65 entries spanning pages 13–140** and wrote them with `set_toc`: encryption and
-permissions intact, **+14.7 KB appended** to a 2.7 MB file. So structure does not have to be
-inferred for a large class of documents — it is already in the file, and the bridge had no way to
-read it. **M138 + M139 + agent judgement is the shippable feature**; M140 is the fallback for what
-is left over.
-
-**Amended 2026-09-10, after M139 shipped. The build order is `M141 → M140 → M142`** — decided by
-the owner that day, and it is deliberately *not* numeric. Two findings moved it, one about value and
-one about correctness.
-
-**Value: "the fallback for what is left over" undersells M140.** The owner's question found the gap
-— a document with only high-level bookmarks, whose caller wants second-level ones inserted, is
-served by **nothing the bridge has**. `get_outline` gives the existing tree but not what is inside a
-section; `get_links` does not help, because a document that already ships bookmarks usually has no
-printed linked contents page; and `extract_text` returns plain strings with no weight, which is the
-one signal separating an unnumbered subheading from body text set at the same size (measured:
-Helvetica-Bold 10 pt against a 10 pt body reads identically through it). **Enrichment is the other
-half of M139, not a leftover.**
-
-**Correctness: M142 was scheduled ahead of a milestone it declares a dependency on.** Its own entry
-says *"Depends on M140 + M141"* and `PLAN.md` §M142 says it *"depends on M140 and M141 landing
-first"*, while it sat above M140 in this list. That sequence could not be executed as written, and
-it was the one unambiguous error here.
-
-**But M141 stays ahead of M140, and the first proposal to make the order numeric was wrong.** M140's
-`in_table` flag needs table detection, and M141 is where that machinery lands together with the
-decision M141 settles about how to call it (as rebuilt 2026-09-13: a drawn grid, or ruled and shaded
-rows, else a decline — `PLAN.md` §M141). Building M140 first would mean making that call independently and probably differently. The
-1→2 demotion of M140 encoded real engineering reasoning; only M142's placement did not. So M142
-moves to the end and nothing else does. Argument and measurements in `PLAN.md` §M140 → *Ordering*.
-
-**Amended 2026-09-17: the build order is `M141 → M140 → M145 → M142`.** The owner asked whether the
-bridge should also list a document's charts and tables with their titles. Measured and decided the
-same day: **no chart list**, because a PDF has no chart object and a prototype chart finder was
-wrong on half the chart pages it was checked on. **Table titles get fixed first (M145)**, because
-`get_tables` already titles every table but not reliably, and M142 prints what it returns. Both
-arguments are in `PLAN.md` §M145.
-
-**Amended 2026-09-18: M142 is deferred** (owner: *"I want to put off export to markdown for now"*).
-The roadmap ends at M145. M142's design and its prototype stand unchanged, and when it is picked up
-it still comes after M145, for the reason above.
+From a session that compared the bridge with another document MCP server, against the owner's three
+goals: structure an agent can use when a PDF has no bookmarks, writing that structure back as real
+bookmarks, and a Markdown rendering. Design: `PLAN.md` §M138–M140. The build order changed twice
+while it was built. The reasons are in [`docs/milestones/M140.md`](docs/milestones/M140.md)
+(*Ordering*) and [`docs/milestones/M145.md`](docs/milestones/M145.md).
 
 Done: [M138](docs/milestones/M138.md), [M138.1](docs/milestones/M138.md), [M138.2](docs/milestones/M138.md), [M138.3](docs/milestones/M138.md), [M138.4](docs/milestones/M138.md), [M138.5](docs/milestones/M138.md), [M139](docs/milestones/M139.md), [M139.1](docs/milestones/M139.md), [M140](docs/milestones/M140.md), [M141](docs/milestones/M141.md), [M145](docs/milestones/M145.md), [M148](docs/milestones/M148.md).
 
-- **M142** · Put off · **`extract_markdown`** — ***deferred by the owner, 2026-09-18; not scheduled.*** A Markdown rendering of a page range, built on M140 and M141
-  with **no new dependency**. Prototyped before being scheduled: headings by weight/size, ruled
-  tables exactly, and **multi-column reading order** all work; a partially-ruled financial table, a
-  structured side panel, a drop cap and justified single-word lines are the known holes. **Binding
-  rule: a table that cannot be reconstructed is emitted as-is with a note, never as a mangled grid**
-  — the third application of *report the uncertainty, never paper over it*, after M140's `in_table`
-  and M141's `continues_from`. A **separate tool**, not a `format` flag on `extract_text`, because
-  the cost differs by two orders of magnitude (~930 pages/s against 6.9). Depends on M140 + M141,
-  and on M145 (added 2026-09-17), so that it does not print a chart read as a table.
-  Design, and why `pymupdf4llm` is rejected, in `PLAN.md` §M142.
+- **M142** · Put off · **`extract_markdown`** — put off by the owner on 2026-09-18: *"I want to put
+  off export to markdown for now"*. A Markdown rendering of a page range, built on M140 and M141 with
+  no new dependency. When it is picked up, it comes after M145. Design and prototype:
+  [`docs/milestones/M142.md`](docs/milestones/M142.md).
 
 ### 2026-09-05 · M137 · The dev lock is compiled off Windows, and the runbook said otherwise · Done
 
@@ -420,12 +321,9 @@ Done: [M137](docs/milestones/M137.md).
 
 ### 2026-09-04 · M133–M136 · How the bridge is installed · Done
 
-**Scoped 2026-09-04** — a four-milestone sequence changing how the bridge is shipped, from the
-owner's question *"I am thinking of changing how we ship our MCP and how the end user can install/
-configure it easily."* Each milestone depends on the one before it. Every decision, every
-rejection and every measurement behind them is in
-`PLAN.md` §M133–M136 — **not restated here**. The headline: the install goes from nine commands to
-`python install.py`, or to `uvx --from klarpdf klarpdf-mcp` for anyone who already has `uv`.
+From the owner's question: *"I am thinking of changing how we ship our MCP and how the end user can
+install/configure it easily."* The install went from nine commands to `python install.py`, or to
+`uvx --from klarpdf klarpdf-mcp` for anyone who has `uv`. Design: `PLAN.md` §M133–M136.
 
 Done: [M133](docs/milestones/M133-M136.md), [M134](docs/milestones/M133-M136.md), [M135](docs/milestones/M133-M136.md), [M136](docs/milestones/M133-M136.md).
 
@@ -511,24 +409,13 @@ Done: [M113](docs/milestones/M113.md).
 
 ### 2026-08-21 · M112 · The bridge can edit an annotation, not only add one · Not started
 
-- **M112** · Not started · *(unplanned)* **The bridge can *edit* an annotation, not only add one** — owner-asked
-  2026-08-21, correcting an earlier framing in the same session. The app handles other tools' marks
-  **well**: M66 deletes a foreign annotation, M67 moves one with its appearance intact, M68 **adopts**
-  one on double-click into an ordinary editable KlarPDF mark, M90.4 shows its note — after which
-  recolouring, re-noting and merging all work. The gap is that the **bridge has none of it**: after
-  M101 an agent can read a colleague's marks and add beside them, and that is all. M101 scoped this
-  out correctly for that milestone, but an undated exclusion is how a decision becomes a permanent
-  gap. **Why it matters:** M101's review loop assumes the person reviews *in KlarPDF*, and reviewers
-  use whatever their employer installed — so a real round trip comes back carrying Acrobat or Edge
-  marks, against which the bridge can only stack. Adoption is the principled answer and already
-  exists. **Naming a mark is this milestone's hard part, and it is unsolved** — an earlier draft of
-  this entry said `fingerprint()` already provided one and scheduled it into the M101 fix PR;
-  measurement withdrew that. For our own marks the identifier **silently rebinds**: PyMuPDF names
-  annotations by *position* (`fitz-A0`, `fitz-A1`, …) and our marks are re-created from descriptors
-  on every save, so after one mark absorbs another, an id that meant one highlight resolves to a
-  different one — an edit sent to it hits the wrong mark with no error. Whether foreign marks carry
-  a better name is **unverified**: both corpus files checked turned out to have been annotated by
-  this app under its old codename. Design in `PLAN.md` §M112 — *WSL*
+A new bridge tool deletes a mark, recolours it, changes its note, and adopts another program's mark
+so that it becomes editable. The app can already do all of this (M66, M67, M68, M90.4). The bridge
+can only read such marks and add its own beside them. *Bridge, over functions the core already has.*
+
+The owner asked for it on 2026-08-21, without a roadmap. The unsolved part is how a caller names a
+mark. PyMuPDF names our own marks by their position, so after a save a name can point at a different
+mark. Design: [`docs/milestones/M112.md`](docs/milestones/M112.md).
 
 ### 2026-08-21 · M111 · The export paths never followed M93, and one of them reports a number it does not write · Done
 
@@ -625,24 +512,9 @@ Done: [M87](docs/milestones/M87.md), [M87.1](docs/milestones/M87.md), [M87.2](do
 
 Done: [M86](docs/milestones/M86.md), [M86.1](docs/milestones/M86.md), [M86.2](docs/milestones/M86.md).
 
-Two notes written on 2026-07-27, with this milestone's plan:
-
-- **Corner-case document analysis** (`PLAN.md` §The corner-case document) — `IAS_CaseStudy.pdf`,
-  owner-supplied: 75.6 MB, 18 pages of 1920×1080 pt, **no text layer**, 95 MB of embedded images.
-  Opens in **11.19 s**, of which **10.0 s is `fz_run_display_list`** — decoding imagery, not our
-  overhead. Corrects two planning assumptions: such documents are **decode-bound, so render cost is
-  flat across scale** (M83 costs them ~3× memory but no extra time — an earlier estimate of ~3× slower
-  was wrong), and **every distinct zoom re-decodes every visible page** (47–126 ms at the same zoom,
-  1976–4831 ms at a new one), which is the reported zoom lag.
-- **Deferred, with the condition to revisit** (`PLAN.md` §Deferred): **C** pixmap preview during the
-  gesture — only if M86 + M87.1 leave zoom sluggish; **independent of E**, and E would make C *more*
-  valuable, not redundant (owner correction). **D** quantised zoom ladder — argued against, recorded
-  so it isn't re-proposed as a free win. **E** background rendering — the only item that answers "the
-  app must not appear blocked on a heavy document"; all rendering is synchronous today (verified: zero
-  threading in the codebase). Owner call was **F now, E only if still needed after M86 + M87.1** — and the
-  corner-case measurement above **has met that gate**: 1–3 s per page per new zoom is irreducible
-  decode work, so A/B/F reduce how often we pay it but only E stops the freeze. Now a scheduling
-  question, not a justification one.
+Two notes were written with this plan, and both are in `PLAN.md`: what the corner-case document
+`IAS_CaseStudy.pdf` showed about the cost of zooming (§*The corner-case document*), and items C, D
+and E, put off with the condition for each (§*Deferred*). Item E was built later, as M152.2.
 
 ### 2026-07-27 · M85 · Current-page tracking is wrong for short pages · Done
 
@@ -670,49 +542,35 @@ Done: [M80](docs/milestones/M80.md).
 
 ### 2026-07-22 · M71–M79 · GUI tranche R6, "Simplify & Read" · Done
 
-Added to the GUI feature tranche (R1–R5, below) on 2026-07-22, from the macOS-Preview UI comparison
-session. Spec and the decided-against list: `PLAN.md` §GUI feature roadmap → R6. Shipped in v0.16.1.
+From the session that compared the app with macOS Preview, and added to the R1–R5 tranche below.
+Spec and what was decided against: `PLAN.md` §GUI feature roadmap → R6. Shipped in v0.16.1.
 
 Done: [M71](docs/milestones/M71.md), [M71.1](docs/milestones/M71.md), [M72](docs/milestones/M72.md), [M73](docs/milestones/M73.md), [M74](docs/milestones/M74.md), [M75](docs/milestones/M75.md), [M75.1](docs/milestones/M75.md), [M76](docs/milestones/M76.md), [M76.1](docs/milestones/M76.md), [M76.2](docs/milestones/M76.md), [M77](docs/milestones/M77.md), [M77.1](docs/milestones/M77.md), [M78](docs/milestones/M78.md), [M78.1](docs/milestones/M78.md), [M78.2](docs/milestones/M78.md), [M78.3](docs/milestones/M78.md), [M78.4](docs/milestones/M78.md), [M78.5](docs/milestones/M78.md), [M78.6](docs/milestones/M78.md), [M78.7](docs/milestones/M78.md), [M78.8](docs/milestones/M78.md), [M79](docs/milestones/M79.md), [M79.1](docs/milestones/M79.md), [M79.2](docs/milestones/M79.md), [M79.3](docs/milestones/M79.md).
 
 Also done in R6, without a milestone number:
 
-- **Dashed stroke style** (owner request while testing R6; extends M74's "line ends as style").
-  `Line` / `Shape` / `InkStroke` gain a `dashed` bool: PyMuPDF bakes it as a PDF `/BS /D` border on
-  line/square/circle/ink and reads it back on reopen, so the solid/dashed choice round-trips with no
-  extra model state (the array is re-derived from the width at bake, scaled so a thick line dashes
-  boldly). The style picker's **"Width" sub-menu becomes "Line Style"** — the three thicknesses plus
-  a Solid/Dashed radio group (independent groups); `_drawn_pen` dashes the preview to match the bake;
-  draw + restyle-in-place carry it like colour. **Trap fixed**: PyMuPDF silently writes no `/D` for
-  *float* dash values, so `_dash_array` returns ints (the round-trip test catches it). Both renders
-  verified to match (overlay + baked PDF). — *Windows (headless + offscreen GUI)* — 16 new tests,
-  1178 green ([#169](https://github.com/utyagi24/klarpdf/pull/169))
+- **Dashed lines** ([#169](https://github.com/utyagi24/klarpdf/pull/169)). Lines, shapes and ink can
+  be drawn dashed, and stay dashed when the file is reopened. The style menu's "Width" became "Line
+  Style", with the three widths and a choice of Solid or Dashed.
 
 <a id="gui-feature-tranche-r1-r5"></a>
 
 ### 2026-07-18 · M45–M70 · GUI feature tranche R1–R5 · Done
 
-Spec, per-milestone scope, and the binding **design budgets** (UI / lightness / honesty) in
-`PLAN.md` §GUI feature roadmap. Owner-decided **2026-07-18** (23 features approved; radio-button
-groups rejected → §Future enhancements); **R6 added 2026-07-22** from the macOS-Preview UI
-comparison session (spec + the decided-against list in `PLAN.md` §GUI feature roadmap → R6). Same
-conventions: **one PR per milestone**;
-⭐ = keystone. **Zero new dependencies** across the tranche. Versions provisional
-(v0.12.0 → v0.16.0 if the MCP bridge ships v0.11.0 first; assigned at tag time). (**R#** = release —
-**G#** already belongs to the Public-Release Readiness milestones below.)
+Spec, each milestone's scope and the design budgets: `PLAN.md` §GUI feature roadmap. The owner
+approved 23 features on 2026-07-18 and rejected radio-button groups (`PLAN.md` §Future
+enhancements). The tranche added no dependencies. **R1** to **R5** are its five releases.
 
-**R1 — "Navigate & Polish"** (prov. v0.12.0)
+**R1 — "Navigate & Polish"**
 
 Done: [M45](docs/milestones/M45.md), [M46](docs/milestones/M46.md), [M47](docs/milestones/M47.md), [M48](docs/milestones/M48.md), [M49](docs/milestones/M49.md), [M50](docs/milestones/M50.md).
 
 Also done in R1, without a milestone number:
 
-- **R1 polish — the Tools menu** ([#123](https://github.com/utyagi24/klarpdf/pull/123); owner-decided during the stack review): the tranche's one
-  budgeted top-level menu (`PLAN.md` §Design budgets) lands with the tools it was reserved for —
-  Select/Grab and the armed one-shots (Text Box · Highlight · Redact ×2 · Crop + Remove Crop) move
-  out of View into **Tools**; **Rotate Left/Right moves to Edit** beside the other page operations
-  (it is a real, saved edit — the View placement implied a view-only spin). Shortcuts and the
-  toolbar are unchanged; R3's Markup/Draw and R4's Stamp land straight into Tools.
+- **The Tools menu** ([#123](https://github.com/utyagi24/klarpdf/pull/123)). Select, Grab and the
+  one-shot tools (Text Box, Highlight, the two Redact tools, Crop and Remove Crop) moved from View to
+  a new Tools menu. Rotate Left and Rotate Right moved to Edit, beside the other page operations.
+  Shortcuts and the toolbar did not change.
 
 **R2 — "Document Hygiene"**
 
@@ -726,70 +584,26 @@ Done: [M56](docs/milestones/M56.md), [M57](docs/milestones/M57.md), [M58](docs/m
 
 Done: [M61](docs/milestones/M61.md), [M62](docs/milestones/M62.md), [M63](docs/milestones/M63.md), [M63.1](docs/milestones/M63.md), [M63.2](docs/milestones/M63.md), [M64](docs/milestones/M64.md).
 
-Skipped: ~~**M65** Verify + release → tag~~ — **skipped by owner call (2026-07-20)**; R4's features
-ship with the next published release. Work continues at **R5 (M66)**.
+M65, R4's release step, was not built: the owner chose on 2026-07-20 to ship R4's features with
+the next release.
 
 **R5 — "Foreign Annotations & Form Fields"**
 
 Done: [M66](docs/milestones/M66.md), [M67](docs/milestones/M67.md), [M68](docs/milestones/M68.md), [M69](docs/milestones/M69.md), [M69.1](docs/milestones/M69.md), [M69.2](docs/milestones/M69.md), [M69.3](docs/milestones/M69.md), [M69.4](docs/milestones/M69.md), [M69.5](docs/milestones/M69.md), [M69.6](docs/milestones/M69.md), [M69.7](docs/milestones/M69.md), [M69.8](docs/milestones/M69.md), [M69.9](docs/milestones/M69.md), [M69.10](docs/milestones/M69.md), [M69.11](docs/milestones/M69.md), [M69.12](docs/milestones/M69.md), [M69.13](docs/milestones/M69.md), [M69.14](docs/milestones/M69.md), [M69.15](docs/milestones/M69.md), [M69.16](docs/milestones/M69.md), [M70](docs/milestones/M70.md).
 
-### 2026-06-28 · G1–G8 · Public-release readiness: go open source under AGPL-3.0 · In progress
+### 2026-06-28 · G1–G8 · Public-release readiness: go open source under AGPL-3.0 · Done
 
-**The repo is public** as of **2026-07-17**, as an `AGPL-3.0-or-later` project — the flip (G8) is done.
-**G1–G5, G7 and G8 are complete, and so is `G6 Part 2` (enrol in GitHub Sponsors, 2026-09-24).**
-All that is left is to confirm the repository page shows its Sponsor button, and nothing depends
-on it. Independent of the v0.11.0 MCP roadmap — this track landed first. Full
-execution detail in `PLAN.md` §Public-release readiness (plan introduced in
-[#83](https://github.com/utyagi24/pdfproj/pull/83)). **One PR per item**; record it as done in its file on merge (`CLAUDE.md` §*Where things live*). Steps were ordered — **G1 ran first, while the repo was still private**, and the
-flip itself was a manual GitHub action, not a PR. The pre-public hygiene scan was clean (no secrets in
-tree or history; `.gitignore` excludes build artifacts/wheels/`report.json`; CI uses `${{ secrets.* }}`).
+The repository went public on 2026-07-17, under `AGPL-3.0-or-later` (G8). The donation link works:
+the owner confirmed it on 2026-11-29 (G6). Design: `PLAN.md` §Public-release readiness.
 
-Done: [G1](docs/milestones/G1.md), [G2](docs/milestones/G2.md), [G3](docs/milestones/G3.md), [G4](docs/milestones/G4.md), [G5](docs/milestones/G5.md), [G5.1](docs/milestones/G5.md), [G7](docs/milestones/G7.md), [G8](docs/milestones/G8.md).
-
-- **G6** · In progress · Donations — repo + product — let users support the project. **Platform: GitHub Sponsors**
-  (decision gate closed) — same host as the source link, so supporting the project introduces no
-  third-party domain into the app or the repo. Open-source + donations is fully AGPL-compatible.
-  - Done: **Part 1 — the code** — `.github/FUNDING.yml` (`github: utyagi24`); README **Support** section
-    + Sponsor badge; **Help ▸ Donate…** (extends the G4 Help menu, grouped with *View Source* — the
-    separator splits "opens a dialog" from "hands a URL to the browser") + an About-dialog link, both
-    via `QDesktopServices.openUrl` on **user click only, so the offline / no-telemetry guarantee holds**
-    (the app opens no socket itself). A test asserts `FUNDING.yml` and `ui/about.py` name the *same*
-    account — see the trap below. — *WSL + WSLg* — [#107](https://github.com/utyagi24/klarpdf/pull/107)
-  - Done: **Part 2 — enrol the account in GitHub Sponsors (manual; the actual gate)** — Stripe +
-    identity + GitHub review, so it takes **days**, not minutes: start it early. Verify with
-    `gh api graphql -f query='{user(login:"utyagi24"){hasSponsorsListing}}'` → currently **`false`**.
-    **The trap:** `https://github.com/sponsors/utyagi24` does **not** 404 without a listing — GitHub
-    silently **redirects it to the plain profile page**, so a dead Donate link is indistinguishable
-    from a working one, in the app and in CI. Nothing automated can catch this; hence the one-time
-    gate in `RELEASE.md` §3, to be checked before the first release that ships the menu item.
-    **This is now the only thing standing between the project and a finished public-release track**
-    (G1–G5, G7, G8 all done). Two consequences of that ordering, both live today:
-    - the in-app **Help ▸ Donate…** and About link **already shipped** in v0.10.0, so they currently
-      lead to a silent redirect to the plain profile — harmless, but wrong;
-    - the repo **Sponsor button** (the check moved here from G8) needs the repo public — ✅ since
-      2026-07-17 — *and* the listing. So the listing is now the sole remaining blocker for it.
-    Verify both once enrolled: `hasSponsorsListing` → `true`, and the Sponsor button renders on the
-    repo page. — *GitHub account*
-    **Enrolled** (owner, 2026-09-24). `hasSponsorsListing` is now `true`, the listing is public, and
-    `https://github.com/sponsors/utyagi24` answers 200 with no redirect, so the in-app link works.
-    **The Sponsor button is not confirmed yet.** The repository page as GitHub served it on
-    2026-09-24 had no Sponsor button, only the README's own links. GitHub may add the button after
-    the page loads, so the owner confirms it on the page. If it is missing, it is the repository's
-    *Sponsorships* setting (Settings ▸ General ▸ Features).
+Done: [G1](docs/milestones/G1.md), [G2](docs/milestones/G2.md), [G3](docs/milestones/G3.md), [G4](docs/milestones/G4.md), [G5](docs/milestones/G5.md), [G5.1](docs/milestones/G5.md), [G6](docs/milestones/G6.md), [G7](docs/milestones/G7.md), [G8](docs/milestones/G8.md).
 
 ### 2026-06-22 · M38.5 and M39–M44 · The MCP / Agent Bridge · Done
 
-Spec + architecture in `PLAN.md` §MCP / Agent Bridge roadmap. Same conventions: **one PR per
-milestone**, record it as done in its file on merge (`CLAUDE.md` §*Where things live*). ⭐ marks the keystone (GUI-free, fully headless-testable).
-A new MCP server surface (`klarpdf/mcp_bridge/` package) that reuses the GUI-free `klarpdf/model/` core **without PySide6**
-and ships as a separate optional component — the `klarpdf-setup-x64.exe` audit surface is untouched.
-
-**Scheduled 2026-08-12** after a premise review (the roadmap was written 2026-06-22 and sat while
-R1–R6 shipped). The eight decisions it settled, and the premises that died with it, are in
-`PLAN.md` §MCP / Agent Bridge roadmap → Revision note (2026-08-12) — **not restated here**. Two
-status facts that belong here: the reserved **v0.11.0 is spent** (v0.12.0 → v0.17.1 shipped past it),
-so M44 assigns a version at tag time; and the bridge goes **before** the three remaining 1.0 gate
-items, which are independent of it.
+A new MCP server, `klarpdf/mcp_bridge/`, that reuses the core without PySide6 and ships apart from
+the Windows installer. Spec and architecture: `PLAN.md` §MCP / Agent Bridge roadmap. It was written
+on 2026-06-22 and scheduled on 2026-08-12, after a review of its premises. That review's eight
+decisions are in the same section, under *Revision note (2026-08-12)*.
 
 Done: [M38.5](docs/milestones/M38.md), [M39](docs/milestones/M39.md), [M40](docs/milestones/M40.md), [M41](docs/milestones/M41.md), [M42](docs/milestones/M42.md), [M43](docs/milestones/M43.md), [M43.1](docs/milestones/M43.md), [M43.2](docs/milestones/M43.md), [M43.3](docs/milestones/M43.md), [M44](docs/milestones/M44.md).
 
@@ -851,7 +665,6 @@ Done: [M10](docs/milestones/M10.md), [M11](docs/milestones/M11.md), [M12](docs/m
 ### 2026-06-15 · M0–M9 · v0.1.0, the first build · Done
 
 The original build order: `PLAN.md` §Build order and §Execution.
-⭐ M1 is the keystone — most correctness risk, GUI-free, fully testable in WSL/CI.
 
 Done: [M0](docs/milestones/M0.md), [M1](docs/milestones/M1.md), [M2](docs/milestones/M2.md), [M3](docs/milestones/M3.md), [M4](docs/milestones/M4.md), [M5](docs/milestones/M5.md), [M6](docs/milestones/M6.md), [M7](docs/milestones/M7.md), [M8](docs/milestones/M8.md), [M9](docs/milestones/M9.md).
 
@@ -859,72 +672,34 @@ Done: [M0](docs/milestones/M0.md), [M1](docs/milestones/M1.md), [M2](docs/milest
 
 ## 1.0 release readiness
 
-**Toward 1.0 (owner call, 2026-08-01).** The feature roadmap is complete, and **1.0 was deliberately
-not taken here**: on a public repo it is a claim about readiness for *other people*, and what remains
-open is almost entirely in that category. The gate, all small and all concrete:
+The owner chose on 2026-08-01 not to call a release 1.0 yet. On a public repo, 1.0 is a claim that
+the app is ready for other people, and the items below are what that claim still needs.
 
-- Not started: **Clean-machine install** — the one deferred M9 item: `klarpdf-setup-x64.exe` on Windows with
-  **no Python and networking disabled**. It is the first thing a stranger does and has never been
-  watched. (Win10 Home has no Sandbox → VirtualBox / spare machine / fresh local user.)
-- Done: **The Donate link points at a Sponsors listing that does not exist** — and it *redirects*
-  rather than 404s, so no test can catch it. A dead link inside the app. **Fixed** (owner,
-  2026-09-24): the account now has a public Sponsors listing, so the app's link lands on it.
-  Checked the same day: `hasSponsorsListing` is `true`, and `https://github.com/sponsors/utyagi24`
-  answers 200 with no redirect. Nothing in the app changed (G6 Part 2).
-- Taken off the list (owner, 2026-11-14): **One known flaky test** (`test_single_instance`) — down from two. **Re-measured
-  2026-08-12 and the stakes were overstated:** both were only ever seen on *local Windows* runs,
-  while the required `pytest` check runs on `ubuntu-latest` — and across 200 recorded `test.yml` runs
-  neither has failed it (191 green; all 9 failures trace to the 2026-07-29 widget-leak episode, the
-  2026-07-25 reading-bar PR, and the workflow's own first run). So this is a release-prep annoyance,
-  not the merge blocker described. Split accordingly: **the save path's `os.replace` was fixed in
-  M38.5** ([#239](https://github.com/utyagi24/klarpdf/pull/239)); **`test_single_instance` is
-  left alone** — one failure, never reproduced, no fix plan, nothing actionable to write.
-  **Correction, 2026-08-28: "one known flaky test" was wrong, and the word doing the damage was
-  *known*.** Preparing the v0.18.0 release surfaced a second, unrecorded one — `test_atomic_replace.py`
-  failing **4 runs in 20**, in two different tests, with the reported one moving between runs. It had
-  presumably been failing at that rate for a while and was absorbed as noise, because a re-run cleared
-  it. Fixed as **M130**; the inventory is honest again. The lesson is about the *counting*, not the
-  bug: a flake that a re-run hides is not observed, so "we have one" only ever meant "we have written
-  one down." `test_single_instance` remains the sole item here. **2026-09-19: a second one, seen on
-  CI** — `test_incremental_save.py::test_saving_twice_from_one_model_does_not_stack_revisions`, once on
-  the `windows` job (§Open follow-ups).
-  **Taken off the 1.0 list** (owner, 2026-11-14). It has not been seen to fail since the one local
-  failure written down on 2026-07-09. CI runs it on Linux and on Windows. Since the `windows` job
-  started on 2026-08-27, 14 of 385 CI runs failed, and none of them failed on this test. Logs from
-  before mid-August have expired, so the July failures could not be checked again. The second
-  flaky test was fixed on 2026-09-20. A new failure of either goes to GitHub Issues.
-- Done: **Item E — background rendering** (`PLAN.md` §Deferred): 1–3 s of frozen UI per page per zoom
-  on image-heavy documents. Its gate is already met; this is scheduling, not justification. **Scheduled as
-  M152.2** (2026-09-19). Revised 2026-09-24: M152.2 now draws slow pages in pieces on the window's
-  thread, not off it. The owner's call (2026-09-24): M152.2 is recorded as a potential fix for
-  Item E. **M152.2 merged** ([#387](https://github.com/utyagi24/klarpdf/pull/387), 2026-09-24).
-  **Done** (owner, 2026-09-24: *"I am happy with the fix and so lets use #389 to call Item E as
-  done"*). M152 closes it: a slow page no longer freezes the window, because it is drawn in pieces
-  on the window's own thread rather than off it, as E first proposed. Two pauses remain, accepted
-  with it (`PLAN.md` §M152, *M152.2 as built*, *Its limits*). A page no bigger than the window is
-  drawn whole the first time it is met: 0.6–1.7 s on the NADA cover. And a page's photos are
-  unpacked in one step the first time at a new level of detail: 2.3 s on `IAS_CaseStudy.pdf`
-  page 6. If either ever needs removing, the helper program from M152's plan is the fallback.
-- Put off: **Code signing** stays deferred (needs a certificate) — it is the one gate item that may never be
-  purchasable, so it is explicitly *not* a blocker for 1.0.
+- Not started: **Clean-machine install** — the one deferred M9 item: `klarpdf-setup-x64.exe` on
+  Windows with **no Python and networking disabled**. It is the first thing a stranger does and has
+  never been watched. (Win10 Home has no Sandbox → VirtualBox / spare machine / fresh local user.)
+- Done (owner, 2026-09-24): **The Donate link led to the plain profile page, not to a Sponsors
+  listing.** The account now has a public Sponsors listing, so the app's link lands on it ([`docs/milestones/G6.md`](docs/milestones/G6.md)).
+- Done (owner, 2026-09-24): **Item E — background rendering** (`PLAN.md` §Deferred). A slow page no
+  longer freezes the window: M152.2 draws it in pieces on the window's own thread. Two pauses
+  remain, accepted with it ([`docs/milestones/M152.md`](docs/milestones/M152.md), *M152.2 as built*,
+  *Its limits*).
+- Put off: **Code signing** (needs a certificate). It may never be bought, so it does not block 1.0.
+
+The flaky test `test_single_instance` was taken off this list by the owner on 2026-11-14. It has not
+failed since one local failure on 2026-07-09, and CI runs it on Linux and on Windows. A new failure
+of it goes to GitHub Issues. How a second flaky test went unnoticed until 2026-08-28:
+[`docs/milestones/M130.md`](docs/milestones/M130.md).
 
 ---
 
 ## Open follow-ups
 
-Carried items — none block work.
-
-**Scope, since 2026-08-25:** this section holds what still needs a **decision** — deferred design
-questions and trade-offs measured but not settled. A known defect in the
-released build or in the code on `main` that is unambiguous and readily reproducible goes to
-[**GitHub Issues**](https://github.com/utyagi24/klarpdf/issues) instead, where it can be closed by
-the PR that fixes it. See `CLAUDE.md` §How we work for the split and why. Items already carried here
-were not migrated wholesale: each is listed because a decision is outstanding, which is what keeps
-it on this side of the line.
-
-**Closed follow-ups** are in [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md): those decided,
-rejected, fixed, or turned into a milestone or an issue, each with its reason. When a follow-up here
-closes, move it there. Search that file before raising a question again.
+Questions that still wait for a decision. None of them blocks work. A reproducible defect goes to
+[GitHub Issues](https://github.com/utyagi24/klarpdf/issues) instead (`CLAUDE.md` §How we work). When
+a follow-up here closes, move it to the top of
+[`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
+raising a question again.
 
 - **A comment points at a follow-up that is gone** (noticed 2026-11-29, while splitting this
   section). `klarpdf/model/content_marks.py` says *"See PROGRESS.md Open follow-ups for making
@@ -1403,11 +1178,3 @@ closes, move it there. Search that file before raising a question again.
   **gitignored**, so it drifts per-machine and never gets re-vendored by a `git pull`. CI is unaffected
   (it fetches fresh). Fix by re-running `build.ps1` **without** `-Offline` once, then re-running with
   it. Worth a guard in `build.ps1` that diffs the cache against the lock before an offline build.
-
-- **Clean-machine install** — the one deferred M9 verification item: run `klarpdf-setup-x64.exe` on a
-  Windows VM with **no Python and networking disabled** (Win10 Home has no Sandbox → VirtualBox /
-  spare machine / fresh local user). Everything else in the Verification matrix is green.
-
-- **Code signing** — deferred Authenticode step (removes the SmartScreen prompt); needs a cert, so
-  it stays deferred (still unsigned through v0.4.0); slots into `release.yml` before packaging
-  (PLAN.md §Packaging §5). Carry to a future release once a cert is available.

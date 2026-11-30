@@ -408,7 +408,7 @@ cleanup. The sections below record the **design and rationale**; for what is don
   (`QDesktopServices.openUrl` — user-initiated, so the offline / no-telemetry guarantee is preserved;
   the app opens no socket itself). Pick the platform first (GitHub Sponsors / Ko-fi / Liberapay / …).
   Open-source + donations is fully AGPL-compatible (the "open source + voluntary support" model from
-  the appendix). Tracked as G6 in `PROGRESS.md`.
+  the appendix). Tracked as G6: `docs/milestones/G6.md`.
 - **Commit-author cleanup (runs FIRST, while still private):** the maintainer's personal email is on
   ~162 of 246 commits (the rest already use the GitHub no-reply); a one-time history rewrite maps every
   commit to the canonical `<id>+username@users.noreply.github.com` no-reply and force-pushes, so the
