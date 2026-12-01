@@ -21,7 +21,6 @@ import re
 import shutil
 import subprocess
 import sys
-import sysconfig
 import tarfile
 import zipfile
 from pathlib import Path
@@ -501,15 +500,19 @@ def test_the_installed_bridge_reads_its_text_from_outside_the_checkout(released,
     """The wheel's own files, not the checkout's, give the description and the page an agent gets.
 
     The wheel is unpacked into a folder, which is what installing a pure-Python wheel does. The
-    child runs from outside the checkout with `-P`, so the checkout is not on its path, and with
-    `-S`, so the editable install of the dev environment, which points at the checkout, is not
-    loaded. The libraries come from this environment's own site-packages, named explicitly.
+    child runs from outside the checkout with `-P`, so the checkout is not on its path. The folder
+    is first on `PYTHONPATH`, so `klarpdf` is found there before any copy the environment adds,
+    such as the dev environment's editable install, which points at the checkout. The last assert
+    checks where it came from.
+
+    Not `-S` as well. It would keep that editable install out, but on Windows it also stops
+    `pywin32` from adding its folders to the path, and the MCP library imports `pywintypes` there.
+    The first CI run of this test failed that way, on the `windows` job only.
     """
     _, wheel = released
     installed = tmp_path / "installed"
     with zipfile.ZipFile(wheel) as archive:
         archive.extractall(installed)
-    libraries = {sysconfig.get_paths()["purelib"], sysconfig.get_paths()["platlib"]}
     script = (
         "import asyncio, json, klarpdf\n"
         "from klarpdf.mcp_bridge.server import server\n"
@@ -518,9 +521,9 @@ def test_the_installed_bridge_reads_its_text_from_outside_the_checkout(released,
         "print(json.dumps({'file': klarpdf.__file__, 'merge': tools['merge'], 'page': page}))\n"
     )
     done = subprocess.run(
-        [sys.executable, "-S", "-P", "-c", script],
+        [sys.executable, "-P", "-c", script],
         cwd=tmp_path, capture_output=True, text=True, check=False,
-        env={**os.environ, "PYTHONPATH": os.pathsep.join([str(installed), *sorted(libraries)])},
+        env={**os.environ, "PYTHONPATH": str(installed)},
     )
     assert done.returncode == 0, done.stderr[-3000:]
     got = json.loads(done.stdout)
