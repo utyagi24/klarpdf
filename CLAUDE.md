@@ -382,7 +382,8 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   caller needs before calling stays; what they need to read the reply moves.
   `tests/test_mcp_docs.py` enforces this on the live server. When it fails, move text to the
   resource; do not raise the budget. Both are in the tool's file, `klarpdf/mcp_bridge/text/tools/<tool>.md`:
-  `# Description` and `# Reference`. The server will not start if a file is missing or malformed (M179).
+  `# Description` and `# Reference`. The `instructions` are in `klarpdf/mcp_bridge/text/server.md`.
+  The server will not start if a file is missing or malformed (M179).
   Details: `docs/why-the-rules.md` §MCP descriptions, `PLAN.md` §Architecture and `docs/milestones/M105.md`.
 - **PyMuPDF's `find_tables` locates tables; do not let it read them** (M141, M148). On a page with
   `/Rotate` it measures the page as displayed, while `get_text` reports it unrotated: convert at

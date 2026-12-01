@@ -364,7 +364,8 @@ a rule's short form does not settle a question. The rule in `CLAUDE.md` is the o
   `inspect.getdoc`), so a docstring's indentation was billed against the cap — ~1,800 chars across
   the tools — and `guarded` ran `cleandoc`. Since M179 a description is the `# Description` part of
   the tool's file, `klarpdf/mcp_bridge/text/tools/<tool>.md`, and the rest of its page is the
-  `# Reference` part. See `PLAN.md` §Architecture, §M105 and `docs/milestones/M179.md`.
+  `# Reference` part. The `instructions` are in `klarpdf/mcp_bridge/text/server.md`. See `PLAN.md`
+  §Architecture, §M105 and `docs/milestones/M179.md`.
 
 ## find_tables
 

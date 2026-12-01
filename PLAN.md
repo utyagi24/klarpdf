@@ -990,8 +990,10 @@ and already produces the page + snippet output `search` needs.
   the resource. Since M179 both halves are in the tool's own file,
   `klarpdf/mcp_bridge/text/tools/<tool>.md`. The tool is registered with its `# Description` part.
   Its page is that same description followed by its `# Reference` part, never a second copy, so the
-  two cannot drift. Eight of the 23 tools have a reference (2026-11-30). The server reads the files
-  when it starts, and refuses to start if one is missing, extra or malformed
+  two cannot drift. Eight of the 23 tools have a reference (2026-11-30). The text that is not about
+  one tool is in `klarpdf/mcp_bridge/text/server.md`: the `instructions`, the title and note at the
+  top of a tool's page, and the titles and summaries in the list of resources. The server reads
+  the files when it starts, and refuses to start if one is missing, extra or malformed
   (`klarpdf/mcp_bridge/text_files.py`). They are package data: `pyproject.toml` lists them, or the
   PyPI packages leave them out (`docs/milestones/M179.md`).
 - **New headless helpers** (the only genuinely new code) — landed in `klarpdf/mcp_bridge/queries.py`:

@@ -104,8 +104,9 @@ def test_the_instructions_carry_no_dead_margin_either():
     """Same invariant on the block that shares the same 2,048 cap.
 
     Compared after `strip()`, because a trailing newline is one byte and not the failure mode this
-    guards: what matters is that no *line* carries an indent, which is what would happen the day
-    the instructions' parts move from module constants into a function.
+    guards: what matters is that the lines share no indent, which a Python string written inside a
+    function picks up. Since M179.2 the parts are in `text/server.md`, so this fails only if every
+    line of a part after its first is indented.
     """
     for read_only in (False, True):
         text = create_server(Config(read_only=read_only)).instructions or ""
@@ -232,8 +233,22 @@ def test_the_docs_page_says_where_the_reader_is():
 
     Stripping the sentence instead would have been the obvious fix and the wrong one: it breaks the
     verbatim containment above, which is what makes drift between the two halves impossible.
+
+    Since M179.2 the heading and the note are in `text/server.md`. This checks what they must say,
+    not their wording: the heading names the tool, and the note, the paragraph after it, names this
+    page. The description points at the page too, so the check reads the note alone.
     """
     for name in references():
-        body = read(f"klarpdf://docs/{name}")
-        assert body.startswith(f"# {name} — full contract")
-        assert f"You are reading `klarpdf://docs/{name}`" in body
+        heading, note = read(f"klarpdf://docs/{name}").split("\n\n", 2)[:2]
+        assert heading.startswith("# ") and name in heading, f"{name}'s page heading: {heading}"
+        assert f"`klarpdf://docs/{name}`" in note, f"{name}'s page does not say which page it is"
+
+
+def test_each_listed_page_has_its_own_title():
+    """The list of resources shows a title for each tool's page. Since M179.2 it is one line in
+    `text/server.md`, with `{tool}` where the name goes. Without it, every page would share one
+    title."""
+    for resource in asyncio.run(server.list_resources()):
+        uri = str(resource.uri)
+        if uri.startswith("klarpdf://docs/"):
+            assert uri.rsplit("/", 1)[-1] in (resource.title or ""), f"{uri}: {resource.title}"
