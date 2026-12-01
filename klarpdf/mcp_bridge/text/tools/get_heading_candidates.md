@@ -44,6 +44,57 @@ The reply paginates: when `more_available` is true, call again with `offset` set
 - `offset` (integer, default 0): where this reply starts in the full list. For the next part of a
   long reply, pass that reply's `offset + count`.
 
+# Reply
+
+- `count` (integer): how many candidates this reply holds.
+- `total_candidates` (integer): how many candidates there are after the `styles` filter.
+- `offset` (integer): where this reply starts in the full list, counted from 0.
+- `candidates` (array of objects): in page order, top to bottom within a page. Each one has:
+  - `page` (integer): 1-based.
+  - `bbox` (array of numbers): `[x0, y0, x1, y1]`, unrotated, top-left origin — the space `search`
+    reports and `render_page`'s `clip` takes.
+  - `text` (string): the line's text, whitespace collapsed (for a run-in heading, the opening
+    phrase).
+  - `style` (string): an id from `styles`.
+  - `run_in` (boolean): the entry is a paragraph's opening phrase, not a whole line.
+  - `in_table` (boolean, sometimes): present only with `tables: true`: the entry's centre lies
+    inside a table `get_tables` returns for that page.
+- `body` (object or null): the document's body style, or `null` when nothing in it is drawn. It has:
+  - `font` (string): the font.
+  - `size` (number): the size, in points.
+  - `bold` (boolean): `true` when it is bold.
+  - `italic` (boolean): `true` when it is italic.
+- `styles` (array of objects): one row per style the candidates **in scope** use, counted before the
+  `styles` filter is applied, loudest first (larger before smaller; at one size, bold before
+  regular, then italic). Each one has:
+  - `style` (string): the id candidates refer to.
+
+    **Style ids belong to the document**, not to the call: every style in the file is ranked once,
+    so an id means the same style whatever `pages` you ask for, and ids from one call can be used in
+    the next. An id that is not a style of this document is an error; a real id with no candidates
+    on these pages returns nothing.
+  - `font` (string): the style's font.
+  - `size` (number): the style's size, in points.
+  - `bold` (boolean): `true` when the style is bold.
+  - `italic` (boolean): `true` when the style is italic.
+  - `count` (integer): candidates in this style.
+  - `distinct` (integer): how many different texts they hold — far below `count` means repetition,
+    such as a running head.
+  - `pages` (integer): how many pages they sit on.
+  - `examples` (array of strings): up to two texts, preferring ones that occur only once; longer
+    ones are cut with `…`.
+  - `in_table` (integer, sometimes): present only with `tables: true`: how many of `count` are
+    inside a returned table.
+- `tables_checked` (boolean): whether `in_table` was computed.
+- `pages_without_visible_text` (array of integers): pages with nothing drawn on them. Look at them
+  with `render_page`.
+- `pages_scanned` (array of integers): the pages that were read, numbered from 1.
+- `source` (string): the full path of the PDF that was read.
+- `more_available` (boolean): `true` when the full list has more than this reply holds. Call again
+  with `offset` set to this reply's `offset + count`, until it is `false`.
+- `warnings` (array of strings, sometimes): a reminder to call again for the rest. Only when
+  `more_available` is `true`.
+
 # Reference
 
 ## What makes a line a candidate
@@ -86,41 +137,6 @@ A line with no letter or digit in it (a bullet, a row of dashes) is never a cand
   where nothing at all is drawn; their typography says nothing, so look at them with `render_page`.
 * Text set smaller than 1 pt.
 * Text set at an angle as the page is displayed (a rotated label, a vertical margin note).
-
-## Fields
-
-**`candidates`** — in page order, top to bottom within a page:
-
-| field | meaning |
-|---|---|
-| `page` | 1-based |
-| `bbox` | `[x0, y0, x1, y1]`, unrotated, top-left origin — the space `search` reports and `render_page`'s `clip` takes |
-| `text` | the line's text, whitespace collapsed (for a run-in heading, the opening phrase) |
-| `style` | an id from `styles` |
-| `run_in` | the entry is a paragraph's opening phrase, not a whole line |
-| `in_table` | present only with `tables: true`: the entry's centre lies inside a table `get_tables` returns for that page |
-
-**`styles`** — one row per style the candidates **in scope** use, counted before the `styles` filter
-is applied, loudest first (larger before smaller; at one size, bold before regular, then italic):
-
-| field | meaning |
-|---|---|
-| `style` | the id candidates refer to |
-| `font`, `size`, `bold`, `italic` | the style |
-| `count` | candidates in this style |
-| `distinct` | how many different texts they hold — far below `count` means repetition, such as a running head |
-| `pages` | how many pages they sit on |
-| `examples` | up to two texts, preferring ones that occur only once; longer ones are cut with `…` |
-| `in_table` | present only with `tables: true`: how many of `count` are inside a returned table |
-
-**Style ids belong to the document**, not to the call: every style in the file is ranked once, so an
-id means the same style whatever `pages` you ask for, and ids from one call can be used in the next.
-An id that is not a style of this document is an error; a real id with no candidates on these pages
-returns nothing.
-
-`body` is the document's body style (`null` when nothing in it is drawn). `tables_checked` says
-whether `in_table` was computed. `pages_scanned` lists the pages read, `total_candidates` counts the
-candidates after the `styles` filter, and `count` / `offset` / `more_available` page through them.
 
 ## From candidates to an outline
 

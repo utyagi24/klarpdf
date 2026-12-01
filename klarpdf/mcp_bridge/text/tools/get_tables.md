@@ -40,6 +40,44 @@ The reply paginates: when `more_available` is true, call again with `offset` set
 - `offset` (integer, default 0): where this reply starts in the full list. For the next part of a
   long reply, pass that reply's `offset + count`.
 
+# Reply
+
+- `count` (integer): how many tables this reply holds.
+- `total_tables` (integer): how many tables were read on the pages asked for.
+- `offset` (integer): where this reply starts in the full list, counted from 0.
+- `tables` (array of objects): the tables read, in page order. Each one has:
+  - `page` (integer): the page, numbered from 1.
+  - `bbox` (array of numbers): where the table is, `[x0, y0, x1, y1]` in unrotated page points from
+    the top-left.
+  - `rows` (array of arrays of strings): the cells, row by row. Each cell holds whole lines of the
+    page's text.
+  - `header` (array of strings or null): the first row of a drawn grid, or `null` for any other
+    table. A ruled table's header lines, when they could be read, are its first rows.
+  - `title` (string or null): the caption set over the table, or in a first row drawn across it, or
+    `null` where the page does not say.
+  - `title_from_previous_page` (boolean): `true` when `title` was printed at the foot of the page
+    before, apart from its table.
+  - `row_count` (integer): how many rows `rows` holds.
+  - `col_count` (integer): how many columns the table has.
+  - `continues_from` (integer or null): the page of a table this one may continue, or `null`. It is
+    flagged, never merged. See *Continuation is flagged, never applied* below.
+  - `continuation_checked` (boolean): whether the page before was looked at to decide
+    `continues_from`.
+- `unread_regions` (array of objects): each region that could not be read as a table, and why. Every
+  page asked about comes back in `tables`, here, or both. See *What `unread_regions` means* below.
+  Each one has:
+  - `page` (integer): the page, numbered from 1.
+  - `bbox` (array of numbers): the region, `[x0, y0, x1, y1]` in unrotated page points from the
+    top-left.
+  - `reason` (string): why it was not read, in plain words.
+  - `suggestion` (string): what to try instead.
+- `pages_scanned` (array of integers): the pages read, numbered from 1, each once.
+- `source` (string): the full path of the PDF that was read.
+- `more_available` (boolean): `true` when the full list has more than this reply holds. Call again
+  with `offset` set to this reply's `offset + count`, until it is `false`.
+- `warnings` (array of strings, sometimes): a reminder to call again for the rest. Only when
+  `more_available` is `true`.
+
 # Reference
 
 ## How a table is read

@@ -53,6 +53,116 @@ per-query shape, the text-layer limit — is `klarpdf://docs/redact_text`.
 - `overwrite` (boolean, default false): replace `out` if it already exists. The input is never
   replaced.
 
+# Reply
+
+- `out` (string): the full path of the redacted copy.
+- `pages` (integer): how many pages the new PDF has.
+- `bytes` (integer): the size of the new PDF, in bytes.
+- `source` (string): the full path of the input PDF.
+- `source_unchanged` (boolean): always `true`: the input file was not changed.
+- `verified_text` (object of arrays of strings): for each page that had boxes, the text the boxes
+  covered, now checked to be gone. The page number is the key, as text. It is empty for a scanned
+  page, which has no text to check. See *What the verification actually proves* below.
+- `verified_with` (array of strings): the engines that checked the output: PyMuPDF, and Poppler when
+  it is installed.
+- `cross_engine_verified` (boolean): `true` when Poppler, a second engine, also checked the output.
+- `verification_note` (string): what the check covered, in a sentence.
+- `matches` (integer): how many matches the queries had, added up over the queries. See *`matches`
+  and `boxes_redacted` are different numbers and both are right* below.
+- `boxes_redacted` (integer): how many rectangles were removed from the pages.
+- `pages_redacted` (array of integers): the pages where boxes landed, numbered from 1.
+- `residual_scope` (array of integers): the pages the residual scans read: every page, unless the
+  call set `pages`. See *`residual_scope` names the pages the residual scans read* below.
+- `query` (string, sometimes): the query, as passed. Only when the call passed `query`. The fields
+  from here to `partial_word_matches` are its results. With `queries`, each entry of `queries` holds
+  them instead.
+- `residual_matches` (integer, sometimes): how many matches of the query the output still has. It is
+  always 0, because a match left in the output fails the call. Only when the call passed `query`.
+- `residual_literal` (integer, sometimes): counts **occurrences** — how many times the query still
+  appears *literally* in a spelling the `whole_words` setting does not match.
+  `residual_literal_forms` breaks that down, one entry per spelling with its own `count` and
+  `pages`, and `warnings` names them. It is not automatically a leak — redacting whole-word "Smith"
+  leaves "Smithsonian" and says so — but if a named survivor is the value you meant to remove,
+  re-run with `whole_words: false`. This is the check that catches the matcher being wrong, so it is
+  the one worth reading. Read the integer as "how much is still there" and the forms list as "what
+  it is": on a long document a single spelling can account for a dozen occurrences. Only when the
+  call passed `query`.
+- `residual_literal_forms` (array of objects, sometimes): one entry for each spelling
+  `residual_literal` counts. Only when there are some. Each one has:
+  - `as_written` (string): the spelling, as the file has it.
+  - `count` (integer): how many times it appears.
+  - `pages` (array of integers): the pages it is on, numbered from 1.
+- `residual_normalized` (array of objects or null, sometimes): names spellings of the query still in
+  the file that differ from it only in separators — `6073474692031` against a query of
+  `607347469 203 1`, or `08/24/1970` against `08-24-1970`, or a number broken by a line wrap.
+  Nothing was deleted for these: whether two spellings are one value is a fact about the document
+  that only you have. If they are, redact those forms too. Its `count` is occurrences as well, not
+  pages — several variants on one page count severally. **An empty list and `null` are different
+  answers.** `[]` means the scan ran and found none; `null` means it did not run — a short
+  unpunctuated query like `000000` cannot be checked this way, because matching it across separators
+  finds coincidence rather than spellings. A `null` says so in `warnings`, and means "unchecked",
+  never "clean". Only when the call passed `query`. Each one has:
+  - `as_written` (string): the spelling, as the file has it.
+  - `count` (integer): how many times it appears.
+  - `pages` (array of integers): the pages it is on, numbered from 1.
+- `query_terms` (array of objects, sometimes): breaks the match count down per term when
+  `whole_words` is off and the query has several words. If one term did most of the deleting and the
+  phrase itself is rare, `warnings` says so — that is the over-redaction signal, and it is the only
+  one you get, because destroyed content leaves no trace in the output to check afterwards. It is
+  there only in that case. Each one has:
+  - `term` (string): one word of the query.
+  - `matches` (integer): how many matches it had.
+- `partial_word_matches` (array of objects, sometimes): each place the query matched inside a longer
+  word, damaging text that was never queried. Only when `whole_words` is off and it happened. Each
+  one has:
+  - `term` (string): the word of the query.
+  - `inside` (string): the longer word it matched inside.
+  - `leaves` (string): what that longer word reads now.
+  - `pages` (array of integers): the pages, numbered from 1.
+  - `count` (integer): how many times it happened.
+- `queries` (array of objects, sometimes): one entry for each query, when the call passed `queries`.
+  Each holds that query's own results, as the fields from `query` to `partial_word_matches` do for a
+  single `query`. See *Per-query reporting* below. Each one has:
+  - `query` (string): the query.
+  - `matches` (integer): how many matches it had.
+  - `residual_matches` (integer): as `residual_matches` above, for this query.
+  - `residual_literal` (integer): as `residual_literal` above, for this query.
+  - `residual_literal_forms` (array of objects, sometimes): as `residual_literal_forms` above, for
+    this query. Only when there are some. Each one has:
+    - `as_written` (string): as above.
+    - `count` (integer): as above.
+    - `pages` (array of integers): as above.
+  - `residual_normalized` (array of objects or null): as `residual_normalized` above, for this
+    query. Each one has:
+    - `as_written` (string): as above.
+    - `count` (integer): as above.
+    - `pages` (array of integers): as above.
+  - `query_terms` (array of objects, sometimes): as `query_terms` above, for this query. Only when
+    it has several words and `whole_words` is off. Each one has:
+    - `term` (string): as above.
+    - `matches` (integer): as above.
+  - `partial_word_matches` (array of objects, sometimes): as `partial_word_matches` above, for this
+    query. Only when it happened. Each one has:
+    - `term` (string): as above.
+    - `inside` (string): as above.
+    - `leaves` (string): as above.
+    - `pages` (array of integers): as above.
+    - `count` (integer): as above.
+- `invisible_matches` (integer, sometimes): counts removals that were never visible on the page.
+  They are gone, but their presence means this document hides data where a reader cannot see it.
+  Only when there were some.
+- `images_recoded` (array of objects, sometimes): each image under a box that had to be stored
+  again, losslessly. It can make the file larger. Only when it happened. See *When the output is
+  larger than the input* below. Each one has:
+  - `page` (integer): the page, numbered from 1.
+  - `from` (string): how the image was stored before, as a PDF filter name such as `DCTDecode`.
+  - `to` (string): how it is stored now, such as `FlateDecode`.
+  - `bytes_before` (integer): the image's size before, in bytes.
+  - `bytes_after` (integer): its size now, in bytes.
+- `warnings` (array of strings, sometimes): what you should read before using the output: survivors,
+  over-redaction, checks that did not run, hidden text, a larger file. Only when there is something.
+  Relay them.
+
 # Reference
 
 ## Why one pass beats chained calls
@@ -71,32 +181,6 @@ Poppler when installed — a different engine from the one that did the removing
 re-running this same search against the output finds zero remaining matches in the pages redacted.
 If either check fails the output is deleted and the call fails, so a path coming back always points
 at a file where the query no longer matches. `residual_matches` reports the count that was verified.
-
-## The residual fields
-
-* **`residual_literal`** counts **occurrences** — how many times the query still appears
-  *literally* in a spelling the `whole_words` setting does not match. `residual_literal_forms`
-  breaks that down, one entry per spelling with its own `count` and `pages`, and `warnings` names
-  them. It is not automatically a leak — redacting whole-word "Smith" leaves "Smithsonian" and says
-  so — but if a named survivor is the value you meant to remove, re-run with `whole_words: false`.
-  This is the check that catches the matcher being wrong, so it is the one worth reading. Read the
-  integer as "how much is still there" and the forms list as "what it is": on a long document a
-  single spelling can account for a dozen occurrences.
-* **`residual_normalized`** names spellings of the query still in the file that differ from it only
-  in separators — `6073474692031` against a query of `607347469 203 1`, or `08/24/1970` against
-  `08-24-1970`, or a number broken by a line wrap. Nothing was deleted for these: whether two
-  spellings are one value is a fact about the document that only you have. If they are, redact those
-  forms too. Its `count` is occurrences as well, not pages — several variants on one page count
-  severally. **An empty list and `null` are different answers.** `[]` means the scan ran and found
-  none; `null` means it did not run — a short unpunctuated query like `000000` cannot be checked
-  this way, because matching it across separators finds coincidence rather than spellings. A `null`
-  says so in `warnings`, and means "unchecked", never "clean".
-* **`invisible_matches`** counts removals that were never visible on the page. They are gone, but
-  their presence means this document hides data where a reader cannot see it.
-* **`query_terms`** breaks the match count down per term when `whole_words` is off and the query has
-  several words. If one term did most of the deleting and the phrase itself is rare, `warnings` says
-  so — that is the over-redaction signal, and it is the only one you get, because destroyed content
-  leaves no trace in the output to check afterwards.
 
 ## `matches` and `boxes_redacted` are different numbers and both are right
 

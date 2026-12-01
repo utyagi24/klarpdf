@@ -384,6 +384,7 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   resource; do not raise the budget. Both are in the tool's file, `klarpdf/mcp_bridge/text/tools/<tool>.md`:
   `# Description` and `# Reference`. Its `# Parameters` says what each parameter means, and a test
   fails until it matches the schema, so a parameter added or renamed in the code needs a line there.
+  Its `# Reply` does the same for each reply field, against the type in `replies.py`.
   The `instructions` are in `klarpdf/mcp_bridge/text/server.md`.
   Claude Desktop's text is there too, and `build_mcpb.py` copies it into the bundle's manifest. The
   server will not start if a file is missing or malformed (M179).

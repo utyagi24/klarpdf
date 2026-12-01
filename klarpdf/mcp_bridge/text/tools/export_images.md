@@ -48,3 +48,16 @@ asked for is dropped — but do not assert on `(x1-x0) x dpi/72`.
   `[x0, y0, x1, y1]` in page points. Leave it out for whole pages.
 - `name` (string or null, default null): the start of each file's name, in place of the PDF's own
   name. A plain name, with no folder and no extension.
+
+# Reply
+
+- `files` (array of strings): the full paths of the files written, at most the first 25. Every file
+  is written either way.
+- `count` (integer): how many files were written.
+- `out_dir` (string): the full path of the folder they were written to.
+- `dpi` (integer): the resolution used, in dots per inch.
+- `clip` (array of numbers or null): the region each page was cropped to, or `null` for whole pages.
+- `source` (string): the full path of the input PDF.
+- `source_unchanged` (boolean): always `true`: the input file was not changed.
+- `truncated` (boolean, sometimes): `true` when `files` lists only the first 25. Only then.
+- `note` (string, sometimes): how to find the rest: list `out_dir`. Only when `truncated` is `true`.

@@ -41,7 +41,7 @@ import os
 import shutil
 import subprocess
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, TypedDict, cast
 
 import pymupdf as fitz
 
@@ -52,7 +52,13 @@ from klarpdf.model.page_text import PageText
 from klarpdf.model.virtual_document import VirtualDocument
 
 if TYPE_CHECKING:  # named in annotations only
-    from klarpdf.mcp_bridge.replies import ImageRecoded, PartialWordMatch, RedactionReport
+    from klarpdf.mcp_bridge.replies import (
+        ImageRecoded,
+        PartialWordMatch,
+        RedactionReport,
+        RedactRegionsReply,
+        RedactTextReply,
+    )
     from klarpdf.model.tuples import Box
 
 #: An image's placement on a page, rounded, and its encoding with its size in bytes.
@@ -857,7 +863,7 @@ def redact_regions(
     *,
     password: str | None = None,
     overwrite: bool = False,
-) -> RedactionReport:
+) -> RedactRegionsReply:
     """Destructively remove rectangular regions and verify the removal.
 
     ``regions`` is a list of ``{"page": 1-based, "box": [x0, y0, x1, y1]}`` in page points — the
@@ -888,7 +894,7 @@ def redact_regions(
         if not per_page:
             raise ValueError("no regions given — redaction must remove something")
         expectations = _apply(vdoc, per_page, path, password)
-        return _finish(
+        report = _finish(
             vdoc,
             target,
             expectations,
@@ -896,6 +902,9 @@ def redact_regions(
             password,
             extra={"regions": len(regions), "pages_redacted": sorted(expectations)},
         )
+        # Merged from parts, so only a cast names the whole. tests/test_mcp_replies.py checks real
+        # replies against the type (M179.5).
+        return cast("RedactRegionsReply", report)
 
 
 def _resolve_queries(query: str | None, queries: list[str] | None) -> list[str]:
@@ -932,7 +941,7 @@ def redact_text(
     pages: list[int] | None = None,
     password: str | None = None,
     overwrite: bool = False,
-) -> RedactionReport:
+) -> RedactTextReply:
     """Find every occurrence of ``query`` — or of each of ``queries`` — remove it, then verify.
 
     Search semantics are the app's find bar exactly (see :func:`mcp_bridge.queries.search`), which
@@ -1033,7 +1042,7 @@ def redact_text(
         matches = sum(stat["matches"] for stat in stats.values())
         expectations = _apply(vdoc, per_page, path, password)
         page_scope = {index0 + 1 for index0 in scope}
-        return _finish(
+        report = _finish(
             vdoc,
             target,
             expectations,
@@ -1066,6 +1075,9 @@ def redact_text(
                 _invisible_report(invisible),
             ),
         )
+        # Merged from parts, so only a cast names the whole. tests/test_mcp_replies.py checks real
+        # replies against the type (M179.5).
+        return cast("RedactTextReply", report)
 
 
 # Above this many misses the warning is summarised rather than repeated per query. Three is the

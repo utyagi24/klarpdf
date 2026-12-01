@@ -16,3 +16,11 @@ that both have a field called `name` leaves you with two working fields.
 - `out` (string, required): where to write the new PDF.
 - `overwrite` (boolean, default false): replace `out` if it already exists. The inputs are never
   replaced.
+
+# Reply
+
+- `out` (string): the full path of the new PDF.
+- `pages` (integer): how many pages the new PDF has.
+- `bytes` (integer): the size of the new PDF, in bytes.
+- `sources` (array of strings): the full paths of the input PDFs, in order.
+- `source_unchanged` (boolean): always `true`: no input file was changed.

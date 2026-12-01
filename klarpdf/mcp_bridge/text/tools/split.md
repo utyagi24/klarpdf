@@ -19,3 +19,13 @@ layer, its form fields, and the bookmarks whose targets landed in it.
 - `password` (string or null, default null): the password, if the file needs one to open.
 - `overwrite` (boolean, default false): replace a part's file if it already exists in `out_dir`. The
   input is never replaced.
+
+# Reply
+
+- `parts` (array of objects): one entry for each file written, in order. Each one has:
+  - `out` (string): the full path of the part.
+  - `pages` (integer): how many pages it has.
+  - `source_pages` (array of integers): the input's pages it holds, numbered from 1.
+- `count` (integer): how many parts were written.
+- `source` (string): the full path of the input PDF.
+- `source_unchanged` (boolean): always `true`: the input file was not changed.

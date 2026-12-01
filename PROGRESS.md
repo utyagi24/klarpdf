@@ -177,16 +177,9 @@ From the owner's question: how can a caller make several edits without leaving a
 each one? Build it after M179 and M180. Only M179 has to come first. Design:
 [`docs/milestones/M181.md`](docs/milestones/M181.md).
 
-### 2026-11-22 · M179 · The bridge's text in one folder · In progress
+### 2026-11-22 · M179 · The bridge's text in one folder · Done
 
-Every word the bridge shows agents and people about its tools comes from Markdown files in one
-folder, one file per tool. Five parts, one PR each: move each tool's description and reference into
-its file; move the text that is not about one tool; take Claude Desktop's text from the files; list
-each tool's parameters in its file; describe each tool's reply in its file. *Bridge only.*
-
-M179.1 to M179.4 are built. M179.5 was added on 2026-11-30, from the owner's question about how a
-tool's reply is documented. Build it before M180. Design:
-[`docs/milestones/M179.md`](docs/milestones/M179.md).
+Done: [M179](docs/milestones/M179.md).
 
 ### 2026-11-20 · M178 · `annotate`'s description says how to search for a phrase · Done
 
@@ -706,6 +699,20 @@ Questions that still wait for a decision. None of them blocks work. A reproducib
 a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
+
+- **A page move prints a MuPDF error for a document with an internal link** (noticed 2026-12-01,
+  while building M179.5). `reorder`, `delete_pages`, `extract_pages` and `merge` print
+  `MuPDF error: format error: cannot find object in xref (13 0 R)` on stderr when the document has
+  an internal link written by PyMuPDF (`page.insert_link({"kind": fitz.LINK_GOTO, ...})`). The link
+  in the output is correct: after `reorder` with `[3, 1, 2]`, a link from page 1 to page 2 sits on
+  page 2 and points to page 3. M138.4 saw the same message when bookmarks lost their targets
+  (`docs/milestones/M138.md`). It was not investigated. **It cannot break the protocol** (measured
+  2026-12-01, WSL): PyMuPDF prints it to standard output by default, but during a stdio session
+  the MCP library (2.3.0) keeps the real standard output for the protocol and points ordinary
+  standard output at standard error. Run over stdio, `reorder` replied normally, and the line went
+  to standard error. The app turns MuPDF's messages off (`launcher.py`); the bridge does not.
+  **Open question:** is it only noise, or a sign of a case that does break, so that it should be
+  filed as an issue?
 
 - **Point agents at every tool's page?** — not decided (2026-11-30, found while building M179.4).
   Since M179.4 every tool's page, `klarpdf://docs/<tool>`, lists what each parameter means. For

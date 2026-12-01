@@ -464,7 +464,10 @@ cleanup. The sections below record the **design and rationale**; for what is don
   PR and still reports `pytest`. That is also the only place it can be expressed: a path filter cannot
   say *"every changed file is markdown"* — `paths: ["**.md"]` means *any* file is, so a PR touching
   `app.py` **and** `README.md` would match both it and `test.yml`'s `paths-ignore` and race two check
-  runs named `pytest`.
+  runs named `pytest`. **The bridge's text is not documentation** (M179.5): the Markdown under
+  `klarpdf/mcp_bridge/text/` is read by the server and checked by the tests, so both docs-only gates
+  run the suite for it, and the push trigger on `main` uses `paths` with `!**.md` and that folder
+  added back, in place of `paths-ignore`. `tests/test_ci_gates.py` runs both gates' scripts.
 - **Flip to public (manual; not a PR):** `gh repo edit --visibility public
   --accept-visibility-change-consequences` (the second flag is required), then — in the same sitting —
   enable private vulnerability reporting, secret scanning + push protection, and Dependabot security
@@ -991,14 +994,16 @@ and already produces the page + snippet output `search` needs.
   `klarpdf/mcp_bridge/text/tools/<tool>.md`. The tool is registered with its `# Description` part.
   Its page is that same description followed by its `# Reference` part, never a second copy, so the
   two cannot drift. Eight of the 23 tools have a reference (2026-11-30). Every tool's page also
-  lists its parameters, from the file's `# Parameters` part, between the description and the
-  reference; a test keeps each list in step with the tool's input schema (M179.4). The text that is
-  not about one tool is in `klarpdf/mcp_bridge/text/server.md`: the `instructions`, the title and
-  note at the top of a tool's page, and the titles and summaries in the list of resources. Claude
-  Desktop's text is in the same files, and the bundle build copies it into `manifest.json` (M179.3).
-  The server reads the files when it starts, and refuses to start if one is missing, extra or
-  malformed (`klarpdf/mcp_bridge/text_files.py`). They are package data: `pyproject.toml` lists
-  them, or the PyPI packages leave them out (`docs/milestones/M179.md`).
+  lists its parameters, from the file's `# Parameters` part, and then what the tool sends back, from
+  its `# Reply` part, between the description and the reference. Tests keep each list in step with
+  the tool's input schema (M179.4) and with its reply type in `replies.py`, and check real replies
+  against those types (M179.5). The text that is not about one tool is in
+  `klarpdf/mcp_bridge/text/server.md`: the `instructions`, the title and note at the top of a tool's
+  page, and the titles and summaries in the list of resources. Claude Desktop's text is in the same
+  files, and the bundle build copies it into `manifest.json` (M179.3). The server reads the files
+  when it starts, and refuses to start if one is missing, extra or malformed
+  (`klarpdf/mcp_bridge/text_files.py`). They are package data: `pyproject.toml` lists them, or the
+  PyPI packages leave them out (`docs/milestones/M179.md`).
 - **New headless helpers** (the only genuinely new code) — landed in `klarpdf/mcp_bridge/queries.py`:
   `extract_text(path, pages)`, `search(path, query)`, `render_page(path, page, dpi)`,
   `document_info(path)`, `outline(path)`, `form_fields(path)`. `viewer/search.py` is Qt-bound, but

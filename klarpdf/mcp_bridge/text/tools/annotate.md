@@ -45,6 +45,63 @@ error, not a silent default.
 - `overwrite` (boolean, default false): replace `out` if it already exists. The input is never
   replaced.
 
+# Reply
+
+- `out` (string): the full path of the new PDF.
+- `source` (string): the full path of the input PDF.
+- `source_unchanged` (boolean): always `true`: the input file was not changed.
+- `pages` (integer): how many pages the new PDF has.
+- `bytes` (integer): the size of the new PDF, in bytes.
+- `marks_requested` (integer): how many marks you passed.
+- `pages_annotated` (array of integers): the pages touched, 1-based.
+- `marks_added` (integer): the net change in annotation count. It differs from `marks_requested`
+  whenever a mark merged into one already on the page, which is normal and not a failure —
+  re-running the same call gives `marks_added: 0` and a file identical in content to the first
+  run's, note included. **`marks_added` can also be negative**, and that is correct rather than a
+  bug: a mark that bridges two existing same-colour marks absorbs both and leaves one where there
+  were two, so a call requesting one mark reports `marks_added: -1`. Read it as "the net change in
+  how many annotations the page carries", never as "how many marks were laid".
+- `annotations` (array of objects): `get_annotations`' own output narrowed to **the spans this call
+  touched**, read back off the written file rather than echoed from the request. So it shows the
+  marks as they *are* — post-merge geometry, the colour actually stored, any note inherited from an
+  absorbed mark — which is what you want before showing a person what you did. Boxes here can be fed
+  to `render_page(clip=...)` to show them the pixels. It is deliberately **not** every mark on the
+  pages touched: adding one mark to a page already holding eighty would otherwise return eighty-one,
+  a reply bounded by the page's history rather than by your request.
+
+  **Three kinds of entry can appear, and `mine` tells them apart.** A mark this call *wrote*; a mark
+  it *merged into* (same type and colour, absorbed); and a mark it *landed beside* — one at the same
+  span that this call could not merge with because KlarPDF did not write it (`mine: false`). The
+  third is included on purpose: if you have just laid a highlight over a reviewer's, their mark is
+  exactly what you need to see, and it pairs with the `warnings` entry naming its author.
+
+  Each one has:
+  - `page` (integer): the page, numbered from 1.
+  - `type` (string): the kind of mark, such as `highlight`, `underline`, `strikeout`, or `text` for
+    a sticky note.
+  - `boxes` (array of arrays of numbers): one rectangle for each line the mark covers,
+    `[x0, y0, x1, y1]` in unrotated page points from the top-left. See
+    `klarpdf://docs/get_annotations`.
+  - `snippet` (string): the text the boxes cover, cut to a window for reading.
+  - `text_length` (integer): the full length of that text, in characters.
+  - `color` (array of numbers or null): the colour as stored, or `null` when the mark has none. See
+    `klarpdf://docs/get_annotations`.
+  - `color_name` (string or null): the nearest palette name, or `null` when none is close. It is
+    advisory.
+  - `color_exact` (boolean): `true` only when the colour is one of the app's current swatches.
+  - `note` (string): the note on the mark, or an empty string.
+  - `author` (string): who wrote the mark, as the file records it, or an empty string.
+  - `mine` (boolean): `true` when KlarPDF wrote the mark.
+  - `editable` (boolean): `true` when the mark opens as an editable mark in the app.
+  - `note_truncated` (boolean, sometimes): `true` when `note` was cut because it alone was too long
+    for a reply. Only then.
+  - `note_length` (integer, sometimes): the full length of the note, in characters. Only when
+    `note_truncated` is `true`.
+- `warnings` (array of strings, sometimes): there when the document's permissions ask readers not to
+  annotate it (advisory, enforced by nothing — the marks are written, and the user should be told
+  before the file is shared), or when a requested mark overlaps one this app did not write. Relay
+  both.
+
 # Reference
 
 ## The review workflow this is built for
@@ -64,34 +121,6 @@ Nothing here decides that orange means delete. If deletion is the outcome, filte
 and pass the boxes to `redact_regions`, which verifies the removal the way it always does — there is
 no "redact what I highlighted" shortcut on purpose, because that step should be one you took
 deliberately rather than one a colour triggered.
-
-## What the reply's fields mean
-
-* **`marks_requested`** is how many marks you passed; **`marks_added`** is the net change in
-  annotation count. They differ whenever a mark merged into one already on the page, which is normal
-  and not a failure — re-running the same call gives `marks_added: 0` and a file identical in
-  content to the first run's, note included.
-  **`marks_added` can also be negative**, and that is correct rather than a bug: a mark that bridges
-  two existing same-colour marks absorbs both and leaves one where there were two, so a call
-  requesting one mark reports `marks_added: -1`. Read it as "the net change in how many annotations
-  the page carries", never as "how many marks were laid".
-* **`annotations`** is `get_annotations`' own output narrowed to **the spans this call touched**,
-  read back off the written file rather than echoed from the request. So it shows the marks as they
-  *are* — post-merge geometry, the colour actually stored, any note inherited from an absorbed mark
-  — which is what you want before showing a person what you did. Boxes here can be fed to
-  `render_page(clip=...)` to show them the pixels. It is deliberately **not** every mark on the
-  pages touched: adding one mark to a page already holding eighty would otherwise return
-  eighty-one, a reply bounded by the page's history rather than by your request.
-
-  **Three kinds of entry can appear, and `mine` tells them apart.** A mark this call *wrote*; a mark
-  it *merged into* (same type and colour, absorbed); and a mark it *landed beside* — one at the same
-  span that this call could not merge with because KlarPDF did not write it (`mine: false`). The
-  third is included on purpose: if you have just laid a highlight over a reviewer's, their mark is
-  exactly what you need to see, and it pairs with the `warnings` entry naming its author.
-* **`pages_annotated`** lists the pages touched, 1-based.
-* **`warnings`** appears when the document's permissions ask readers not to annotate it (advisory,
-  enforced by nothing — the marks are written, and the user should be told before the file is
-  shared), or when a requested mark overlaps one this app did not write. Relay both.
 
 ## Where the output appears, and when
 

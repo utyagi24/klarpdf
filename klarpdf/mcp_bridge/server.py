@@ -322,15 +322,17 @@ def create_server(config: Config | None = None) -> MCPServer:
         """The page for one tool: its description, then its reference, both from its file.
 
         The description is the same string the tool is registered with, so the page and the tool
-        cannot say different things. The reference never restates it. The list of parameters
-        comes between them, under its heading from `text/server.md` (M179.4). A page with a
-        reference starts with the title and note from `text/server.md`.
+        cannot say different things. The reference never restates it. The parameters (M179.4) and
+        the reply (M179.5) come between them, each under its heading from `text/server.md`. A page
+        with a reference starts with the title and note from `text/server.md`.
         """
         if tool in {t.name for t in await server.list_tools()}:
             text = texts[tool]
             body = text.description
             if text.parameters is not None:
                 body += f"\n\n## {general.tool_page_parameters_heading}\n\n{text.parameters}"
+            if text.reply is not None:
+                body += f"\n\n## {general.tool_page_reply_heading}\n\n{text.reply}"
             if text.reference is None:
                 return f"# {tool}\n\n{body}"
             # The note exists because the description below ends by pointing *here*, and a

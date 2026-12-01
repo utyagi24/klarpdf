@@ -47,6 +47,36 @@ Read the reply and `klarpdf://docs/set_outline` for the rest.
 - `overwrite` (boolean, default false): replace `out` if it already exists. The input is never
   replaced.
 
+# Reply
+
+- `out` (string): the full path of the new PDF.
+- `pages` (integer): how many pages the new PDF has.
+- `bytes` (integer): the size of the new PDF, in bytes.
+- `source` (string): the full path of the input PDF.
+- `source_unchanged` (boolean): always `true`: the input file was not changed.
+- `entries` (integer): how many bookmarks were written.
+- `replaced` (integer): how many bookmarks the document had before. They are gone. 0 when it had
+  none.
+- `positions_discarded` (integer, sometimes): how many of the replaced bookmarks opened at a spot on
+  their page that the new ones lose, because they carry no `top`. Only when there were some. See
+  *Replacing an outline that had positions* below.
+- `tops_outside_the_page` (array of objects, sometimes): each entry whose `top` is outside its page.
+  It is written as asked. Only when there were some. See *`top` — where on the page the bookmark
+  lands* below. Each one has:
+  - `index` (integer): the entry's position in `entries`, counted from 0.
+  - `title` (any): its title, as passed.
+  - `top` (number): its `top`, as passed.
+  - `page` (any): its page, as passed.
+  - `page_height` (number): the page's height, in points.
+- `levels_normalised` (array of objects, sometimes): each entry whose level was changed to make an
+  outline a PDF can hold. Only when there were some. See *Pages are checked; levels are repaired*
+  below. Each one has:
+  - `index` (integer): the entry's position in `entries`, counted from 0.
+  - `title` (string): its title.
+  - `from` (integer): the level passed.
+  - `to` (integer): the level written.
+- `warnings` (array of strings, sometimes): what was repaired or lost. Only when there is something.
+
 # Reference
 
 ## The entry shape, and why it is the one `get_outline` returns

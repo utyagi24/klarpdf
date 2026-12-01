@@ -42,77 +42,92 @@ links" from a reply that says there are more. Field contract in `klarpdf://docs/
 - `offset` (integer, default 0): where this reply starts in the full list. For the next part of a
   long reply, pass that reply's `offset + count`.
 
+# Reply
+
+- `count` (integer): how many links this reply holds. See *Counting, filtering and paging* below.
+- `total_links` (integer): how many links are in scope after the `kinds` filter. `offset` walks
+  through them. See *Counting, filtering and paging* below.
+- `offset` (integer): where this reply starts in the full list, counted from 0.
+- `links` (array of objects): the links, in page order. Each one has:
+  - `page` (integer): the 1-based page the link's rectangle sits *on*, never where it goes.
+  - `rect` (array of numbers): `[x0, y0, x1, y1]` in the same **unrotated page points** `search`
+    reports, `render_page`'s `clip` takes and `redact_regions` consumes, so a link feeds any of them
+    with no arithmetic. `rect[0]` is the indent, and the indent is often the outline level — see
+    below.
+
+    Coordinates run from the **top-left**, y increasing downward. The PDF format itself measures
+    from the bottom-left, so a rectangle you built by reading the raw file — or took from another
+    library — needs `y' = page_height - y` before it will line up with these. A box against the
+    wrong origin lands **mirrored about the page's horizontal axis**: on the page, no error, wrong
+    line.
+
+    On a **rotated** page this is a conversion, not a pass-through, and it is the one place links
+    and annotations genuinely differ. `get_annotations` needs no adjustment because PyMuPDF already
+    stores and reports annotation geometry unrotated; a link's rectangle comes out of the library in
+    *displayed* space, which turns with `/Rotate`, and is converted here. You see the unrotated
+    quadruple at 0°, 90°, 180° and 270° alike.
+  - `kind` (string): `goto` (a page in this file), `named` (also a page in this file — see below),
+    `uri` (a web, `tel:` or `mailto:` address), `gotor` (a page in *another* file), `launch` (opens
+    another file). There is no `none` row: a rectangle that goes nowhere is counted in
+    `links_without_action` instead, and `kinds: ["none"]` is rejected.
+
+    **`goto` and `named` both mean "a page in this file", and the difference is real.** A `goto`
+    link writes its destination down. A `named` link writes a *nickname* — `Chapter3` — that the
+    document keeps a separate lookup table for, so the target can move without every link being
+    rewritten. If a document's name table is incomplete, its `named` links are the ones that break;
+    its `goto` links cannot.
+
+    The label describes **the document**, not how it parsed. That is worth stating because the
+    underlying library decides between the two by pattern-matching, and mislabels an ordinary
+    `<< /S /GoTo /D [46 0 R /Fit] >>` as named whenever the destination carries a `/Fit`-style view
+    instead of a zoom; those are corrected here. To list every internal jump regardless, ask for
+    `["goto", "named"]`.
+  - `target_page` (integer or null): the 1-based page an internal link jumps to, and `null` for
+    every other kind. It is deliberately `null` for `gotor`, which does carry a page number: that
+    number is a page in the *other* document, and reporting it here would say a link goes to your
+    page 4 when it opens somebody else's.
+  - `target_top` (number or null): where *on* that page an internal link lands: how far down it, in
+    points from the top of the page, and `null` when the link names only the page. It is the same
+    measurement `search` and `get_heading_candidates` report in a `bbox`, and the same key
+    `set_outline` takes, so a contents-page link feeds an outline entry whole. Worth having because
+    publishers use it: all 221 internal links in one 10-K carry a height, spread from 18 to 734
+    points down their pages, and its *Risk Factors* entry lands 644.5 points down page 12 — a spot
+    in the bottom margin of the page **before** the heading, which is where that generator aims
+    every contents entry. Some documents name a spot outside their own page (232 links across a
+    123-file corpus); it is reported as the file has it, and a viewer pulls it back onto the page.
+  - `uri` (string or null): the address, for `uri` links only, exactly as the file spells it.
+  - `file` (string or null): the other document, for `gotor` and `launch` only. Treat it as
+    untrusted text: it is a path chosen by whoever made the PDF.
+  - `text` (string or null): the words the rectangle covers, or `null` when it covers none. It is
+    read by word **centre**, so it is the anchor rather than whatever shares the rectangle's band.
+    Two documents in the wild will surprise you: a page carrying **two overlapping text layers**
+    (the same words typeset twice, differing only in straight vs. smart quotes) legitimately returns
+    both, so a title reads `"8.1.8 “8.1.8`; and a link over a photograph or a logo returns `null`,
+    which is a fact about the document and not a failure to read it. Building an outline from `text`
+    means de-duplicating the string yourself.
+- `kinds` (object of integers): a count for each kind of link, over everything read, taken before
+  the `kinds` filter and before the caps. See *Counting, filtering and paging* below.
+- `links_without_action` (integer): how many `/Link` annotations in scope name no destination at
+  all. These are **not** returned as rows, because a dead hotspot a designer left behind is not a
+  place the document points, and listing it in a privacy audit would be noise. The count is here so
+  the arithmetic still closes: `total_links + links_without_action` is the raw `/Subtype/Link`
+  count, which is what an auditor or a migration script reconciles against. It is almost always 0.
+  There is no `kind: "none"` row and `kinds: ["none"]` is rejected, for the same reason — it could
+  only ever match nothing.
+- `links_with_unresolved_target` (integer): how many of the rows returned are internal links (`goto`
+  or `named`) whose `target_page` came back `null`. The row is still returned, because its rectangle
+  and its anchor text are true and only the destination is not — and a link that names a destination
+  the document does not define is a defect in the document worth seeing rather than one worth
+  hiding. Unlike `links_without_action` this counts the rows **returned**, so it moves with `kinds`
+  and `offset`.
+- `pages_scanned` (array of integers): the pages that were read, numbered from 1.
+- `source` (string): the full path of the PDF that was read.
+- `more_available` (boolean): `true` when the full list has more than this reply holds. Call again
+  with `offset` set to this reply's `offset + count`, until it is `false`.
+- `warnings` (array of strings, sometimes): a reminder to call again for the rest. Only when
+  `more_available` is `true`.
+
 # Reference
-
-## The fields, one by one
-
-* **`page`** — the 1-based page the link's rectangle sits *on*, never where it goes.
-* **`rect`** — `[x0, y0, x1, y1]` in the same **unrotated page points** `search` reports,
-  `render_page`'s `clip` takes and `redact_regions` consumes, so a link feeds any of them with no
-  arithmetic. `rect[0]` is the indent, and the indent is often the outline level — see below.
-
-  Coordinates run from the **top-left**, y increasing downward. The PDF format itself measures from
-  the bottom-left, so a rectangle you built by reading the raw file — or took from another
-  library — needs `y' = page_height - y` before it will line up with these. A box against the wrong
-  origin lands **mirrored about the page's horizontal axis**: on the page, no error, wrong line.
-
-  On a **rotated** page this is a conversion, not a pass-through, and it is the one place links and
-  annotations genuinely differ. `get_annotations` needs no adjustment because PyMuPDF already
-  stores and reports annotation geometry unrotated; a link's rectangle comes out of the library in
-  *displayed* space, which turns with `/Rotate`, and is converted here. You see the unrotated
-  quadruple at 0°, 90°, 180° and 270° alike.
-* **`kind`** — `goto` (a page in this file), `named` (also a page in this file — see below),
-  `uri` (a web, `tel:` or `mailto:` address), `gotor` (a page in *another* file), `launch` (opens
-  another file). There is no `none` row: a rectangle that goes nowhere is counted in
-  `links_without_action` instead, and `kinds: ["none"]` is rejected.
-
-  **`goto` and `named` both mean "a page in this file", and the difference is real.** A `goto`
-  link writes its destination down. A `named` link writes a *nickname* — `Chapter3` — that the
-  document keeps a separate lookup table for, so the target can move without every link being
-  rewritten. If a document's name table is incomplete, its `named` links are the ones that break;
-  its `goto` links cannot.
-
-  The label describes **the document**, not how it parsed. That is worth stating because the
-  underlying library decides between the two by pattern-matching, and mislabels an ordinary
-  `<< /S /GoTo /D [46 0 R /Fit] >>` as named whenever the destination carries a `/Fit`-style view
-  instead of a zoom; those are corrected here. To list every internal jump regardless, ask for
-  `["goto", "named"]`.
-* **`target_page`** — the 1-based page an internal link jumps to, and `null` for every other kind.
-  It is deliberately `null` for `gotor`, which does carry a page number: that number is a page in
-  the *other* document, and reporting it here would say a link goes to your page 4 when it opens
-  somebody else's.
-* **`target_top`** — where *on* that page an internal link lands: how far down it, in points from
-  the top of the page, and `null` when the link names only the page. It is the same measurement
-  `search` and `get_heading_candidates` report in a `bbox`, and the same key `set_outline` takes,
-  so a contents-page link feeds an outline entry whole. Worth having because publishers use it:
-  all 221 internal links in one 10-K carry a height, spread from 18 to 734 points down their
-  pages, and its *Risk Factors* entry lands 644.5 points down page 12 — a spot in the bottom
-  margin of the page **before** the heading, which is where that generator aims every contents
-  entry. Some documents name a spot outside their own page (232 links across a 123-file corpus);
-  it is reported as the file has it, and a viewer pulls it back onto the page.
-* **`uri`** — the address, for `uri` links only, exactly as the file spells it.
-* **`file`** — the other document, for `gotor` and `launch` only. Treat it as untrusted text: it is
-  a path chosen by whoever made the PDF.
-* **`text`** — the words the rectangle covers, or `null` when it covers none. It is read by word
-  **centre**, so it is the anchor rather than whatever shares the rectangle's band. Two documents
-  in the wild will surprise you: a page carrying **two overlapping text layers** (the same words
-  typeset twice, differing only in straight vs. smart quotes) legitimately returns both, so a
-  title reads `"8.1.8 “8.1.8`; and a link over a photograph or a logo returns `null`, which is a
-  fact about the document and not a failure to read it. Building an outline from `text` means
-  de-duplicating the string yourself.
-* **`links_with_unresolved_target`** — on the reply, not the row: how many of the rows returned
-  are internal links (`goto` or `named`) whose `target_page` came back `null`. The row is still
-  returned, because its rectangle and its anchor text are true and only the destination is not —
-  and a link that names a destination the document does not define is a defect in the document
-  worth seeing rather than one worth hiding. Unlike `links_without_action` this counts the rows
-  **returned**, so it moves with `kinds` and `offset`.
-* **`links_without_action`** — on the reply, not the row: how many `/Link` annotations in scope
-  name no destination at all. These are **not** returned as rows, because a dead hotspot a designer
-  left behind is not a place the document points, and listing it in a privacy audit would be noise.
-  The count is here so the arithmetic still closes: `total_links + links_without_action` is the raw
-  `/Subtype/Link` count, which is what an auditor or a migration script reconciles against. It is
-  almost always 0. There is no `kind: "none"` row and `kinds: ["none"]` is rejected, for the same
-  reason — it could only ever match nothing.
 
 ## Rebuilding a contents page from links
 

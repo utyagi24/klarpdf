@@ -38,3 +38,29 @@ occurrence *here*.
 - `password` (string or null, default null): the password, if the file needs one to open.
 - `overwrite` (boolean, default false): replace `out` if it already exists. The input is never
   replaced.
+
+# Reply
+
+- `out` (string): the full path of the redacted copy.
+- `pages` (integer): how many pages the new PDF has.
+- `bytes` (integer): the size of the new PDF, in bytes.
+- `source` (string): the full path of the input PDF.
+- `source_unchanged` (boolean): always `true`: the input file was not changed.
+- `verified_text` (object of arrays of strings): for each page that had boxes, the text the boxes
+  covered, now checked to be gone. The page number is the key, as text. It is empty for a scanned
+  page, which has no text to check.
+- `verified_with` (array of strings): the engines that checked the output: PyMuPDF, and Poppler when
+  it is installed.
+- `cross_engine_verified` (boolean): `true` when Poppler, a second engine, also checked the output.
+- `verification_note` (string): what the check covered, in a sentence.
+- `regions` (integer): how many regions were passed.
+- `pages_redacted` (array of integers): the pages where boxes landed, numbered from 1.
+- `images_recoded` (array of objects, sometimes): each image under a box that had to be stored
+  again, losslessly. It can make the file larger. Only when it happened. Each one has:
+  - `page` (integer): the page, numbered from 1.
+  - `from` (string): how the image was stored before, as a PDF filter name such as `DCTDecode`.
+  - `to` (string): how it is stored now, such as `FlateDecode`.
+  - `bytes_before` (integer): the image's size before, in bytes.
+  - `bytes_after` (integer): its size now, in bytes.
+- `warnings` (array of strings, sometimes): how much larger the file grew from the images stored
+  again. Only with `images_recoded`.

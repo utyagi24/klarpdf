@@ -31,6 +31,8 @@ list shows.
 - `# Tool page: summary`: one line on what the page holds, in the list of resources.
 - `# Tool page: parameters heading`: the heading over the list of parameters, on every tool's page.
   It comes after the description. The list itself is the `# Parameters` part of the tool's file.
+- `# Tool page: reply heading`: the heading over what the tool sends back, on every tool's page.
+  It comes after the parameters. The text itself is the `# Reply` part of the tool's file.
 - `# Page template: title` and `# Page template: summary`: the entry `klarpdf://docs/{tool}` in the
   list of resource templates. A template is an address with a blank for the tool's name. It lets an
   agent read the page of any tool, including one that is not in the list of resources. The page of
@@ -103,6 +105,10 @@ Field-by-field reference for `{tool}`, including what does not fit in its descri
 # Tool page: parameters heading
 
 Parameters
+
+# Tool page: reply heading
+
+Reply
 
 # Page template: title
 
