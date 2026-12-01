@@ -59,3 +59,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["klarpdf", "klarpdf.mcp_bridge", "klarpdf.model", "klarpdf.util"]
+
+# The bridge's text about its tools, which the server reads when it starts (M179).
+[tool.setuptools.package-data]
+"klarpdf.mcp_bridge" = ["text/**/*.md"]

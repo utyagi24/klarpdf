@@ -6,8 +6,9 @@ audit step that quietly stops covering a lock, a hashed line creeping into a loc
 cross-platform. Each of those is one commit away and none of them fails a normal test run — so they
 are asserted here instead.
 
-Deliberately no network and no `npx`: these read committed files. Actually building a `.mcpb`
-needs the Node CLI and is a release step, not a test.
+Deliberately no network and no `npx`: these read committed files, or build the PyPI packages with
+setuptools, which downloads nothing. Actually packing a `.mcpb` needs the Node CLI and is a release
+step, not a test; staging its folder is not.
 """
 
 from __future__ import annotations
@@ -17,7 +18,12 @@ import asyncio
 import json
 import os
 import re
+import shutil
 import subprocess
+import sys
+import sysconfig
+import tarfile
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -418,6 +424,115 @@ def test_nothing_in_the_package_imports_qt():
     assert offenders == [], f"Qt imported inside klarpdf/, which the bridge ships: {offenders}"
 
 
+# ---- the bridge's text files (M179) ---------------------------------------------------
+
+TEXT = ROOT / "klarpdf" / "mcp_bridge" / "text"
+
+
+def _text_files() -> set[str]:
+    """Every file under `klarpdf/mcp_bridge/text/`, as its path inside the package."""
+    found = {path.relative_to(ROOT).as_posix() for path in TEXT.rglob("*") if path.is_file()}
+    assert len(found) >= 23, "the check found too few files, so it is not reading the folder"
+    return found
+
+
+def _backend(call: str, source: Path, out: Path) -> Path:
+    """Run one of setuptools' build hooks on ``source`` and return the file it wrote into ``out``.
+
+    In a child process with ``source`` as its folder, as a build front-end runs the backend, so
+    the two builds share no state with each other or with the test run. Without build isolation,
+    so nothing is downloaded: setuptools is in the dev lock for this reason.
+    """
+    script = f"import sys; from setuptools import build_meta; print(build_meta.{call}(sys.argv[1]))"
+    done = subprocess.run(
+        [sys.executable, "-c", script, str(out)],
+        cwd=source, capture_output=True, text=True, check=False,
+    )
+    assert done.returncode == 0, done.stderr[-3000:]
+    return out / done.stdout.strip().splitlines()[-1]
+
+
+@pytest.fixture(scope="module")
+def released(tmp_path_factory) -> tuple[Path, Path]:
+    """The source package and the wheel, built the way the release builds them.
+
+    `python -m build` (`.github/workflows/publish-pypi.yml`) builds the source package from the
+    checkout, then the wheel **from the unpacked source package**. So a file the source package
+    leaves out is missing from the wheel too, even when the checkout has it.
+
+    **It builds from a clean copy, not from the checkout.** A build leaves `klarpdf.egg-info/` in
+    the folder it ran in, and the next build reads that folder's file list and ships what it names.
+    So in a checkout that was built once with the package data listed, the files keep shipping after
+    the line is deleted, and this test passed with the line gone. CI's fresh checkout has no such
+    folder. The copy holds `klarpdf/` and the files at the top of the repository, which is all a
+    build reads.
+    """
+    pytest.importorskip("setuptools", reason="build backend; not in the bridge's runtime lock")
+    source = tmp_path_factory.mktemp("checkout")
+    for path in ROOT.iterdir():
+        if path.is_file():
+            shutil.copy2(path, source / path.name)
+    shutil.copytree(
+        ROOT / "klarpdf", source / "klarpdf", ignore=shutil.ignore_patterns("__pycache__", "*.pyc")
+    )
+    out = tmp_path_factory.mktemp("dist")
+    sdist = _backend("build_sdist", source, out)
+    unpacked = tmp_path_factory.mktemp("unpacked")
+    with tarfile.open(sdist) as archive:
+        archive.extractall(unpacked, filter="data")
+    wheel = _backend("build_wheel", next(unpacked.iterdir()), out)
+    return sdist, wheel
+
+
+def test_both_pypi_packages_carry_every_text_file(released):
+    """A file added under `klarpdf/` that is not Python is left out of both packages unless
+    `pyproject.toml` lists it as package data. Without its files the installed bridge cannot start."""
+    sdist, wheel = released
+    with tarfile.open(sdist) as archive:
+        in_sdist = {name.split("/", 1)[1] for name in archive.getnames() if "/" in name}
+    with zipfile.ZipFile(wheel) as archive:
+        in_wheel = set(archive.namelist())
+    expected = _text_files()
+    assert expected - in_sdist == set(), "missing from the source package"
+    assert expected - in_wheel == set(), "missing from the wheel"
+
+
+def test_the_installed_bridge_reads_its_text_from_outside_the_checkout(released, tmp_path):
+    """The wheel's own files, not the checkout's, give the description and the page an agent gets.
+
+    The wheel is unpacked into a folder, which is what installing a pure-Python wheel does. The
+    child runs from outside the checkout with `-P`, so the checkout is not on its path, and with
+    `-S`, so the editable install of the dev environment, which points at the checkout, is not
+    loaded. The libraries come from this environment's own site-packages, named explicitly.
+    """
+    _, wheel = released
+    installed = tmp_path / "installed"
+    with zipfile.ZipFile(wheel) as archive:
+        archive.extractall(installed)
+    libraries = {sysconfig.get_paths()["purelib"], sysconfig.get_paths()["platlib"]}
+    script = (
+        "import asyncio, json, klarpdf\n"
+        "from klarpdf.mcp_bridge.server import server\n"
+        "tools = {t.name: t.description for t in asyncio.run(server.list_tools())}\n"
+        "page = asyncio.run(server.read_resource('klarpdf://docs/search'))[0].content\n"
+        "print(json.dumps({'file': klarpdf.__file__, 'merge': tools['merge'], 'page': page}))\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-S", "-P", "-c", script],
+        cwd=tmp_path, capture_output=True, text=True, check=False,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join([str(installed), *sorted(libraries)])},
+    )
+    assert done.returncode == 0, done.stderr[-3000:]
+    got = json.loads(done.stdout)
+
+    from klarpdf.mcp_bridge.server import server
+
+    assert Path(got["file"]).is_relative_to(installed), f"read the checkout, not the wheel: {got['file']}"
+    descriptions = {t.name: t.description for t in asyncio.run(server.list_tools())}
+    assert got["merge"] == descriptions["merge"]
+    assert got["page"] == asyncio.run(server.read_resource("klarpdf://docs/search"))[0].content
+
+
 # ---- the .mcpb bundle ---------------------------------------------------------------
 
 
@@ -510,6 +625,25 @@ def test_the_bundle_ships_its_lock(build_mcpb, tmp_path):
     assert shipped.exists(), "the bundle must ship uv.lock — see M129"
     assert shipped.read_bytes() == BUNDLE_UV_LOCK.read_bytes(), "shipped lock differs from committed"
     assert "sha256" in shipped.read_text(encoding="utf-8"), "a lock without hashes buys nothing"
+
+
+def test_the_bundle_carries_every_text_file(build_mcpb, tmp_path):
+    """M179 — the bridge cannot start without its text, and the bundle has two ways to lose it.
+
+    `stage()` copies `klarpdf/` but drops every file called `README.md`, so no text file may have
+    that name. And Claude Desktop runs the bundle through `uv run`, which installs the staged folder
+    with the bundle's own generated `pyproject.toml`. If that file did not list the text as package
+    data, an install from a wheel would leave it out, so the wheel is built here too.
+    """
+    pytest.importorskip("setuptools", reason="build backend; not in the bridge's runtime lock")
+    staged = build_mcpb.stage(tmp_path / "stage", "0.0.0", ["mcp==1.0.0"]) / "server"
+    in_stage = {path.relative_to(staged).as_posix() for path in staged.rglob("*") if path.is_file()}
+    expected = _text_files()
+    assert expected - in_stage == set(), "missing from the staged bundle"
+
+    wheel = _backend("build_wheel", staged, tmp_path)
+    with zipfile.ZipFile(wheel) as archive:
+        assert expected - set(archive.namelist()) == set(), "missing from a wheel of the bundle"
 
 
 def test_the_committed_lock_is_in_step_with_the_generated_pyproject():

@@ -145,6 +145,12 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools]
 packages = ["klarpdf", "klarpdf.mcp_bridge", "klarpdf.model", "klarpdf.util"]
 
+# The bridge's text about its tools, which the server reads when it starts (M179). Without this
+# line both PyPI packages leave the Markdown files out, and the installed bridge cannot start.
+# `tests/test_mcp_packaging.py` builds both packages and checks that every file is in each.
+[tool.setuptools.package-data]
+"klarpdf.mcp_bridge" = ["text/**/*.md"]
+
 [tool.setuptools.dynamic]
 version = { attr = "klarpdf.version.__version__" }
 
@@ -197,9 +203,6 @@ select = [
 "tasks.py" = ["TID251"]
 "tools/**" = ["TID251"]
 "tests/**" = ["TID251"]
-# The bridge's reference text for agents: Markdown served exactly as written. A Markdown table row
-# must stay on one line, and seven of them are over 120 characters (M171).
-"klarpdf/mcp_bridge/docs.py" = ["E501"]
 
 # OS-specific calls, banned outside the quarantine (CLAUDE.md, Keep OS-specific code quarantined).
 # Ruff reports an import of one of these and a use of it, so `sys.platform` in an `if` is caught too.

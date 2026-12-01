@@ -177,7 +177,7 @@ From the owner's question: how can a caller make several edits without leaving a
 each one? Build it after M179 and M180. Only M179 has to come first. Design:
 [`docs/milestones/M181.md`](docs/milestones/M181.md).
 
-### 2026-11-22 · M179 · The bridge's text in one folder · Not started
+### 2026-11-22 · M179 · The bridge's text in one folder · In progress
 
 Every word the bridge shows agents and people about its tools comes from Markdown files in one
 folder, one file per tool. Four parts, one PR each: move each tool's description and reference into

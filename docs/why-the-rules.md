@@ -360,9 +360,11 @@ a rule's short form does not settle a question. The rule in `CLAUDE.md` is the o
   over the *live* server, so a new tool is covered the day it is registered; when it fails, move
   reference material to the resource (capped at 100,000 chars) rather than raising the budget. Split
   by kind — what the caller needs *before* calling stays, what they need to read the *reply* moves.
-  One trap underneath it: the SDK sends `fn.__doc__` **verbatim** (no `inspect.getdoc`), so a
-  docstring's indentation is billed against the cap — ~1,800 chars across the tools — which is why
-  `guarded` runs `cleandoc`. See `PLAN.md` §Architecture and §M105.
+  Until M179 the descriptions were docstrings, and the SDK sends `fn.__doc__` **verbatim** (no
+  `inspect.getdoc`), so a docstring's indentation was billed against the cap — ~1,800 chars across
+  the tools — and `guarded` ran `cleandoc`. Since M179 a description is the `# Description` part of
+  the tool's file, `klarpdf/mcp_bridge/text/tools/<tool>.md`, and the rest of its page is the
+  `# Reference` part. See `PLAN.md` §Architecture, §M105 and `docs/milestones/M179.md`.
 
 ## find_tables
 

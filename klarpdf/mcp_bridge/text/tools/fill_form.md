@@ -1,0 +1,24 @@
+# Description
+
+Fill AcroForm fields and write the filled copy. The fields stay editable afterwards.
+
+`values` maps field name to value. Call `get_form_fields` first: an unknown field name is an
+error, not a silent no-op, so a typo cannot report success while writing nothing. A field
+that appears on several pages is filled on all of them.
+
+For a checkbox or radio button, send `true` / `false` and the widget's own on-state is
+looked up for you — or send that export value (`get_form_fields` reports it as `on_state`)
+if you would rather be explicit. Anything else is an **error** naming the states the widget
+accepts, and nothing is written: a state the button does not have used to be resolved as
+"off", so asking to tick a box with `"3"` on a form whose states are `"1"` and `"2"` cleared
+it and reported success.
+
+Filling a field the document marks **read-only** is allowed — you may be stamping a value
+into a signature line deliberately — but it comes back in `warnings`, because a reader
+cannot edit or clear it afterwards.
+
+The page set does not change, so the output keeps everything the original held: its tags,
+its encryption and permissions, its links. The exception is an **XFA** (LiveCycle) form,
+which stores a second copy of its values as XML: only the AcroForm side is filled, and the
+result then carries `warnings` and an `xfa` block saying so. Pass that on to the user —
+the page looks right, but a system that reads the XFA data will see an empty form.
