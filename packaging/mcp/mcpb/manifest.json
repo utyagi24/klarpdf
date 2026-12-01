@@ -3,8 +3,6 @@
   "name": "klarpdf",
   "display_name": "KlarPDF",
   "version": "0.21.0",
-  "description": "Local, offline PDF engine for agents: read, transform, and verifiably redact.",
-  "long_description": "Exposes KlarPDF's PDF engine to Claude Desktop as MCP tools. Read a document without pulling it whole into context (get_info, get_outline, search, extract_text, render_page); transform it losslessly to a new file (split, merge, reorder, delete_pages, rotate, fill_form, flatten, set_outline, export_images); and redact destructively with cross-engine leak verification, so the text is physically removed rather than covered by a black box. Every write tool takes an explicit output path and leaves the input byte-identical. The tools make no network connections.",
   "author": {
     "name": "utyagi24",
     "url": "https://github.com/utyagi24"
@@ -37,96 +35,73 @@
   },
   "tools": [
     {
-      "name": "get_info",
-      "description": "Page count, size, encryption, text layer, outline."
+      "name": "get_info"
     },
     {
-      "name": "get_outline",
-      "description": "The document's bookmarks."
+      "name": "get_outline"
     },
     {
-      "name": "get_links",
-      "description": "Every link: where it points, and the words under it."
+      "name": "get_links"
     },
     {
-      "name": "get_tables",
-      "description": "Tables on named pages as rows; names what it cannot read."
+      "name": "get_tables"
     },
     {
-      "name": "get_heading_candidates",
-      "description": "Lines set like headings, with their styles, to build bookmarks from."
+      "name": "get_heading_candidates"
     },
     {
-      "name": "search",
-      "description": "Find text; returns pages, snippets and boxes."
+      "name": "search"
     },
     {
-      "name": "extract_text",
-      "description": "Text of named pages."
+      "name": "extract_text"
     },
     {
-      "name": "render_page",
-      "description": "Render one page to a PNG image."
+      "name": "render_page"
     },
     {
-      "name": "get_form_fields",
-      "description": "List fillable form fields."
+      "name": "get_form_fields"
     },
     {
-      "name": "get_annotations",
-      "description": "List every annotation, with notes, colours and boxes."
+      "name": "get_annotations"
     },
     {
-      "name": "extract_pages",
-      "description": "Write named pages out as one new PDF."
+      "name": "extract_pages"
     },
     {
-      "name": "delete_pages",
-      "description": "Write a copy without the named pages."
+      "name": "delete_pages"
     },
     {
-      "name": "reorder",
-      "description": "Write a copy with pages in a new order."
+      "name": "reorder"
     },
     {
-      "name": "rotate",
-      "description": "Turn pages by a multiple of 90 degrees."
+      "name": "rotate"
     },
     {
-      "name": "split",
-      "description": "Split into several PDFs by page range."
+      "name": "split"
     },
     {
-      "name": "merge",
-      "description": "Concatenate several PDFs into one."
+      "name": "merge"
     },
     {
-      "name": "fill_form",
-      "description": "Fill AcroForm fields, keeping them editable."
+      "name": "fill_form"
     },
     {
-      "name": "flatten",
-      "description": "Bake annotations and fields into page content."
+      "name": "flatten"
     },
     {
-      "name": "set_outline",
-      "description": "Give a document bookmarks: write a table of contents into a copy."
+      "name": "set_outline"
     },
     {
-      "name": "annotate",
-      "description": "Write highlights, underlines and strike-throughs, with notes."
+      "name": "annotate"
     },
     {
-      "name": "export_images",
-      "description": "Rasterise pages to image files."
+      "name": "export_images"
     },
     {
-      "name": "redact_text",
-      "description": "Destructively remove matching text, verified."
+      "name": "redact_text"
     },
     {
-      "name": "redact_regions",
-      "description": "Destructively remove regions, verified."
+      "name": "redact_regions"
     }
   ],
   "compatibility": {

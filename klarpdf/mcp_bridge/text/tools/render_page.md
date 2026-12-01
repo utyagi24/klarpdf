@@ -1,3 +1,7 @@
+# Summary
+
+Render one page to a PNG image.
+
 # Description
 
 Render one page (1-based) to a PNG image at `dpi` (default 150).

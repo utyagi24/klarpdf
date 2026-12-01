@@ -1,3 +1,7 @@
+# Summary
+
+Write a copy without the named pages.
+
 # Description
 
 Write a copy of the document with `pages` (1-based) removed.

@@ -1,3 +1,7 @@
+# Summary
+
+Text of named pages.
+
 # Description
 
 Extract the text of specific pages (1-based). Omit `pages` for the whole document.

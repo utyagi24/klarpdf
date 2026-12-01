@@ -1,3 +1,7 @@
+# Summary
+
+Destructively remove regions, verified.
+
 # Description
 
 **Destructively** remove rectangular regions and write a verified copy.

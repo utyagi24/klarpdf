@@ -274,8 +274,11 @@ gh run list --workflow=audit.yml --limit 3      # main must be green before you 
    > package.) `test_the_committed_lock_is_in_step_with_the_generated_pyproject` now checks the
    > version as well as the pins.
    > **`--validate` does not touch the committed manifest**, despite regenerating the pyproject
-   > beside it. `build_mcpb.py` sets `manifest["version"]` inside `stage()`, which writes the
+   > beside it. `build_mcpb.py` sets `manifest["version"]` in `render_manifest()`, which writes the
    > *staged* copy under `dist/` at pack time; the committed file is an input and is edited by hand.
+   > Since M179.3 the same function copies in Claude Desktop's text from
+   > `klarpdf/mcp_bridge/text/`, and `--validate` checks the manifest with that text in it. The
+   > committed copy alone fails `mcpb validate`, because it has no `description`.
    > This line claimed otherwise when M136 wrote it, and the v0.19.0 release found out the usual
    > way: `test_the_manifest_version_tracks_the_app_version` went red. Consolidating the five
    > restatements into one command is an open follow-up.

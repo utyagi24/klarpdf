@@ -1,12 +1,12 @@
 # About this file
 
-This file holds the text the bridge sends to agents that is not about one tool. Each tool's own text
-is in `tools/<tool>.md`. This first section is for people reading the file. The bridge never sends
-it.
+This file holds the bridge's text that is not about one tool: what the bridge sends to agents, and
+what Claude Desktop shows people about it. Each tool's own text is in `tools/<tool>.md`. This first
+section is for people reading the file. Neither the bridge nor Claude Desktop shows it.
 
-The bridge reads the file when it starts. It sends the text under each heading as it is written,
-line breaks included. Keep the headings as they are and in this order. The bridge will not start if
-one is missing, renamed or out of order.
+The bridge reads the file when it starts. Each section is used as it is written, line breaks
+included. Keep the headings as they are and in this order. The bridge will not start if one is
+missing, renamed or out of order.
 
 The instructions are what an agent gets when it connects, before it calls a tool. The normal bridge
 sends three sections: *start*, *writing* and *end*. A bridge started with `--read-only` has no tools
@@ -35,6 +35,12 @@ list shows.
   a tool with no `# Reference` part has the tool's name as its heading, then its description.
 - `# Environment page: title` and `# Environment page: summary`: the entry for `klarpdf://env` in
   the list of resources. That page holds the bridge's version and settings.
+- `# Claude Desktop: description`: one line about the bridge, which Claude Desktop shows before
+  anyone installs it. Agents never get it. `packaging/mcp/mcpb/build_mcpb.py` copies it into the
+  bundle's `manifest.json` when it builds the bundle, because Claude Desktop reads that file
+  before the bridge starts.
+- `# Claude Desktop: long description`: the longer text on the bridge's page in Claude Desktop. It
+  is copied into `manifest.json` in the same way.
 
 In the three `# Tool page` sections, `{tool}` stands for the tool's name. No other section may use
 it.
@@ -107,3 +113,11 @@ Bridge environment
 # Environment page: summary
 
 The bridge's version; the PyMuPDF, MuPDF, MCP SDK and Python versions it runs on; the platform; and its switches: read-only mode and the folders it may reach.
+
+# Claude Desktop: description
+
+Local, offline PDF engine for agents: read, transform, and verifiably redact.
+
+# Claude Desktop: long description
+
+Exposes KlarPDF's PDF engine to Claude Desktop as MCP tools. Read a document without pulling it whole into context (get_info, get_outline, search, extract_text, render_page); transform it losslessly to a new file (split, merge, reorder, delete_pages, rotate, fill_form, flatten, set_outline, export_images); and redact destructively with cross-engine leak verification, so the text is physically removed rather than covered by a black box. Every write tool takes an explicit output path and leaves the input byte-identical. The tools make no network connections.

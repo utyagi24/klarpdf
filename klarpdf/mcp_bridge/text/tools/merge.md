@@ -1,3 +1,7 @@
+# Summary
+
+Concatenate several PDFs into one.
+
 # Description
 
 Concatenate two or more PDFs into one, in the order given.

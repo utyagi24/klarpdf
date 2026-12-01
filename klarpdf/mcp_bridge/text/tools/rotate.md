@@ -1,3 +1,7 @@
+# Summary
+
+Turn pages by a multiple of 90 degrees.
+
 # Description
 
 Turn `pages` (1-based; omit for all) by `degrees` — a multiple of 90.

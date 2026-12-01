@@ -1,3 +1,7 @@
+# Summary
+
+Split into several PDFs by page range.
+
 # Description
 
 Split the document into several PDFs written into `out_dir`.

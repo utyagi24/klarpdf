@@ -1,3 +1,7 @@
+# Summary
+
+Write named pages out as one new PDF.
+
 # Description
 
 Write `pages` (1-based) to a single new PDF — "give me pages 10-20 as a file".

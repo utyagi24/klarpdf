@@ -1,3 +1,7 @@
+# Summary
+
+Every link: where it points, and the words under it.
+
 # Description
 
 Every link a PDF carries, as `links`: the `page` it sits on, its `rect`, its `kind`, the

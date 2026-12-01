@@ -1,10 +1,13 @@
-"""The bridge's text for agents, read from Markdown files in `text/` (M179).
+"""The bridge's text for agents and for Claude Desktop, read from Markdown files in `text/` (M179).
 
 There are two kinds of file. Each is split into parts by its top-level headings, which must come in
 a fixed order.
 
 **`text/tools/<tool>.md`**, one per tool, named after the tool:
 
+* `# Summary` is one line that Claude Desktop shows in its list of tools. Every file has one. The
+  server never sends it: `packaging/mcp/mcpb/build_mcpb.py` copies it into the bundle's
+  `manifest.json`, because Claude Desktop reads that before the server starts.
 * `# Description` is what an agent gets as the tool's description. Every file has one. It must stay
   within the 1,900 characters that `tests/test_mcp_docs.py` allows (M105).
 * `# Reference` is the rest of the tool's page, `klarpdf://docs/{tool}`. Only a tool that needs one
@@ -20,9 +23,10 @@ the parts in `SERVER_PARTS`:
   the tool's name, and only these three parts may use it. The title is also the page's heading.
 * The title and summary of the page template and of the environment page, as the list of resources
   shows them.
+* Claude Desktop's short and long description of the bridge. The server never sends them. The
+  bundle build copies them into `manifest.json`, like the tools' summaries.
 
-M179.3 adds a `# Summary` part to the tool files, and M179.4 a `# Parameters` part
-(`docs/milestones/M179.md`).
+M179.4 adds a `# Parameters` part to the tool files (`docs/milestones/M179.md`).
 
 **The server reads every file once, when it starts, and refuses to start if one is wrong.** A
 missing part, an unknown heading, a heading out of order, a code block that is never closed, a tool
@@ -43,7 +47,7 @@ from dataclasses import dataclass
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 
-TOOL_PARTS = ("Description", "Reference")
+TOOL_PARTS = ("Summary", "Description", "Reference")
 """The top-level headings a tool's file may have, in the order they must come."""
 
 SERVER_PARTS = {
@@ -58,6 +62,8 @@ SERVER_PARTS = {
     "Page template: summary": "template_summary",
     "Environment page: title": "environment_title",
     "Environment page: summary": "environment_summary",
+    "Claude Desktop: description": "desktop_description",
+    "Claude Desktop: long description": "desktop_long_description",
 }
 """The top-level headings `server.md` has, in the order they must come, and the field of
 :class:`ServerText` each one fills."""
@@ -91,6 +97,9 @@ class TextFileError(Exception):
 class ToolText:
     """One tool's text, read from its file."""
 
+    summary: str
+    """One line for Claude Desktop's list of tools. The server never sends it."""
+
     description: str
     """The tool's description, as an agent gets it."""
 
@@ -113,6 +122,8 @@ class ServerText:
     template_summary: str
     environment_title: str
     environment_summary: str
+    desktop_description: str
+    desktop_long_description: str
 
 
 def text_folder() -> Traversable:
@@ -135,10 +146,11 @@ def with_tool(text: str, tool: str) -> str:
     return text.replace(TOOL_NAME, tool)
 
 
-def _parts(text: str, where: str, names: tuple[str, ...]) -> dict[str, str]:
+def _parts(text: str, where: str, names: tuple[str, ...], home: str) -> dict[str, str]:
     """Split ``text`` at its top-level headings, which must be ``names``, in that order.
 
-    ``where`` names the file in an error.
+    ``where`` names the file in an error. ``home`` is the part an error suggests for text that comes
+    before the first heading.
     """
     parts: dict[str, list[str]] = {}
     current: list[str] | None = None
@@ -172,7 +184,7 @@ def _parts(text: str, where: str, names: tuple[str, ...]) -> dict[str, str]:
             if line.strip():
                 raise TextFileError(
                     f"{where}, line {number}: there is text before the first heading. Put it "
-                    f"under `# {names[0]}`."
+                    f"under `# {home}`."
                 )
             continue
         current.append(line)
@@ -184,19 +196,27 @@ def _parts(text: str, where: str, names: tuple[str, ...]) -> dict[str, str]:
 
 def parse(text: str, where: str) -> ToolText:
     """Read one tool's file. ``where`` names the file in an error."""
-    parts = _parts(text, where, TOOL_PARTS)
+    parts = _parts(text, where, TOOL_PARTS, home="Description")
+    summary = parts.get("Summary", "")
+    if not summary.strip():
+        raise TextFileError(f"{where}: there is no `# Summary`, or it is empty")
+    if "\n" in summary:
+        raise TextFileError(
+            f"{where}: `# Summary` is more than one line. Claude Desktop shows it as one line in "
+            f"its list of tools."
+        )
     description = parts.get("Description", "")
     if not description.strip():
         raise TextFileError(f"{where}: there is no `# Description`, or it is empty")
     reference = parts.get("Reference")
     if reference is not None and not reference.strip():
         raise TextFileError(f"{where}: `# Reference` is empty. Remove the heading, or write the part")
-    return ToolText(description=description, reference=reference)
+    return ToolText(summary=summary, description=description, reference=reference)
 
 
 def parse_server(text: str, where: str) -> ServerText:
     """Read `server.md`. ``where`` names the file in an error."""
-    parts = _parts(text, where, _SERVER_HEADINGS)
+    parts = _parts(text, where, _SERVER_HEADINGS, home=ABOUT)
     missing = [name for name in SERVER_PARTS if name not in parts]
     if missing:
         named = ", ".join(f"`# {name}`" for name in missing)

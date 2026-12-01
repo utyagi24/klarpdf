@@ -992,8 +992,9 @@ and already produces the page + snippet output `search` needs.
   Its page is that same description followed by its `# Reference` part, never a second copy, so the
   two cannot drift. Eight of the 23 tools have a reference (2026-11-30). The text that is not about
   one tool is in `klarpdf/mcp_bridge/text/server.md`: the `instructions`, the title and note at the
-  top of a tool's page, and the titles and summaries in the list of resources. The server reads
-  the files when it starts, and refuses to start if one is missing, extra or malformed
+  top of a tool's page, and the titles and summaries in the list of resources. Claude Desktop's text
+  is in the same files, and the bundle build copies it into `manifest.json` (M179.3). The server
+  reads the files when it starts, and refuses to start if one is missing, extra or malformed
   (`klarpdf/mcp_bridge/text_files.py`). They are package data: `pyproject.toml` lists them, or the
   PyPI packages leave them out (`docs/milestones/M179.md`).
 - **New headless helpers** (the only genuinely new code) — landed in `klarpdf/mcp_bridge/queries.py`:
@@ -1206,7 +1207,10 @@ bugs cannot happen.
   two cannot drift, and runs `mcpb pack`. The `.mcpb` is a **release artifact in `dist/`, not a
   committed file** — same treatment as the installer; what is committed is the script, the manifest
   and the generated `pyproject.toml`, so the inputs are reviewable. Measured output: 95 KiB,
-  25 files, no `server/lib/`, no `server/venv/`, no PySide6.
+  25 files, no `server/lib/`, no `server/venv/`, no PySide6. Since M179.3 the committed manifest
+  holds no text that people read. The build copies Claude Desktop's text into the bundle's copy
+  from the bridge's text files: each tool's `# Summary`, and the bridge's two descriptions in
+  `text/server.md` (`docs/milestones/M179.md`).
 - **Consequences of that choice, accepted knowingly — and to be stated in the README, not
   discovered.** The `.mcpb` path **installs online**: at install/first run the host runs `uv`, which
   fetches wheels from PyPI matching that machine's OS, arch and Python. Three follow-ons: (a) it

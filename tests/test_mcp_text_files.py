@@ -1,7 +1,8 @@
 """M179 — the bridge reads its text from Markdown files in `klarpdf/mcp_bridge/text/`.
 
 Each tool's text is in `text/tools/<tool>.md` (M179.1). The text that is not about one tool is in
-`text/server.md` (M179.2). The server reads the files when it starts and refuses to start when one
+`text/server.md` (M179.2). Claude Desktop's text is in both: each tool's `# Summary`, and two parts
+of `server.md` (M179.3). The server reads the files when it starts and refuses to start when one
 is wrong, so a mistake in a file shows on the developer's machine and in CI, not in an agent's
 session. These tests check each refusal, and that the refusal names the file. What the server sends
 from the files is checked here and in `tests/test_mcp_docs.py`, against the live server.
@@ -50,22 +51,30 @@ def test_the_registered_description_is_the_files_description():
         assert tool.description == tool_texts()[tool.name].description
 
 
+SUMMARY = "# Summary\n\nOne line.\n\n"
+"""The start of a tool's file: four lines, so a heading after it is on line 5."""
+
+
 def test_a_file_is_split_at_its_top_level_headings():
     text = parse(
-        "\n# Description\n\nWhat it does.\n\nMore.\n\n\n# Reference\n\n## A field\n\nIt means this.\n\n",
+        "\n# Summary\n\nOne line.\n\n# Description\n\nWhat it does.\n\nMore.\n\n\n"
+        "# Reference\n\n## A field\n\nIt means this.\n\n",
         "x.md",
     )
-    assert text == ToolText(description="What it does.\n\nMore.", reference="## A field\n\nIt means this.")
+    assert text == ToolText(
+        summary="One line.", description="What it does.\n\nMore.", reference="## A field\n\nIt means this."
+    )
 
 
 def test_a_file_without_a_reference_has_none():
-    assert parse("# Description\n\nWhat it does.\n", "x.md").reference is None
+    assert parse(SUMMARY + "# Description\n\nWhat it does.\n", "x.md").reference is None
 
 
 @pytest.mark.parametrize("fence", ["```", "~~~", "````"])
 def test_a_heading_inside_a_code_block_is_text(fence):
     text = parse(
-        f"# Description\n\nIt writes this:\n\n{fence}markdown\n# Reference\n{fence}\n\n# Reference\n\nMore.\n",
+        SUMMARY
+        + f"# Description\n\nIt writes this:\n\n{fence}markdown\n# Reference\n{fence}\n\n# Reference\n\nMore.\n",
         "x.md",
     )
     assert f"{fence}markdown\n# Reference\n{fence}" in text.description
@@ -73,7 +82,7 @@ def test_a_heading_inside_a_code_block_is_text(fence):
 
 
 def test_a_shorter_fence_does_not_close_a_longer_one():
-    text = parse("# Description\n\n````\n```\n# Reference\n````\n", "x.md")
+    text = parse(SUMMARY + "# Description\n\n````\n```\n# Reference\n````\n", "x.md")
     assert text.reference is None
     assert "# Reference" in text.description
 
@@ -81,20 +90,26 @@ def test_a_shorter_fence_does_not_close_a_longer_one():
 @pytest.mark.parametrize(
     ("content", "says"),
     [
-        ("\n\n", "there is no `# Description`"),
-        ("# Description\n\n\n", "there is no `# Description`, or it is empty"),
-        ("# Reference\n\nMore.\n", "there is no `# Description`"),
-        ("# Description\n\nIt.\n\n# Notes\n\nMore.\n", "line 5: the heading `# Notes` is not one of"),
-        ("# Description\n\nIt.\n\n#\n\nMore.\n", "line 5: the heading `# ` is not one of"),
-        ("# Reference\n\nMore.\n\n# Description\n\nIt.\n", "line 5: `# Description` is out of order"),
-        ("# Description\n\nIt.\n\n# Description\n\nAgain.\n", "line 5: `# Description` is out of order"),
-        ("Hello.\n\n# Description\n\nIt.\n", "line 1: there is text before the first heading"),
-        ("# Description\n\nIt.\n\n```\n# Reference\n", "line 5: this code block is never closed"),
-        ("# Description\n\nIt.\n\n# Reference\n\n", "`# Reference` is empty"),
+        ("\n\n", "there is no `# Summary`"),
+        ("# Description\n\nIt.\n", "there is no `# Summary`, or it is empty"),
+        ("# Summary\n\n\n# Description\n\nIt.\n", "there is no `# Summary`, or it is empty"),
+        ("# Summary\n\nOne.\nTwo.\n\n# Description\n\nIt.\n", "`# Summary` is more than one line"),
+        (SUMMARY + "# Reference\n\nMore.\n", "there is no `# Description`"),
+        (SUMMARY + "# Description\n\n\n", "there is no `# Description`, or it is empty"),
+        (SUMMARY + "# Description\n\nIt.\n\n# Notes\n\nMore.\n", "line 9: the heading `# Notes` is not one of"),
+        (SUMMARY + "# Description\n\nIt.\n\n#\n\nMore.\n", "line 9: the heading `# ` is not one of"),
+        (SUMMARY + "# Reference\n\nMore.\n\n# Description\n\nIt.\n", "line 9: `# Description` is out of order"),
+        ("# Description\n\nIt.\n\n# Summary\n\nOne.\n", "line 5: `# Summary` is out of order"),
+        (SUMMARY + "# Description\n\nIt.\n\n# Description\n\nAgain.\n", "line 9: `# Description` is out of order"),
+        ("Hello.\n\n" + SUMMARY + "# Description\n\nIt.\n",
+         "line 1: there is text before the first heading. Put it under `# Description`"),
+        (SUMMARY + "# Description\n\nIt.\n\n```\n# Reference\n", "line 9: this code block is never closed"),
+        (SUMMARY + "# Description\n\nIt.\n\n# Reference\n\n", "`# Reference` is empty"),
     ],
     ids=[
-        "no-description", "empty-description", "reference-only", "unknown-heading", "bare-hash",
-        "out-of-order", "twice", "text-before", "unclosed-fence", "empty-reference",
+        "empty-file", "no-summary", "empty-summary", "two-line-summary", "no-description",
+        "empty-description", "unknown-heading", "bare-hash", "out-of-order", "summary-last", "twice",
+        "text-before", "unclosed-fence", "empty-reference",
     ],
 )
 def test_a_wrong_file_is_refused_with_its_name(content, says):
@@ -105,12 +120,12 @@ def test_a_wrong_file_is_refused_with_its_name(content, says):
 
 
 def test_a_second_level_heading_is_text():
-    text = parse("# Description\n\nIt.\n\n## Notes\n\nMore.\n", "x.md")
+    text = parse(SUMMARY + "# Description\n\nIt.\n\n## Notes\n\nMore.\n", "x.md")
     assert text.description == "It.\n\n## Notes\n\nMore."
 
 
 def test_only_markdown_files_are_read(tmp_path):
-    (tmp_path / "one.md").write_text("# Description\n\nOne.\n", encoding="utf-8")
+    (tmp_path / "one.md").write_text(SUMMARY + "# Description\n\nOne.\n", encoding="utf-8")
     (tmp_path / "notes.txt").write_text("not a tool", encoding="utf-8")
     (tmp_path / "sub").mkdir()
     assert set(load(tmp_path)) == {"one"}
@@ -124,8 +139,8 @@ def test_a_missing_folder_says_the_files_were_not_packaged(tmp_path):
 
 def test_windows_line_endings_read_the_same(tmp_path):
     """A Windows checkout may write the files with CRLF. The text the agent gets must not change."""
-    (tmp_path / "one.md").write_bytes(b"# Description\r\n\r\nOne.\r\nTwo.\r\n")
-    assert load(tmp_path)["one"].description == "One.\nTwo."
+    (tmp_path / "one.md").write_bytes(b"# Summary\r\n\r\nOne line.\r\n\r\n# Description\r\n\r\nOne.\r\nTwo.\r\n")
+    assert load(tmp_path)["one"] == ToolText(summary="One line.", description="One.\nTwo.", reference=None)
 
 
 @pytest.fixture
@@ -165,7 +180,7 @@ def test_a_tool_without_a_file_stops_the_server(folder):
 
 
 def test_a_file_without_a_tool_stops_the_server(folder):
-    (folder / "merge_all.md").write_text("# Description\n\nNothing registers this.\n", encoding="utf-8")
+    (folder / "merge_all.md").write_text(SUMMARY + "# Description\n\nNothing registers this.\n", encoding="utf-8")
     with pytest.raises(TextFileError, match=r"tools the server does not have: .*merge_all\.md"):
         server_module.create_server()
 
@@ -183,7 +198,9 @@ SERVER_FILE = (
     "# Tool page: title\n\n{tool}, the page\n\n# Tool page: note\n\nYou are on {tool}.\n\n"
     "# Tool page: summary\n\nAll of {tool}.\n\n"
     "# Page template: title\n\nAny page\n\n# Page template: summary\n\nAny tool's page.\n\n"
-    "# Environment page: title\n\nVersions\n\n# Environment page: summary\n\nThe versions.\n"
+    "# Environment page: title\n\nVersions\n\n# Environment page: summary\n\nThe versions.\n\n"
+    "# Claude Desktop: description\n\nA bridge.\n\n"
+    "# Claude Desktop: long description\n\nA bridge to PDFs.\n"
 )
 
 
