@@ -1,3 +1,7 @@
+# Summary
+
+Write highlights, underlines and strike-throughs, with notes.
+
 # Description
 
 Write highlights, underlines and strike-throughs onto a copy — each able to carry a note.

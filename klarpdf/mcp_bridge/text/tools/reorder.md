@@ -1,3 +1,7 @@
+# Summary
+
+Write a copy with pages in a new order.
+
 # Description
 
 Write a copy with the pages in the sequence `order` — a full permutation of 1..N.

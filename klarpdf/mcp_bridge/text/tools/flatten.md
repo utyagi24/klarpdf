@@ -1,3 +1,7 @@
+# Summary
+
+Bake annotations and fields into page content.
+
 # Description
 
 Write a copy with annotations and form fields baked into the page content.

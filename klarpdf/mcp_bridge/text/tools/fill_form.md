@@ -1,3 +1,7 @@
+# Summary
+
+Fill AcroForm fields, keeping them editable.
+
 # Description
 
 Fill AcroForm fields and write the filled copy. The fields stay editable afterwards.

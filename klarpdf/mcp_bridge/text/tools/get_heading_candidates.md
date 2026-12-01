@@ -1,3 +1,7 @@
+# Summary
+
+Lines set like headings, with their styles, to build bookmarks from.
+
 # Description
 
 Lines set to look like headings — larger than the document's body text, bold where it

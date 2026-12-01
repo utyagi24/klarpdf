@@ -1,3 +1,7 @@
+# Summary
+
+Rasterise pages to image files.
+
 # Description
 
 Rasterise `pages` (1-based; omit for all) to image files in `out_dir`, as png or jpg.

@@ -1,3 +1,7 @@
+# Summary
+
+Destructively remove matching text, verified.
+
 # Description
 
 **Destructively** remove every occurrence of `query` and write a verified copy: the text

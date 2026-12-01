@@ -7,7 +7,9 @@ names. Keys are ``(path, name)``: a name is kept in the one file that holds it, 
 What earns an entry (owner, #409 and M169's session):
 
 * **Something outside the code calls it.** Qt calls an override by name, and the MCP SDK reads an
-  extension's members. Vulture cannot see either caller.
+  extension's members. The bundle build, `packaging/mcp/mcpb/build_mcpb.py`, reads Claude Desktop's
+  text from the bridge's text files, and the scan leaves `packaging/` out. Vulture cannot see any
+  of these callers.
 * **A read-only accessor the tests observe state through.** Deleting one would only make the tests
   read the private attribute behind it, which ties them more tightly to the internals, not less.
 
@@ -35,6 +37,11 @@ KEEP: dict[tuple[str, str], str] = {
         "the SDK calls this extension hook around every tool call (strict-argument checking)",
     ("klarpdf/mcp_bridge/server.py", "__signature__"):
         "inspect.signature reads it, so the SDK builds each tool's schema from the wrapped function",
+    # ---- read by the bundle build, outside the scanned files -------------------------------------
+    ("klarpdf/mcp_bridge/text_files.py", "desktop_description"):
+        "build_mcpb.py copies it into the bundle's manifest.json; the server never sends it (M179.3)",
+    ("klarpdf/mcp_bridge/text_files.py", "desktop_long_description"):
+        "build_mcpb.py copies it into the bundle's manifest.json; the server never sends it (M179.3)",
     # ---- read-only accessors the tests observe state through ------------------------------------
     ("klarpdf/model/virtual_document.py", "metadata_is_removed"):
         "the tests read through it whether the metadata is set to be removed (an empty override)",

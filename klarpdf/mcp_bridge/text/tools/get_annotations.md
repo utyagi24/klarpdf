@@ -1,3 +1,7 @@
+# Summary
+
+List every annotation, with notes, colours and boxes.
+
 # Description
 
 List the annotations a document carries — highlights, underlines, strike-throughs, sticky

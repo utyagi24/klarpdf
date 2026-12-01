@@ -9,6 +9,14 @@ The bundle is a **release artifact, not a committed file** — the same treatmen
 installer. What *is* committed is this script, `manifest.json`, and the generated
 `pyproject.toml` beside it, so the inputs are reviewable and the output is reproducible.
 
+**The manifest's text comes from the bridge's text files (M179.3).** The committed `manifest.json`
+has no text that people read: no description of the bridge and no summary of a tool. The build
+copies them in from `klarpdf/mcp_bridge/text/`: each tool's `# Summary`, and the two
+`# Claude Desktop` parts of `server.md`. This is the one place the bridge's text is copied at build
+time. Claude Desktop reads the manifest before the server starts, so the server cannot supply it.
+`mcpb validate` checks the manifest after the text is copied in, because the committed copy alone
+lacks the `description` the format requires.
+
 **What goes in.** `server/` holds the bridge and the GUI-free core it stands on — one `klarpdf/`
 package carrying `mcp_bridge/`, `model/`, `util/` and `version.py` (M134) — plus a
 `pyproject.toml` naming its dependencies and the `uv.lock` that pins and hashes them. Nothing
@@ -45,6 +53,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -53,6 +62,7 @@ LOCK = ROOT / "requirements-mcp.txt"
 MANIFEST = HERE / "manifest.json"
 GENERATED_PYPROJECT = HERE / "pyproject.toml"
 UV_LOCK = HERE / "uv.lock"
+TEXT = ROOT / "klarpdf" / "mcp_bridge" / "text"
 
 # The bridge plus the Qt-free core it imports. Mirrors pyproject.toml's [tool.setuptools] packages.
 PAYLOAD_PACKAGES = ("klarpdf",)
@@ -97,6 +107,52 @@ def read_pins() -> list[str]:
     if not pins:
         raise SystemExit(f"no pins found in {LOCK}")
     return pins
+
+
+def render_manifest(version: str) -> dict[str, object]:
+    """The bundle's `manifest.json`: the committed copy, with the version and the text filled in.
+
+    The text is read by the bridge's own reader, `klarpdf/mcp_bridge/text_files.py`, so the bundle
+    and the server agree on what each file says, and a file the server would refuse stops the
+    build too. The keys go where the committed copy had them before M179.3, so the built manifest
+    is the same as it was, byte for byte.
+    """
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))  # this script runs from a checkout, not an install
+    from klarpdf.mcp_bridge.text_files import load, load_server
+
+    tools = load(TEXT / "tools")
+    desktop = load_server(TEXT / "server.md")
+    committed = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    listed = [tool["name"] for tool in committed["tools"]]
+    if unlisted := sorted(set(tools) - set(listed)):
+        raise SystemExit(
+            f"{MANIFEST} does not list these tools, so Claude Desktop would not show them: "
+            f"{', '.join(unlisted)}. Add each to `tools`, by name."
+        )
+    if missing := [name for name in listed if name not in tools]:
+        raise SystemExit(
+            f"{MANIFEST} lists tools that have no file in {TEXT / 'tools'}: {', '.join(missing)}"
+        )
+
+    manifest: dict[str, object] = {}
+    for key, value in committed.items():
+        manifest[key] = value
+        if key == "version":
+            manifest["version"] = version  # single source of truth stays klarpdf/version.py
+            manifest["description"] = desktop.desktop_description
+            manifest["long_description"] = desktop.desktop_long_description
+    manifest["tools"] = [
+        {"name": name, "description": tools[name].summary} for name in listed
+    ]
+    return manifest
+
+
+def write_manifest(target: Path, version: str) -> Path:
+    """Write the bundle's `manifest.json` into ``target`` and return its path."""
+    path = target / "manifest.json"
+    path.write_text(json.dumps(render_manifest(version), indent=2) + "\n", encoding="utf-8")
+    return path
 
 
 def render_pyproject(version: str, pins: list[str]) -> str:
@@ -148,9 +204,7 @@ def stage(target: Path, version: str, pins: list[str]) -> Path:
     server = target / "server"
     server.mkdir(parents=True)
 
-    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    manifest["version"] = version  # single source of truth stays klarpdf/version.py
-    (target / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    write_manifest(target, version)
 
     for package in PAYLOAD_PACKAGES:
         shutil.copytree(
@@ -216,7 +270,7 @@ def main() -> int:
     parser.add_argument(
         "--validate",
         action="store_true",
-        help="regenerate the pyproject and validate the manifest; do not pack",
+        help="regenerate the pyproject and validate the manifest, text included; do not pack",
     )
     parser.add_argument("--out", default=str(ROOT / "dist"), help="output directory")
     args = parser.parse_args()
@@ -229,7 +283,9 @@ def main() -> int:
     GENERATED_PYPROJECT.write_text(render_pyproject(version, pins), encoding="utf-8")
     print(f"pyproject.toml regenerated from {LOCK.name} ({len(pins)} pinned packages)")
 
-    result = mcpb("validate", str(MANIFEST))
+    # Validate the manifest the bundle will carry, with its text copied in from the text files.
+    with tempfile.TemporaryDirectory() as folder:
+        result = mcpb("validate", str(write_manifest(Path(folder), version)))
     print(result.stdout.strip() or result.stderr.strip())
     if result.returncode != 0:
         return result.returncode

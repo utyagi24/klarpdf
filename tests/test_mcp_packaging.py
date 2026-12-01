@@ -67,6 +67,14 @@ def manifest() -> dict:
 
 
 @pytest.fixture(scope="module")
+def built_manifest(build_mcpb) -> dict:
+    """The manifest the bundle carries: the committed copy with its text filled in (M179.3)."""
+    from klarpdf.version import __version__
+
+    return build_mcpb.render_manifest(__version__)
+
+
+@pytest.fixture(scope="module")
 def tool_names() -> set[str]:
     from klarpdf.mcp_bridge.server import server
 
@@ -556,11 +564,51 @@ def test_the_bundle_launches_through_uv(manifest):
     assert "--directory" in config["args"]
 
 
-def test_the_manifest_lists_every_tool_the_server_registers(manifest, tool_names):
+def test_the_manifest_lists_every_tool_the_server_registers(built_manifest, tool_names):
     """The listing Desktop shows a user before they install. A tool added without a manifest entry
     is invisible there — and this is the only thing that would notice."""
-    listed = {tool["name"] for tool in manifest["tools"]}
+    listed = {tool["name"] for tool in built_manifest["tools"]}
     assert listed == tool_names, f"manifest/server drift: {listed ^ tool_names}"
+
+
+def test_the_built_manifest_takes_its_text_from_the_text_files(built_manifest):
+    """M179.3 — what Claude Desktop shows comes from the same files as what agents get. Each
+    tool's summary is its file's `# Summary`, and the bridge's two descriptions are in `server.md`."""
+    from klarpdf.mcp_bridge.text_files import server_text, tool_texts
+
+    desktop = server_text()
+    assert built_manifest["description"] == desktop.desktop_description
+    assert built_manifest["long_description"] == desktop.desktop_long_description
+    for tool in built_manifest["tools"]:
+        assert tool["description"] == tool_texts()[tool["name"]].summary, tool["name"]
+
+
+def test_the_committed_manifest_holds_no_text_the_files_hold(manifest):
+    """One place for each text. The build fills these in; a copy left here would be overwritten at
+    build time, and a reviewer would read the wrong one."""
+    assert not {"description", "long_description"} & set(manifest)
+    assert [tool for tool in manifest["tools"] if set(tool) != {"name"}] == []
+
+
+@pytest.mark.parametrize(
+    ("change", "says"),
+    [
+        (lambda tools: tools + [{"name": "merge_all"}], "lists tools that have no file"),
+        (lambda tools: [tool for tool in tools if tool["name"] != "merge"],
+         "does not list these tools, so Claude Desktop would not show them: merge"),
+    ],
+    ids=["no-file", "not-listed"],
+)
+def test_the_build_refuses_a_manifest_out_of_step_with_the_files(
+    build_mcpb, manifest, tmp_path, monkeypatch, change, says
+):
+    """The release builds the bundle on its own, so the build checks this too, not only the test
+    above."""
+    changed = tmp_path / "manifest.json"
+    changed.write_text(json.dumps({**manifest, "tools": change(manifest["tools"])}), encoding="utf-8")
+    monkeypatch.setattr(build_mcpb, "MANIFEST", changed)
+    with pytest.raises(SystemExit, match=says):
+        build_mcpb.render_manifest("0.0.0")
 
 
 def test_the_manifest_version_tracks_the_app_version(manifest):

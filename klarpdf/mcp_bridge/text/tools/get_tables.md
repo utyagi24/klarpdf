@@ -1,3 +1,7 @@
+# Summary
+
+Tables on named pages as rows; names what it cannot read.
+
 # Description
 
 Read the tables on specific pages as `tables` — each with `rows`, `header`, `title`,

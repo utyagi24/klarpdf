@@ -1,3 +1,7 @@
+# Summary
+
+Page count, size, encryption, text layer, outline.
+
 # Description
 
 Summarise a PDF without loading its content: page count, file size, page sizes, whether

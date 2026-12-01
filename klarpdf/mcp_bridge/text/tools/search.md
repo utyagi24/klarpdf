@@ -1,3 +1,7 @@
+# Summary
+
+Find text; returns pages, snippets and boxes.
+
 # Description
 
 Find text across the whole document. Returns a `count` and `hits` — one entry per

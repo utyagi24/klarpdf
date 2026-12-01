@@ -1,3 +1,7 @@
+# Summary
+
+Give a document bookmarks: write a table of contents into a copy.
+
 # Description
 
 Give a document bookmarks: write `entries` as its outline, into a new file.

@@ -1,3 +1,7 @@
+# Summary
+
+The document's bookmarks.
+
 # Description
 
 The document's outline (bookmarks) as `entries`, a flat list of
