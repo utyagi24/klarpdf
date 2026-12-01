@@ -97,6 +97,10 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-01 · M193 · A later commit to a pull request reruns only the tests it needs · Done
+
+Done: [M193](docs/milestones/M193.md).
+
 ### 2026-11-28 · M192 · A signature image stored at the size it prints · Not started
 
 A placed image is stored at 600 pixels per inch of its size on the page, never larger than the

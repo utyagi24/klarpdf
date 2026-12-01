@@ -467,7 +467,10 @@ cleanup. The sections below record the **design and rationale**; for what is don
   runs named `pytest`. **The bridge's text is not documentation** (M179.5): the Markdown under
   `klarpdf/mcp_bridge/text/` is read by the server and checked by the tests, so both docs-only gates
   run the suite for it, and the push trigger on `main` uses `paths` with `!**.md` and that folder
-  added back, in place of `paths-ignore`. `tests/test_ci_gates.py` runs both gates' scripts.
+  added back, in place of `paths-ignore`. **A later commit reruns only what it needs** (M193): every
+  gated job runs `.github/scripts/test_gate.sh`, which also skips when nothing the job tests changed
+  since the previous commit of the pull request and the job passed there. `tests/test_ci_gates.py`
+  runs that script.
 - **Flip to public (manual; not a PR):** `gh repo edit --visibility public
   --accept-visibility-change-consequences` (the second flag is required), then — in the same sitting —
   enable private vulnerability reporting, secret scanning + push protection, and Dependabot security

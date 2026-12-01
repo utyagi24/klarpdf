@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Does this test job need to run on this pull request? (M193)
+#
+# Each test job in .github/workflows/test.yml calls this in its first step, as
+#     bash .github/scripts/test_gate.sh full      # the full suites: `pytest` and `windows`
+#     bash .github/scripts/test_gate.sh bridge    # the bridge jobs
+# and skips its tests when it writes `skip=true` to $GITHUB_OUTPUT. A skipped job still reports
+# success, so the required checks are satisfied (PLAN.md §Public-release readiness, G7).
+#
+# The job skips in two cases:
+#   1. Nothing in the whole pull request is something this job tests.
+#   2. Something is, but nothing of it changed since the previous commit of the pull request, and
+#      this same job passed on that commit. Because a skip reports success, a run of such commits
+#      always leads back to a commit where the tests really ran and passed.
+# In every other case it runs: the first run of a pull request, a failed or unfinished previous
+# run, a previous commit that a force-push removed, or an empty list of changes.
+#
+# What this job tests:
+#   full    every file except Markdown, and the bridge's text, which is Markdown that the server
+#           reads when it starts and the tests check (M179).
+#   bridge  the files that could change what the bridge does; see the `bridge` job for why each.
+#
+# A previous run on an older `main` counts as a pass (owner, 2026-12-01): a pull request is tested
+# merged into the current `main`, but `main` runs the full tests itself after every merge.
+#
+# Environment: BASE_SHA and HEAD_SHA (the pull request's base and head), BEFORE_SHA (the head before
+# this push, empty on the first run), CHECK_NAME (this job's check, as GitHub names it), GH_REPO and
+# GH_TOKEN (to read that check on the previous commit), GITHUB_OUTPUT.
+# tests/test_ci_gates.py runs this script.
+
+set -u
+
+kind=${1:?usage: test_gate.sh full|bridge}
+BRIDGE_FILES='^(klarpdf/|packaging/mcp/mcpb/|tests/test_mcp_|requirements-(core|mcp)\.(in|txt)$|pyproject\.toml$|\.github/workflows/test\.yml$|\.github/scripts/test_gate\.sh$)'
+
+# Does a newline-separated list of files hold something this job tests?
+tested() {
+    case "$kind" in
+        full) printf '%s\n' "$1" | grep -qvE '\.md$' || printf '%s\n' "$1" | grep -qE '^klarpdf/mcp_bridge/text/' ;;
+        bridge) printf '%s\n' "$1" | grep -qE "$BRIDGE_FILES" ;;
+        *) echo "unknown kind: $kind" >&2; exit 2 ;;
+    esac
+}
+
+decide() {
+    echo "skip=$1" >> "$GITHUB_OUTPUT"
+    echo "-> $2"
+    exit 0
+}
+
+changed=$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")   # 3 dots = diff vs the merge base
+echo "Changed in this pull request:"; printf '%s\n' "$changed"
+if [ -z "$changed" ]; then
+    decide false "no changed files, which is unexpected: running."
+fi
+if ! tested "$changed"; then
+    decide true "nothing in this pull request is something this job tests: reporting it as evaluated."
+fi
+
+if [ -z "${BEFORE_SHA:-}" ]; then
+    decide false "the first run for this pull request: running."
+fi
+if ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+    decide false "the previous commit, ${BEFORE_SHA}, is not here (a force-push?): running."
+fi
+since=$(git diff --name-only "${BEFORE_SHA}" "${HEAD_SHA}")
+echo "Changed since the previous commit, ${BEFORE_SHA}:"; printf '%s\n' "$since"
+if [ -z "$since" ]; then
+    decide false "nothing changed since the previous commit, which is unexpected: running."
+fi
+if tested "$since"; then
+    decide false "something this job tests changed since the previous commit: running."
+fi
+
+previous=$(gh api -X GET "repos/${GH_REPO}/commits/${BEFORE_SHA}/check-runs" \
+    -f check_name="${CHECK_NAME}" -f filter=latest \
+    --jq '[.check_runs[] | select(.app.slug == "github-actions")][0].conclusion // ""' 2>/dev/null)
+echo "\"${CHECK_NAME}\" on the previous commit: ${previous:-no result}"
+if [ "$previous" != success ]; then
+    decide false "this job did not pass on the previous commit: running."
+fi
+decide true "only documentation changed since the previous commit, where this job passed: reporting it as evaluated."
