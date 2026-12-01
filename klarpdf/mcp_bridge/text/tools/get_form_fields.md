@@ -22,3 +22,26 @@ forms carry 3-pt slivers that are indistinguishable from real fields without it.
 
 - `path` (string, required): the PDF to read.
 - `password` (string or null, default null): the password, if the file needs one to open.
+
+# Reply
+
+- `count` (integer): how many entries `fields` holds.
+- `fields` (array of objects): one entry for each place a field appears. A field on several pages is
+  listed once for each, under the same `name`, and they share one value. Each one has:
+  - `name` (string): the field's name, as `fill_form` takes it.
+  - `type` (string): the kind of field, such as `Text`, `CheckBox`, `RadioButton`, `ComboBox` or
+    `ListBox`.
+  - `page` (integer): the page the field's box is on, numbered from 1.
+  - `rect` (array of numbers): the field's box, `[x0, y0, x1, y1]` in page points.
+  - `choices` (array of strings or null): the options of a list or combo box, or `null`.
+  - `value` (any): the current value. Its type depends on the field.
+  - `on_state` (string or null): for a checkbox or radio button, the value that ticks this box, or
+    `null`.
+  - `states` (array of strings or null): for a checkbox or radio button, every value it accepts, or
+    `null`.
+  - `read_only` (boolean): `true` when the form marks the field read-only. Such a field is part of
+    how the form works, not one to offer the user.
+  - `required` (boolean): `true` when the form marks the field required.
+  - `multiline` (boolean): `true` for a text field that takes several lines.
+  - `max_len` (integer or null): the most characters a text field takes, or `null` when there is no
+    limit.

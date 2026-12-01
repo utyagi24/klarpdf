@@ -62,6 +62,7 @@ def test_a_file_is_split_at_its_top_level_headings():
     text = parse(
         "\n# Summary\n\nOne line.\n\n# Description\n\nWhat it does.\n\nMore.\n\n\n"
         "# Parameters\n\n- `path` (string, required): the PDF.\n\n"
+        "# Reply\n\n- `count` (integer): how many.\n\n"
         "# Reference\n\n## A field\n\nIt means this.\n\n",
         "x.md",
     )
@@ -69,6 +70,7 @@ def test_a_file_is_split_at_its_top_level_headings():
         summary="One line.",
         description="What it does.\n\nMore.",
         parameters="- `path` (string, required): the PDF.",
+        reply="- `count` (integer): how many.",
         reference="## A field\n\nIt means this.",
     )
 
@@ -117,6 +119,9 @@ def test_a_shorter_fence_does_not_close_a_longer_one():
         (SUMMARY + "# Description\n\nIt.\n\n```\n# Reference\n", "line 9: this code block is never closed"),
         (SUMMARY + "# Description\n\nIt.\n\n# Reference\n\n", "`# Reference` is empty"),
         (SUMMARY + "# Description\n\nIt.\n\n# Parameters\n\n", "`# Parameters` is empty"),
+        (SUMMARY + "# Description\n\nIt.\n\n# Reply\n\n", "`# Reply` is empty"),
+        (SUMMARY + "# Description\n\nIt.\n\n# Reference\n\nMore.\n\n# Reply\n\n- `a`.\n",
+         "line 13: `# Reply` is out of order"),
         (SUMMARY + "# Description\n\nIt.\n\n# Reference\n\nMore.\n\n# Parameters\n\n- `a`.\n",
          "line 13: `# Parameters` is out of order"),
     ],
@@ -124,6 +129,7 @@ def test_a_shorter_fence_does_not_close_a_longer_one():
         "empty-file", "no-summary", "empty-summary", "two-line-summary", "no-description",
         "empty-description", "unknown-heading", "bare-hash", "out-of-order", "summary-last", "twice",
         "text-before", "unclosed-fence", "empty-reference", "empty-parameters", "parameters-last",
+        "empty-reply", "reply-last",
     ],
 )
 def test_a_wrong_file_is_refused_with_its_name(content, says):
@@ -155,7 +161,7 @@ def test_windows_line_endings_read_the_same(tmp_path):
     """A Windows checkout may write the files with CRLF. The text the agent gets must not change."""
     (tmp_path / "one.md").write_bytes(b"# Summary\r\n\r\nOne line.\r\n\r\n# Description\r\n\r\nOne.\r\nTwo.\r\n")
     assert load(tmp_path)["one"] == ToolText(
-        summary="One line.", description="One.\nTwo.", parameters=None, reference=None
+        summary="One line.", description="One.\nTwo.", parameters=None, reply=None, reference=None
     )
 
 
@@ -213,6 +219,7 @@ SERVER_FILE = (
     "# Instructions: end\n\nEnd.\n\n# Instructions: read-only\n\nRead-only.\n\n"
     "# Tool page: title\n\n{tool}, the page\n\n# Tool page: note\n\nYou are on {tool}.\n\n"
     "# Tool page: summary\n\nAll of {tool}.\n\n# Tool page: parameters heading\n\nThe parameters\n\n"
+    "# Tool page: reply heading\n\nThe reply\n\n"
     "# Page template: title\n\nAny page\n\n# Page template: summary\n\nAny tool's page.\n\n"
     "# Environment page: title\n\nVersions\n\n# Environment page: summary\n\nThe versions.\n\n"
     "# Claude Desktop: description\n\nA bridge.\n\n"
@@ -271,13 +278,15 @@ def test_the_about_section_names_every_other_section():
 
 
 def test_a_tool_page_is_built_from_its_files_parts():
-    """The description, then the parameters under their heading, then the reference (M179.4). A
-    page with a `# Reference` starts with the title and note. A page without one is headed by the
-    tool's name."""
+    """The description, then the parameters (M179.4) and the reply (M179.5) under their headings,
+    then the reference. A page with a `# Reference` starts with the title and note. A page without
+    one is headed by the tool's name."""
     text = server_text()
     for tool, own in tool_texts().items():
         body = asyncio.run(server_module.server.read_resource(f"klarpdf://docs/{tool}"))[0].content
         parameters = f"\n\n## {text.tool_page_parameters_heading}\n\n{own.parameters}"
+        if own.reply is not None:
+            parameters += f"\n\n## {text.tool_page_reply_heading}\n\n{own.reply}"
         if own.reference is None:
             assert body == f"# {tool}\n\n{own.description}{parameters}", tool
             continue

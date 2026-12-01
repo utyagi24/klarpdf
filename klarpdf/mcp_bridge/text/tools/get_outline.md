@@ -27,3 +27,13 @@ writes real bookmarks. To add sections under an outline that has only chapters, 
 
 - `path` (string, required): the PDF to read.
 - `password` (string or null, default null): the password, if the file needs one to open.
+
+# Reply
+
+- `count` (integer): how many bookmarks there are. 0 when the document has none.
+- `entries` (array of objects): the bookmarks, in document order. Each one has:
+  - `level` (integer): how deep it is nested: 1 for the top level.
+  - `title` (string): the bookmark's text.
+  - `page` (integer): the page it opens, numbered from 1.
+  - `top` (number or null): how far down that page it lands, in points from the top, or `null` when
+    it names only the page. `set_outline` takes it back as it is.

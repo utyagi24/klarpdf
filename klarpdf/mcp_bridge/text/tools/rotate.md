@@ -20,3 +20,13 @@ clockwise from wherever the page already sits and calling it twice gives 180.
 - `password` (string or null, default null): the password, if the file needs one to open.
 - `overwrite` (boolean, default false): replace `out` if it already exists. The input is never
   replaced.
+
+# Reply
+
+- `out` (string): the full path of the new PDF.
+- `pages` (integer): how many pages the new PDF has.
+- `bytes` (integer): the size of the new PDF, in bytes.
+- `source` (string): the full path of the input PDF.
+- `source_unchanged` (boolean): always `true`: the input file was not changed.
+- `rotated` (array of integers): the pages turned, numbered from 1.
+- `degrees` (integer): how far each page was turned, as passed.

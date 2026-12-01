@@ -33,3 +33,35 @@ they are about to act against one.
 - `path` (string, required): the PDF to read.
 - `password` (string or null, default null): the password, if the file needs one to open. Without
   it, such a file is reported with `needs_password: true`.
+
+# Reply
+
+- `path` (string): the full path of the PDF.
+- `pages` (integer, sometimes): how many pages it has. Only when the file opened.
+- `size_bytes` (integer): the file's size, in bytes.
+- `encrypted` (boolean): `true` when the file is encrypted: when it needs a password to open, or
+  when it opens freely and restricts what may be done with it.
+- `encryption` (string or null, sometimes): how the file is encrypted, as it names it, or `null`
+  when it is not. Only when the file opened.
+- `needs_password` (boolean): `true` when the file needs a password to open and the right one was
+  not given. The reply then has only `path`, `size_bytes`, `encrypted` and this field.
+- `permissions` (object of booleans, sometimes): what the file allows, such as `copy`, `modify` and
+  `assemble`, each `true` or `false`. They are advisory: nothing but the password enforces them.
+  Only when the file opened.
+- `has_text_layer` (boolean, sometimes): `true` when one of the first 20 pages has text. `false`
+  means a scan, or no text that far in. Only when the file opened.
+- `first_page_with_text` (integer or null, sometimes): the first page with text, numbered from 1, or
+  `null` when the first 20 pages have none. Only when the file opened.
+- `has_outline` (boolean, sometimes): `true` when the document has bookmarks. Only when the file
+  opened.
+- `title` (string or null, sometimes): the title in the document's properties, or `null`. Only when
+  the file opened.
+- `author` (string or null, sometimes): the author in the document's properties, or `null`. Only
+  when the file opened.
+- `page_sizes` (array of objects, sometimes): one entry for each different page size, with the pages
+  that have it. Only when the file opened. Each one has:
+  - `width_pt` (number): the width as displayed, in points.
+  - `height_pt` (number): the height as displayed, in points.
+  - `rotation` (integer): the page's rotation, in degrees. When it is not 0, `clip` and
+    `redact_regions` measure the unrotated page, so this width and height are not their axes.
+  - `pages` (array of integers): the pages with this size and rotation, numbered from 1.

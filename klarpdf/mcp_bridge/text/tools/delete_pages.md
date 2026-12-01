@@ -17,3 +17,12 @@ positions, so the outline stays correct rather than dangling. Refuses to delete 
 - `password` (string or null, default null): the password, if the file needs one to open.
 - `overwrite` (boolean, default false): replace `out` if it already exists. The input is never
   replaced.
+
+# Reply
+
+- `out` (string): the full path of the new PDF.
+- `pages` (integer): how many pages the new PDF has.
+- `bytes` (integer): the size of the new PDF, in bytes.
+- `source` (string): the full path of the input PDF.
+- `source_unchanged` (boolean): always `true`: the input file was not changed.
+- `deleted` (array of integers): the pages removed, numbered from 1 in the input.

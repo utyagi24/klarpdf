@@ -36,3 +36,21 @@ the page looks right, but a system that reads the XFA data will see an empty for
 - `password` (string or null, default null): the password, if the file needs one to open.
 - `overwrite` (boolean, default false): replace `out` if it already exists. The input is never
   replaced.
+
+# Reply
+
+- `out` (string): the full path of the new PDF.
+- `pages` (integer): how many pages the new PDF has.
+- `bytes` (integer): the size of the new PDF, in bytes.
+- `source` (string): the full path of the input PDF.
+- `source_unchanged` (boolean): always `true`: the input file was not changed.
+- `filled` (array of strings): the names of the fields filled, in alphabetical order.
+- `xfa` (object, sometimes): about the form's second copy of its values, in XFA. Only for an XFA
+  form. It has:
+  - `present` (boolean): always `true`: the form has XFA data.
+  - `dynamic` (boolean): `true` when the form is dynamic XFA, which Acrobat draws from that data, so
+    it may show the form unfilled.
+  - `datasets_updated` (boolean): always `false`: only the ordinary fields were filled, not the XFA
+    copy.
+- `warnings` (array of strings, sometimes): what to tell the user: a read-only field was filled, or
+  the XFA copy was not. Only when there is something.

@@ -743,10 +743,10 @@ prompt, so prompting would hang the client instead of asking anyone anything.
 ## Reading a tool's full contract
 
 Each tool's description carries what you need **before** calling it. Every tool also has a page,
-`klarpdf://docs/<tool>`, with its description and a list of its parameters that says what each one
-means. The reference half — the field-by-field catalogue for `redact_text`, the counting and scope
-rules, how to feed `search` hits to `redact_regions` — is on the pages of the eight tools whose
-replies need it, and those eight are listed as MCP resources:
+`klarpdf://docs/<tool>`, with its description, a list of its parameters and a list of the fields
+its reply holds, each saying what it means. The reference half — the counting and scope rules, how
+to feed `search` hits to `redact_regions` — is on the pages of the eight tools whose replies need
+it, and those eight are listed as MCP resources:
 
 ```
 klarpdf://docs/redact_text

@@ -12,6 +12,11 @@ hands its reply over through ``server._sent`` (`PLAN.md` §M174).
 
 A field marked ``NotRequired`` is sent only in some replies: a warning, a note when a reply was cut
 short, or the fields of a document that opened.
+
+**The tools' documentation is checked against these types (M179.5).** Each tool's `# Reply` part,
+in `text/tools/<tool>.md`, must list the fields its type names, and `tests/test_mcp_replies.py`
+calls every tool and checks its reply against its type. So a field added, renamed or removed here
+fails a test until the tool's file says the same.
 """
 
 from __future__ import annotations
@@ -393,7 +398,7 @@ class PartialWordMatch(TypedDict):
 
 
 class RedactionReport(TypedDict, total=False):
-    """``redact_text`` and ``redact_regions``, one entry of ``queries``, and each part they are built from.
+    """Each part a redaction reply is built from. The replies themselves are the types below (M179.5).
 
     Every field is optional, unlike the other replies, because a redaction reply is put together from
     parts (``redaction._merged``): the write, its verification, the residual scans, the image report
@@ -426,6 +431,73 @@ class RedactionReport(TypedDict, total=False):
     boxes_redacted: int
     residual_scope: list[int]
     warnings: list[str]
+
+
+class QueryReport(TypedDict):
+    """One entry of ``redact_text``'s ``queries``: what one of the queries removed and left (M179.5)."""
+
+    query: str
+    matches: int
+    residual_matches: int
+    residual_literal: int
+    residual_literal_forms: NotRequired[list[Spelling]]
+    residual_normalized: list[Spelling] | None
+    query_terms: NotRequired[list[TermMatches]]
+    partial_word_matches: NotRequired[list[PartialWordMatch]]
+
+
+class RedactTextReply(TypedDict):
+    """``redact_text``'s reply, as the tool sends it (M179.5).
+
+    It is merged from parts typed :class:`RedactionReport`, so the type checker cannot check it;
+    ``redaction.redact_text`` casts the result, and ``tests/test_mcp_replies.py`` checks real
+    replies against this type instead. A call that passes ``query`` gets that query's own fields
+    here, from ``query`` to ``partial_word_matches``. A call that passes ``queries`` gets them in
+    ``queries`` instead, one entry each.
+    """
+
+    out: str
+    pages: int
+    bytes: int
+    source: str
+    source_unchanged: bool
+    verified_text: dict[str, list[str]]
+    verified_with: list[str]
+    cross_engine_verified: bool
+    verification_note: str
+    matches: int
+    boxes_redacted: int
+    pages_redacted: list[int]
+    residual_scope: list[int]
+    query: NotRequired[str]
+    residual_matches: NotRequired[int]
+    residual_literal: NotRequired[int]
+    residual_literal_forms: NotRequired[list[Spelling]]
+    residual_normalized: NotRequired[list[Spelling] | None]
+    query_terms: NotRequired[list[TermMatches]]
+    partial_word_matches: NotRequired[list[PartialWordMatch]]
+    queries: NotRequired[list[QueryReport]]
+    invisible_matches: NotRequired[int]
+    images_recoded: NotRequired[list[ImageRecoded]]
+    warnings: NotRequired[list[str]]
+
+
+class RedactRegionsReply(TypedDict):
+    """``redact_regions``' reply, as the tool sends it (M179.5). Checked like :class:`RedactTextReply`."""
+
+    out: str
+    pages: int
+    bytes: int
+    source: str
+    source_unchanged: bool
+    verified_text: dict[str, list[str]]
+    verified_with: list[str]
+    cross_engine_verified: bool
+    verification_note: str
+    regions: int
+    pages_redacted: list[int]
+    images_recoded: NotRequired[list[ImageRecoded]]
+    warnings: NotRequired[list[str]]
 
 
 # ---- the environment -----------------------------------------------------------

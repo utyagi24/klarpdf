@@ -41,6 +41,44 @@ Form fields are not listed here — `get_form_fields` reports those.
 - `offset` (integer, default 0): where this reply starts in the full list. For the next part of a
   long reply, pass that reply's `offset + count`.
 
+# Reply
+
+- `count` (integer): how many marks this reply holds. See *Reading the whole document: `offset` and
+  `more_available`* below.
+- `total_annotations` (integer): how many marks are in scope in all, whatever came back.
+- `offset` (integer): where this reply starts in the full list, counted from 0.
+- `annotations` (array of objects): the marks, in page order, then each page's own order. Each one
+  has:
+  - `page` (integer): the page, numbered from 1.
+  - `type` (string): the kind of mark, such as `highlight`, `underline`, `strikeout`, or `text` for
+    a sticky note.
+  - `boxes` (array of arrays of numbers): one rectangle for each line the mark covers,
+    `[x0, y0, x1, y1]` in unrotated page points from the top-left. See *`boxes` and the redaction
+    hand-off* below.
+  - `snippet` (string): the text the boxes cover, cut to a window for reading. See *`snippet` and
+    `text_length`* below.
+  - `text_length` (integer): the full length of that text, in characters.
+  - `color` (array of numbers or null): the colour as stored, or `null` when the mark has none. See
+    *Colour* below.
+  - `color_name` (string or null): the nearest palette name, or `null` when none is close. It is
+    advisory.
+  - `color_exact` (boolean): `true` only when the colour is one of the app's current swatches.
+  - `note` (string): the note on the mark, or an empty string. See *`note`* below.
+  - `author` (string): who wrote the mark, as the file records it, or an empty string.
+  - `mine` (boolean): `true` when KlarPDF wrote the mark. See *Every mark, not just this app's*
+    below.
+  - `editable` (boolean): `true` when the mark opens as an editable mark in the app.
+  - `note_truncated` (boolean, sometimes): `true` when `note` was cut because it alone was too long
+    for a reply. Only then. See *Reading the whole document: `offset` and `more_available`* below.
+  - `note_length` (integer, sometimes): the full length of the note, in characters. Only when
+    `note_truncated` is `true`.
+- `pages_scanned` (array of integers): the pages that were read, numbered from 1.
+- `source` (string): the full path of the PDF that was read.
+- `more_available` (boolean): `true` when the full list has more than this reply holds. Call again
+  with `offset` set to this reply's `offset + count`, until it is `false`.
+- `warnings` (array of strings, sometimes): a reminder to call again for the rest. Only when
+  `more_available` is `true`.
+
 # Reference
 
 ## Every mark, not just this app's

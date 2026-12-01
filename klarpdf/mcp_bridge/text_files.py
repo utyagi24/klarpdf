@@ -15,6 +15,10 @@ a fixed order.
   the heading `server.md` gives. It is not part of the description, so the agent does not get it
   when it connects: the input schema already gives each parameter's name, type and default.
   `tests/test_mcp_text_files.py` checks the list against the schema.
+* `# Reply` describes what the tool sends back, one line for each field: its name, its type, whether
+  it is always sent, and what it means. A field that holds entries lists the entries' fields under
+  it, indented. The tool's page shows it after the parameters. `tests/test_mcp_replies.py` checks it
+  against the tool's reply type in `replies.py`, and checks real replies against the same types.
 * `# Reference` is the rest of the tool's page, `klarpdf://docs/{tool}`. Only a tool that needs one
   has it.
 
@@ -26,7 +30,7 @@ the parts in `SERVER_PARTS`:
   *start*, *writing* and *end*. The read-only build sends *start*, *end* and *read-only*.
 * The title, note and summary of the page of a tool that has a `# Reference`. `{tool}` stands for
   the tool's name, and only these three parts may use it. The title is also the page's heading.
-* The heading over the parameters, on every tool's page.
+* The headings over the parameters and over the reply, on every tool's page.
 * The title and summary of the page template and of the environment page, as the list of resources
   shows them.
 * Claude Desktop's short and long description of the bridge. The server never sends them. The
@@ -51,7 +55,7 @@ from dataclasses import dataclass
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 
-TOOL_PARTS = ("Summary", "Description", "Parameters", "Reference")
+TOOL_PARTS = ("Summary", "Description", "Parameters", "Reply", "Reference")
 """The top-level headings a tool's file may have, in the order they must come."""
 
 SERVER_PARTS = {
@@ -63,6 +67,7 @@ SERVER_PARTS = {
     "Tool page: note": "tool_page_note",
     "Tool page: summary": "tool_page_summary",
     "Tool page: parameters heading": "tool_page_parameters_heading",
+    "Tool page: reply heading": "tool_page_reply_heading",
     "Page template: title": "template_title",
     "Page template: summary": "template_summary",
     "Environment page: title": "environment_title",
@@ -111,6 +116,9 @@ class ToolText:
     parameters: str | None
     """The list of the tool's parameters, or `None` if the file has no `# Parameters`."""
 
+    reply: str | None
+    """What the tool sends back, or `None` if the file has no `# Reply`."""
+
     reference: str | None
     """The rest of the tool's page, or `None` if the file has no `# Reference`."""
 
@@ -127,6 +135,7 @@ class ServerText:
     tool_page_note: str
     tool_page_summary: str
     tool_page_parameters_heading: str
+    tool_page_reply_heading: str
     template_title: str
     template_summary: str
     environment_title: str
@@ -217,7 +226,7 @@ def parse(text: str, where: str) -> ToolText:
     description = parts.get("Description", "")
     if not description.strip():
         raise TextFileError(f"{where}: there is no `# Description`, or it is empty")
-    for optional in ("Parameters", "Reference"):
+    for optional in ("Parameters", "Reply", "Reference"):
         if optional in parts and not parts[optional].strip():
             raise TextFileError(
                 f"{where}: `# {optional}` is empty. Remove the heading, or write the part"
@@ -226,6 +235,7 @@ def parse(text: str, where: str) -> ToolText:
         summary=summary,
         description=description,
         parameters=parts.get("Parameters"),
+        reply=parts.get("Reply"),
         reference=parts.get("Reference"),
     )
 

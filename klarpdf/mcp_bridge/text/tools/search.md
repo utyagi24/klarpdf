@@ -44,6 +44,23 @@ of the phrase legible. Handing hits to `redact_regions` is covered in
   longer word.
 - `password` (string or null, default null): the password, if the file needs one to open.
 
+# Reply
+
+- `count` (integer): how many hits this reply holds.
+- `hits` (array of objects): one entry for each place the query matched. Each one has:
+  - `page` (integer): the page, numbered from 1.
+  - `snippet` (string): the text around the match. It shows what the query actually caught.
+  - `boxes` (array of arrays of numbers): the rectangles the match covers, `[x0, y0, x1, y1]` in
+    unrotated page points from the top-left. A match that wraps a line has a box on each line. See
+    *Feeding hits straight to `redact_regions`* below.
+  - `invisible` (boolean): `true` when the text is in the file but not drawn on the page: white on
+    white, transparent, or painted over. Tell the user.
+- `truncated` (boolean, sometimes): `true` when there were more matches than one reply holds. Only
+  then.
+- `total_matches` (integer, sometimes): how many matches there were in all. Only when `truncated` is
+  `true`.
+- `note` (string, sometimes): how to narrow the search. Only when `truncated` is `true`.
+
 # Reference
 
 ## Feeding hits straight to `redact_regions`

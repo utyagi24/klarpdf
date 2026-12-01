@@ -33,3 +33,7 @@ the width shown there.
 - `password` (string or null, default null): the password, if the file needs one to open.
 - `clip` (array of numbers or null, default null): render only this region, `[x0, y0, x1, y1]` in
   page points, the same space `search` reports boxes in. Leave it out for the whole page.
+
+# Reply
+
+The reply is the page as a PNG picture. It has no fields.
