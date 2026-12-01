@@ -987,10 +987,13 @@ and already produces the page + snippet output `search` needs.
   capped at 100,000 characters, not 2,048 — and **never** into a raised budget. Split by *kind*, not
   by importance: what a caller must know **before** calling (that it destroys content, what a flag
   changes, the traps) stays in the description; what they need to interpret the **reply** moves to
-  the resource. The resource serves the live registered description plus a disjoint appendix in
-  `klarpdf/mcp_bridge/docs.py`, never a second copy, so the two cannot drift. Only `redact_text` and
-  `search` need one today; the other fifteen sit comfortably inside the budget, and a resource for
-  them would be ceremony.
+  the resource. Since M179 both halves are in the tool's own file,
+  `klarpdf/mcp_bridge/text/tools/<tool>.md`. The tool is registered with its `# Description` part.
+  Its page is that same description followed by its `# Reference` part, never a second copy, so the
+  two cannot drift. Eight of the 23 tools have a reference (2026-11-30). The server reads the files
+  when it starts, and refuses to start if one is missing, extra or malformed
+  (`klarpdf/mcp_bridge/text_files.py`). They are package data: `pyproject.toml` lists them, or the
+  PyPI packages leave them out (`docs/milestones/M179.md`).
 - **New headless helpers** (the only genuinely new code) — landed in `klarpdf/mcp_bridge/queries.py`:
   `extract_text(path, pages)`, `search(path, query)`, `render_page(path, page, dpi)`,
   `document_info(path)`, `outline(path)`, `form_fields(path)`. `viewer/search.py` is Qt-bound, but
@@ -2219,7 +2222,7 @@ look once it reaches 1.0.
 | `T20` (`print`) | On in `klarpdf/` only (M168) | stdout is the bridge's JSON-RPC stream. The one stderr `print` gets a `noqa` that says so |
 | `target-version = "py311"` | The whole repository (M168) | The wheel's floor. For `klarpdf/` this is earlier feedback, since the `bridge-pyver` job already tests 3.11. For the app it is new, and it matters: code moves from the app into the core when the bridge needs it (the markup palette in M101), and 3.12-only syntax would break the wheel the day it moved |
 | `B`, `BLE001`, `S110`, `S112`, `PLE`, `PLW`, `RUF007` | On (M170) | Defects that hide: swallowed exceptions, a `zip` that truncates silently, closures over loop variables. 124 findings, each needing a judgement. `RUF007` (`itertools.pairwise`) keeps a neighbour pair from being given `strict=True` |
-| `I`, `UP`, `E741`, and `E501` at 120 columns | On (M171), except `E501` in `klarpdf/mcp_bridge/docs.py` | Consistency at a low cost. Most fixes are automatic. `docs.py` is Markdown that the bridge serves as written, and a Markdown table row cannot be split across lines |
+| `I`, `UP`, `E741`, and `E501` at 120 columns | On (M171) | Consistency at a low cost. Most fixes are automatic. Until M179, `E501` was off in `klarpdf/mcp_bridge/docs.py`, the bridge's Markdown text, because a Markdown table row cannot be split across lines. That text is now in `.md` files, which Ruff does not read |
 | `N` (naming) | Off | Qt's overrides and signals are camelCase by contract. All 41 `N802` and 20 `N815` findings in the app are names like `keyPressEvent`, `sizeHint` and `zoomChanged` |
 | `D` (docstring style) | Off | The docstrings here are prose that records measurements and reasons. `D401` alone flags 95 in the core |
 | `ANN` (annotations present) | Off | mypy's `disallow_untyped_defs` does this for `klarpdf/` (M172), and checks the types rather than only their presence |

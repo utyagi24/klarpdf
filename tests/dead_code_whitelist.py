@@ -12,7 +12,7 @@ What earns an entry (owner, #409 and M169's session):
   read the private attribute behind it, which ties them more tightly to the internals, not less.
 
 Code that only tests *run*, rather than read, is not kept: M169 deleted it and pointed its tests at
-the code the app runs. MCP tools need no entry: they are registered with ``@server.tool``, which
+the code the app runs. MCP tools need no entry: they are registered with ``@register_tool``, which
 ``test_no_dead_code.py`` tells vulture to ignore, so a new tool is covered the day it is added.
 """
 

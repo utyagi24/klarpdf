@@ -31,8 +31,9 @@ from tests.test_pypdf_is_dev_only import ROOT, _shipped_modules, needs_git
 #: Vulture rates an unused function, class, method or variable 60, and an unused argument 100.
 #: 60 is the lowest that reports them, so nothing is skipped by confidence.
 MIN_CONFIDENCE = 60
-#: MCP tools are called by name over the protocol, not from code.
-IGNORE_DECORATORS = ["@server.tool"]
+#: MCP tools are called by name over the protocol, not from code. Each is registered with
+#: `register_tool` in `klarpdf/mcp_bridge/server.py` (M179).
+IGNORE_DECORATORS = ["@register_tool"]
 
 
 def _typed_dict_bodies(paths: list[Path]) -> dict[Path, list[tuple[int, int]]]:

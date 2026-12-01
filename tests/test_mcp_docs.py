@@ -12,7 +12,8 @@ tools that do not exist yet — which is why every test here enumerates the live
 listing tool names. A tool added next year is covered the day it is registered.
 
 The depth that no longer fits lives in `klarpdf://docs/{tool}`, read through a channel that caps at
-100,000 characters rather than 2,048.
+100,000 characters rather than 2,048. Since M179 both halves are in the tool's own file,
+`klarpdf/mcp_bridge/text/tools/<tool>.md`: its `# Description` and its `# Reference`.
 """
 
 from __future__ import annotations
@@ -25,6 +26,12 @@ import pytest
 
 from klarpdf.mcp_bridge.config import Config
 from klarpdf.mcp_bridge.server import ENV_URI, create_server, server
+from klarpdf.mcp_bridge.text_files import tool_texts
+
+
+def references() -> dict[str, str]:
+    """Each tool's `# Reference` part, for the tools whose file has one."""
+    return {name: text.reference for name, text in tool_texts().items() if text.reference is not None}
 
 CLIENT_CAP = 2048
 """Where the client actually cuts, verified in the Claude Code binary (`yfe = 2048`).
@@ -76,22 +83,20 @@ def test_no_description_carries_its_docstring_indentation(tool):
     the first carries the indentation that keeps the source readable, and the MCP SDK sends
     ``fn.__doc__`` verbatim — no ``inspect.getdoc``, which is the call that normally strips it. That
     was ~1,800 characters across the tools, billed against a 2,048-character transport cap to say
-    nothing. `guarded` runs `cleandoc` for this reason.
+    nothing. Until M179 `guarded` ran `cleandoc` for this reason. Now the description comes from a
+    Markdown file, and the same mistake is a file whose every line is indented.
 
     **Why `cleandoc`-equality is the right invariant** rather than "no leading whitespace": relative
     indentation is meaningful here — a wrapped bullet continuation is indented two spaces on
     purpose, and markdown needs it. `cleandoc` removes the *uniform* prefix and leaves the relative
     structure, so a description that already equals its own `cleandoc` has no dead margin left.
 
-    This also catches the likeliest way it comes back: a tool registered without `@guarded`. That
-    decorator is what dedents, translates exceptions, and records the roster `publish_docs` reads,
-    so skipping it fails quietly in three directions at once — and its docstring is the visible one.
     """
     description = tool.description or ""
     assert description == inspect.cleandoc(description), (
-        f"{tool.name}'s description still carries docstring indentation "
+        f"{tool.name}'s description still carries indentation "
         f"({len(description) - len(inspect.cleandoc(description))} wasted chars). "
-        f"Is it registered without `@guarded`?"
+        f"Is every line of its `# Description` indented?"
     )
 
 
@@ -151,10 +156,8 @@ def read(uri: str, target=None) -> str:
 def test_every_documented_tool_publishes_a_static_resource():
     """Static, not only templated: `resources/list` shows static entries only, and that listing is
     how a caller finds out the documentation exists (ENV-001 probed for it and found nothing)."""
-    from klarpdf.mcp_bridge.docs import REFERENCE
-
     listed = {str(r.uri) for r in asyncio.run(server.list_resources())}
-    assert listed == {f"klarpdf://docs/{name}" for name in REFERENCE} | {ENV_URI}
+    assert listed == {f"klarpdf://docs/{name}" for name in references()} | {ENV_URI}
 
 
 @pytest.mark.parametrize("read_only", [False, True], ids=["default", "read-only"])
@@ -186,12 +189,12 @@ def test_the_resource_contains_the_live_description_verbatim():
     """The anti-drift guarantee, as a test rather than a promise.
 
     The resource is assembled from the *registered* description plus a disjoint appendix, so there
-    is no second copy of the description anywhere. If someone rewrites a docstring, this keeps
-    passing; if someone pastes the description into `docs.REFERENCE` instead, the two can diverge
-    and there is no way to tell which is authoritative — so the shape is pinned here.
+    is no second copy of the description anywhere. If someone rewrites a `# Description`, this keeps
+    passing; if the page were ever built from a copy of the description instead, the two could
+    diverge and there would be no way to tell which is authoritative — so the shape is pinned here.
     """
     for tool in tools():
-        if tool.name not in __import__("klarpdf.mcp_bridge.docs", fromlist=["REFERENCE"]).REFERENCE:
+        if tool.name not in references():
             continue
         assert tool.description in read(f"klarpdf://docs/{tool.name}")
 
@@ -201,10 +204,8 @@ def test_the_appendix_does_not_restate_the_description():
 
     Long shared sentences are the tell that someone duplicated rather than moved.
     """
-    from klarpdf.mcp_bridge.docs import REFERENCE
-
     for tool in tools():
-        appendix = REFERENCE.get(tool.name)
+        appendix = references().get(tool.name)
         if not appendix:
             continue
         described = {
@@ -215,9 +216,7 @@ def test_the_appendix_does_not_restate_the_description():
 
 
 def test_the_assembled_contract_fits_the_resource_channel():
-    from klarpdf.mcp_bridge.docs import REFERENCE
-
-    for name in REFERENCE:
+    for name in references():
         size = len(read(f"klarpdf://docs/{name}"))
         assert size <= RESOURCE_CAP, f"{name} docs are {size} chars, over the {RESOURCE_CAP} cap"
 
@@ -227,16 +226,14 @@ def test_an_unknown_tool_name_says_what_is_served():
         read("klarpdf://docs/not_a_tool")
 
 
-def test_the_docs_page_says_where_the_reader_is(): 
+def test_the_docs_page_says_where_the_reader_is():
     """M107.2 — the description ends by pointing at this resource, so a reader who followed that
     pointer would find it again and could follow it in a loop. The preamble pre-empts that.
 
     Stripping the sentence instead would have been the obvious fix and the wrong one: it breaks the
     verbatim containment above, which is what makes drift between the two halves impossible.
     """
-    from klarpdf.mcp_bridge.docs import REFERENCE
-
-    for name in REFERENCE:
+    for name in references():
         body = read(f"klarpdf://docs/{name}")
         assert body.startswith(f"# {name} — full contract")
         assert f"You are reading `klarpdf://docs/{name}`" in body
