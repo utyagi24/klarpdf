@@ -27,3 +27,14 @@ than you aimed at — a rectangle over a name may take the address under it too.
 removing **PII rather than blanking an area**, search those strings before you send the
 file on, or use `redact_text`, which proves it removed every occurrence rather than every
 occurrence *here*.
+
+# Parameters
+
+- `path` (string, required): the PDF to redact. It is never changed.
+- `regions` (array of objects, required): the areas to remove, each
+  `{"page": 1, "box": [x0, y0, x1, y1]}` in page points. A region may carry `boxes`, a list, instead
+  of `box`.
+- `out` (string, required): where to write the redacted copy.
+- `password` (string or null, default null): the password, if the file needs one to open.
+- `overwrite` (boolean, default false): replace `out` if it already exists. The input is never
+  replaced.

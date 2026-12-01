@@ -32,3 +32,19 @@ The rendered pixel size rounds **outward** to whole device pixels:
 `ceil(x1 x dpi/72) - floor(x0 x dpi/72)`, so a 100 pt square at 150 dpi is 209 px, not the
 208.33 the naive formula gives. That is deliberate — no partial pixel of the region you
 asked for is dropped — but do not assert on `(x1-x0) x dpi/72`.
+
+# Parameters
+
+- `path` (string, required): the PDF to read.
+- `out_dir` (string, required): the folder to write the image files into. It must already exist.
+- `pages` (array of integers or null, default null): the pages to export, numbered from 1. Leave it
+  out for every page.
+- `dpi` (integer, default 150): the resolution, in dots per inch.
+- `fmt` (string, default "png"): the image format, `png` or `jpg`.
+- `password` (string or null, default null): the password, if the file needs one to open.
+- `overwrite` (boolean, default false): replace an image file that already exists in `out_dir`. The
+  input is never replaced.
+- `clip` (array of numbers or null, default null): crop every page to this region,
+  `[x0, y0, x1, y1]` in page points. Leave it out for whole pages.
+- `name` (string or null, default null): the start of each file's name, in place of the PDF's own
+  name. A plain name, with no folder and no extension.

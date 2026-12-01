@@ -27,3 +27,9 @@ published form. `permissions` names those restrictions (`copy`, `modify`, `assem
 they are advisory, honoured by most viewers and enforced by nothing but the password, so
 treat a `false` as what the document asks for rather than as a wall. Tell the user when
 they are about to act against one.
+
+# Parameters
+
+- `path` (string, required): the PDF to read.
+- `password` (string or null, default null): the password, if the file needs one to open. Without
+  it, such a file is reported with `needs_password: true`.

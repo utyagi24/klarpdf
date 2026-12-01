@@ -37,6 +37,22 @@ be correct and still not what you meant, and `warnings` names any that fired.
 **The full field contract** — `matches` vs `boxes_redacted`, `residual_scope`, the
 per-query shape, the text-layer limit — is `klarpdf://docs/redact_text`.
 
+# Parameters
+
+- `path` (string, required): the PDF to redact. It is never changed.
+- `out` (string, required): where to write the redacted copy.
+- `query` (string or null, default null): the text to remove. Pass this or `queries`, not both.
+- `queries` (array of strings or null, default null): several texts to remove in one pass, into one
+  file. Pass this or `query`, not both.
+- `match_case` (boolean, default false): remove only text whose capital letters match the query.
+- `whole_words` (boolean, default false): treat each query as one phrase, with neither end inside a
+  longer word. When it is off, each word of a query is removed on its own, even inside longer words.
+- `pages` (array of integers or null, default null): the pages to redact, numbered from 1. Leave it
+  out for every page.
+- `password` (string or null, default null): the password, if the file needs one to open.
+- `overwrite` (boolean, default false): replace `out` if it already exists. The input is never
+  replaced.
+
 # Reference
 
 ## Why one pass beats chained calls

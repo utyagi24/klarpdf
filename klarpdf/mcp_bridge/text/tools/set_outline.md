@@ -35,6 +35,18 @@ lose their positions.
 
 Read the reply and `klarpdf://docs/set_outline` for the rest.
 
+# Parameters
+
+- `path` (string, required): the PDF to add bookmarks to. It is never changed.
+- `entries` (array of objects, required): the bookmarks, in order, each `{level, title, page, top}`
+  as `get_outline` returns them. `top` may be left out.
+- `out` (string, required): where to write the new PDF.
+- `replace_outline` (boolean, default false): replace the outline the document already has. Without
+  it, a document that has an outline is refused.
+- `password` (string or null, default null): the password, if the file needs one to open.
+- `overwrite` (boolean, default false): replace `out` if it already exists. The input is never
+  replaced.
+
 # Reference
 
 ## The entry shape, and why it is the one `get_outline` returns

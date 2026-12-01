@@ -17,3 +17,8 @@ accepts: these are per-widget, not a convention — one form here uses `"1"` on 
 resolves the on-state for you.) `read_only`, `required`, `multiline` and `max_len` describe
 the field: a `read_only` field is form plumbing, not something to offer the user — real
 forms carry 3-pt slivers that are indistinguishable from real fields without it.
+
+# Parameters
+
+- `path` (string, required): the PDF to read.
+- `password` (string or null, default null): the password, if the file needs one to open.

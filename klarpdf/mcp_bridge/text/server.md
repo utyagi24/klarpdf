@@ -29,6 +29,8 @@ list shows.
   The tool's description, further down the page, points to this page, and without the note a
   reader could follow that pointer again.
 - `# Tool page: summary`: one line on what the page holds, in the list of resources.
+- `# Tool page: parameters heading`: the heading over the list of parameters, on every tool's page.
+  It comes after the description. The list itself is the `# Parameters` part of the tool's file.
 - `# Page template: title` and `# Page template: summary`: the entry `klarpdf://docs/{tool}` in the
   list of resource templates. A template is an address with a blank for the tool's name. It lets an
   agent read the page of any tool, including one that is not in the list of resources. The page of
@@ -97,6 +99,10 @@ This server is running READ-ONLY: the transform and redaction tools are not avai
 # Tool page: summary
 
 Field-by-field reference for `{tool}`, including what does not fit in its description.
+
+# Tool page: parameters heading
+
+Parameters
 
 # Page template: title
 

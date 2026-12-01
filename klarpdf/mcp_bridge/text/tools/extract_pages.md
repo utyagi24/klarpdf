@@ -14,3 +14,13 @@ The text layer, form fields and annotations come with the pages, and bookmarks a
 links are re-pointed at the extracted page numbers instead of dangling. What does not come
 is what a PDF keeps at the document level: an extract of a tagged document is not tagged,
 and an extract of an encrypted one is not encrypted.
+
+# Parameters
+
+- `path` (string, required): the PDF to copy. It is never changed.
+- `pages` (array of integers, required): the pages to write out, numbered from 1. They come out in
+  the document's order.
+- `out` (string, required): where to write the new PDF.
+- `password` (string or null, default null): the password, if the file needs one to open.
+- `overwrite` (boolean, default false): replace `out` if it already exists. The input is never
+  replaced.

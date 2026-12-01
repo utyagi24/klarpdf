@@ -10,6 +10,11 @@ a fixed order.
   `manifest.json`, because Claude Desktop reads that before the server starts.
 * `# Description` is what an agent gets as the tool's description. Every file has one. It must stay
   within the 1,900 characters that `tests/test_mcp_docs.py` allows (M105).
+* `# Parameters` lists the tool's parameters, one line each: its name, its type, whether it is
+  required or its default, and what it means. The tool's page shows it after the description, under
+  the heading `server.md` gives. It is not part of the description, so the agent does not get it
+  when it connects: the input schema already gives each parameter's name, type and default.
+  `tests/test_mcp_text_files.py` checks the list against the schema.
 * `# Reference` is the rest of the tool's page, `klarpdf://docs/{tool}`. Only a tool that needs one
   has it.
 
@@ -21,12 +26,11 @@ the parts in `SERVER_PARTS`:
   *start*, *writing* and *end*. The read-only build sends *start*, *end* and *read-only*.
 * The title, note and summary of the page of a tool that has a `# Reference`. `{tool}` stands for
   the tool's name, and only these three parts may use it. The title is also the page's heading.
+* The heading over the parameters, on every tool's page.
 * The title and summary of the page template and of the environment page, as the list of resources
   shows them.
 * Claude Desktop's short and long description of the bridge. The server never sends them. The
   bundle build copies them into `manifest.json`, like the tools' summaries.
-
-M179.4 adds a `# Parameters` part to the tool files (`docs/milestones/M179.md`).
 
 **The server reads every file once, when it starts, and refuses to start if one is wrong.** A
 missing part, an unknown heading, a heading out of order, a code block that is never closed, a tool
@@ -47,7 +51,7 @@ from dataclasses import dataclass
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 
-TOOL_PARTS = ("Summary", "Description", "Reference")
+TOOL_PARTS = ("Summary", "Description", "Parameters", "Reference")
 """The top-level headings a tool's file may have, in the order they must come."""
 
 SERVER_PARTS = {
@@ -58,6 +62,7 @@ SERVER_PARTS = {
     "Tool page: title": "tool_page_title",
     "Tool page: note": "tool_page_note",
     "Tool page: summary": "tool_page_summary",
+    "Tool page: parameters heading": "tool_page_parameters_heading",
     "Page template: title": "template_title",
     "Page template: summary": "template_summary",
     "Environment page: title": "environment_title",
@@ -103,6 +108,9 @@ class ToolText:
     description: str
     """The tool's description, as an agent gets it."""
 
+    parameters: str | None
+    """The list of the tool's parameters, or `None` if the file has no `# Parameters`."""
+
     reference: str | None
     """The rest of the tool's page, or `None` if the file has no `# Reference`."""
 
@@ -118,6 +126,7 @@ class ServerText:
     tool_page_title: str
     tool_page_note: str
     tool_page_summary: str
+    tool_page_parameters_heading: str
     template_title: str
     template_summary: str
     environment_title: str
@@ -208,10 +217,17 @@ def parse(text: str, where: str) -> ToolText:
     description = parts.get("Description", "")
     if not description.strip():
         raise TextFileError(f"{where}: there is no `# Description`, or it is empty")
-    reference = parts.get("Reference")
-    if reference is not None and not reference.strip():
-        raise TextFileError(f"{where}: `# Reference` is empty. Remove the heading, or write the part")
-    return ToolText(summary=summary, description=description, reference=reference)
+    for optional in ("Parameters", "Reference"):
+        if optional in parts and not parts[optional].strip():
+            raise TextFileError(
+                f"{where}: `# {optional}` is empty. Remove the heading, or write the part"
+            )
+    return ToolText(
+        summary=summary,
+        description=description,
+        parameters=parts.get("Parameters"),
+        reference=parts.get("Reference"),
+    )
 
 
 def parse_server(text: str, where: str) -> ServerText:

@@ -8,3 +8,11 @@ Concatenate two or more PDFs into one, in the order given.
 
 Form fields with colliding names are renamed rather than dropped, so merging two documents
 that both have a field called `name` leaves you with two working fields.
+
+# Parameters
+
+- `paths` (array of strings, required): the PDFs to join, in order. At least two. None of them is
+  changed.
+- `out` (string, required): where to write the new PDF.
+- `overwrite` (boolean, default false): replace `out` if it already exists. The inputs are never
+  replaced.

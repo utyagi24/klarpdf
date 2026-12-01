@@ -31,6 +31,19 @@ a heading into a cell, so do not discard on it alone.
 The reply paginates: when `more_available` is true, call again with `offset` set to
 `offset + count`. Field contract in `klarpdf://docs/get_heading_candidates`.
 
+# Parameters
+
+- `path` (string, required): the PDF to read.
+- `pages` (array of integers or null, default null): the pages to read, numbered from 1. Leave it
+  out for the whole document. `tables: true` needs it.
+- `styles` (array of strings or null, default null): the styles to return, by the ids an earlier
+  reply gave in `styles`, such as `["s2", "s5"]`. Leave it out for every style.
+- `tables` (boolean, default false): add `in_table` to each candidate: whether the line is inside a
+  table that `get_tables` returns. It needs `pages`, and it is slow.
+- `password` (string or null, default null): the password, if the file needs one to open.
+- `offset` (integer, default 0): where this reply starts in the full list. For the next part of a
+  long reply, pass that reply's `offset + count`.
+
 # Reference
 
 ## What makes a line a candidate
