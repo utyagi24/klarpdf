@@ -177,9 +177,16 @@ From the owner's question: how can a caller make several edits without leaving a
 each one? Build it after M179 and M180. Only M179 has to come first. Design:
 [`docs/milestones/M181.md`](docs/milestones/M181.md).
 
-### 2026-11-22 · M179 · The bridge's text in one folder · Done
+### 2026-11-22 · M179 · The bridge's text in one folder · In progress
 
-Done: [M179](docs/milestones/M179.md).
+Every word the bridge shows agents and people about its tools comes from Markdown files in one
+folder, one file per tool. Five parts, one PR each: move each tool's description and reference into
+its file; move the text that is not about one tool; take Claude Desktop's text from the files; list
+each tool's parameters in its file; describe each tool's reply in its file. *Bridge only.*
+
+M179.1 to M179.4 are built. M179.5 was added on 2026-11-30, from the owner's question about how a
+tool's reply is documented. Build it before M180. Design:
+[`docs/milestones/M179.md`](docs/milestones/M179.md).
 
 ### 2026-11-20 · M178 · `annotate`'s description says how to search for a phrase · Done
 
