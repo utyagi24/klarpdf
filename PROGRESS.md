@@ -706,8 +706,13 @@ raising a question again.
   an internal link written by PyMuPDF (`page.insert_link({"kind": fitz.LINK_GOTO, ...})`). The link
   in the output is correct: after `reorder` with `[3, 1, 2]`, a link from page 1 to page 2 sits on
   page 2 and points to page 3. M138.4 saw the same message when bookmarks lost their targets
-  (`docs/milestones/M138.md`). It was not investigated. **Open question:** is it only noise, or a
-  sign of a case that does break, so that it should be filed as an issue?
+  (`docs/milestones/M138.md`). It was not investigated. **It cannot break the protocol** (measured
+  2026-12-01, WSL): PyMuPDF prints it to standard output by default, but during a stdio session
+  the MCP library (2.3.0) keeps the real standard output for the protocol and points ordinary
+  standard output at standard error. Run over stdio, `reorder` replied normally, and the line went
+  to standard error. The app turns MuPDF's messages off (`launcher.py`); the bridge does not.
+  **Open question:** is it only noise, or a sign of a case that does break, so that it should be
+  filed as an issue?
 
 - **Point agents at every tool's page?** — not decided (2026-11-30, found while building M179.4).
   Since M179.4 every tool's page, `klarpdf://docs/<tool>`, lists what each parameter means. For
