@@ -10,7 +10,9 @@ a fixed order.
 * `# Reference` is the rest of the tool's page, `klarpdf://docs/{tool}`. Only a tool that needs one
   has it.
 
-**`text/server.md`**, the text that is not about one tool. It has every part in `SERVER_PARTS`:
+**`text/server.md`**, the text that is not about one tool. It may start with `# About this file`,
+which tells a person reading the file what each part is. The server never sends it. Then come all
+the parts in `SERVER_PARTS`:
 
 * The four parts of the instructions an agent gets when it connects. The normal build sends
   *start*, *writing* and *end*. The read-only build sends *start*, *end* and *read-only*.
@@ -59,6 +61,13 @@ SERVER_PARTS = {
 }
 """The top-level headings `server.md` has, in the order they must come, and the field of
 :class:`ServerText` each one fills."""
+
+ABOUT = "About this file"
+"""The first heading of `server.md`. Its part is for people reading the file, and is never sent.
+`tests/test_mcp_text_files.py` checks that it names every other part."""
+
+_SERVER_HEADINGS = (ABOUT, *SERVER_PARTS)
+"""Every heading `server.md` may have, in order."""
 
 TOOL_NAME = "{tool}"
 """What a tool page's text writes where the server puts the tool's name."""
@@ -187,7 +196,7 @@ def parse(text: str, where: str) -> ToolText:
 
 def parse_server(text: str, where: str) -> ServerText:
     """Read `server.md`. ``where`` names the file in an error."""
-    parts = _parts(text, where, tuple(SERVER_PARTS))
+    parts = _parts(text, where, _SERVER_HEADINGS)
     missing = [name for name in SERVER_PARTS if name not in parts]
     if missing:
         named = ", ".join(f"`# {name}`" for name in missing)
@@ -195,7 +204,7 @@ def parse_server(text: str, where: str) -> ServerText:
     for name, part in parts.items():
         if not part.strip():
             raise TextFileError(f"{where}: `# {name}` is empty")
-        if TOOL_NAME in part and name not in _NAMES_A_TOOL:
+        if TOOL_NAME in part and name not in (*_NAMES_A_TOOL, ABOUT):
             raise TextFileError(
                 f"{where}: `# {name}` has `{TOOL_NAME}`, but only the tool page's parts have the "
                 f"tool's name filled in. Anywhere else the agent would read `{TOOL_NAME}`."

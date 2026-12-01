@@ -19,6 +19,8 @@ from klarpdf.mcp_bridge import server as server_module
 from klarpdf.mcp_bridge import text_files
 from klarpdf.mcp_bridge.config import Config
 from klarpdf.mcp_bridge.text_files import (
+    ABOUT,
+    SERVER_PARTS,
     TextFileError,
     ToolText,
     load,
@@ -206,16 +208,33 @@ def test_the_server_file_is_read_into_its_parts():
         ("# Instructions: end\n\nEnd.\n\n# Instructions: start\n\nStart.\n",
          "line 5: `# Instructions: start` is out of order"),
         ("Hello.\n\n" + SERVER_FILE, "line 1: there is text before the first heading. Put it under "
-         "`# Instructions: start`"),
+         "`# About this file`"),
+        (SERVER_FILE + "\n# About this file\n\nFor readers.\n",
+         "`# About this file` is out of order"),
     ],
     ids=["missing", "empty", "tool-in-instructions", "tool-in-template", "unknown-heading",
-         "out-of-order", "text-before"],
+         "out-of-order", "text-before", "about-last"],
 )
 def test_a_wrong_server_file_is_refused_with_its_name(content, says):
     with pytest.raises(TextFileError) as refused:
         parse_server(content, "text/server.md")
     assert str(refused.value).startswith("text/server.md")
     assert says in str(refused.value)
+
+
+def test_the_about_section_is_never_sent():
+    """It may use `{tool}`, because it explains it. The file reads the same with it or without it."""
+    with_about = f"# {ABOUT}\n\nFor readers. `{{tool}}` is the tool's name.\n\n{SERVER_FILE}"
+    assert parse_server(with_about, "server.md") == parse_server(SERVER_FILE, "server.md")
+
+
+def test_the_about_section_names_every_other_section():
+    """A person reading `server.md` learns what each section is from its first section."""
+    content = (TEXT / "server.md").read_text(encoding="utf-8")
+    assert content.startswith(f"# {ABOUT}\n")
+    about = content.split("\n# ", 1)[0]
+    unnamed = [name for name in SERVER_PARTS if f"`# {name}`" not in about]
+    assert not unnamed, f"`# {ABOUT}` in server.md does not explain: {unnamed}"
 
 
 def test_a_tool_page_starts_with_the_files_title_and_note():
@@ -269,8 +288,10 @@ def test_the_list_of_resources_takes_its_titles_and_summaries_from_the_file():
 
 def test_a_broken_server_file_stops_the_server(text_copy):
     path = text_copy / "server.md"
-    path.write_text(path.read_text(encoding="utf-8").replace("# Tool page: note", "# Note"),
-                    encoding="utf-8")
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("\n# Tool page: note\n", "\n# Note\n"),
+        encoding="utf-8",
+    )
     with pytest.raises(TextFileError, match=r"server\.md, line \d+: the heading `# Note`"):
         server_module.create_server()
 
@@ -279,7 +300,7 @@ def test_a_broken_server_file_stops_the_read_only_build_too(text_copy):
     """The read-only build does not send `# Instructions: writing`, but it reads the whole file."""
     path = text_copy / "server.md"
     text = path.read_text(encoding="utf-8")
-    start = text.index("# Instructions: writing")
-    path.write_text(text[:start] + text[text.index("# Instructions: end"):], encoding="utf-8")
+    start = text.index("\n# Instructions: writing\n")
+    path.write_text(text[:start] + text[text.index("\n# Instructions: end\n"):], encoding="utf-8")
     with pytest.raises(TextFileError, match=r"missing: `# Instructions: writing`"):
         server_module.create_server(Config(read_only=True))
