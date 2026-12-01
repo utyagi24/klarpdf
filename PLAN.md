@@ -464,7 +464,10 @@ cleanup. The sections below record the **design and rationale**; for what is don
   PR and still reports `pytest`. That is also the only place it can be expressed: a path filter cannot
   say *"every changed file is markdown"* — `paths: ["**.md"]` means *any* file is, so a PR touching
   `app.py` **and** `README.md` would match both it and `test.yml`'s `paths-ignore` and race two check
-  runs named `pytest`.
+  runs named `pytest`. **The bridge's text is not documentation** (M179.5): the Markdown under
+  `klarpdf/mcp_bridge/text/` is read by the server and checked by the tests, so both docs-only gates
+  run the suite for it, and the push trigger on `main` uses `paths` with `!**.md` and that folder
+  added back, in place of `paths-ignore`. `tests/test_ci_gates.py` runs both gates' scripts.
 - **Flip to public (manual; not a PR):** `gh repo edit --visibility public
   --accept-visibility-change-consequences` (the second flag is required), then — in the same sitting —
   enable private vulnerability reporting, secret scanning + push protection, and Dependabot security
