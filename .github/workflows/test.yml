@@ -569,6 +569,10 @@ jobs:
               # installs the actual package and completes a real handshake -- a better test than a
               # fake, and the reason a fake is acceptable everywhere else.
               "the stand-in server is a /bin/sh script",
+              # M179.5. tests/test_ci_gates.py runs the docs-only gates' bash scripts. On a Windows
+              # machine the `bash` on PATH can be WSL's, which cannot see this folder. The scripts
+              # use only printf and grep, and the Linux job runs both of them, this job's included.
+              "the gates are bash scripts",
           }
 
           root = ET.parse("junit.xml").getroot()
