@@ -85,6 +85,7 @@ from klarpdf.model.page_edits import (
     reorder_marks,
     resolve_note_host,
     translate_mark,
+    with_new_ids,
 )
 from klarpdf.model.virtual_document import IMAGE_EXTENSIONS, PageRef, VirtualDocument
 from klarpdf.util.atomic import atomic_replace
@@ -1348,7 +1349,10 @@ class MainWindow(QMainWindow):
         tx = min(max(0.0, tx), max(0.0, pw - w))
         ty = min(max(0.0, ty), max(0.0, ph - h))
         dx, dy = tx - x0, ty - y0                      # one delta for the set → arrangement kept
-        pasted = [translate_mark(mark, dx, dy) for mark in marks]
+        # A copy gets a new ID where the original is still in the document (M112); a mark that was
+        # cut keeps its own, since a cut and paste is a move.
+        pasted = list(with_new_ids((translate_mark(mark, dx, dy) for mark in marks),
+                                   self.vdoc.mark_ids()))
         self._note_edit_on(page)
         if len(pasted) == 1:
             self.undo_stack.push(AddAnnotationCommand(self.vdoc, page, pasted[0]))
@@ -2459,7 +2463,7 @@ class MainWindow(QMainWindow):
         self._note_edit_on(page_index)
         self.undo_stack.push(
             AddAnnotationCommand(self.vdoc, page_index,
-                                 ForeignDeletion(mark.fingerprint, mark.label),
+                                 ForeignDeletion(mark.id, mark.label),
                                  text=f"Delete {mark.label}")
         )
 
@@ -2484,7 +2488,7 @@ class MainWindow(QMainWindow):
 
         ref = self.vdoc.ordered[page_index]
         source = self.vdoc.sources[ref.source_id][ref.source_page_index]
-        annot = find_annotation(source, mark.fingerprint)
+        annot = find_annotation(source, mark.id)
         if annot is None:
             return False
         adopted = adopt_annotation(annot)
@@ -2504,7 +2508,7 @@ class MainWindow(QMainWindow):
         from klarpdf.model.page_edits import translate_mark
 
         shift = next((a for a in ref.annotations
-                      if isinstance(a, ForeignMove) and a.fingerprint == mark.fingerprint), None)
+                      if isinstance(a, ForeignMove) and a.mark_id == mark.id), None)
         if shift is not None:
             try:
                 adopted = translate_mark(adopted, shift.dx, shift.dy)
@@ -2515,7 +2519,7 @@ class MainWindow(QMainWindow):
         if shift is not None:
             self.undo_stack.push(RemoveAnnotationCommand(self.vdoc, page_index, shift))
         self.undo_stack.push(
-            AddAnnotationCommand(self.vdoc, page_index, ForeignDeletion(mark.fingerprint,
+            AddAnnotationCommand(self.vdoc, page_index, ForeignDeletion(mark.id,
                                                                        mark.label))
         )
         self.undo_stack.push(AddAnnotationCommand(self.vdoc, page_index, adopted))
@@ -2540,29 +2544,29 @@ class MainWindow(QMainWindow):
         """A foreign annotation was dragged (M67) — record the translation, undoably.
 
         Moves **combine rather than stack**: dragging the same mark twice replaces its descriptor
-        with the summed delta. Beyond tidiness that is required for correctness — a hash fingerprint
-        is derived from the annotation's rect, so a second descriptor keyed on the moved position
-        would no longer match the annotation as it arrives at materialise. One descriptor per mark,
-        always holding the fingerprint the page arrived with.
+        with the summed delta. Beyond tidiness that is required for correctness — a computed ID is
+        made from the annotation's box, so a second descriptor keyed on the moved position would no
+        longer match the annotation as it arrives at materialise. One descriptor per mark, always
+        holding the ID the page arrived with.
         """
         from klarpdf.model.foreign_annots import ForeignMove
 
         self._note_edit_on(page_index)
         existing = next(
             (a for a in self.vdoc.page_annotations(page_index)
-             if isinstance(a, ForeignMove) and a.fingerprint == mark.fingerprint),
+             if isinstance(a, ForeignMove) and a.mark_id == mark.id),
             None,
         )
         label = f"Move {mark.label}"
         if existing is not None:
             self.undo_stack.push(ReplaceAnnotationCommand(
                 self.vdoc, page_index, existing,
-                ForeignMove(mark.fingerprint, existing.dx + dx, existing.dy + dy, mark.label),
+                ForeignMove(mark.id, existing.dx + dx, existing.dy + dy, mark.label),
                 label,
             ))
         else:
             self.undo_stack.push(AddAnnotationCommand(
-                self.vdoc, page_index, ForeignMove(mark.fingerprint, dx, dy, mark.label), text=label
+                self.vdoc, page_index, ForeignMove(mark.id, dx, dy, mark.label), text=label
             ))
 
     def _on_crop_dragged(self, page_index: int, rect: Box) -> None:
@@ -2641,9 +2645,10 @@ class MainWindow(QMainWindow):
             return
         before = self._insertion_index() if before_index is None else before_index
         refs = []
+        taken = self.vdoc.mark_ids()      # a copied page's marks get new IDs, a cut page's keep theirs (M112)
         for source_id, doc, page_index, rotation, annots, crop in payloads:
             self.vdoc.register_source(source_id, doc)
-            refs.append(PageRef(source_id, page_index, rotation, annots, crop))
+            refs.append(PageRef(source_id, page_index, rotation, with_new_ids(annots, taken), crop))
         self.undo_stack.push(InsertCommand(self.vdoc, before, refs, text="Paste pages"))
 
     def _insert_from_file(self) -> None:
@@ -2693,7 +2698,10 @@ class MainWindow(QMainWindow):
         rows = sorted({r for r in rows if 0 <= r < self.vdoc.page_count})
         if not rows:
             return
-        refs = [self.vdoc.ordered[i] for i in rows]
+        # The copies' marks get new IDs (M112): an ID names one mark in the document.
+        taken = self.vdoc.mark_ids()
+        refs = [ref.with_annotations(with_new_ids(ref.annotations, taken))
+                for ref in (self.vdoc.ordered[i] for i in rows)]
         label = "Duplicate page" if len(refs) == 1 else f"Duplicate {len(refs)} pages"
         self.undo_stack.push(InsertCommand(self.vdoc, rows[-1] + 1, refs, text=label))
 

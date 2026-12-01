@@ -538,7 +538,7 @@ class VirtualDocument:
         """
         from collections import Counter
 
-        from klarpdf.model.page_edits import is_additive_mark
+        from klarpdf.model.page_edits import is_additive_mark, mark_id
 
         if not self.page_set_unchanged():
             return False
@@ -555,7 +555,11 @@ class VirtualDocument:
                 return False
             if not all(is_additive_mark(mark) for mark in ref.annotations):
                 return False
-            if not Counter(arrived) <= Counter(ref.annotations):
+            # With their IDs (M112): a mark with the same values and a new ID is a different mark,
+            # and leaving the file's copy in place would keep the old ID in the file.
+            if not Counter((m, mark_id(m)) for m in arrived) <= Counter(
+                (m, mark_id(m)) for m in ref.annotations
+            ):
                 return False
         return True
 
@@ -597,7 +601,11 @@ class VirtualDocument:
         if arrived_with is None or page_index >= len(arrived_with):
             return None
         arrived = arrived_with[page_index]
-        if ref.annotations[: len(arrived)] != arrived:
+        from klarpdf.model.page_edits import mark_id
+
+        # The IDs must match too (M112): the file's copies carry the IDs they arrived with.
+        kept = ref.annotations[: len(arrived)]
+        if kept != arrived or [mark_id(m) for m in kept] != [mark_id(m) for m in arrived]:
             return None
         return ref.annotations[len(arrived) :]
 
@@ -1157,6 +1165,12 @@ class VirtualDocument:
         """The annotation descriptors on the page at ``index``."""
         return self.ordered[index].annotations
 
+    def mark_ids(self) -> set[str]:
+        """The lasting IDs of every mark in the document (M112), for giving a pasted copy a new one."""
+        from klarpdf.model.page_edits import mark_id
+
+        return {i for ref in self.ordered for m in ref.annotations if (i := mark_id(m)) is not None}
+
     # Annotation edits match the target by **identity** first: descriptors are frozen value
     # objects, so two separately-built copies of "the same" mark compare equal, and identity is
     # what tells genuine duplicates apart (a paste clamped back onto its original, say).
@@ -1169,10 +1183,23 @@ class VirtualDocument:
 
     @staticmethod
     def _first_equal_index(annotations: tuple[PageEdit, ...], target: object) -> int:
+        """The first mark equal to ``target``, preferring one that also has its ID (M112).
+
+        A mark's ID is not part of its equality, so two marks with the same values compare equal
+        while having different IDs. Either is the same page, but only the one with ``target``'s ID
+        keeps the ID an agent may hold, so that one is taken when it is there.
+        """
+        from klarpdf.model.page_edits import mark_id
+
+        wanted = mark_id(target)
+        first = -1
         for i, annotation in enumerate(annotations):
             if annotation == target:
-                return i
-        return -1
+                if mark_id(annotation) == wanted:
+                    return i
+                if first < 0:
+                    first = i
+        return first
 
     def add_annotation(self, index: int, annotation: PageEdit) -> None:
         """Append an annotation descriptor to the page at ``index``."""
@@ -1180,12 +1207,21 @@ class VirtualDocument:
         self.ordered[index] = ref.with_annotations(ref.annotations + (annotation,))
         self.dirty = True
 
+    @staticmethod
+    def _same_marks(a: tuple[PageEdit, ...], b: tuple[PageEdit, ...]) -> bool:
+        """Equal values **and** equal IDs (M112). A mark's ID is not part of its equality, so a
+        change of ID alone would otherwise read as no change and be dropped."""
+        from klarpdf.model.page_edits import mark_id
+
+        return a == b and [mark_id(m) for m in a] == [mark_id(m) for m in b]
+
     def set_annotations(self, index: int, annotations: Iterable[PageEdit]) -> None:
         """Replace the page's whole annotation tuple — used by the z-order reorder (M59.8), where
         the *order* is the edit. Same contents in a new order still counts as dirty."""
         ref = self.ordered[index]
-        if tuple(annotations) != ref.annotations:
-            self.ordered[index] = ref.with_annotations(tuple(annotations))
+        new = tuple(annotations)
+        if not self._same_marks(new, ref.annotations):
+            self.ordered[index] = ref.with_annotations(new)
             self.dirty = True
 
     def remove_annotation(self, index: int, annotation: object) -> None:
@@ -1209,11 +1245,11 @@ class VirtualDocument:
         """
         ref = self.ordered[index]
         annotations = tuple(new if a is old else a for a in ref.annotations)
-        if annotations == ref.annotations:             # identity missed → fall back to value
+        if not any(a is old for a in ref.annotations):  # identity missed → fall back to value
             i = self._first_equal_index(ref.annotations, old)
             if i >= 0:
                 annotations = ref.annotations[:i] + (new,) + ref.annotations[i + 1:]
-        if annotations != ref.annotations:
+        if not self._same_marks(annotations, ref.annotations):
             self.ordered[index] = ref.with_annotations(annotations)
             self.dirty = True
 

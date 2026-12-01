@@ -88,7 +88,7 @@ def _ap_stream(doc, annot) -> bytes:
 
 def test_move_translates_the_annotation(vdoc, tmp_path):
     target = read_foreign_annotations(_source_page(vdoc))[0]
-    vdoc.add_annotation(0, ForeignMove(target.fingerprint, DX, DY))
+    vdoc.add_annotation(0, ForeignMove(target.id, DX, DY))
     saved = fitz.open(_materialize(vdoc, tmp_path))
     try:
         moved = read_foreign_annotations(saved[0])[0]
@@ -102,7 +102,7 @@ def test_move_translates_the_annotation(vdoc, tmp_path):
 
 def test_the_other_annotation_stays_put(vdoc, tmp_path):
     found = read_foreign_annotations(_source_page(vdoc))
-    vdoc.add_annotation(0, ForeignMove(found[0].fingerprint, DX, DY))
+    vdoc.add_annotation(0, ForeignMove(found[0].id, DX, DY))
     saved = fitz.open(_materialize(vdoc, tmp_path))
     try:
         after = {a.kind_name: a.rect for a in read_foreign_annotations(saved[0])}
@@ -125,7 +125,7 @@ def test_every_annotation_type_moves(tmp_path, kind):
     vdoc = VirtualDocument.from_path(path)
     try:
         before = read_foreign_annotations(_source_page(vdoc))[0]
-        vdoc.add_annotation(0, ForeignMove(before.fingerprint, DX, DY))
+        vdoc.add_annotation(0, ForeignMove(before.id, DX, DY))
         saved = fitz.open(_materialize(vdoc, tmp_path, f"{kind}-out.pdf"))
         try:
             after = read_foreign_annotations(saved[0])[0]
@@ -170,7 +170,7 @@ def test_appearance_stream_is_byte_identical_after_a_move(vdoc, tmp_path):
 
     before = streams(_materialize(vdoc, tmp_path, "before.pdf"))
     target = read_foreign_annotations(_source_page(vdoc))[1]      # the FreeText callout
-    vdoc.add_annotation(0, ForeignMove(target.fingerprint, DX, DY))
+    vdoc.add_annotation(0, ForeignMove(target.id, DX, DY))
     after = streams(_materialize(vdoc, tmp_path, "after.pdf"))
 
     assert before and after.keys() == before.keys()
@@ -193,7 +193,7 @@ def test_quadpoints_travel_with_the_rect(tmp_path):
     vdoc = VirtualDocument.from_path(path)
     try:
         target = read_foreign_annotations(_source_page(vdoc))[0]
-        vdoc.add_annotation(0, ForeignMove(target.fingerprint, DX, DY))
+        vdoc.add_annotation(0, ForeignMove(target.id, DX, DY))
         out = _materialize(vdoc, tmp_path)
         saved = fitz.open(out)
         try:
@@ -214,7 +214,7 @@ def test_the_move_shows_in_the_rendered_page(vdoc, tmp_path):
     plain.close()
 
     target = read_foreign_annotations(_source_page(vdoc))[0]
-    vdoc.add_annotation(0, ForeignMove(target.fingerprint, DX, DY))
+    vdoc.add_annotation(0, ForeignMove(target.id, DX, DY))
     shifted = fitz.open(_materialize(vdoc, tmp_path, "shifted.pdf"))
     try:
         assert shifted[0].get_pixmap(dpi=72).samples != before
@@ -229,8 +229,8 @@ def test_a_move_and_a_delete_on_one_page(vdoc, tmp_path):
     """Fingerprints are resolved **before** anything is applied, so a move cannot invalidate the
     descriptor aimed at another mark — the failure mode this ordering exists to prevent."""
     found = read_foreign_annotations(_source_page(vdoc))
-    vdoc.add_annotation(0, ForeignMove(found[0].fingerprint, DX, DY))
-    vdoc.add_annotation(0, ForeignDeletion(found[1].fingerprint))
+    vdoc.add_annotation(0, ForeignMove(found[0].id, DX, DY))
+    vdoc.add_annotation(0, ForeignDeletion(found[1].id))
     saved = fitz.open(_materialize(vdoc, tmp_path))
     try:
         remaining = read_foreign_annotations(saved[0])
@@ -242,11 +242,11 @@ def test_a_move_and_a_delete_on_one_page(vdoc, tmp_path):
 
 def test_deleting_a_moved_mark_deletes_it(vdoc, tmp_path):
     """Moving something and then deleting it must delete it — deletion wins over a move for the
-    same mark. Worth pinning because a move changes the rect a hash fingerprint is derived from, so
+    same mark. Worth pinning because a move changes the box a computed ID is made from, so
     a naive implementation could easily leave the deletion unable to find its target."""
     found = read_foreign_annotations(_source_page(vdoc))
-    vdoc.add_annotation(0, ForeignMove(found[0].fingerprint, DX, DY))
-    vdoc.add_annotation(0, ForeignDeletion(found[0].fingerprint))
+    vdoc.add_annotation(0, ForeignMove(found[0].id, DX, DY))
+    vdoc.add_annotation(0, ForeignDeletion(found[0].id))
     saved = fitz.open(_materialize(vdoc, tmp_path))
     try:
         remaining = read_foreign_annotations(saved[0])
@@ -257,7 +257,7 @@ def test_deleting_a_moved_mark_deletes_it(vdoc, tmp_path):
 
 
 def test_a_move_with_no_target_is_a_no_op(vdoc, tmp_path):
-    vdoc.add_annotation(0, ForeignMove("fp:nothing", DX, DY))
+    vdoc.add_annotation(0, ForeignMove("c-nothing", DX, DY))
     saved = fitz.open(_materialize(vdoc, tmp_path))
     try:
         assert len(read_foreign_annotations(saved[0])) == 2
@@ -273,8 +273,8 @@ def test_apply_foreign_edits_reports_both_counts(vdoc):
         _add(page, "circle", (80, 10, 130, 40), "b")
         found = read_foreign_annotations(page)
         counts = apply_foreign_edits(page, (
-            ForeignMove(found[0].fingerprint, 5, 5),
-            ForeignDeletion(found[1].fingerprint),
+            ForeignMove(found[0].id, 5, 5),
+            ForeignDeletion(found[1].id),
         ))
         assert counts == (1, 1)
     finally:
@@ -287,7 +287,7 @@ def test_moves_are_hashable_for_undo_snapshots():
 
 def test_move_never_touches_the_shared_source(vdoc, tmp_path):
     target = read_foreign_annotations(_source_page(vdoc))[0]
-    vdoc.add_annotation(0, ForeignMove(target.fingerprint, DX, DY))
+    vdoc.add_annotation(0, ForeignMove(target.id, DX, DY))
     _materialize(vdoc, tmp_path)
     assert read_foreign_annotations(_source_page(vdoc))[0].rect == target.rect
 
@@ -354,7 +354,7 @@ def test_the_move_is_undoable(win):
 
 def test_dragging_twice_combines_into_one_descriptor(win):
     """Two descriptors for one mark would be wrong, not just untidy: the second would be keyed on
-    the moved rect, which is not the fingerprint the page arrives with at materialise."""
+    the moved rect, which is not the ID the page arrives with at materialise."""
     _drag(win, (150, 130), (190, 155))
     _drag(win, (190, 155), (210, 165))
     assert len(_moves(win)) == 1

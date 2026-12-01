@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any, TypeAlias, TypeVar
 
 import pymupdf as fitz
 
+from klarpdf.model.mark_ids import new_mark_id, write_mark_id
 from klarpdf.model.markup_palette import as_rgb
 from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_CIRCLE,
@@ -272,6 +273,7 @@ class Highlight:
     rects: tuple[tuple[float, float, float, float], ...]
     color: tuple[float, float, float] = (1.0, 0.86, 0.10)  # marker yellow
     note: str = ""    # the mark's comment — its PDF /Contents (M81); "" writes no key at all
+    id: str = field(default_factory=new_mark_id, compare=False)  # the lasting ID (M112): see `mark_ids`
 
 
 @dataclass(frozen=True)
@@ -281,6 +283,7 @@ class Underline:
     rects: tuple[tuple[float, float, float, float], ...]
     color: tuple[float, float, float] = (0.86, 0.10, 0.10)  # redline red
     note: str = ""
+    id: str = field(default_factory=new_mark_id, compare=False)  # the lasting ID (M112): see `mark_ids`
 
 
 @dataclass(frozen=True)
@@ -290,6 +293,7 @@ class Strikeout:
     rects: tuple[tuple[float, float, float, float], ...]
     color: tuple[float, float, float] = (0.86, 0.10, 0.10)
     note: str = ""
+    id: str = field(default_factory=new_mark_id, compare=False)  # the lasting ID (M112): see `mark_ids`
 
 
 @dataclass(frozen=True)
@@ -306,6 +310,7 @@ class InkStroke:
     width: float = 2.0
     opacity: float = 1.0
     dashed: bool = False   # dashed stroke (a PDF /BS /D border), else solid
+    id: str = field(default_factory=new_mark_id, compare=False)  # the lasting ID (M112): see `mark_ids`
 
     def bounding_rect(self) -> tuple[float, float, float, float]:
         xs = [p[0] for path in self.paths for p in path]
@@ -329,6 +334,7 @@ class Line:
     arrow_end: bool = False
     opacity: float = 1.0
     dashed: bool = False   # dashed stroke (a PDF /BS /D border), else solid
+    id: str = field(default_factory=new_mark_id, compare=False)  # the lasting ID (M112): see `mark_ids`
 
     def bounding_rect(self) -> tuple[float, float, float, float]:
         return (
@@ -362,6 +368,7 @@ class Shape:
     # annotations always paint above the page content, so z-order can never put one behind text.
     opacity: float = 1.0
     dashed: bool = False   # dashed outline (a PDF /BS /D border), else solid
+    id: str = field(default_factory=new_mark_id, compare=False)  # the lasting ID (M112): see `mark_ids`
 
     def bounding_rect(self) -> tuple[float, float, float, float]:
         return self.rect
@@ -406,6 +413,7 @@ class TextBox:
     # Not compared: it says where the text was drawn, not what the box is, so a box re-opened and
     # left as it was is still the same box.
     origin: tuple[float, float] | None = field(default=None, compare=False)
+    id: str = field(default_factory=new_mark_id, compare=False)  # the lasting ID (M112): see `mark_ids`
 
 
 @dataclass(frozen=True)
@@ -459,6 +467,7 @@ ADDITIVE_MARK_TYPES = (Highlight, Underline, Strikeout, InkStroke, Line, Shape, 
 #: The three marks laid over text. They share ``rects``, ``color`` and ``note``.
 TextMarkup = Highlight | Underline | Strikeout
 
+
 #: A mark this module can read back from a saved file: :func:`parse_annotation`. The same classes
 #: as :data:`ADDITIVE_MARK_TYPES`, as a type.
 AdditiveMark = TextMarkup | InkStroke | Line | Shape | TextBox
@@ -478,6 +487,37 @@ if TYPE_CHECKING:  # named in annotations only: these modules import this one
 
 #: One kind of mark, the same on the way out as on the way in: a mark moved is the same kind of mark.
 _M = TypeVar("_M", bound="Mark")
+
+#: Anything a page's ``annotations`` holds, the same on the way out as on the way in.
+_E = TypeVar("_E", bound="PageEdit")
+
+
+def mark_id(mark: object) -> str | None:
+    """The lasting ID of a mark that has one (M112), else ``None``.
+
+    The seven kinds a save writes as annotations have one. A redaction, a stamp, an image, a new
+    form field and the records of another program's marks do not: see :mod:`model.mark_ids`.
+    """
+    return mark.id if isinstance(mark, ADDITIVE_MARK_TYPES) else None
+
+
+def with_new_ids(marks: Iterable[_E], taken: set[str]) -> tuple[_E, ...]:
+    """``marks`` with a new ID for each one whose ID is in ``taken`` (M112).
+
+    For a paste: a copied mark must not share its ID with the mark it was copied from, or an ID
+    would name two marks. A mark whose ID is not in the document keeps it, so pages or marks that
+    were cut and pasted keep their IDs, as a move should. ``taken`` grows with every ID kept or
+    given, so two copies pasted at once do not share one either.
+    """
+    result: list[_E] = []
+    for mark in marks:
+        if isinstance(mark, ADDITIVE_MARK_TYPES):
+            renamed = replace(mark, id=new_mark_id()) if mark.id in taken else mark
+            taken.add(renamed.id)
+            result.append(renamed)
+        else:
+            result.append(mark)
+    return tuple(result)
 
 
 def is_additive_mark(mark: object) -> bool:
@@ -512,7 +552,7 @@ def translate_mark(mark: _M, dx: float, dy: float) -> _M:
 # ---- the geometry chokepoint (M83.2) --------------------------------------------
 #
 # A ``PageRef.annotations`` tuple is **heterogeneous**: real marks plus non-geometric bookkeeping
-# descriptors — `ForeignDeletion` (fingerprint, label) and `ForeignMove` (fingerprint, dx, dy,
+# descriptors — `ForeignDeletion` (mark_id, label) and `ForeignMove` (mark_id, dx, dy,
 # label). Riding the same tuple is deliberate (M66/M67): it is how they snapshot for undo and follow
 # their page through a reorder. But nothing enforced the split. Five places walked the tuple; four
 # happened to `isinstance`-guard first and one resolved geometry with
@@ -748,6 +788,12 @@ def merge_markup(
     its note stays with **its own** host (owner rule 5) rather than being copied onto the new
     colour. Deleting a layer outright is :func:`remove_markup`, where the note is *meant* to go
     with it (rule 2).
+
+    **The result keeps the ID of the oldest mark it replaces** (owner, 2026-12-01, M112). A mark it
+    replaces is one it absorbed, or one another colour covered completely, which is how a recolour
+    through ``annotate`` looks. The oldest is the first in the page's order. An agent holding that
+    ID can still edit the mark; one holding the ID of another replaced mark gets an error saying
+    no mark has it, rather than an edit to the wrong mark. A mark that replaced none gets a new ID.
     """
     from dataclasses import replace
 
@@ -756,6 +802,7 @@ def merge_markup(
         return annotations
     absorbed = list(new_bars)      # grows as same-colour marks are folded in
     notes: list[str] = []          # …and so do their notes — a fold must not destroy typed text
+    kept_id: str | None = None     # …and the first replaced mark's ID is the one the result keeps
     result: list[PageEdit] = []
     insert_at = None
     for mark in annotations:
@@ -768,6 +815,7 @@ def merge_markup(
             absorbed.extend(mark.rects)
             if mark.note:
                 notes.append(mark.note)
+            kept_id = kept_id or mark.id
             if insert_at is None:
                 insert_at = len(result)          # take over the topmost slot we vacate
             continue
@@ -775,12 +823,16 @@ def merge_markup(
         trimmed = _subtract_bars(mark.rects, new_bars)
         if trimmed:
             result.append(replace(mark, rects=trimmed))     # survives, and `replace` keeps its note
-        elif mark.note:
-            # Nothing survived the cut, so there is no host left to carry the note — inherit it,
-            # exactly as the absorb path above does. This is the recolour case: covering a mark
-            # completely in another colour deletes nothing, so nothing typed may be lost.
+            continue
+        # Nothing survived the cut, so there is no host left to carry the note — inherit it,
+        # exactly as the absorb path above does. This is the recolour case: covering a mark
+        # completely in another colour deletes nothing, so nothing typed may be lost.
+        if mark.note:
             notes.append(mark.note)
+        kept_id = kept_id or mark.id
     merged = mark_type(_union_bars(absorbed), color=color, note=_NOTE_JOIN.join(notes))
+    if kept_id is not None:
+        merged = replace(merged, id=kept_id)
     result.insert(len(result) if insert_at is None else insert_at, merged)
     return tuple(result)
 
@@ -1095,6 +1147,7 @@ def apply_annotations(page: fitz.Page, annotations: tuple[PageEdit, ...]) -> Non
     :mod:`model.edit_engine`). Each baked annotation is tagged with :data:`KLARPDF_AUTHOR`.
     """
     for annotation in annotations:
+        annot: fitz.Annot | None = None
         if isinstance(annotation, Highlight):
             annot = page.add_highlight_annot([fitz.Rect(r) for r in annotation.rects])
             annot.set_colors(stroke=annotation.color)
@@ -1154,6 +1207,10 @@ def apply_annotations(page: fitz.Page, annotations: tuple[PageEdit, ...]) -> Non
             annot.set_info(title=KLARPDF_AUTHOR)
             annot.update()
             _place_textbox_text(page.parent, annot, annotation, lines)
+        # The mark's lasting ID (M112), written last so nothing PyMuPDF redraws replaces it with
+        # the position name it gives every new mark.
+        if annot is not None and isinstance(annotation, ADDITIVE_MARK_TYPES):
+            write_mark_id(annot, annotation.id)
 
 
 def apply_redactions(page: fitz.Page, annotations: tuple[PageEdit, ...]) -> None:
@@ -1493,17 +1550,24 @@ def read_klarpdf_annotations(page: fitz.Page) -> tuple[AdditiveMark, ...]:
     annotations are ignored (and copied through verbatim at materialise). Redactions are
     *destructive* and leave nothing tagged to read, so they never round-trip — a redacted save
     stays a point of no return.
+
+    Each mark comes back with its lasting ID (M112): the one a save wrote into it, or, for a mark
+    saved before M112, the code :func:`~model.mark_ids.page_mark_ids` computes for it. The next
+    save that redraws the mark writes that code, so from then on it is written like any other.
     """
+    from klarpdf.model.mark_ids import page_mark_ids
+
+    ids = page_mark_ids(page)
     return tuple(
         parsed
         for annot in page.annots()
         if annot.info.get("title") == KLARPDF_AUTHOR
-        for parsed in (parse_annotation(annot),)
+        for parsed in (parse_annotation(annot, ids.get(annot.xref)),)
         if parsed is not None
     )
 
 
-def parse_annotation(annot: fitz.Annot) -> AdditiveMark | None:
+def parse_annotation(annot: fitz.Annot, mark_id: str | None = None) -> AdditiveMark | None:
     """One annotation → its model descriptor, or ``None`` for a type the model does not represent.
 
     Split out of :func:`read_klarpdf_annotations` so **M68's adopt-on-edit** can reuse exactly the
@@ -1511,7 +1575,19 @@ def parse_annotation(annot: fitz.Annot) -> AdditiveMark | None:
     offer it: the round-trip path filters to our own author tag first, adoption passes a foreign one
     deliberately. Keeping one parser is what stops an adopted mark and a round-tripped one drifting
     apart.
+
+    ``mark_id`` is the mark's lasting ID (M112), which the caller reads with the rest of the page
+    (:func:`~model.mark_ids.page_mark_ids`). Without one the descriptor gets a new ID, which is
+    right only for a caller that does not keep it.
     """
+    parsed = _parse_annotation(annot)
+    if parsed is None or mark_id is None:
+        return parsed
+    return replace(parsed, id=mark_id)
+
+
+def _parse_annotation(annot: fitz.Annot) -> AdditiveMark | None:
+    """:func:`parse_annotation`'s reading of the annotation, before the ID is set."""
     doc = annot.parent.parent
     result: list[AdditiveMark] = []
     kind = annot.type[0]

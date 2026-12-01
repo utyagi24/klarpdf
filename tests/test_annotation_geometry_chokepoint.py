@@ -12,7 +12,7 @@ document was in that state every right-click in the page view was dead, with not
 which is why it reached the console instead of a failure dialog.
 
 ``PageRef.annotations`` holds real marks *plus* non-geometric bookkeeping — ``ForeignDeletion``
-(fingerprint, label) and ``ForeignMove`` (fingerprint, dx, dy, label). Riding the same tuple is
+(mark_id, label) and ``ForeignMove`` (mark_id, dx, dy, label). Riding the same tuple is
 deliberate (M66/M67): it is how they snapshot for undo and follow their page through a reorder. The
 defect was that nothing enforced the split — four of five sites happened to ``isinstance``-guard
 first, one resolved geometry with ``hasattr``, and nothing would have caught the difference.
@@ -102,7 +102,7 @@ class _FutureBookkeeping:
     having listed it anywhere.
     """
 
-    fingerprint: str
+    mark_id: str
     label: str = ""
 
 

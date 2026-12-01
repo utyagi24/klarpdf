@@ -586,7 +586,7 @@ class PyMuPDFEngine:
                 strip_klarpdf_annotations(out[i])
                 to_draw = ref.annotations
             # Foreign-annotation deletions (M66) run next, while the copied annotations are still
-            # exactly as they arrived — fingerprints are computed against that state. Everything
+            # exactly as they arrived — their IDs are computed against that state. Everything
             # not named here passes through untouched, which is what keeps this
             # zero-fidelity-risk for annotation types the model cannot draw.
             if ref.annotations:

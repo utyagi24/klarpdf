@@ -49,6 +49,7 @@ import pymupdf as fitz
 
 from klarpdf.mcp_bridge.queries import _page_of, open_document, parse_box, resolve_pages
 from klarpdf.mcp_bridge.transforms import _resolve_out, _write
+from klarpdf.model.mark_ids import page_mark_ids
 from klarpdf.model.markup_palette import (
     color_for_name,
     is_palette_color,
@@ -215,7 +216,7 @@ def _lines_of(boxes: list[Box]) -> list[Box]:
     return [(line[0], line[1], line[2], line[3]) for line in lines]
 
 
-def _describe(annot: fitz.Annot, page1: int, text: PageText) -> AnnotationEntry:
+def _describe(annot: fitz.Annot, page1: int, text: PageText, mark_id: str) -> AnnotationEntry:
     """One raw annotation → the JSON an agent reads.
 
     ``boxes`` is the field that has to be right: it is in the same **unrotated page-point space**
@@ -231,6 +232,10 @@ def _describe(annot: fitz.Annot, page1: int, text: PageText) -> AnnotationEntry:
     A box built against the wrong origin — by a caller reading the raw PDF, or another library — lands
     **mirrored about the page's horizontal axis**: valid, on the page, no error, wrong line (M113.4).
     ``snippet`` and ``text_length`` (below) exist to make that self-revealing instead of silent.
+
+    ``id`` is the mark's lasting ID (M112, :mod:`model.mark_ids`), which the caller reads with the
+    rest of the page. It is first in the entry because it is what a caller passes back to name the
+    mark.
     """
     kind, kind_name = annot.type[0], annot.type[1]
     name = kind_name.lower()          # 'StrikeOut' → 'strikeout', 'FreeText' → 'freetext'
@@ -245,6 +250,7 @@ def _describe(annot: fitz.Annot, page1: int, text: PageText) -> AnnotationEntry:
     info = annot.info or {}
     author = info.get("title") or ""
     described: AnnotationEntry = {
+        "id": mark_id,
         "page": page1,
         "type": name,
         "boxes": [[round(v, 2) for v in box] for box in boxes],
@@ -309,13 +315,12 @@ def get_annotations(
         all_found: list[AnnotationEntry] = []
         for index0 in indices:
             page = _page_of(vdoc, index0)
-            text = None            # built lazily: most pages in a large scan carry no markup at all
-            for annot in page.annots():
-                if annot.type[0] in _NOT_MARKUP:
-                    continue
-                if text is None:
-                    text = PageText(page)
-                all_found.append(_describe(annot, index0 + 1, text))
+            marks = [annot for annot in page.annots() if annot.type[0] not in _NOT_MARKUP]
+            if not marks:          # most pages in a large scan carry no markup at all
+                continue
+            text = PageText(page)
+            ids = page_mark_ids(page)
+            all_found.extend(_describe(annot, index0 + 1, text, ids[annot.xref]) for annot in marks)
         total = len(all_found)
         found: list[AnnotationEntry] = []
         used = 0

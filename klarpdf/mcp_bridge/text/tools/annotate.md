@@ -76,6 +76,8 @@ error, not a silent default.
   exactly what you need to see, and it pairs with the `warnings` entry naming its author.
 
   Each one has:
+  - `id` (string): the mark's ID, which stays the same when the mark is edited, saved or moved. See
+    `klarpdf://docs/get_annotations`.
   - `page` (integer): the page, numbered from 1.
   - `type` (string): the kind of mark, such as `highlight`, `underline`, `strikeout`, or `text` for
     a sticky note.

@@ -225,6 +225,7 @@ class FormFieldsReply(TypedDict):
 
 
 class AnnotationEntry(TypedDict):
+    id: str
     page: int
     type: str
     boxes: list[list[float]]
