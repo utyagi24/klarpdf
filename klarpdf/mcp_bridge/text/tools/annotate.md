@@ -35,6 +35,16 @@ error, not a silent default.
 
 `klarpdf://docs/annotate` has the field contract and the review workflow.
 
+# Parameters
+
+- `path` (string, required): the PDF to mark up. It is never changed.
+- `marks` (array of objects, required): the marks to write. The keys of a mark are in the
+  description.
+- `out` (string, required): where to write the new PDF.
+- `password` (string or null, default null): the password, if the file needs one to open.
+- `overwrite` (boolean, default false): replace `out` if it already exists. The input is never
+  replaced.
+
 # Reference
 
 ## The review workflow this is built for

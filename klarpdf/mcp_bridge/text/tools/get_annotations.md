@@ -32,6 +32,15 @@ orange" from a reply whose `more_available` is `true`.
 Form fields are not listed here — `get_form_fields` reports those.
 `klarpdf://docs/get_annotations` has the field contract.
 
+# Parameters
+
+- `path` (string, required): the PDF to read.
+- `pages` (array of integers or null, default null): the pages to read, numbered from 1. Leave it
+  out for every page.
+- `password` (string or null, default null): the password, if the file needs one to open.
+- `offset` (integer, default 0): where this reply starts in the full list. For the next part of a
+  long reply, pass that reply's `offset + count`.
+
 # Reference
 
 ## Every mark, not just this app's

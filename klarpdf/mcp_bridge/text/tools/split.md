@@ -9,3 +9,13 @@ Split the document into several PDFs written into `out_dir`.
 `ranges` are print-dialog page-range strings — `["1-3", "4", "5-"]` gives three files; `"5-"`
 means page 5 to the end. Omit `ranges` to write one file per page. Each part keeps its text
 layer, its form fields, and the bookmarks whose targets landed in it.
+
+# Parameters
+
+- `path` (string, required): the PDF to split. It is never changed.
+- `out_dir` (string, required): the folder to write the parts into. It must already exist.
+- `ranges` (array of strings or null, default null): one page range for each part, written as in a
+  print dialog, such as `["1-3", "4", "5-"]`. Leave it out for one part per page.
+- `password` (string or null, default null): the password, if the file needs one to open.
+- `overwrite` (boolean, default false): replace a part's file if it already exists in `out_dir`. The
+  input is never replaced.

@@ -32,6 +32,14 @@ prints: a sign shown only as a coloured arrow is not in the text.
 The reply paginates: when `more_available` is true, call again with `offset` set to
 `offset + count`. Field contract and known limits in `klarpdf://docs/get_tables`.
 
+# Parameters
+
+- `path` (string, required): the PDF to read.
+- `pages` (array of integers, required): the pages to read tables from, numbered from 1.
+- `password` (string or null, default null): the password, if the file needs one to open.
+- `offset` (integer, default 0): where this reply starts in the full list. For the next part of a
+  long reply, pass that reply's `offset + count`.
+
 # Reference
 
 ## How a table is read

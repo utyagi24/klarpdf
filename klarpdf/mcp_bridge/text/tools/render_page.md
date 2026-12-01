@@ -23,3 +23,13 @@ On a **rotated** page, `clip` is in the same unrotated coordinates `search` repo
 region as displayed, with its width and height swapped for a quarter turn. Note that
 `get_info.page_sizes` reports *displayed* dimensions, so a box may legitimately extend past
 the width shown there.
+
+# Parameters
+
+- `path` (string, required): the PDF to read.
+- `page` (integer, required): the page to render, numbered from 1.
+- `dpi` (integer, default 150): the resolution, in dots per inch. 150 reads body text, and 300 is
+  for fine print.
+- `password` (string or null, default null): the password, if the file needs one to open.
+- `clip` (array of numbers or null, default null): render only this region, `[x0, y0, x1, y1]` in
+  page points, the same space `search` reports boxes in. Leave it out for the whole page.

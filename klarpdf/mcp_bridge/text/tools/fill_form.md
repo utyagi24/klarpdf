@@ -26,3 +26,13 @@ its encryption and permissions, its links. The exception is an **XFA** (LiveCycl
 which stores a second copy of its values as XML: only the AcroForm side is filled, and the
 result then carries `warnings` and an `xfa` block saying so. Pass that on to the user —
 the page looks right, but a system that reads the XFA data will see an empty form.
+
+# Parameters
+
+- `path` (string, required): the PDF to fill. It is never changed.
+- `values` (object, required): each field's name, as `get_form_fields` gives it, with the value to
+  write. A checkbox or radio button takes `true`, `false` or its `on_state`.
+- `out` (string, required): where to write the new PDF.
+- `password` (string or null, default null): the password, if the file needs one to open.
+- `overwrite` (boolean, default false): replace `out` if it already exists. The input is never
+  replaced.

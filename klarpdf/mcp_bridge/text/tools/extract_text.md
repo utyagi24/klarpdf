@@ -15,3 +15,10 @@ value per line, so a row arrives as consecutive lines rather than as a row. `tab
 names the pages carrying ruled lines or shaded bands, where **`get_tables`** may return that
 same content as actual rows. It is deliberately over-inclusive — it also names pages where
 `get_tables` finds no table — and it is the only signal that a table was there at all.
+
+# Parameters
+
+- `path` (string, required): the PDF to read.
+- `pages` (array of integers or null, default null): the pages to read, numbered from 1. Leave it
+  out for the whole document.
+- `password` (string or null, default null): the password, if the file needs one to open.

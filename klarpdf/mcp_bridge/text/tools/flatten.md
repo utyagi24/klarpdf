@@ -8,3 +8,11 @@ Write a copy with annotations and form fields baked into the page content.
 
 The text layer survives; what goes away is the ability to edit or un-fill any of it. Use it
 for a final copy — a filled form nobody can change back.
+
+# Parameters
+
+- `path` (string, required): the PDF to flatten. It is never changed.
+- `out` (string, required): where to write the new PDF.
+- `password` (string or null, default null): the password, if the file needs one to open.
+- `overwrite` (boolean, default false): replace `out` if it already exists. The input is never
+  replaced.

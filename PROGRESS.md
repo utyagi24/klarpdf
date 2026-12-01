@@ -180,11 +180,12 @@ each one? Build it after M179 and M180. Only M179 has to come first. Design:
 ### 2026-11-22 · M179 · The bridge's text in one folder · In progress
 
 Every word the bridge shows agents and people about its tools comes from Markdown files in one
-folder, one file per tool. Four parts, one PR each: move each tool's description and reference into
+folder, one file per tool. Five parts, one PR each: move each tool's description and reference into
 its file; move the text that is not about one tool; take Claude Desktop's text from the files; list
-each tool's parameters in its file. *Bridge only.*
+each tool's parameters in its file; describe each tool's reply in its file. *Bridge only.*
 
-From the owner's review of the `annotate` tool's text. Build it before M180. Design:
+M179.1 to M179.4 are built. M179.5 was added on 2026-11-30, from the owner's question about how a
+tool's reply is documented. Build it before M180. Design:
 [`docs/milestones/M179.md`](docs/milestones/M179.md).
 
 ### 2026-11-20 · M178 · `annotate`'s description says how to search for a phrase · Done
@@ -705,6 +706,15 @@ Questions that still wait for a decision. None of them blocks work. A reproducib
 a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
+
+- **Point agents at every tool's page?** — not decided (2026-11-30, found while building M179.4).
+  Since M179.4 every tool's page, `klarpdf://docs/<tool>`, lists what each parameter means. For
+  the 15 tools with no reference, nothing points there: their descriptions do not name the page,
+  and the list of resources shows only the eight pages with a reference. An agent finds the other
+  15 only through the page template, `klarpdf://docs/{tool}`. M179's plan kept everything an agent
+  gets when it connects unchanged, so M179.4 added no pointer. **Open question:** should the
+  descriptions or the list of resources point at all 23 pages? M180 is planned to make what an
+  agent gets when it connects smaller, so decide it with M180 (`docs/milestones/M180.md`).
 
 - **A comment points at a follow-up that is gone** (noticed 2026-11-29, while splitting this
   section). `klarpdf/model/content_marks.py` says *"See PROGRESS.md Open follow-ups for making

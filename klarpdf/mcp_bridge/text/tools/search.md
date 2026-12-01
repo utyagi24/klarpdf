@@ -34,6 +34,16 @@ rather than fragments. Redact every box of a hit: clearing only the first leaves
 of the phrase legible. Handing hits to `redact_regions` is covered in
 `klarpdf://docs/search`.
 
+# Parameters
+
+- `path` (string, required): the PDF to search.
+- `query` (string, required): the text to find. With `whole_words` off, each of its words is found
+  on its own.
+- `match_case` (boolean, default false): find only text whose capital letters match `query`.
+- `whole_words` (boolean, default false): find `query` as one phrase, with neither end inside a
+  longer word.
+- `password` (string or null, default null): the password, if the file needs one to open.
+
 # Reference
 
 ## Feeding hits straight to `redact_regions`

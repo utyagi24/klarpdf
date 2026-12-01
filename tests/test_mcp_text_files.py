@@ -2,7 +2,8 @@
 
 Each tool's text is in `text/tools/<tool>.md` (M179.1). The text that is not about one tool is in
 `text/server.md` (M179.2). Claude Desktop's text is in both: each tool's `# Summary`, and two parts
-of `server.md` (M179.3). The server reads the files when it starts and refuses to start when one
+of `server.md` (M179.3). Each tool's file lists its parameters, and a test here keeps the list in
+step with the tool's input schema (M179.4). The server reads the files when it starts and refuses to start when one
 is wrong, so a mistake in a file shows on the developer's machine and in CI, not in an agent's
 session. These tests check each refusal, and that the refusal names the file. What the server sends
 from the files is checked here and in `tests/test_mcp_docs.py`, against the live server.
@@ -11,6 +12,8 @@ from the files is checked here and in `tests/test_mcp_docs.py`, against the live
 from __future__ import annotations
 
 import asyncio
+import json
+import re
 import shutil
 from pathlib import Path
 
@@ -58,16 +61,24 @@ SUMMARY = "# Summary\n\nOne line.\n\n"
 def test_a_file_is_split_at_its_top_level_headings():
     text = parse(
         "\n# Summary\n\nOne line.\n\n# Description\n\nWhat it does.\n\nMore.\n\n\n"
+        "# Parameters\n\n- `path` (string, required): the PDF.\n\n"
         "# Reference\n\n## A field\n\nIt means this.\n\n",
         "x.md",
     )
     assert text == ToolText(
-        summary="One line.", description="What it does.\n\nMore.", reference="## A field\n\nIt means this."
+        summary="One line.",
+        description="What it does.\n\nMore.",
+        parameters="- `path` (string, required): the PDF.",
+        reference="## A field\n\nIt means this.",
     )
 
 
 def test_a_file_without_a_reference_has_none():
     assert parse(SUMMARY + "# Description\n\nWhat it does.\n", "x.md").reference is None
+
+
+def test_a_file_without_parameters_has_none():
+    assert parse(SUMMARY + "# Description\n\nWhat it does.\n", "x.md").parameters is None
 
 
 @pytest.mark.parametrize("fence", ["```", "~~~", "````"])
@@ -105,11 +116,14 @@ def test_a_shorter_fence_does_not_close_a_longer_one():
          "line 1: there is text before the first heading. Put it under `# Description`"),
         (SUMMARY + "# Description\n\nIt.\n\n```\n# Reference\n", "line 9: this code block is never closed"),
         (SUMMARY + "# Description\n\nIt.\n\n# Reference\n\n", "`# Reference` is empty"),
+        (SUMMARY + "# Description\n\nIt.\n\n# Parameters\n\n", "`# Parameters` is empty"),
+        (SUMMARY + "# Description\n\nIt.\n\n# Reference\n\nMore.\n\n# Parameters\n\n- `a`.\n",
+         "line 13: `# Parameters` is out of order"),
     ],
     ids=[
         "empty-file", "no-summary", "empty-summary", "two-line-summary", "no-description",
         "empty-description", "unknown-heading", "bare-hash", "out-of-order", "summary-last", "twice",
-        "text-before", "unclosed-fence", "empty-reference",
+        "text-before", "unclosed-fence", "empty-reference", "empty-parameters", "parameters-last",
     ],
 )
 def test_a_wrong_file_is_refused_with_its_name(content, says):
@@ -140,7 +154,9 @@ def test_a_missing_folder_says_the_files_were_not_packaged(tmp_path):
 def test_windows_line_endings_read_the_same(tmp_path):
     """A Windows checkout may write the files with CRLF. The text the agent gets must not change."""
     (tmp_path / "one.md").write_bytes(b"# Summary\r\n\r\nOne line.\r\n\r\n# Description\r\n\r\nOne.\r\nTwo.\r\n")
-    assert load(tmp_path)["one"] == ToolText(summary="One line.", description="One.\nTwo.", reference=None)
+    assert load(tmp_path)["one"] == ToolText(
+        summary="One line.", description="One.\nTwo.", parameters=None, reference=None
+    )
 
 
 @pytest.fixture
@@ -196,7 +212,7 @@ SERVER_FILE = (
     "# Instructions: start\n\nStart.\n\n# Instructions: writing\n\nWriting.\n\n"
     "# Instructions: end\n\nEnd.\n\n# Instructions: read-only\n\nRead-only.\n\n"
     "# Tool page: title\n\n{tool}, the page\n\n# Tool page: note\n\nYou are on {tool}.\n\n"
-    "# Tool page: summary\n\nAll of {tool}.\n\n"
+    "# Tool page: summary\n\nAll of {tool}.\n\n# Tool page: parameters heading\n\nThe parameters\n\n"
     "# Page template: title\n\nAny page\n\n# Page template: summary\n\nAny tool's page.\n\n"
     "# Environment page: title\n\nVersions\n\n# Environment page: summary\n\nThe versions.\n\n"
     "# Claude Desktop: description\n\nA bridge.\n\n"
@@ -254,17 +270,20 @@ def test_the_about_section_names_every_other_section():
     assert not unnamed, f"`# {ABOUT}` in server.md does not explain: {unnamed}"
 
 
-def test_a_tool_page_starts_with_the_files_title_and_note():
-    """The page of a tool with a `# Reference`. A page without one is headed by the tool's name."""
+def test_a_tool_page_is_built_from_its_files_parts():
+    """The description, then the parameters under their heading, then the reference (M179.4). A
+    page with a `# Reference` starts with the title and note. A page without one is headed by the
+    tool's name."""
     text = server_text()
     for tool, own in tool_texts().items():
         body = asyncio.run(server_module.server.read_resource(f"klarpdf://docs/{tool}"))[0].content
+        parameters = f"\n\n## {text.tool_page_parameters_heading}\n\n{own.parameters}"
         if own.reference is None:
-            assert body == f"# {tool}\n\n{own.description}"
+            assert body == f"# {tool}\n\n{own.description}{parameters}", tool
             continue
         title = text.tool_page_title.replace("{tool}", tool)
         note = text.tool_page_note.replace("{tool}", tool)
-        assert body.startswith(f"# {title}\n\n{note}\n\n{own.description}\n\n"), tool
+        assert body == f"# {title}\n\n{note}\n\n{own.description}{parameters}\n\n{own.reference}\n", tool
 
 
 def test_a_missing_server_file_says_the_files_were_not_packaged(tmp_path):
@@ -321,3 +340,67 @@ def test_a_broken_server_file_stops_the_read_only_build_too(text_copy):
     path.write_text(text[:start] + text[text.index("\n# Instructions: end\n"):], encoding="utf-8")
     with pytest.raises(TextFileError, match=r"missing: `# Instructions: writing`"):
         server_module.create_server(Config(read_only=True))
+
+
+# ---- each tool's parameters (M179.4) ----------------------------------------------------
+
+_ITEM = re.compile(r"- `(?P<name>\w+)` \((?P<type>.+?), (?:(?P<required>required)|default (?P<default>.+?))\): \S")
+"""A parameter line: `` - `name` (type, required): meaning `` or `` (type, default value) ``."""
+
+
+def _type_in_words(prop: dict) -> str:
+    """A schema's type in the words the lists use: `string`, `array of integers`, `string or null`."""
+    if "anyOf" in prop:
+        return " or ".join(_type_in_words(option) for option in prop["anyOf"])
+    if prop["type"] == "array":
+        first, _, rest = _type_in_words(prop["items"]).partition(" ")
+        return f"array of {first}s" + (f" {rest}" if rest else "")
+    return prop["type"]
+
+
+def _from_schema(schema: dict) -> list[tuple[str, str, str]]:
+    """Each parameter as (name, type in words, `required` or its default as JSON), in order."""
+    required = set(schema.get("required", []))
+    return [
+        (name, _type_in_words(prop), "required" if name in required else json.dumps(prop["default"]))
+        for name, prop in schema.get("properties", {}).items()
+    ]
+
+
+def _from_file(parameters: str) -> list[tuple[str, str, str]]:
+    """Each line of a `# Parameters` part as (name, type, `required` or the default). A line that
+    starts with two spaces continues the one above."""
+    listed = []
+    for line in parameters.splitlines():
+        if line.startswith("  ") and listed:
+            continue
+        item = _ITEM.match(line)
+        assert item, f"not a parameter line, nor the rest of one: {line!r}"
+        listed.append((item["name"], item["type"], item["required"] or item["default"]))
+    return listed
+
+
+def test_the_type_words_cover_every_shape_the_schemas_use():
+    assert _type_in_words({"type": "string"}) == "string"
+    assert _type_in_words({"type": "array", "items": {"type": "integer"}}) == "array of integers"
+    assert _type_in_words({"anyOf": [{"type": "string"}, {"type": "null"}]}) == "string or null"
+    nested = {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}
+    assert _type_in_words(nested) == "array of arrays of numbers"
+
+
+@pytest.mark.parametrize(
+    "tool", asyncio.run(server_module.server.list_tools()), ids=lambda tool: tool.name
+)
+def test_each_tools_parameter_list_matches_its_schema(tool):
+    """The list in the tool's file names every parameter the agent can pass, in the schema's order,
+    with the schema's type, and says whether it is required or what its default is. A parameter
+    renamed, added or removed in the code fails here until its file says the same."""
+    expected = _from_schema(tool.input_schema)
+    listed = _from_file(tool_texts()[tool.name].parameters or "")
+    lines = "\n".join(
+        f"- `{name}` ({kind}, {need if need == 'required' else f'default {need}'}): ..."
+        for name, kind, need in expected
+    )
+    assert listed == expected, (
+        f"`# Parameters` in {tool.name}.md does not match the tool's schema. It should list:\n{lines}"
+    )

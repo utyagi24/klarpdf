@@ -228,10 +228,10 @@ deciding which text is a name or a termination clause is yours, not the engine's
 whatever your review says it means — nothing here decides that orange means delete.
 
 Every tool rejects an argument name it does not declare, rather than ignoring it, and each one's
-full field-by-field contract is readable as an MCP resource at `klarpdf://docs/<tool>` — because
-clients truncate long tool descriptions without saying so. `klarpdf-mcp --version` prints the
-bridge's version, and an agent can read it, with the versions of the libraries under it and the
-switches in force, at `klarpdf://env`.
+full field-by-field contract, with what each parameter means, is readable as an MCP resource at
+`klarpdf://docs/<tool>` — because clients truncate long tool descriptions without saying so.
+`klarpdf-mcp --version` prints the bridge's version, and an agent can read it, with the versions of
+the libraries under it and the switches in force, at `klarpdf://env`.
 
 <details>
 <summary><b>What that looks like in practice</b></summary>

@@ -322,13 +322,17 @@ def create_server(config: Config | None = None) -> MCPServer:
         """The page for one tool: its description, then its reference, both from its file.
 
         The description is the same string the tool is registered with, so the page and the tool
-        cannot say different things. The reference never restates it. A page with a reference
-        starts with the title and note from `text/server.md`.
+        cannot say different things. The reference never restates it. The list of parameters
+        comes between them, under its heading from `text/server.md` (M179.4). A page with a
+        reference starts with the title and note from `text/server.md`.
         """
         if tool in {t.name for t in await server.list_tools()}:
             text = texts[tool]
+            body = text.description
+            if text.parameters is not None:
+                body += f"\n\n## {general.tool_page_parameters_heading}\n\n{text.parameters}"
             if text.reference is None:
-                return f"# {tool}\n\n{text.description}"
+                return f"# {tool}\n\n{body}"
             # The note exists because the description below ends by pointing *here*, and a
             # reader arriving through that pointer would otherwise find it and follow it again.
             # Saying where they are is cheaper than stripping the sentence: the description has
@@ -336,7 +340,7 @@ def create_server(config: Config | None = None) -> MCPServer:
             return (
                 f"# {with_tool(general.tool_page_title, tool)}\n\n"
                 f"{with_tool(general.tool_page_note, tool)}\n\n"
-                f"{text.description}\n\n{text.reference}\n"
+                f"{body}\n\n{text.reference}\n"
             )
         known = ", ".join(sorted(t.name for t in await server.list_tools()))
         # `ResourceError`, not `ValueError`: the SDK re-raises its own type untouched and rewrites

@@ -22,3 +22,8 @@ With no outline, `get_links` often finds a printed contents page, and
 `get_heading_candidates` the lines set like headings; either feeds `set_outline`, which
 writes real bookmarks. To add sections under an outline that has only chapters, call
 `get_heading_candidates` with a chapter's pages.
+
+# Parameters
+
+- `path` (string, required): the PDF to read.
+- `password` (string or null, default null): the password, if the file needs one to open.

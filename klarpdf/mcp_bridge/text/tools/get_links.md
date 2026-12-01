@@ -31,6 +31,17 @@ internal jump), `pages` narrows to a range. The reply **paginates**: when `more_
 again with `offset` set to this reply's `offset + count`. Never report "these are all the
 links" from a reply that says there are more. Field contract in `klarpdf://docs/get_links`.
 
+# Parameters
+
+- `path` (string, required): the PDF to read.
+- `pages` (array of integers or null, default null): the pages to read, numbered from 1. Leave it
+  out for every page.
+- `kinds` (array of strings or null, default null): the kinds of link to return, from `goto`,
+  `named`, `uri`, `gotor` and `launch`. Leave it out for every kind.
+- `password` (string or null, default null): the password, if the file needs one to open.
+- `offset` (integer, default 0): where this reply starts in the full list. For the next part of a
+  long reply, pass that reply's `offset + count`.
+
 # Reference
 
 ## The fields, one by one
