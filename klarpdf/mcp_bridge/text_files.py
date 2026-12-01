@@ -1,20 +1,34 @@
-"""The bridge's text about its tools, read from Markdown files in `text/` (M179).
+"""The bridge's text for agents, read from Markdown files in `text/` (M179).
 
-Each tool has one file, `text/tools/<tool>.md`, named after the tool. The file is split into parts by
-its top-level headings, which must come in this order:
+There are two kinds of file. Each is split into parts by its top-level headings, which must come in
+a fixed order.
+
+**`text/tools/<tool>.md`**, one per tool, named after the tool:
 
 * `# Description` is what an agent gets as the tool's description. Every file has one. It must stay
   within the 1,900 characters that `tests/test_mcp_docs.py` allows (M105).
 * `# Reference` is the rest of the tool's page, `klarpdf://docs/{tool}`. Only a tool that needs one
   has it.
 
-M179.3 adds a `# Summary` part and M179.4 a `# Parameters` part (`docs/milestones/M179.md`).
+**`text/server.md`**, the text that is not about one tool. It may start with `# About this file`,
+which tells a person reading the file what each part is. The server never sends it. Then come all
+the parts in `SERVER_PARTS`:
 
-**The server reads every file once, when it starts, and refuses to start if one is wrong.** A file
-with no `# Description`, an unknown heading, a heading out of order, a code block that is never
-closed, a tool with no file and a file with no tool are each an error that names the file. Reading
-at start-up, rather than when a page is asked for, means a broken file stops the server on the
-developer's machine instead of in the middle of an agent's task. It costs well under a millisecond.
+* The four parts of the instructions an agent gets when it connects. The normal build sends
+  *start*, *writing* and *end*. The read-only build sends *start*, *end* and *read-only*.
+* The title, note and summary of the page of a tool that has a `# Reference`. `{tool}` stands for
+  the tool's name, and only these three parts may use it. The title is also the page's heading.
+* The title and summary of the page template and of the environment page, as the list of resources
+  shows them.
+
+M179.3 adds a `# Summary` part to the tool files, and M179.4 a `# Parameters` part
+(`docs/milestones/M179.md`).
+
+**The server reads every file once, when it starts, and refuses to start if one is wrong.** A
+missing part, an unknown heading, a heading out of order, a code block that is never closed, a tool
+with no file and a file with no tool are each an error that names the file. Reading at start-up,
+rather than when a page is asked for, means a broken file stops the server on the developer's
+machine instead of in the middle of an agent's task. It costs well under a millisecond.
 
 A line inside a fenced code block is never a heading, so a reference can show Markdown.
 
@@ -29,8 +43,38 @@ from dataclasses import dataclass
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 
-PARTS = ("Description", "Reference")
+TOOL_PARTS = ("Description", "Reference")
 """The top-level headings a tool's file may have, in the order they must come."""
+
+SERVER_PARTS = {
+    "Instructions: start": "instructions_start",
+    "Instructions: writing": "instructions_writing",
+    "Instructions: end": "instructions_end",
+    "Instructions: read-only": "instructions_read_only",
+    "Tool page: title": "tool_page_title",
+    "Tool page: note": "tool_page_note",
+    "Tool page: summary": "tool_page_summary",
+    "Page template: title": "template_title",
+    "Page template: summary": "template_summary",
+    "Environment page: title": "environment_title",
+    "Environment page: summary": "environment_summary",
+}
+"""The top-level headings `server.md` has, in the order they must come, and the field of
+:class:`ServerText` each one fills."""
+
+ABOUT = "About this file"
+"""The first heading of `server.md`. Its part is for people reading the file, and is never sent.
+`tests/test_mcp_text_files.py` checks that it names every other part."""
+
+_SERVER_HEADINGS = (ABOUT, *SERVER_PARTS)
+"""Every heading `server.md` may have, in order."""
+
+TOOL_NAME = "{tool}"
+"""What a tool page's text writes where the server puts the tool's name."""
+
+_NAMES_A_TOOL = ("Tool page: title", "Tool page: note", "Tool page: summary")
+"""The parts of `server.md` where `{tool}` is filled in. Anywhere else it would reach the agent as
+it is written."""
 
 _HEADING = re.compile(r" {0,3}#(?:[ \t]+|$)(.*)")
 """A top-level Markdown heading: one `#`, then a space or the end of the line."""
@@ -39,8 +83,8 @@ _FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
 """The line that opens or closes a fenced code block."""
 
 
-class ToolTextError(Exception):
-    """A tool's text file is missing, extra or wrong. The message names the file."""
+class TextFileError(Exception):
+    """A text file is missing, extra or wrong. The message names the file."""
 
 
 @dataclass(frozen=True)
@@ -54,13 +98,48 @@ class ToolText:
     """The rest of the tool's page, or `None` if the file has no `# Reference`."""
 
 
+@dataclass(frozen=True)
+class ServerText:
+    """The text in `server.md`. Each field is the part `SERVER_PARTS` names."""
+
+    instructions_start: str
+    instructions_writing: str
+    instructions_end: str
+    instructions_read_only: str
+    tool_page_title: str
+    tool_page_note: str
+    tool_page_summary: str
+    template_title: str
+    template_summary: str
+    environment_title: str
+    environment_summary: str
+
+
+def text_folder() -> Traversable:
+    """The folder that holds the text files, inside the installed package."""
+    return files("klarpdf.mcp_bridge") / "text"
+
+
 def tools_folder() -> Traversable:
-    """The folder that holds one file per tool, inside the installed package."""
-    return files("klarpdf.mcp_bridge") / "text" / "tools"
+    """The folder that holds one file per tool."""
+    return text_folder() / "tools"
 
 
-def _parts(text: str, where: str) -> dict[str, str]:
-    """Split ``text`` at its top-level headings. ``where`` names the file in an error."""
+def server_file() -> Traversable:
+    """The file that holds the text that is not about one tool."""
+    return text_folder() / "server.md"
+
+
+def with_tool(text: str, tool: str) -> str:
+    """``text`` with the tool's name where it says `{tool}`."""
+    return text.replace(TOOL_NAME, tool)
+
+
+def _parts(text: str, where: str, names: tuple[str, ...]) -> dict[str, str]:
+    """Split ``text`` at its top-level headings, which must be ``names``, in that order.
+
+    ``where`` names the file in an error.
+    """
     parts: dict[str, list[str]] = {}
     current: list[str] | None = None
     fence: str | None = None
@@ -76,14 +155,14 @@ def _parts(text: str, where: str) -> dict[str, str]:
             fence, fence_line = marker.group(1), number
         elif heading := _HEADING.fullmatch(line):
             name = heading.group(1).strip()
-            if name not in PARTS:
-                known = ", ".join(f"# {part}" for part in PARTS)
-                raise ToolTextError(
+            if name not in names:
+                known = ", ".join(f"# {part}" for part in names)
+                raise TextFileError(
                     f"{where}, line {number}: the heading `# {name}` is not one of: {known}"
                 )
-            if parts and PARTS.index(name) <= PARTS.index(next(reversed(parts))):
-                order = ", then ".join(f"# {part}" for part in PARTS)
-                raise ToolTextError(
+            if parts and names.index(name) <= names.index(next(reversed(parts))):
+                order = ", then ".join(f"# {part}" for part in names)
+                raise TextFileError(
                     f"{where}, line {number}: `# {name}` is out of order. The headings come in "
                     f"this order, each once: {order}"
                 )
@@ -91,37 +170,60 @@ def _parts(text: str, where: str) -> dict[str, str]:
             continue
         if current is None:
             if line.strip():
-                raise ToolTextError(
+                raise TextFileError(
                     f"{where}, line {number}: there is text before the first heading. Put it "
-                    f"under `# Description`."
+                    f"under `# {names[0]}`."
                 )
             continue
         current.append(line)
     if fence is not None:
-        raise ToolTextError(f"{where}, line {fence_line}: this code block is never closed")
+        raise TextFileError(f"{where}, line {fence_line}: this code block is never closed")
     # A part is its lines without the blank lines around them.
     return {name: "\n".join(lines).strip("\n") for name, lines in parts.items()}
 
 
 def parse(text: str, where: str) -> ToolText:
     """Read one tool's file. ``where`` names the file in an error."""
-    parts = _parts(text, where)
+    parts = _parts(text, where, TOOL_PARTS)
     description = parts.get("Description", "")
     if not description.strip():
-        raise ToolTextError(f"{where}: there is no `# Description`, or it is empty")
+        raise TextFileError(f"{where}: there is no `# Description`, or it is empty")
     reference = parts.get("Reference")
     if reference is not None and not reference.strip():
-        raise ToolTextError(f"{where}: `# Reference` is empty. Remove the heading, or write the part")
+        raise TextFileError(f"{where}: `# Reference` is empty. Remove the heading, or write the part")
     return ToolText(description=description, reference=reference)
+
+
+def parse_server(text: str, where: str) -> ServerText:
+    """Read `server.md`. ``where`` names the file in an error."""
+    parts = _parts(text, where, _SERVER_HEADINGS)
+    missing = [name for name in SERVER_PARTS if name not in parts]
+    if missing:
+        named = ", ".join(f"`# {name}`" for name in missing)
+        raise TextFileError(f"{where}: these parts are missing: {named}")
+    for name, part in parts.items():
+        if not part.strip():
+            raise TextFileError(f"{where}: `# {name}` is empty")
+        if TOOL_NAME in part and name not in (*_NAMES_A_TOOL, ABOUT):
+            raise TextFileError(
+                f"{where}: `# {name}` has `{TOOL_NAME}`, but only the tool page's parts have the "
+                f"tool's name filled in. Anywhere else the agent would read `{TOOL_NAME}`."
+            )
+    return ServerText(**{field: parts[name] for name, field in SERVER_PARTS.items()})
+
+
+def _not_packaged(missing: Traversable) -> TextFileError:
+    """The error for a text file or folder that is not there."""
+    return TextFileError(
+        f"{missing} is missing, so the server has no text to send. This copy of the bridge was "
+        f"built without its text files: `pyproject.toml` must list them as package data."
+    )
 
 
 def load(folder: Traversable) -> dict[str, ToolText]:
     """Every tool's text in ``folder``, by tool name, in name order."""
     if not folder.is_dir():
-        raise ToolTextError(
-            f"{folder} is missing, so no tool has a description. This copy of the bridge was built "
-            f"without its text files: `pyproject.toml` must list them as package data."
-        )
+        raise _not_packaged(folder)
     found = sorted(
         (entry for entry in folder.iterdir() if entry.is_file() and entry.name.endswith(".md")),
         key=lambda entry: entry.name,
@@ -132,10 +234,23 @@ def load(folder: Traversable) -> dict[str, ToolText]:
     }
 
 
+def load_server(file: Traversable) -> ServerText:
+    """The text in ``file``, which is `server.md` or a copy of it."""
+    if not file.is_file():
+        raise _not_packaged(file)
+    return parse_server(file.read_text(encoding="utf-8"), str(file))
+
+
 @functools.cache
 def tool_texts() -> dict[str, ToolText]:
     """Every tool's text, read once from the installed package."""
     return load(tools_folder())
+
+
+@functools.cache
+def server_text() -> ServerText:
+    """The text that is not about one tool, read once from the installed package."""
+    return load_server(server_file())
 
 
 def check_every_file_has_a_tool(texts: dict[str, ToolText], tools: set[str]) -> None:
@@ -144,11 +259,11 @@ def check_every_file_has_a_tool(texts: dict[str, ToolText], tools: set[str]) -> 
     if extra:
         folder = tools_folder()
         named = ", ".join(str(folder / f"{name}.md") for name in extra)
-        raise ToolTextError(f"these files are for tools the server does not have: {named}")
+        raise TextFileError(f"these files are for tools the server does not have: {named}")
 
 
 def text_for(texts: dict[str, ToolText], tool: str) -> ToolText:
     """``tool``'s text, or an error naming the file it needs."""
     if tool not in texts:
-        raise ToolTextError(f"the tool `{tool}` has no file. Write {tools_folder() / f'{tool}.md'}")
+        raise TextFileError(f"the tool `{tool}` has no file. Write {tools_folder() / f'{tool}.md'}")
     return texts[tool]

@@ -1,0 +1,109 @@
+# About this file
+
+This file holds the text the bridge sends to agents that is not about one tool. Each tool's own text
+is in `tools/<tool>.md`. This first section is for people reading the file. The bridge never sends
+it.
+
+The bridge reads the file when it starts. It sends the text under each heading as it is written,
+line breaks included. Keep the headings as they are and in this order. The bridge will not start if
+one is missing, renamed or out of order.
+
+The instructions are what an agent gets when it connects, before it calls a tool. The normal bridge
+sends three sections: *start*, *writing* and *end*. A bridge started with `--read-only` has no tools
+that write files, so it sends *start*, *end* and *read-only*. Either way, the instructions must stay
+within 1,900 characters. `tests/test_mcp_docs.py` checks this.
+
+The list of resources is the list of pages an agent can read. Several sections below are what that
+list shows.
+
+- `# Instructions: start`: the opening of the instructions. Both builds send it.
+- `# Instructions: writing`: advice on the tools that write files. Only the normal build sends it.
+- `# Instructions: end`: the close of the instructions. Both builds send it. It names the
+  environment page, `klarpdf://env`.
+- `# Instructions: read-only`: tells the agent that the bridge is read-only. Only the read-only
+  build sends it, after *end*.
+- `# Tool page: title`: the title of a tool's page, `klarpdf://docs/<tool>`, in the list of
+  resources. It is also the heading at the top of the page. Only a tool whose file has a
+  `# Reference` part has a page in the list.
+- `# Tool page: note`: the line under that heading. It tells the reader which page they are on.
+  The tool's description, further down the page, points to this page, and without the note a
+  reader could follow that pointer again.
+- `# Tool page: summary`: one line on what the page holds, in the list of resources.
+- `# Page template: title` and `# Page template: summary`: the entry `klarpdf://docs/{tool}` in the
+  list of resource templates. A template is an address with a blank for the tool's name. It lets an
+  agent read the page of any tool, including one that is not in the list of resources. The page of
+  a tool with no `# Reference` part has the tool's name as its heading, then its description.
+- `# Environment page: title` and `# Environment page: summary`: the entry for `klarpdf://env` in
+  the list of resources. That page holds the bridge's version and settings.
+
+In the three `# Tool page` sections, `{tool}` stands for the tool's name. No other section may use
+it.
+
+# Instructions: start
+
+KlarPDF exposes a local, offline PDF engine: reading, page transforms, and verified redaction.
+Nothing here touches the network.
+
+Route with the cheap tools first. `get_info` tells you the page count, whether the file has a text
+layer at all, and whether it is encrypted; `get_outline`, `get_links` and `search` locate the part
+you want.
+Reach for `extract_text` on specific pages once you know which, and `render_page` only when the
+text layer cannot answer the question (scans, figures, layout, signatures).
+
+# Instructions: writing
+
+The write tools never touch the document you give them. Each one takes an explicit `out` path,
+writes a new file, and refuses if `out` is the input or an existing file (pass `overwrite: true` if
+replacing one is intended).
+
+What survives a write depends on whether the **page set** changed. A tool that leaves every page in
+place — `fill_form`, `flatten`, `set_outline`, the redactions — edits a copy of the original, so
+everything the document holds comes through, including its accessibility structure tree and its
+encryption. A tool
+that moves pages — `reorder`, `delete_pages`, `extract_pages`, `split`, `merge` — builds a new
+document: the text layer, annotations and form fields come with the pages and the bookmarks and
+internal links are re-pointed, but the structure tree, `/Perms`, the `/Names` tree and encryption do
+not survive the move. Say so if that matters for the file in hand — a tagged form reordered is no
+longer tagged.
+
+`redact_text` and `redact_regions` DELETE content and verify the result before reporting success.
+Preview with `search` first and show the user what matched.
+
+# Instructions: end
+
+Page numbers are 1-based everywhere, matching what a reader sees. Large results are capped rather
+than truncated silently: if a reply carries `truncated: true`, narrow the request.
+
+Bridge and engine versions: `klarpdf://env`.
+
+# Instructions: read-only
+
+This server is running READ-ONLY: the transform and redaction tools are not available.
+
+# Tool page: title
+
+{tool} — full contract
+
+# Tool page: note
+
+*You are reading `klarpdf://docs/{tool}`. This page carries the tool's own description in full — including its pointer back to this page, which you can ignore — followed by the reference material that does not fit inside it.*
+
+# Tool page: summary
+
+Field-by-field reference for `{tool}`, including what does not fit in its description.
+
+# Page template: title
+
+Tool contract
+
+# Page template: summary
+
+The complete contract for one tool, past the client's description cap.
+
+# Environment page: title
+
+Bridge environment
+
+# Environment page: summary
+
+The bridge's version; the PyMuPDF, MuPDF, MCP SDK and Python versions it runs on; the platform; and its switches: read-only mode and the folders it may reach.

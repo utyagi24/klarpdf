@@ -4,9 +4,9 @@ Deliberately thin. Every tool converts arguments, applies the server's policy, c
 shapes the result — the PDF behaviour lives in :mod:`mcp_bridge.queries`,
 :mod:`mcp_bridge.transforms` and :mod:`mcp_bridge.redaction`, none of which import the SDK. What
 remains here is the part only a protocol can get wrong: tool names, schemas, the transport, and the
-three server-wide policies from :mod:`mcp_bridge.config`. What the model reads to choose a tool, its
-description, is in the tool's own Markdown file, `text/tools/<tool>.md` (:mod:`mcp_bridge.text_files`,
-M179).
+three server-wide policies from :mod:`mcp_bridge.config`. What the model reads is in Markdown files
+(:mod:`mcp_bridge.text_files`, M179): a tool's description and page in `text/tools/<tool>.md`, and
+the instructions and the titles in the list of resources in `text/server.md`.
 
 **stdio only.** Streamable HTTP is a non-goal, not a deferral: stdio is what Claude Code, Claude
 Desktop, Codex CLI, Cursor and VS Code all accept as ``command`` + ``args``, while a listening port
@@ -51,7 +51,14 @@ from klarpdf.mcp_bridge import headings, queries, redaction, tables, transforms
 from klarpdf.mcp_bridge.config import Config, PathNotAllowed, PathPolicy
 from klarpdf.mcp_bridge.environment import environment
 from klarpdf.mcp_bridge.strict_args import rejection_message, unknown_parameters
-from klarpdf.mcp_bridge.text_files import check_every_file_has_a_tool, text_for, tool_texts
+from klarpdf.mcp_bridge.text_files import (
+    ServerText,
+    check_every_file_has_a_tool,
+    server_text,
+    text_for,
+    tool_texts,
+    with_tool,
+)
 from klarpdf.model.virtual_document import PasswordRequired
 from klarpdf.version import __version__
 
@@ -59,59 +66,26 @@ if TYPE_CHECKING:  # named in annotations only
     from klarpdf.mcp_bridge.replies import ExtractedPage, FormFieldsReply, OutlineReply, SearchReply
 
 ENV_URI = "klarpdf://env"
-"""The resource that reports the bridge's version, its libraries' and its switches (M176)."""
+"""The resource that reports the bridge's version, its libraries' and its switches (M176).
 
-# The server's `instructions` come in three parts, so that `--read-only` can leave out the middle
-# one (M176). It advises on tools that mode does not serve, and the client cuts the whole block at
-# 2,048 characters (M105). With all three parts, the read-only build would have been 27 over the
-# 1,900 that `tests/test_mcp_docs.py` allows.
-_READING = """\
-KlarPDF exposes a local, offline PDF engine: reading, page transforms, and verified redaction.
-Nothing here touches the network.
-
-Route with the cheap tools first. `get_info` tells you the page count, whether the file has a text
-layer at all, and whether it is encrypted; `get_outline`, `get_links` and `search` locate the part
-you want.
-Reach for `extract_text` on specific pages once you know which, and `render_page` only when the
-text layer cannot answer the question (scans, figures, layout, signatures).
-"""
-
-_WRITING = """
-The write tools never touch the document you give them. Each one takes an explicit `out` path,
-writes a new file, and refuses if `out` is the input or an existing file (pass `overwrite: true` if
-replacing one is intended).
-
-What survives a write depends on whether the **page set** changed. A tool that leaves every page in
-place — `fill_form`, `flatten`, `set_outline`, the redactions — edits a copy of the original, so
-everything the document holds comes through, including its accessibility structure tree and its
-encryption. A tool
-that moves pages — `reorder`, `delete_pages`, `extract_pages`, `split`, `merge` — builds a new
-document: the text layer, annotations and form fields come with the pages and the bookmarks and
-internal links are re-pointed, but the structure tree, `/Perms`, the `/Names` tree and encryption do
-not survive the move. Say so if that matters for the file in hand — a tagged form reordered is no
-longer tagged.
-
-`redact_text` and `redact_regions` DELETE content and verify the result before reporting success.
-Preview with `search` first and show the user what matched.
-"""
-
-_CLOSING = f"""
-Page numbers are 1-based everywhere, matching what a reader sees. Large results are capped rather
-than truncated silently: if a reply carries `truncated: true`, narrow the request.
-
-Bridge and engine versions: `{ENV_URI}`.
-"""
-
-_READ_ONLY = (
-    "\nThis server is running READ-ONLY: the transform and redaction tools are not available.\n"
-)
+`text/server.md` writes it out in full in the instructions. `tests/test_mcp_env.py` checks that the
+two agree."""
 
 
-def _instructions(read_only: bool) -> str:
-    """The server's `instructions`. Under ``--read-only``, without the advice on writing (M176)."""
+def _instructions(text: ServerText, read_only: bool) -> str:
+    """The server's `instructions`, from `text/server.md`. Under ``--read-only``, without the
+    advice on writing (M176).
+
+    The advice on writing is its own part so that `--read-only` can leave it out. It is about tools
+    that mode does not serve, and the client cuts the whole block at 2,048 characters (M105). When
+    M176 measured it, sending it would have put the read-only build 27 characters over the 1,900
+    that `tests/test_mcp_docs.py` allows.
+    """
     if read_only:
-        return _READING + _CLOSING + _READ_ONLY
-    return _READING + _WRITING + _CLOSING
+        parts = (text.instructions_start, text.instructions_end, text.instructions_read_only)
+    else:
+        parts = (text.instructions_start, text.instructions_writing, text.instructions_end)
+    return "\n\n".join(parts) + "\n"
 
 
 def _is_directory_error(exc: OSError) -> bool:
@@ -273,13 +247,19 @@ def create_server(config: Config | None = None) -> MCPServer:
     check = cfg.policy.check
     limits = cfg.limits
 
+    # Read once per process, and checked as they are read: a wrong file stops the server here,
+    # before any client connects (M179).
+    general = server_text()
+    texts = tool_texts()
+    registered: set[str] = set()
+
     strict = StrictArguments()
     server = MCPServer(
         name="klarpdf",
         title="KlarPDF",
         version=__version__,
         extensions=[strict],
-        instructions=_instructions(cfg.read_only),
+        instructions=_instructions(general, cfg.read_only),
         # Since mcp 2.1 the SDK logs each refused call at INFO on stderr, with the refusal's text,
         # and a client may keep a server's stderr in a file. For a `redact_text` that matched
         # nothing, that text is the string the user wanted removed. At WARNING the bridge's stderr
@@ -291,11 +271,6 @@ def create_server(config: Config | None = None) -> MCPServer:
     # out is what keeps it correct — `create_server` has two exits, and the `--read-only` one had
     # already been missed once.
     strict.bind(server)
-
-    # Read once per process, and checked as it is read: a file with no `# Description` stops the
-    # server here, before any client connects (M179).
-    texts = tool_texts()
-    registered: set[str] = set()
 
     def guarded(function: Callable[..., Any]) -> Callable[..., Any]:
         """Translate internal exceptions at the tool boundary.
@@ -347,21 +322,20 @@ def create_server(config: Config | None = None) -> MCPServer:
         """The page for one tool: its description, then its reference, both from its file.
 
         The description is the same string the tool is registered with, so the page and the tool
-        cannot say different things. The reference never restates it.
+        cannot say different things. The reference never restates it. A page with a reference
+        starts with the title and note from `text/server.md`.
         """
         if tool in {t.name for t in await server.list_tools()}:
             text = texts[tool]
             if text.reference is None:
                 return f"# {tool}\n\n{text.description}"
-            # The preamble exists because the description below ends by pointing *here*, and
-            # a reader arriving through that pointer would otherwise find it and follow it
-            # again. Saying where they are is cheaper than stripping the sentence: the
-            # description has to stay the one the tool is registered with.
+            # The note exists because the description below ends by pointing *here*, and a
+            # reader arriving through that pointer would otherwise find it and follow it again.
+            # Saying where they are is cheaper than stripping the sentence: the description has
+            # to stay the one the tool is registered with.
             return (
-                f"# {tool} — full contract\n\n"
-                f"*You are reading `klarpdf://docs/{tool}`. This page carries the tool's own "
-                f"description in full — including its pointer back to this page, which you can "
-                f"ignore — followed by the reference material that does not fit inside it.*\n\n"
+                f"# {with_tool(general.tool_page_title, tool)}\n\n"
+                f"{with_tool(general.tool_page_note, tool)}\n\n"
                 f"{text.description}\n\n{text.reference}\n"
             )
         known = ", ".join(sorted(t.name for t in await server.list_tools()))
@@ -375,8 +349,8 @@ def create_server(config: Config | None = None) -> MCPServer:
     # exists at all (ENV-001 probed for it and found nothing published).
     server.resource(
         "klarpdf://docs/{tool}",
-        title="Tool contract",
-        description="The complete contract for one tool, past the client's description cap.",
+        title=general.template_title,
+        description=general.template_summary,
         mime_type="text/markdown",
     )(_documentation)
 
@@ -390,11 +364,8 @@ def create_server(config: Config | None = None) -> MCPServer:
     server.resource(
         ENV_URI,
         name="env",
-        title="Bridge environment",
-        description=(
-            "The bridge's version; the PyMuPDF, MuPDF, MCP SDK and Python versions it runs on; "
-            "the platform; and its switches: read-only mode and the folders it may reach."
-        ),
+        title=general.environment_title,
+        description=general.environment_summary,
         mime_type="application/json",
     )(_environment)
 
@@ -412,11 +383,8 @@ def create_server(config: Config | None = None) -> MCPServer:
             server.resource(
                 f"klarpdf://docs/{name}",
                 name=f"docs/{name}",
-                title=f"{name} — full contract",
-                description=(
-                    f"Field-by-field reference for `{name}`, including what does not fit in its "
-                    "description."
-                ),
+                title=with_tool(general.tool_page_title, name),
+                description=with_tool(general.tool_page_summary, name),
                 mime_type="text/markdown",
             )(functools.partial(_documentation, name))
 
