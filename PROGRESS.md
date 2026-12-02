@@ -97,6 +97,16 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-02 · M194 · Change another program's mark without double-clicking it first · Not started
+
+A person can type into another program's note, or give the mark a new colour, without double-clicking
+it first. The mark becomes KlarPDF's at that moment, and the app warns then if anything would be
+lost. A mark nobody edits stays as the other program left it. *App only.*
+
+The owner chose this on 2026-12-02, in the review of M112.2. It uses the switches M112.2 adds to
+`degradations`, so build it after M112.2 is merged. Design:
+[`docs/milestones/M194.md`](docs/milestones/M194.md).
+
 ### 2026-12-01 · M193 · A later commit to a pull request reruns only the tests it needs · Done
 
 Done: [M193](docs/milestones/M193.md).
