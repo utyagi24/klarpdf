@@ -187,7 +187,7 @@ The consequence for the review workflow below: step 2 assumes the person reviews
 where every mark this tool wrote is ordinary and editable. A reviewer working in Acrobat or Edge
 produces marks the next `annotate` pass stacks against rather than merges with. Read them with
 `get_annotations` — they are all reported, with `mine: false` — and decide what to do with them
-yourself. To merge with one, first adopt it with `edit_annotations`: it is then KlarPDF's, and
+yourself. A mark whose colour or note `edit_annotations` changed is KlarPDF's from then on, and
 merges like any mark KlarPDF wrote.
 
 **On a page with no text layer, merging works on plain geometry.** Two overlapping marks become the

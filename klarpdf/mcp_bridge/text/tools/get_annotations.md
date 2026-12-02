@@ -125,7 +125,7 @@ An ID is unique on its page. Two pages show the same ID only in a file that arri
 another program assembled it from copies of one page, or it holds identical marks with no name on
 two pages.
 
-`edit_annotations` takes these IDs to delete, recolour, re-note or adopt a mark. An edit whose ID is
+`edit_annotations` takes these IDs to delete, recolour or re-note a mark. An edit whose ID is
 on two pages must also name the page.
 
 ## Reading the whole document: `offset` and `more_available`

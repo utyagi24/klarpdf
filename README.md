@@ -102,7 +102,7 @@ Source / Donate… — which is handed to your own browser.
 **Foreign annotations** — marks left by another PDF tool
 - **Delete**, **move** (appearance preserved exactly), or **adopt** one into an ordinary editable KlarPDF mark, in the colour you see. A warning first lists anything adopting would lose.
 - **Marks an agent made are ordinary marks** — highlights written through the MCP bridge open here editable, notes and all, so an agent can propose and you dispose. See [Use it from an agent](#use-it-from-an-agent-mcp).
-- **An agent can change marks too** — through the MCP bridge it can delete, recolour or re-note any mark, or adopt another tool's mark the way a double-click does here. It refuses an adoption that would lose part of the mark, and lists what, unless told to go ahead.
+- **An agent can change marks too** — through the MCP bridge it can delete, recolour or re-note any mark. Another tool's mark is left as it is until an agent changes its colour or note; then it becomes a KlarPDF mark, the way a double-click does here, and the agent is told anything the mark could not keep.
 
 **Export, print & images**
 - **Print** with your annotations, form values and redactions baked in.
@@ -228,10 +228,10 @@ propose in a form that deletes nothing, you review it in KlarPDF where every one
 ordinary and editable, and it then acts on what you left. `annotate` takes **boxes, not queries**:
 deciding which text is a name or a termination clause is yours, not the engine's, and colour means
 whatever your review says it means — nothing here decides that orange means delete.
-`edit_annotations` then changes the marks already there, anyone's: it deletes one, gives it a new
-colour or note, or adopts a reviewer's mark so it becomes an ordinary KlarPDF mark. Each mark is
-named by an ID that stays the same through every change. An adoption that would lose part of the
-mark is refused, with a list of what, unless the agent accepts the loss.
+`edit_annotations` then changes the marks already there, anyone's: it deletes one, or gives it a
+new colour or note. Each mark is named by an ID that stays the same through every change. A new
+colour or note makes a reviewer's mark an ordinary KlarPDF mark, and the reply lists anything the
+mark could not keep, such as its transparency.
 
 Every tool rejects an argument name it does not declare, rather than ignoring it, and each one's
 full field-by-field contract, with what each parameter and each reply field means, is readable as

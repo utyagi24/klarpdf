@@ -1,28 +1,35 @@
 """Changing the marks a document already carries: ``edit_annotations`` (M112.2).
 
 ``annotate`` adds marks. This changes the ones already there, whoever made them. Each edit names one
-mark by the ID ``get_annotations`` reports (M112.1, :mod:`model.mark_ids`) and does one of four
-things to it: deletes it, gives it a new colour, gives it a new note, or adopts it. Adopting makes
-another program's mark KlarPDF's, so the app edits it and ``annotate`` merges with it.
+mark by the ID ``get_annotations`` reports (M112.1, :mod:`model.mark_ids`) and does one of three
+things to it: deletes it, gives it a new colour, or gives it a new note.
+
+**Another program's mark is left alone until an edit changes it** (owner, 2026-12-02). A new colour
+or note on such a mark adopts it first: the mark becomes KlarPDF's, as a double-click does in the
+app (M68). Deleting one does not adopt it. There is no edit that only adopts, so the caller never
+has to know who made a mark.
 
 **Nothing here is new to the core.** Each change is what the app already does when a person makes
 it. Deleting another program's mark is a ``ForeignDeletion`` (M66). Adopting it is a
 ``ForeignDeletion`` plus the mark ``adopt_annotation`` reads from it (M68). A new colour or note is
 ``dataclasses.replace`` on our mark, which keeps its ID. What this module adds is finding a mark by
-its ID, and refusing before anything is lost.
+its ID.
 
-**A loss is refused, not reported afterwards** (owner, 2026-12-01). Adopting draws the mark again
-from our own record of it, so a feature the record cannot hold is dropped. The app asks first, with
-Yes and Cancel. A tool cannot ask, so it refuses and names what would be lost, and the caller sends
-the edit again with ``accept_loss`` to go ahead. Every edit is checked before any is made, so one
-refusal leaves the document as it was.
+**A loss is reported, not refused** (owner, 2026-12-02). Adopting draws the mark again from our own
+record of it, so a feature the record cannot hold is dropped. The app warns first, with Yes and
+Cancel. A tool cannot ask, and it never changes its input file, so a loss is not a disaster: the
+edit is made and the reply's ``losses`` says what went. This replaces the owner's decision of
+2026-12-01, which refused the edit until the caller accepted the loss.
+
+Every edit is checked before any is made, so an edit that cannot be made at all leaves the document
+as it was.
 
 **Built to be a step of M181's batch** (owner, 2026-12-02: "whatever we do in this milestone should
 align with what we are planning to add in M181"). So one call takes many edits and writes one
 file, as ``annotate`` takes many marks. And :func:`apply_edits` works on an open
 ``VirtualDocument`` and reads no file, so a batch can run it between its other steps. It finds a
 mark in the document as edited so far: a mark an earlier step deleted is gone, and a mark an
-earlier step adopted is found as ours.
+earlier step changed is found as it now is.
 """
 
 from __future__ import annotations
@@ -70,7 +77,7 @@ if TYPE_CHECKING:  # named in annotations only
 # The keys an edit may have. Any other key is refused, as M106 refuses an unknown argument and M181
 # refuses one inside a step: a misspelt `colour` must not be read as "no new colour" and leave the
 # mark as it was, reporting success. #468 is that fault in `annotate`'s marks.
-EDIT_KEYS = ("id", "page", "delete", "adopt", "color", "note", "accept_loss")
+EDIT_KEYS = ("id", "page", "delete", "color", "note")
 
 # Our marks' types by the name `get_annotations` gives them: the PDF's own name for the kind, in
 # lower case. A shape is a `square` or a `circle` there, by its kind.
@@ -91,10 +98,9 @@ class _Edit:
     number: int                     # its place in the request, from 1, for messages
     mark_id: str
     page: int | None                # 0-based, when the edit names a page
-    delete: bool                    # else it changes the mark, and adopts it when it is another program's
+    delete: bool                    # else it changes the mark, adopting it if it is another program's
     color: object                   # as sent: a palette name or [r, g, b], resolved by the mark's type
     note: str | None                # None leaves the note; "" removes it
-    accept_loss: bool
 
 
 @dataclass(frozen=True)
@@ -115,7 +121,7 @@ class _Planned:
     ours: AdditiveMark | None       # our mark as it is now
     theirs: ForeignAnnot | None     # another program's mark, which this edit deletes or adopts
     new: AdditiveMark | None        # the mark as it will be; None when it is deleted
-    lost: tuple[str, ...] = ()      # what adopting it loses, when the caller accepted that
+    lost: tuple[str, ...] = ()      # what adopting it loses
 
 
 @dataclass(frozen=True)
@@ -155,22 +161,19 @@ def _parse_edit(raw: object, number: int, vdoc: VirtualDocument) -> _Edit:
             (page,) = resolve_pages(vdoc, [raw["page"]])
         except ValueError as exc:
             raise ValueError(f"{where}: {exc}") from None
-    flags: dict[str, bool] = {}
-    for key in ("delete", "adopt", "accept_loss"):
-        value = raw.get(key, False)
-        if not isinstance(value, bool):
-            raise ValueError(f"{where}: {key!r} must be true or false; got {value!r}")
-        flags[key] = value
+    delete = raw.get("delete", False)
+    if not isinstance(delete, bool):
+        raise ValueError(f"{where}: 'delete' must be true or false; got {delete!r}")
     note = raw.get("note")
     if note is not None and not isinstance(note, str):
         raise ValueError(f"{where}: 'note' must be text; got {note!r}")
     color = raw.get("color")
-    changes = flags["adopt"] or color is not None or note is not None
-    if flags["delete"] and (changes or flags["accept_loss"]):
+    changes = color is not None or note is not None
+    if delete and changes:
         raise ValueError(f"{where}: a deletion takes only 'id' and 'page'. Delete the mark, or change it, not both.")
-    if not flags["delete"] and not changes:
-        raise ValueError(f"{where}: it changes nothing. Give 'delete', 'adopt', 'color' or 'note'.")
-    return _Edit(number, ident, page, flags["delete"], color, note, flags["accept_loss"])
+    if not delete and not changes:
+        raise ValueError(f"{where}: it changes nothing. Give 'delete', 'color' or 'note'.")
+    return _Edit(number, ident, page, delete, color, note)
 
 
 def _refuse_repeats(edits: list[_Edit]) -> None:
@@ -220,7 +223,7 @@ def _changes(edit: _Edit, kind: str) -> tuple[Color | None, str | None]:
         return (None, None)
     # Only these three have a colour with a name and a note (owner, 2026-12-02): they are the kinds
     # `annotate` writes, and the palettes are theirs. A pen stroke, line, shape or text box can
-    # still be deleted or adopted.
+    # still be deleted.
     if kind not in MARK_TYPES:
         raise ValueError(
             f"it is a {kind!r} mark, and only a highlight, underline or strikeout takes a color or a note here"
@@ -265,7 +268,6 @@ def _plan(edit: _Edit, found: list[_Found], vdoc: VirtualDocument) -> _Planned:
         mark = spot.ours
         if edit.delete:
             return _Planned(edit, spot.index0, mark, None, None)
-        # `adopt` on a mark that is already ours changes nothing.
         return _Planned(edit, spot.index0, mark, None, _changed(mark, *_changes(edit, _type_of(mark))))
     theirs = spot.theirs
     if theirs is None:              # a _Found holds one or the other
@@ -280,12 +282,8 @@ def _plan(edit: _Edit, found: list[_Found], vdoc: VirtualDocument) -> _Planned:
     if not is_adoptable(annot):
         raise ValueError(f"KlarPDF cannot edit a {kind!r} mark. It can only delete it.")
     color, note = _changes(edit, kind)
+    # What the adoption loses is reported, not refused (owner, 2026-12-02): see the module's notes.
     lost = degradations(annot, new_color=color is not None, new_note=note is not None)
-    if lost and not edit.accept_loss:
-        raise ValueError(
-            f"this {theirs.label} on page {spot.index0 + 1} becomes KlarPDF's when it is changed, and that "
-            f"would lose {'; '.join(lost)}. To go ahead anyway, add \"accept_loss\": true to this edit."
-        )
     adopted = adopt_annotation(annot)
     if adopted is None:             # `is_adoptable` said it could be
         raise RuntimeError(f"the {kind!r} mark {edit.mark_id!r} could not be read")
@@ -313,8 +311,7 @@ def apply_edits(vdoc: VirtualDocument, edits: list[dict[str, object]]) -> EditOu
 
     The shape of every edit is checked first, and the first fault is raised. Then every edit is
     matched to its mark and checked against it, and every refusal is raised together, so a caller
-    who sends ten edits learns of all three marks that would lose something at once. Only then is
-    anything changed.
+    who sends ten edits learns of all three it cannot make at once. Only then is anything changed.
     """
     if not isinstance(edits, list) or not edits:
         raise ValueError("no edits given. edit_annotations must change something.")

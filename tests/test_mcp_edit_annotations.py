@@ -1,11 +1,11 @@
-"""``edit_annotations``: delete, recolour, re-note and adopt marks by their ID (M112.2).
+"""``edit_annotations``: delete, recolour and re-note marks by their ID (M112.2).
 
 What M112's design asks of it, each pinned here:
 
-* an Edge highlight is adopted, recoloured and given a new note, and opens editable in the app;
+* an Edge highlight is recoloured and given a new note, and opens editable in the app;
 * a deletion removes exactly one mark, and the marks around it keep their IDs, colours and notes;
-* an adoption that would lose something is refused and names the loss, and goes ahead only when
-  the edit accepts it;
+* another program's mark is left alone until an edit changes it, and then becomes KlarPDF's; what
+  that loses is made anyway and reported in the reply (owner, 2026-12-02);
 * a mark keeps its ID through every change, so one read serves several calls;
 * an ID that matches no mark is refused, and so is an ID on two pages unless the edit names one.
 
@@ -101,7 +101,7 @@ def _ours(path: str, needle: str, **mark) -> str:
 # ---- what the design asks -------------------------------------------------------------
 
 
-def test_an_edge_highlight_is_adopted_recoloured_and_renoted_and_opens_editable(doc_path, tmp_path):
+def test_an_edge_highlight_is_recoloured_and_renoted_and_opens_editable(doc_path, tmp_path):
     _foreign(doc_path, LINE_ONE, name=EDGE_NAME, note="is this right?")
     out = str(tmp_path / "out.pdf")
     reply = edit_annotations(doc_path, [{"id": EDGE_NAME, "color": "green", "note": "approved"}], out)
@@ -150,7 +150,7 @@ def test_several_marks_change_in_one_call_and_one_file(doc_path, tmp_path):
     reply = edit_annotations(doc_path, [
         {"id": ours, "note": "checked"},
         {"id": EDGE_NAME, "delete": True},
-        {"id": OTHER_NAME, "adopt": True},
+        {"id": OTHER_NAME, "color": "pink"},
     ], out)
     assert (reply["deleted"], reply["adopted"]) == ([EDGE_NAME], [OTHER_NAME])
     assert [m["id"] for m in reply["annotations"]] == [ours, OTHER_NAME]
@@ -175,19 +175,11 @@ def test_one_id_serves_a_chain_of_calls(doc_path, tmp_path):
     """The agent reads the marks once and edits one mark in three calls, each on the last one's file."""
     _foreign(doc_path, LINE_ONE, name=EDGE_NAME)
     first, second, third = (str(tmp_path / f"{n}.pdf") for n in ("first", "second", "third"))
-    edit_annotations(doc_path, [{"id": EDGE_NAME, "adopt": True}], first)
+    edit_annotations(doc_path, [{"id": EDGE_NAME, "note": "first"}], first)
     edit_annotations(first, [{"id": EDGE_NAME, "color": "pink"}], second)
     edit_annotations(second, [{"id": EDGE_NAME, "note": "done"}], third)
     (mark,) = _marks(third)
     assert (mark["id"], mark["mine"], mark["color_name"], mark["note"]) == (EDGE_NAME, True, "Pink", "done")
-
-
-def test_adopting_our_own_mark_changes_nothing(doc_path, tmp_path):
-    held = _ours(doc_path, LINE_ONE, note="mine")
-    out = str(tmp_path / "out.pdf")
-    reply = edit_annotations(doc_path, [{"id": held, "adopt": True}], out)
-    assert reply["adopted"] == []
-    assert _marks(out) == _marks(doc_path)
 
 
 def test_an_adopted_mark_is_drawn_above_the_other_programs_marks(doc_path, tmp_path):
@@ -195,53 +187,59 @@ def test_an_adopted_mark_is_drawn_above_the_other_programs_marks(doc_path, tmp_p
     _foreign(doc_path, LINE_ONE, name=EDGE_NAME)
     _foreign(doc_path, LINE_TWO, name=OTHER_NAME)
     out = str(tmp_path / "out.pdf")
-    edit_annotations(doc_path, [{"id": EDGE_NAME, "adopt": True}], out)
+    edit_annotations(doc_path, [{"id": EDGE_NAME, "note": "seen"}], out)
     assert [m["id"] for m in _marks(out)] == [OTHER_NAME, EDGE_NAME]
 
 
 # ---- losses ----------------------------------------------------------------------------
+#
+# Owner, 2026-12-02: a loss is reported in the reply, not refused. The input file is never changed,
+# so a loss is not a disaster. This replaced the refusal decided on 2026-12-01.
 
 
-def test_an_adoption_that_would_lose_something_is_refused_and_writes_nothing(doc_path, tmp_path):
+def test_a_loss_is_reported_and_the_edit_is_made(doc_path, tmp_path):
     _foreign(doc_path, LINE_ONE, name=EDGE_NAME, opacity=0.4)
     out = str(tmp_path / "out.pdf")
-    with pytest.raises(ValueError, match="its transparency") as refused:
-        edit_annotations(doc_path, [{"id": EDGE_NAME, "color": "green"}], out)
-    assert '"accept_loss": true' in str(refused.value)
-    assert not os.path.exists(out)
-
-    reply = edit_annotations(doc_path, [{"id": EDGE_NAME, "color": "green", "accept_loss": True}], out)
+    reply = edit_annotations(doc_path, [{"id": EDGE_NAME, "color": "green"}], out)
     assert reply["losses"] == [{"id": EDGE_NAME, "lost": ["its transparency"]}]
     assert reply["adopted"] == [EDGE_NAME]
+    (mark,) = _marks(out)
+    assert (mark["id"], mark["color_name"], mark["mine"]) == (EDGE_NAME, "Green", True)
 
 
-def test_deleting_a_mark_never_asks_about_losses(doc_path, tmp_path):
+def test_a_mark_that_loses_nothing_reports_nothing(doc_path, tmp_path):
+    _foreign(doc_path, LINE_ONE, name=EDGE_NAME, note="is this right?")
+    out = str(tmp_path / "out.pdf")
+    assert edit_annotations(doc_path, [{"id": EDGE_NAME, "note": "yes"}], out)["losses"] == []
+
+
+def test_deleting_a_mark_reports_no_loss(doc_path, tmp_path):
     _foreign(doc_path, LINE_ONE, name=EDGE_NAME, opacity=0.4)
     out = str(tmp_path / "out.pdf")
-    assert edit_annotations(doc_path, [{"id": EDGE_NAME, "delete": True}], out)["deleted"] == [EDGE_NAME]
+    reply = edit_annotations(doc_path, [{"id": EDGE_NAME, "delete": True}], out)
+    assert (reply["deleted"], reply["adopted"], reply["losses"]) == ([EDGE_NAME], [], [])
 
 
-def test_a_new_colour_is_not_refused_for_losing_the_old_one(doc_path, tmp_path):
-    """A highlight with no colour would become yellow when adopted alone, which is a loss. Given a
+def test_a_new_colour_is_not_reported_as_a_lost_colour(doc_path, tmp_path):
+    """A highlight with no colour becomes yellow when only its note changes, which is a loss. Given a
     colour in the same edit, it loses nothing."""
     _foreign(doc_path, LINE_ONE, name=EDGE_NAME, stroke="[]")
-    out = str(tmp_path / "out.pdf")
-    with pytest.raises(ValueError, match="its lack of colour"):
-        edit_annotations(doc_path, [{"id": EDGE_NAME, "adopt": True}], out)
-    reply = edit_annotations(doc_path, [{"id": EDGE_NAME, "color": "blue"}], out)
+    noted, coloured = str(tmp_path / "noted.pdf"), str(tmp_path / "coloured.pdf")
+    reply = edit_annotations(doc_path, [{"id": EDGE_NAME, "note": "seen"}], noted)
+    assert reply["losses"] == [{"id": EDGE_NAME, "lost": ["its lack of colour (it will become yellow)"]}]
+    reply = edit_annotations(doc_path, [{"id": EDGE_NAME, "color": "blue"}], coloured)
     assert reply["losses"] == []
     assert reply["annotations"][0]["color_name"] == "Blue"
 
 
 def test_every_refused_edit_is_named_at_once(doc_path, tmp_path):
-    _foreign(doc_path, LINE_ONE, name=EDGE_NAME, opacity=0.4)
-    _foreign(doc_path, LINE_TWO, name=OTHER_NAME, opacity=0.4)
+    _foreign(doc_path, LINE_ONE, kind="text", name=EDGE_NAME)
     out = str(tmp_path / "out.pdf")
     with pytest.raises(ValueError) as refused:
-        edit_annotations(doc_path, [{"id": EDGE_NAME, "adopt": True}, {"id": OTHER_NAME, "adopt": True}], out)
+        edit_annotations(doc_path, [{"id": EDGE_NAME, "note": "x"}, {"id": "c-nothing", "delete": True}], out)
     message = str(refused.value)
     assert "2 of the 2 edits cannot be made" in message
-    assert f"edit 1 ({EDGE_NAME})" in message and f"edit 2 ({OTHER_NAME})" in message
+    assert f"edit 1 ({EDGE_NAME})" in message and "edit 2 (c-nothing)" in message
 
 
 # ---- which marks ------------------------------------------------------------------------
@@ -250,7 +248,7 @@ def test_every_refused_edit_is_named_at_once(doc_path, tmp_path):
 def test_a_sticky_note_can_be_deleted_but_not_changed(doc_path, tmp_path):
     _foreign(doc_path, LINE_ONE, kind="text", name=EDGE_NAME, note="see clause 4")
     out = str(tmp_path / "out.pdf")
-    for edit in ({"adopt": True}, {"note": "seen"}):
+    for edit in ({"color": "green"}, {"note": "seen"}):
         with pytest.raises(ValueError, match="cannot edit a 'text' mark. It can only delete it"):
             edit_annotations(doc_path, [{"id": EDGE_NAME, **edit}], out)
     assert edit_annotations(doc_path, [{"id": EDGE_NAME, "delete": True}], out)["deleted"] == [EDGE_NAME]
@@ -264,9 +262,7 @@ def test_only_text_marks_take_a_colour_or_a_note(doc_path, tmp_path):
     for edit in ({"color": [0.0, 0.0, 1.0]}, {"note": "seen"}):
         with pytest.raises(ValueError, match="only a highlight, underline or strikeout takes a color or a note"):
             edit_annotations(doc_path, [{"id": EDGE_NAME, **edit}], out)
-    reply = edit_annotations(doc_path, [{"id": EDGE_NAME, "adopt": True}], out)
-    assert (reply["adopted"], reply["annotations"][0]["type"], reply["annotations"][0]["mine"]) == (
-        [EDGE_NAME], "square", True)
+    assert edit_annotations(doc_path, [{"id": EDGE_NAME, "delete": True}], out)["deleted"] == [EDGE_NAME]
 
 
 def test_a_colour_name_comes_from_the_marks_own_palette(doc_path, tmp_path):
@@ -333,7 +329,8 @@ def test_identical_marks_are_told_apart(doc_path, tmp_path):
     ({"id": EDGE_NAME}, "it changes nothing"),
     ({"id": EDGE_NAME, "delete": False}, "it changes nothing"),
     ({"id": EDGE_NAME, "delete": True, "note": "x"}, "a deletion takes only 'id' and 'page'"),
-    ({"id": EDGE_NAME, "delete": True, "accept_loss": True}, "a deletion takes only 'id' and 'page'"),
+    ({"id": EDGE_NAME, "adopt": True}, "'adopt' is not a key of an edit"),
+    ({"id": EDGE_NAME, "note": "x", "accept_loss": True}, "'accept_loss' is not a key of an edit"),
     ({"id": EDGE_NAME, "delete": "yes"}, "'delete' must be true or false"),
     ({"id": EDGE_NAME, "note": 5}, "'note' must be text"),
     ({"id": EDGE_NAME, "page": 9, "delete": True}, "page 9 is out of range"),
@@ -394,7 +391,7 @@ def test_apply_edits_sees_what_earlier_steps_did(doc_path, tmp_path):
     _foreign(doc_path, LINE_TWO, name=EDGE_NAME)
     vdoc = VirtualDocument.from_path(doc_path)
     try:
-        apply_edits(vdoc, [{"id": EDGE_NAME, "adopt": True}, {"id": ours, "delete": True}])
+        apply_edits(vdoc, [{"id": EDGE_NAME, "note": "first step"}, {"id": ours, "delete": True}])
         outcome = apply_edits(vdoc, [{"id": EDGE_NAME, "color": "pink", "note": "second step"}])
         assert (outcome.adopted, outcome.changed) == ([], [(0, EDGE_NAME)])   # found as ours now
         with pytest.raises(ValueError, match="no mark has this ID"):
@@ -410,12 +407,11 @@ def test_apply_edits_sees_what_earlier_steps_did(doc_path, tmp_path):
 def test_a_refused_step_leaves_the_open_document_as_it_was(doc_path):
     """In a batch, a refused step must not leave half its edits in the document the next step sees."""
     ours = _ours(doc_path, LINE_ONE)
-    _foreign(doc_path, LINE_TWO, name=EDGE_NAME, opacity=0.4)
     vdoc = VirtualDocument.from_path(doc_path)
     try:
         before = vdoc.page_annotations(0)
-        with pytest.raises(ValueError, match="its transparency"):
-            apply_edits(vdoc, [{"id": ours, "delete": True}, {"id": EDGE_NAME, "adopt": True}])
+        with pytest.raises(ValueError, match="no mark has this ID"):
+            apply_edits(vdoc, [{"id": ours, "delete": True}, {"id": "c-nothing", "delete": True}])
         assert vdoc.page_annotations(0) is before
     finally:
         vdoc.close()

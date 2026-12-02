@@ -474,7 +474,7 @@ error, never a silent clamp. Every tool takes an optional `password` — see
 | `set_outline` | Give a document bookmarks: write `[{level, title, page, top}]` as its outline — the shape `get_outline` returns, so an outline round-trips and enriching one is `get_outline` + concatenate. `top` is optional: give it and the bookmark lands on its heading rather than the top of the page. Refuses if the document already has an outline unless `replace_outline: true`; a page the document does not have is an error, levels are repaired. |
 | `export_images` | Rasterise pages — or one `clip` region of each — to png/jpg files. |
 | `annotate` | Write highlights / underlines / strike-throughs, each able to carry a note. Takes boxes, not queries; merges with markup already there rather than stacking. |
-| `edit_annotations` | Delete, recolour or re-note marks already in the file, anyone's, or adopt another program's mark so it becomes KlarPDF's. Names each mark by the `id` `get_annotations` reports, which stays the same through every change. Refuses an adoption that would lose part of the mark unless the edit accepts the loss. |
+| `edit_annotations` | Delete, recolour or re-note marks already in the file, anyone's. Names each mark by the `id` `get_annotations` reports, which stays the same through every change. A new colour or note makes another program's mark KlarPDF's; the reply's `losses` says what that mark could not keep. |
 
 | Redact — **destructive**, verified | |
 |---|---|
@@ -621,13 +621,13 @@ on the way — both tools work in unrotated page points, at any page rotation.
 different colour takes the span over, and notes are carried onto the survivor — the app's own rules,
 because it is the app's own function. So retrying a call is safe.
 
-**Changing the marks already there.** `edit_annotations` deletes a mark, gives it a new colour or
-note, or adopts another program's mark, as double-clicking it in the app does. An adopted mark is an
-ordinary KlarPDF mark, so `annotate` merges with it from then on. Each edit names its mark by the
-`id` from `get_annotations`, and a mark keeps its ID through every change, so one read serves several
-calls. Adopting draws the mark again, so a feature KlarPDF cannot hold, such as a mark's
-transparency, would be lost. Then the call is refused and lists what, unless the edit says
-`accept_loss`: the app's own warning, given as a refusal.
+**Changing the marks already there.** `edit_annotations` deletes a mark, or gives it a new colour
+or note, whoever made it. Each edit names its mark by the `id` from `get_annotations`, and a mark
+keeps its ID through every change, so one read serves several calls. Another program's mark is left
+as it is until an edit gives it a new colour or note. Then it becomes an ordinary KlarPDF mark, as
+double-clicking it in the app does, and `annotate` merges with it from then on. That draws the mark
+again, so a feature KlarPDF cannot hold, such as a mark's transparency, is lost. The edit is still
+made, the input file is untouched, and the reply's `losses` lists what each mark lost.
 
 ### What redaction guarantees, and where it stops
 

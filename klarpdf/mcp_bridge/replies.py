@@ -375,7 +375,7 @@ class AnnotateReply(TypedDict):
 
 
 class Loss(TypedDict):
-    """What adopting one mark lost, when the caller accepted it."""
+    """What one of another program's marks lost when an edit made it KlarPDF's."""
 
     id: str
     lost: list[str]

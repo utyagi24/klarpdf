@@ -154,11 +154,11 @@ CALLS = [
         "path": f / "sample.pdf", "out": f / "annotated.pdf",
         "marks": [{"page": 1, "boxes": [[72, 90, 200, 105]], "color": "orange", "note": "why"}],
     }),
-    # The sample's highlight is another program's: adopted, given a colour and a note, and its
-    # loss accepted, so the reply's `losses` has an entry if anything is lost.
+    # The sample's highlight is another program's, so the edit makes it KlarPDF's. It loses nothing,
+    # so `losses` is empty here; `tests/test_mcp_edit_annotations.py` checks an entry field by field.
     ("edit_annotations", lambda f: {
         "path": f / "sample.pdf", "out": f / "edited.pdf",
-        "edits": [{"id": _first_mark_id(f / "sample.pdf"), "color": "green", "note": "seen", "accept_loss": True}],
+        "edits": [{"id": _first_mark_id(f / "sample.pdf"), "note": "seen"}],
     }),
     ("redact_text", lambda f: {"path": f / "sample.pdf", "query": "Smith", "out": f / "one.pdf"}),
     ("redact_text", lambda f: {"path": f / "sample.pdf", "query": "John Smith", "out": f / "two_words.pdf"}),

@@ -1,6 +1,6 @@
 # Summary
 
-Delete, recolour, re-note or adopt marks a document already carries.
+Delete, recolour or re-note marks a document already carries.
 
 # Description
 
@@ -8,22 +8,21 @@ Change marks a document already carries, whoever made them, and write the result
 file. Name each mark by the `id` that `get_annotations` reports. Pass every edit for the
 document in one call.
 
-Each edit is one mark: `{"id": "…", "delete": true}`, `{"id": "…", "color": "green", "note":
-"approved"}` or `{"id": "…", "adopt": true}`.
+Each edit is one mark: `{"id": "…", "delete": true}` or `{"id": "…", "color": "green",
+"note": "approved"}`.
 
 - `delete` removes the mark, of any type. The marks around it stay as they were.
 - `color` and `note` change a highlight, underline or strikeout. `color` takes a palette name
   (highlights: Yellow, Green, Blue, Pink, Orange; lines: Red, Blue, Green, Black) or
   `[r, g, b]` in 0..1. `note` replaces the note; `""` removes it.
-- `adopt` makes another program's mark KlarPDF's, so the app can edit it and `annotate`
-  merges with it. Changing another program's mark adopts it too. A sticky note cannot be
-  adopted, only deleted.
+
+Marks from other programs take the same edits. A new colour or note makes such a mark
+KlarPDF's: it is drawn again, and its author becomes KlarPDF. Anything KlarPDF cannot hold,
+such as transparency, is then lost. The edit is still made, and the reply's `losses` lists
+what each mark lost: tell the user. The input file is never changed. A sticky note can only be
+deleted.
 
 A mark keeps its `id` through every change here, so one read serves several calls.
-
-Adopting draws the mark again, so anything KlarPDF cannot hold, such as transparency, would
-be lost. Then the call is refused and the error lists what. To go ahead, add
-`"accept_loss": true` to that edit; the reply's `losses` says what went.
 
 An `id` that matches no mark is an error, never a different mark. If one `id` is on two
 pages, add `"page"` to the edit to say which. Any other key in an edit is an error.
@@ -50,12 +49,13 @@ If any edit is refused, no file is written.
 - `pages` (integer): how many pages the new PDF has.
 - `bytes` (integer): the size of the new PDF, in bytes.
 - `deleted` (array of strings): the IDs of the marks this call deleted.
-- `adopted` (array of strings): the IDs of other programs' marks that this call made KlarPDF's.
-  Each keeps its ID.
-- `losses` (array of objects): one entry for each adopted mark that lost something, which happens
-  only with `accept_loss`. Empty otherwise. Each one has:
+- `adopted` (array of strings): the IDs of other programs' marks that this call made KlarPDF's,
+  because it gave them a new colour or note. Each keeps its ID, and its author is now KlarPDF.
+- `losses` (array of objects): one entry for each of those marks that lost something KlarPDF
+  cannot hold. Empty when nothing was lost. Tell the user what is here. Each one has:
   - `id` (string): the mark's ID.
-  - `lost` (array of strings): what it lost, in the words the refusal used.
+  - `lost` (array of strings): what it lost, in plain words. See *What a mark from another program
+    can lose* below.
 - `annotations` (array of objects): every mark this call named and did not delete, read back from
   the written file, in page order. Each one is in `get_annotations`' form. See
   `klarpdf://docs/get_annotations` for what each field means.
@@ -87,7 +87,7 @@ If any edit is refused, no file is written.
 
 ## The keys of an edit
 
-An edit is an object with `id` and at least one of `delete`, `adopt`, `color` and `note`. Any key
+An edit is an object with `id` and either `delete` or at least one of `color` and `note`. Any key
 not listed here is refused, so a misspelt `colour` is an error rather than a change that silently
 does nothing.
 
@@ -95,8 +95,6 @@ does nothing.
 - `page` (integer, optional): the page the mark is on, numbered from 1. Needed only when one ID is
   on two pages. When it is given, only that page is searched.
 - `delete` (boolean, optional): `true` removes the mark. A deletion takes no other change.
-- `adopt` (boolean, optional): `true` makes another program's mark KlarPDF's. On a mark KlarPDF
-  already wrote it changes nothing.
 - `color` (string or array of numbers, optional): the new colour of a highlight, underline or
   strikeout. A palette name for its type, or `[r, g, b]` in 0..1. A name outside the type's palette
   is an error, not a default.
@@ -104,7 +102,6 @@ does nothing.
   the note; `""` removes it. To add to a note, read it with `get_annotations` and send the old text
   with the new. `annotate` joins notes instead, because there a mark may merge with another that
   already has one.
-- `accept_loss` (boolean, optional): `true` lets an adoption go ahead when it would lose something.
 
 ## What each change does
 
@@ -115,45 +112,38 @@ colour and its note. A mark from another program is deleted the same way as one 
 mark with another of the same colour that it now touches: an edit changes one mark, and only
 `annotate` merges.
 
-**Adopting** makes another program's mark an ordinary KlarPDF mark, as double-clicking it in the app
-does. The file holds KlarPDF's mark in its place, with the same ID, so the ID read before the call
-still names it. From then on, `annotate` merges with it like any mark KlarPDF wrote, and the app can
-change it. Its `author` becomes KlarPDF's, and it is drawn above the marks other programs left on the
-page. Changing the colour or the note of another program's mark adopts it, because KlarPDF can only
-change a mark it holds.
+**A mark from another program** is left as it is until an edit gives it a new colour or note.
+Deleting it does not change that. A new colour or note makes it an ordinary KlarPDF mark, as
+double-clicking it in the app does, because KlarPDF can only change a mark it holds. The file holds
+KlarPDF's mark in its place, with the same ID, so the ID read before the call still names it. Its
+`author` becomes KlarPDF, and it is drawn above the marks other programs left on the page. From then
+on, `annotate` merges with it like any mark KlarPDF wrote. The reply lists it in `adopted`.
 
-KlarPDF can adopt highlights, underlines, strikeouts, pen strokes, lines, rectangles, ellipses and
-text boxes: the marks `get_annotations` reports with `editable: true`. A sticky note, a squiggly
-underline, a stamp from another program and the other kinds can only be deleted. Only highlights,
-underlines and strikeouts take a new colour or note here.
+Only highlights, underlines and strikeouts take a new colour or note here. Every other kind can only
+be deleted: a pen stroke, a line, a shape, a text box, a sticky note, a squiggly underline, a stamp.
 
-## When adopting would lose something
+## What a mark from another program can lose
 
-Adopting draws the mark again from what KlarPDF holds of it, so a feature it cannot hold is dropped.
-The things that can be lost, in the words the refusal uses:
+A new colour or note draws the mark again from what KlarPDF holds of it, so a feature it cannot hold
+is dropped. The edit is still made: this tool never changes its input file, so nothing is lost for
+good, and the user can go back to the input. The reply's `losses` lists each mark that lost
+something, and what, in these words:
 
-- `rich text formatting`: the formatting of a note, or of a text box's text.
-- `its callout line`, on a text box drawn as a callout.
+- `rich text formatting`: the formatting of the mark's note, when it is given a new colour only.
 - `its reply thread`, on a mark that answers another.
-- `its comment`, on a pen stroke, line or shape, which KlarPDF's marks of those kinds cannot carry.
-- `its dashed border`, on any kind but a pen stroke, line or shape. Those keep their dashes, and
-  lose only `its dash spacing` when it differs from KlarPDF's.
+- `its dashed border`.
 - `its cloud-shaped edge`.
-- `its printing-ink colour`: a CMYK colour becomes the screen colour it is drawn in.
-- `its lack of colour`: a highlight, underline, strikeout, pen stroke or line with no colour gets the
-  default colour for its type.
-- `its transparency`, on any kind but a pen stroke, line or shape.
-- `its font`, on a text box set in a font other than Helvetica, Times or Courier.
-- `its separate border colour`, on a text box.
+- `its printing-ink colour (it will become the screen colour it is drawn in)`, when it is given a
+  new note only.
+- `its lack of colour (it will become …)`, when a mark with no colour is given a new note only. It
+  gets the default colour for its type.
+- `its transparency`.
 
-When an adoption would lose any of these, the call is refused, nothing is written, and the error
-says which mark and what. Send the call again with `"accept_loss": true` in that edit to go ahead.
-Then the reply's `losses` lists the mark and what it lost. This is the warning the app shows before
-an adoption, with its Yes and Cancel buttons, given as a refusal.
+What the edit itself replaces is not listed. A new colour replaces a missing or printing-ink colour,
+and a new note replaces the old note's formatting.
 
-A new colour or note in the same edit is not a loss. Recolouring a mark that had no colour, or a
-printing-ink colour, loses nothing, and neither does giving a new note to a mark whose old note had
-formatting. Those edits are not refused for it.
+The app shows the same words as a warning, with Yes and Cancel, when a person double-clicks such a
+mark.
 
 ## IDs
 
@@ -172,4 +162,5 @@ ID only when each names a different page.
 
 Every edit is checked before any is made. If any is refused, nothing is written, and the error lists
 every refused edit with its number in the list, its ID and the reason. So a call with ten edits
-reports all three that would lose something, not only the first.
+reports all three that cannot be made, not only the first. A loss is not a refusal: it is reported
+in `losses`, and the edit is made.
