@@ -107,8 +107,9 @@ Every mark has an ID, and it stays the same while the mark does. Editing a mark'
 moving it in the app, saving the file and opening it again all keep it. So an ID read once can be
 used for several edits in a row, on the file each edit writes.
 
-* **A mark KlarPDF made** has an ID written into the file when it was saved. A copy made in the app
-  gets a new one.
+* **A mark KlarPDF made** has an ID written into the file when it was saved. A copy made in
+  KlarPDF gets a new one: a pasted mark, and every mark on a duplicated, pasted or merged page,
+  including marks from other programs.
 * **A mark from another program** keeps the name that program gave it, such as
   `4383abe1-a826-4d4c-8981-23cc2eede812` from Edge or Acrobat.
 * **A mark with no usable name** gets a code computed from its type, box, note, author, colours and
@@ -120,8 +121,9 @@ When a highlight is joined with another of the same colour, the joined mark keep
 that was on the page first. The other ID then matches no mark. An ID that matches no mark always
 means the mark is gone or was joined into another. It never means some other mark now has it.
 
-An ID is unique on its page. Two pages can show the same ID only in a file another program
-assembled from copies of one page.
+An ID is unique on its page. Two pages show the same ID only in a file that arrived that way:
+another program assembled it from copies of one page, or it holds identical marks with no name on
+two pages.
 
 ## Reading the whole document: `offset` and `more_available`
 

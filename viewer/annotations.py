@@ -56,7 +56,7 @@ from klarpdf.model.content_marks import (
     placed_at_origin,
     render_mark_document,
 )
-from klarpdf.model.foreign_annots import ForeignAnnot, ForeignDeletion, ForeignMove
+from klarpdf.model.foreign_annots import ForeignAnnot, ForeignDeletion, ForeignMove, ForeignRename
 from klarpdf.model.form_fields import NewField
 from klarpdf.model.page_edits import (
     TEXTBOX_PITCH,
@@ -1060,15 +1060,15 @@ class AnnotationOverlay:
         virtuals, so the app survived and the **context menu silently never appeared** for the rest
         of the session (M83.1). This is the only caller of this hit-test, and it *is* the menu.
 
-        The two records are skipped by name as well. That changes nothing when the code runs, since
-        ``rects_of`` answers ``()`` for them. It is there so the return type can say a hit is a mark
-        (M174).
+        The three records are skipped by name as well. That changes nothing when the code runs,
+        since ``rects_of`` answers ``()`` for them. It is there so the return type can say a hit is a
+        mark (M174).
         """
         page_index, local = self._view.page_and_local_at(scene_pt)
         if page_index is None or local is None:
             return None
         for annot in reversed(self._view._vdoc.ordered[page_index].annotations):
-            if isinstance(annot, (ForeignDeletion, ForeignMove)):
+            if isinstance(annot, (ForeignDeletion, ForeignMove, ForeignRename)):
                 continue
             # A pen stroke / line is hit by its actual geometry (not its box), so a loop drawn
             # around other marks no longer swallows every click inside it (M59.6 follow-up).

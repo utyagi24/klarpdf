@@ -104,3 +104,20 @@ def test_moving_and_rotating_pages_keeps_the_ids(doc_path, tmp_path):
     assert {mark["type"]: mark["id"] for mark in _marks(moved)} == before
     transforms.rotate(moved, 90, turned)
     assert {mark["type"]: mark["id"] for mark in _marks(turned)} == before
+
+
+def test_merging_a_file_with_itself_gives_the_second_copys_marks_new_ids(doc_path, tmp_path):
+    """Another program's marks come along with their names. Twice, the second set needs its own."""
+    doc = fitz.open(doc_path)
+    page = doc[0]
+    annot = page.add_highlight_annot(page.search_for(LINE_ONE))
+    annot.set_info(title="Reviewer")
+    annot.update()
+    doc.xref_set_key(annot.xref, "NM", fitz.get_pdf_str(EDGE_NAME))
+    doc.saveIncr()
+    doc.close()
+    out = str(tmp_path / "merged.pdf")
+    transforms.merge([doc_path, doc_path], out)
+    ids = [(mark["page"], mark["id"]) for mark in _marks(out)]
+    assert ids[0] == (1, EDGE_NAME)
+    assert [page for page, _ in ids] == [1, 3] and ids[1][1] != EDGE_NAME

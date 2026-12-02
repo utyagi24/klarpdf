@@ -2028,6 +2028,7 @@ class PdfView(QGraphicsView):
         """
         from klarpdf.model.foreign_annots import ForeignDeletion, ForeignMove, apply_foreign_edits
 
+        # A `ForeignRename` (M112) is left out: a copy's new ID changes nothing on the page.
         if not any(isinstance(a, (ForeignDeletion, ForeignMove)) for a in ref.annotations):
             return None
         if index in self._foreign_docs:

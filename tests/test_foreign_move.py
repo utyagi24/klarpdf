@@ -100,6 +100,26 @@ def test_move_translates_the_annotation(vdoc, tmp_path):
         saved.close()
 
 
+@pytest.mark.parametrize("moved_page", [0, 1])
+def test_a_move_on_one_of_two_duplicated_pages_leaves_the_other_alone(vdoc, tmp_path, moved_page):
+    """#498. A duplicated page comes out of the graft pointing at the same annotation objects as
+    its original, so a move written into the object moved the mark on both pages. Either page may
+    be the one moved: the original, or the copy. The duplicate is built without new IDs, as before
+    M112, so this holds on its own."""
+    target = read_foreign_annotations(_source_page(vdoc))[0]
+    vdoc.insert_pages(1, [vdoc.ordered[0]])
+    vdoc.add_annotation(moved_page, ForeignMove(target.id, DX, DY))
+    saved = fitz.open(_materialize(vdoc, tmp_path))
+    try:
+        moved = (target.rect[0] + DX, target.rect[1] + DY, target.rect[2] + DX, target.rect[3] + DY)
+        rects = [read_foreign_annotations(saved[i])[0].rect for i in (0, 1)]
+        expected = [moved if i == moved_page else target.rect for i in (0, 1)]
+        assert rects[0] == pytest.approx(expected[0], abs=0.5)
+        assert rects[1] == pytest.approx(expected[1], abs=0.5)
+    finally:
+        saved.close()
+
+
 def test_the_other_annotation_stays_put(vdoc, tmp_path):
     found = read_foreign_annotations(_source_page(vdoc))
     vdoc.add_annotation(0, ForeignMove(found[0].id, DX, DY))

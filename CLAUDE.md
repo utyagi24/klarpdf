@@ -237,6 +237,12 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   `doc.metadata["encryption"]`. Two of these can be repaired afterwards and were (the outline M33,
   the metadata stores M53); the structure tree cannot, which is why the save now avoids the graft
   entirely when no page has moved.
+- **`insert_pdf` of one page twice shares its annotations.** When a save rebuilds the file and a
+  source page appears twice (Duplicate Pages, a file merged with itself), both output pages point
+  at the same annotation objects. Taking a mark out of one page's list is safe. Writing into the
+  object changes the mark on both pages: a move did (#498). `own_foreign_copies` in
+  `klarpdf/model/foreign_annots.py` gives the later pages their own copies first. It runs before
+  anything else loads the page, because `reload_page` refuses while something still holds it.
 - **`tobytes()` writes the copy *decrypted* unless told otherwise**, and `Document.is_encrypted` is
   False for a file that opened without a password — so an owner-password-restricted document reads
   as "not encrypted" and silently saves that way. Ask `doc.metadata["encryption"]` (or

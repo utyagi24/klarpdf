@@ -42,15 +42,22 @@ from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_HIGHLIGHT,
     PDF_ANNOT_INK,
     PDF_ANNOT_LINE,
+    PDF_ANNOT_LINK,
+    PDF_ANNOT_POPUP,
     PDF_ANNOT_SQUARE,
     PDF_ANNOT_SQUIGGLY,
     PDF_ANNOT_STRIKE_OUT,
     PDF_ANNOT_UNDERLINE,
+    PDF_ANNOT_WIDGET,
 )
 
 if TYPE_CHECKING:  # named in annotations only: PageEdit is a name for the type checker alone
     from klarpdf.model.page_edits import PageEdit
     from klarpdf.model.tuples import Color
+
+# The annotations `page.annots()` leaves out: they are not marks.
+_NOT_MARKS = frozenset({PDF_ANNOT_LINK, PDF_ANNOT_POPUP, PDF_ANNOT_WIDGET})
+
 
 def is_foreign(annot: fitz.Annot) -> bool:
     """True for an annotation KlarPDF did not write.
@@ -119,6 +126,26 @@ class ForeignMove:
     dx: float
     dy: float
     label: str = ""
+
+
+@dataclass(frozen=True)
+class ForeignRename:
+    """A copy of another program's mark, given an ID of its own (M112).
+
+    Duplicating or pasting a page copies the marks on it, and a copy of another program's mark
+    arrives with the original's name. Two marks would then share one ID, and an ID must name one
+    mark. Our own marks are copied as descriptors and simply get a new ID
+    (:func:`~model.page_edits.with_new_ids`), but another program's mark stays in its source page
+    until the save copies it. So the page carries this record instead, and the save writes
+    ``new_id`` into the copy (:func:`apply_foreign_edits`). The original keeps its name.
+
+    Keyed, like the deletion and the move, on the ID the mark has on its source page. The app's
+    other records for the copy keep using that ID, since they only need to find the mark on the
+    page; ``new_id`` is the name the mark is saved with, and what an agent reads afterwards.
+    """
+
+    mark_id: str
+    new_id: str
 
 
 # ---- what may be dragged (M82) --------------------------------------------------
@@ -414,6 +441,38 @@ def find_annotation(page: fitz.Page, mark_id: str) -> fitz.Annot | None:
     return None
 
 
+def own_foreign_copies(doc: fitz.Document, page_index: int) -> None:
+    """Give the page at ``page_index`` its own copy of each mark another program left on it (#498).
+
+    When a save rebuilds the file and one source page appears twice, as after Duplicate Pages, the
+    two output pages point at the **same** annotation objects (measured: both ``/Annots`` arrays
+    hold one xref). A deletion still works on one page alone, since it only takes the mark out of
+    that page's list. But a move or a new ID writes into the object itself, so it changed the mark
+    on both pages. This copies each such object for this page and points the page's list at the
+    copy. The drawing and the pop-up window stay shared, since nothing here writes to them.
+
+    PyMuPDF keeps its own list of a page's marks, so the page is reloaded after the swap. It refuses
+    while anything else holds the page, and every ``Annot`` does, so the marks are read here by
+    object number and author rather than as ``Annot`` objects.
+    """
+    page = doc[page_index]
+    listed = page.annot_xrefs()
+    swapped: dict[int, int] = {}
+    for xref, kind, _name in listed:
+        # The kinds `page.annots()` returns, and of those, the ones another program wrote.
+        if kind in _NOT_MARKS or doc.xref_get_key(xref, "T") == ("string", KLARPDF_AUTHOR):
+            continue
+        copy = doc.get_new_xref()
+        doc.update_object(copy, doc.xref_object(xref))
+        doc.xref_set_key(copy, "P", f"{page.xref} 0 R")
+        swapped[xref] = copy
+    if not swapped:
+        return
+    refs = [swapped.get(xref, xref) for xref, *_ in listed]
+    doc.xref_set_key(page.xref, "Annots", "[" + " ".join(f"{xref} 0 R" for xref in refs) + "]")
+    doc.reload_page(page)
+
+
 def apply_foreign_edits(page: fitz.Page, annotations: tuple[PageEdit, ...]) -> tuple[int, int]:
     """Apply this page's foreign-annotation deletions and moves. Returns ``(deleted, moved)``.
 
@@ -427,23 +486,25 @@ def apply_foreign_edits(page: fitz.Page, annotations: tuple[PageEdit, ...]) -> t
     holds the author, so ours never count as its twins, and no name of ours is a name of theirs.
 
     A moved mark gets its ID written into it (M112). Its box has changed, and the box is part of a
-    computed ID, so without this the next read would give it a different one.
+    computed ID, so without this the next read would give it a different one. A copied mark gets
+    the new ID its :class:`ForeignRename` gives it, moved or not.
 
     A descriptor whose target is not found is silently a no-op — the annotation may have been
     removed by an earlier redaction pass, or the page may have arrived from another document by
     drag/paste. Failing the save over a missing annotation would be much worse.
     """
     deletions = {mark.mark_id for mark in annotations if isinstance(mark, ForeignDeletion)}
+    renames = {mark.mark_id: mark.new_id for mark in annotations if isinstance(mark, ForeignRename)}
     moves: dict[str, tuple[float, float]] = {}
     for mark in annotations:
         if isinstance(mark, ForeignMove):
             dx, dy = moves.get(mark.mark_id, (0.0, 0.0))
             moves[mark.mark_id] = (dx + mark.dx, dy + mark.dy)
-    if not deletions and not moves:
+    if not deletions and not moves and not renames:
         return (0, 0)
 
     ids = page_mark_ids(page)
-    to_delete, to_move = [], []
+    to_delete, to_move, to_name = [], [], []
     for annot in page.annots():
         if not is_foreign(annot):
             continue
@@ -452,12 +513,16 @@ def apply_foreign_edits(page: fitz.Page, annotations: tuple[PageEdit, ...]) -> t
         # should delete it, and a deleted annotation has no position worth computing.
         if mark_id in deletions:
             to_delete.append(annot)
-        elif mark_id in moves:
+            continue
+        if mark_id in moves:
             to_move.append((annot, mark_id))
+        if mark_id in moves or mark_id in renames:
+            to_name.append((annot, renames.get(mark_id, mark_id)))
 
     for annot, mark_id in to_move:
         _translate_annot(annot, *moves[mark_id])
-        write_mark_id(annot, mark_id)
+    for annot, saved_id in to_name:
+        write_mark_id(annot, saved_id)
     for annot in to_delete:
         page.delete_annot(annot)
     return (len(to_delete), len(to_move))

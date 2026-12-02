@@ -2481,6 +2481,7 @@ class MainWindow(QMainWindow):
         """
         from klarpdf.model.foreign_annots import (
             ForeignDeletion,
+            ForeignRename,
             adopt_annotation,
             degradations,
             find_annotation,
@@ -2492,6 +2493,12 @@ class MainWindow(QMainWindow):
         if annot is None:
             return False
         adopted = adopt_annotation(annot)
+        # A copy of the mark on a duplicated or pasted page has an ID of its own (M112); the adopted
+        # mark takes that one, not the original's.
+        renamed = next((a.new_id for a in ref.annotations
+                        if isinstance(a, ForeignRename) and a.mark_id == mark.id), None)
+        if adopted is not None and renamed is not None:
+            adopted = replace(adopted, id=renamed)
         if adopted is None:
             QMessageBox.information(
                 self, "Edit annotation",
@@ -2645,10 +2652,11 @@ class MainWindow(QMainWindow):
             return
         before = self._insertion_index() if before_index is None else before_index
         refs = []
-        taken = self.vdoc.mark_ids()      # a copied page's marks get new IDs, a cut page's keep theirs (M112)
         for source_id, doc, page_index, rotation, annots, crop in payloads:
             self.vdoc.register_source(source_id, doc)
-            refs.append(PageRef(source_id, page_index, rotation, with_new_ids(annots, taken), crop))
+            refs.append(PageRef(source_id, page_index, rotation, annots, crop))
+        # A copied page's marks get new IDs; a cut page's keep theirs, as a move should (M112).
+        refs = self.vdoc.pages_with_new_ids(refs)
         self.undo_stack.push(InsertCommand(self.vdoc, before, refs, text="Paste pages"))
 
     def _insert_from_file(self) -> None:
@@ -2657,7 +2665,8 @@ class MainWindow(QMainWindow):
             return
         source_id = self.vdoc.open_source(path)
         doc = self.vdoc.sources[source_id]
-        refs = [PageRef(source_id, i) for i in range(doc.page_count)]
+        # The file may be a copy of this one, so its marks may arrive with IDs already here (M112).
+        refs = self.vdoc.pages_with_new_ids(PageRef(source_id, i) for i in range(doc.page_count))
         self.undo_stack.push(InsertCommand(self.vdoc, self._insertion_index(), refs,
                                            text="Insert pages from file"))
 
@@ -2699,9 +2708,7 @@ class MainWindow(QMainWindow):
         if not rows:
             return
         # The copies' marks get new IDs (M112): an ID names one mark in the document.
-        taken = self.vdoc.mark_ids()
-        refs = [ref.with_annotations(with_new_ids(ref.annotations, taken))
-                for ref in (self.vdoc.ordered[i] for i in rows)]
+        refs = self.vdoc.pages_with_new_ids(self.vdoc.ordered[i] for i in rows)
         label = "Duplicate page" if len(refs) == 1 else f"Duplicate {len(refs)} pages"
         self.undo_stack.push(InsertCommand(self.vdoc, rows[-1] + 1, refs, text=label))
 
@@ -2721,6 +2728,7 @@ class MainWindow(QMainWindow):
             doc = self.vdoc.sources[source_id]
             refs.extend(PageRef(source_id, i) for i in range(doc.page_count))
         if refs:
+            refs = self.vdoc.pages_with_new_ids(refs)   # as Insert Pages from PDF (M112)
             label = "Insert dropped file" if len(paths) == 1 else f"Insert {len(paths)} dropped files"
             self.undo_stack.push(InsertCommand(self.vdoc, before_index, refs, text=label))
 

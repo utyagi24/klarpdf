@@ -29,6 +29,7 @@ from klarpdf.model.edit_engine import PyMuPDFEngine
 from klarpdf.model.foreign_annots import (
     ForeignDeletion,
     ForeignMove,
+    ForeignRename,
     adopt_annotation,
     find_annotation,
     read_foreign_annotations,
@@ -49,7 +50,7 @@ from klarpdf.model.page_edits import (
     translate_mark,
     with_new_ids,
 )
-from klarpdf.model.virtual_document import VirtualDocument
+from klarpdf.model.virtual_document import PageRef, VirtualDocument
 from main_window import MainWindow
 from store.settings import Settings
 
@@ -358,6 +359,112 @@ def test_mark_id_of_one_mark_matches_the_page_reading(tmp_path):
         assert [mark_id_of(annot) for annot in page.annots()] == [ids[a.xref] for a in page.annots()]
 
 
+# ---- copies of other programs' marks (owner, 2026-12-01) -------------------------
+
+
+def _with_two_foreign_marks(tmp_path) -> str:
+    """One page with two marks from another program: one Edge named, one with no name at all."""
+    path = _text_pdf(str(tmp_path / "in.pdf"))
+    _add_foreign(path, LEFT, name=EDGE_NAME)
+    _add_foreign(path, (300.0, 300.0, 360.0, 340.0), kind="square")
+    return path
+
+
+def test_a_copied_page_gives_the_copies_of_another_programs_marks_their_own_ids(tmp_path):
+    """The owner's test of #495 found Duplicate Pages copying an Edge text box under Edge's name, so
+    two pages had one ID. The copy now gets its own, written when the file is saved; the original
+    keeps its name."""
+    vdoc = VirtualDocument.from_path(_with_two_foreign_marks(tmp_path))
+    before = _ids(vdoc.path)
+    (copy,) = vdoc.pages_with_new_ids([vdoc.ordered[0]])
+    renames = [m for m in copy.annotations if isinstance(m, ForeignRename)]
+    assert [r.mark_id for r in renames] == before
+    vdoc.insert_pages(1, [copy])
+    out = _materialize(vdoc, tmp_path, "out.pdf")
+    assert _ids(out, 0) == before
+    assert _ids(out, 1) == [r.new_id for r in renames]
+    assert _names(out)[1] == [r.new_id for r in renames]
+
+
+def test_a_page_copied_twice_in_one_go_gets_two_sets_of_ids(tmp_path):
+    vdoc = VirtualDocument.from_path(_with_two_foreign_marks(tmp_path))
+    first, second = vdoc.pages_with_new_ids([vdoc.ordered[0], vdoc.ordered[0]])
+    vdoc.insert_pages(1, [first, second])
+    out = _materialize(vdoc, tmp_path, "out.pdf")
+    every = _ids(out, 0) + _ids(out, 1) + _ids(out, 2)
+    assert len(set(every)) == 6
+
+
+def test_a_copy_of_a_copy_gets_new_ids_again(tmp_path):
+    """The copy carries its rename. Copied again, that rename's ID is taken too, so the second copy
+    must replace it rather than keep it."""
+    vdoc = VirtualDocument.from_path(_with_two_foreign_marks(tmp_path))
+    vdoc.insert_pages(1, vdoc.pages_with_new_ids([vdoc.ordered[0]]))
+    vdoc.insert_pages(2, vdoc.pages_with_new_ids([vdoc.ordered[1]]))
+    out = _materialize(vdoc, tmp_path, "out.pdf")
+    every = _ids(out, 0) + _ids(out, 1) + _ids(out, 2)
+    assert len(set(every)) == 6
+
+
+def test_a_page_cut_and_pasted_back_keeps_another_programs_ids(tmp_path):
+    vdoc = VirtualDocument.from_path(_text_pdf(str(tmp_path / "in.pdf"), pages=2))
+    _add_foreign(vdoc.path, LEFT, name=EDGE_NAME)
+    vdoc = VirtualDocument.from_path(vdoc.path)
+    page = vdoc.ordered[0]
+    vdoc.delete_pages([0])
+    (back,) = vdoc.pages_with_new_ids([page])
+    assert back.annotations == ()
+    vdoc.insert_pages(1, [back])
+    assert _ids(_materialize(vdoc, tmp_path, "out.pdf"), 1) == [EDGE_NAME]
+
+
+def test_a_copied_page_cut_and_pasted_back_keeps_the_ids_it_was_given(tmp_path):
+    """The copy's new IDs are its own. Moving the copy by cut and paste must keep them, not hand it
+    a third set because the original's IDs are still taken."""
+    vdoc = VirtualDocument.from_path(_with_two_foreign_marks(tmp_path))
+    vdoc.insert_pages(1, vdoc.pages_with_new_ids([vdoc.ordered[0]]))
+    copy = vdoc.ordered[1]
+    vdoc.delete_pages([1])
+    (back,) = vdoc.pages_with_new_ids([copy])
+    assert back.annotations == copy.annotations
+
+
+def test_a_page_from_a_copy_of_the_file_gets_new_ids_for_marks_already_here(tmp_path):
+    """Inserting pages from another file that is a copy of this one brings Edge's names a second
+    time. The test is the ID, not where the page came from, so they are caught too."""
+    path = _with_two_foreign_marks(tmp_path)
+    twin = str(tmp_path / "twin.pdf")
+    with open(path, "rb") as src, open(twin, "wb") as dst:
+        dst.write(src.read())
+    vdoc = VirtualDocument.from_path(path)
+    source_id = vdoc.open_source(twin)
+    vdoc.append_pages(vdoc.pages_with_new_ids([PageRef(source_id, 0)]))
+    out = _materialize(vdoc, tmp_path, "out.pdf")
+    assert len(set(_ids(out, 0) + _ids(out, 1))) == 4
+
+
+def test_a_moved_copy_of_another_programs_mark_is_saved_under_the_copys_id(tmp_path):
+    vdoc = VirtualDocument.from_path(_with_two_foreign_marks(tmp_path))
+    (copy,) = vdoc.pages_with_new_ids([vdoc.ordered[0]])
+    square = next(r for r in copy.annotations if isinstance(r, ForeignRename) and r.mark_id != EDGE_NAME)
+    vdoc.insert_pages(1, [copy])
+    vdoc.add_annotation(1, ForeignMove(square.mark_id, 20.0, 10.0))
+    assert _ids(_materialize(vdoc, tmp_path, "out.pdf"), 1)[1] == square.new_id
+
+
+def test_a_deleted_mark_on_the_original_frees_nothing_it_does_not_own(tmp_path):
+    """A mark pending deletion is not in the document, so a copy made from that page has no copy
+    of it either: the deletion rides the copied page too."""
+    vdoc = VirtualDocument.from_path(_with_two_foreign_marks(tmp_path))
+    vdoc.add_annotation(0, ForeignDeletion(EDGE_NAME))
+    (copy,) = vdoc.pages_with_new_ids([vdoc.ordered[0]])
+    assert EDGE_NAME not in [r.mark_id for r in copy.annotations if isinstance(r, ForeignRename)]
+    vdoc.insert_pages(1, [copy])
+    out = _materialize(vdoc, tmp_path, "out.pdf")
+    assert EDGE_NAME not in _ids(out, 0) + _ids(out, 1)
+    assert len(set(_ids(out, 0) + _ids(out, 1))) == 2
+
+
 # ---- joining highlights (owner, 2026-12-01) -------------------------------------
 
 
@@ -483,6 +590,39 @@ def test_copied_pages_get_new_ids_and_cut_pages_keep_theirs(win):
     win._cut_pages([0])
     win._paste_pages(0)
     assert win.vdoc.page_annotations(0)[0].id == mark.id
+
+
+def test_duplicating_a_page_gives_another_programs_marks_on_the_copy_new_ids(win, tmp_path):
+    """The case the owner's hand test of #495 found: an Edge text box on a duplicated page."""
+    path = _text_pdf(str(tmp_path / "foreign.pdf"))
+    _add_foreign(path, LEFT, name=EDGE_NAME)
+    other = MainWindow(win._app, path, win._app.settings)
+    try:
+        other._duplicate_pages([0])
+        out = _materialize(other.vdoc, tmp_path, "out.pdf")
+        (original,), (copy,) = _ids(out, 0), _ids(out, 1)
+        assert original == EDGE_NAME and copy != EDGE_NAME
+    finally:
+        other.undo_stack.setClean()
+        other.close()
+
+
+def test_adopting_the_copy_of_a_foreign_mark_takes_the_copys_id(win, tmp_path):
+    path = _text_pdf(str(tmp_path / "foreign.pdf"))
+    _add_foreign(path, LEFT, name=EDGE_NAME)
+    other = MainWindow(win._app, path, win._app.settings)
+    try:
+        other._duplicate_pages([0])
+        (rename,) = [m for m in other.vdoc.page_annotations(1) if isinstance(m, ForeignRename)]
+        (foreign,) = other.view.annotations.foreign_annotations(1)
+        assert other._adopt_foreign_annotation(1, foreign)
+        (adopted,) = [m for m in other.vdoc.page_annotations(1) if isinstance(m, Highlight)]
+        assert adopted.id == rename.new_id
+        out = _materialize(other.vdoc, tmp_path, "out.pdf")
+        assert (_ids(out, 0), _ids(out, 1)) == ([EDGE_NAME], [rename.new_id])
+    finally:
+        other.undo_stack.setClean()
+        other.close()
 
 
 def test_the_app_adopts_a_foreign_mark_with_the_id_it_had(win, tmp_path):

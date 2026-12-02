@@ -456,9 +456,9 @@ class Redaction:
 #:   below the ``garbage=1`` orphan floor `tests/test_redaction_orphans.py` pins.
 #: * ``Stamp`` / ``ImageStamp`` (:mod:`model.content_marks`) — they bake into the page's *content
 #:   stream*, which is a rewrite of the page rather than an addition to it.
-#: * ``ForeignDeletion`` / ``ForeignMove`` (:mod:`model.foreign_annots`) — both act on an
-#:   annotation the file already carries: one removes it, the other moves it. Neither is additive,
-#:   and the deletion leaks the same way a redaction does.
+#: * ``ForeignDeletion`` / ``ForeignMove`` / ``ForeignRename`` (:mod:`model.foreign_annots`) — all
+#:   act on an annotation the file already carries: one removes it, one moves it, one renames a
+#:   copy of it. None is additive, and the deletion leaks the same way a redaction does.
 #: * ``NewField`` (:mod:`model.form_fields`) — adds a widget *and* enrols it in the document's
 #:   AcroForm field tree. Appendable in principle; left out because "only annotations" is a claim
 #:   this milestone can prove, and the form paths were not measured.
@@ -474,7 +474,7 @@ AdditiveMark = TextMarkup | InkStroke | Line | Shape | TextBox
 
 if TYPE_CHECKING:  # named in annotations only: these modules import this one
     from klarpdf.model.content_marks import ImageStamp, Stamp
-    from klarpdf.model.foreign_annots import ForeignDeletion, ForeignMove
+    from klarpdf.model.foreign_annots import ForeignDeletion, ForeignMove, ForeignRename
     from klarpdf.model.form_fields import NewField
     from klarpdf.model.virtual_document import VirtualDocument
 
@@ -482,8 +482,8 @@ if TYPE_CHECKING:  # named in annotations only: these modules import this one
     Mark = AdditiveMark | Redaction | Stamp | ImageStamp | NewField
 
     #: Everything a page's ``annotations`` can hold: its marks, and the records of the file's own
-    #: annotations that were moved or deleted (M66, M67).
-    PageEdit: TypeAlias = Mark | ForeignDeletion | ForeignMove
+    #: annotations that were moved, deleted (M66, M67) or copied with a new ID (M112).
+    PageEdit: TypeAlias = Mark | ForeignDeletion | ForeignMove | ForeignRename
 
 #: One kind of mark, the same on the way out as on the way in: a mark moved is the same kind of mark.
 _M = TypeVar("_M", bound="Mark")
@@ -552,10 +552,10 @@ def translate_mark(mark: _M, dx: float, dy: float) -> _M:
 # ---- the geometry chokepoint (M83.2) --------------------------------------------
 #
 # A ``PageRef.annotations`` tuple is **heterogeneous**: real marks plus non-geometric bookkeeping
-# descriptors — `ForeignDeletion` (mark_id, label) and `ForeignMove` (mark_id, dx, dy,
-# label). Riding the same tuple is deliberate (M66/M67): it is how they snapshot for undo and follow
-# their page through a reorder. But nothing enforced the split. Five places walked the tuple; four
-# happened to `isinstance`-guard first and one resolved geometry with
+# descriptors — `ForeignDeletion` (mark_id, label), `ForeignMove` (mark_id, dx, dy, label) and
+# `ForeignRename` (mark_id, new_id). Riding the same tuple is deliberate (M66/M67): it is how they
+# snapshot for undo and follow their page through a reorder. But nothing enforced the split. Five
+# places walked the tuple; four happened to `isinstance`-guard first and one resolved geometry with
 # `annot.rects if hasattr(annot, "rects") else annot.rect`, which assumed every entry had some. On a
 # document with a foreign annotation deleted, moved or adopted it raised `AttributeError` inside a
 # Qt virtual — Qt swallows those, so the app survived and **every right-click in the page view went

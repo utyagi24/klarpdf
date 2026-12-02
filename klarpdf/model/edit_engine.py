@@ -569,12 +569,39 @@ class PyMuPDFEngine:
         # last to *first*, under everything of ours, on a save that was only supposed to add a
         # highlight. Left in place, it stays where its author put it.
         from klarpdf.model.content_marks import apply_content_marks
-        from klarpdf.model.foreign_annots import apply_foreign_edits
+        from klarpdf.model.foreign_annots import (
+            ForeignMove,
+            ForeignRename,
+            apply_foreign_edits,
+            own_foreign_copies,
+        )
         from klarpdf.model.page_edits import (
             apply_annotations,
             apply_redactions,
             strip_klarpdf_annotations,
         )
+
+        # A source page that appears twice, as after Duplicate Pages, comes out of the graft with
+        # both pages pointing at the same objects for other programs' marks (#498). A move or a new
+        # ID (M112) writes into the object, so it would change both pages. Where any page of such a
+        # group writes, every page after the first gets its own copies, before anything below has
+        # loaded the page: the copy has to reload it, and PyMuPDF refuses while anything else holds
+        # it. Measured: after the strip below had run on the page, something still held it until a
+        # garbage collection.
+        groups: dict[tuple[str, int], list[int]] = {}
+        for i, ref in enumerate(vdoc.ordered):
+            groups.setdefault((ref.source_id, ref.source_page_index), []).append(i)
+        needs_own = {
+            i
+            for members in groups.values()
+            if len(members) > 1 and any(
+                isinstance(a, (ForeignMove, ForeignRename))
+                for m in members for a in vdoc.ordered[m].annotations
+            )
+            for i in members[1:]
+        }
+        for i in sorted(needs_own):
+            own_foreign_copies(out, i)
 
         for i, ref in enumerate(vdoc.ordered):
             if ref.rotation_override is not None:

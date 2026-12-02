@@ -348,9 +348,11 @@ def merge(paths: list[str], out: str, *, overwrite: bool = False) -> MergeReply:
     try:
         for extra in paths[1:]:
             source_id = vdoc.open_source(extra)
-            vdoc.append_pages(
-                [PageRef(source_id, i) for i in range(vdoc.sources[source_id].page_count)]
-            )
+            # The same file twice, or a copy of one, brings marks whose IDs are already in the
+            # output; those get new ones, so an ID names one mark (M112).
+            vdoc.append_pages(vdoc.pages_with_new_ids(
+                PageRef(source_id, i) for i in range(vdoc.sources[source_id].page_count)
+            ))
         _write(vdoc, target)
         return {
             "out": target,
