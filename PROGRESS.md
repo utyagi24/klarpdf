@@ -174,8 +174,8 @@ The measurements, the owner's decisions and the questions left for each mileston
 ### 2026-11-23 · M181 · Several edits to one document in one call · Not started
 
 A new write tool takes a list of steps and writes one file. Each step is a call to `fill_form`,
-`annotate`, `redact_text`, `redact_regions`, `set_outline`, `rotate` or `flatten`. No step may delete
-or reorder pages. *Bridge only.*
+`annotate`, `edit_annotations`, `redact_text`, `redact_regions`, `set_outline`, `rotate` or
+`flatten`. No step may delete or reorder pages. *Bridge only.*
 
 From the owner's question: how can a caller make several edits without leaving a file behind after
 each one? Build it after M179 and M180. Only M179 has to come first. Design:
@@ -407,19 +407,10 @@ Done: [M114](docs/milestones/M114.md).
 
 Done: [M113](docs/milestones/M113.md).
 
-### 2026-08-21 · M112 · The bridge can edit an annotation, not only add one · In progress
+### 2026-08-21 · M112 · The bridge can edit an annotation, not only add one · Done
 
-A new bridge tool deletes a mark, recolours it, changes its note, and adopts another program's mark
-so that it becomes editable. The app can already do all of this (M66, M67, M68, M90.4). The bridge
-can only read such marks and add its own beside them. *Core, app and bridge: the bridge tool runs on
-functions the core already has, and the ID below lives in the core.*
-
-The owner asked for it on 2026-08-21, without a roadmap. On 2026-11-30 the owner decided how a
-caller names a mark: every mark has an ID that does not change. Our marks get one written into the
-file. Other tools' marks get one computed from the mark. It is written only when the mark is
-changed: adopted in the bridge or the app, or moved in the app.
-M112.1 gives every mark its ID. M112.2 adds the bridge tool `edit_annotation`.
-Design: [`docs/milestones/M112.md`](docs/milestones/M112.md).
+Done: [M112](docs/milestones/M112.md), [M112.1](docs/milestones/M112.md),
+[M112.2](docs/milestones/M112.md).
 
 ### 2026-08-21 · M111 · The export paths never followed M93, and one of them reports a number it does not write · Done
 

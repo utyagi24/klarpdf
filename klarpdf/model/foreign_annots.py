@@ -166,6 +166,9 @@ TEXT_MARKUP_KINDS = frozenset({
     PDF_ANNOT_SQUIGGLY,
 })
 
+# The three text marks the model holds, and the only kinds whose model carries a note (M81).
+_TEXT_MARKS = frozenset({PDF_ANNOT_HIGHLIGHT, PDF_ANNOT_UNDERLINE, PDF_ANNOT_STRIKE_OUT})
+
 
 def is_free_placed(mark: ForeignAnnot) -> bool:
     """Does this foreign mark sit **free on the page**, rather than describing text under it?
@@ -323,12 +326,19 @@ def _default_color_name(kind: int) -> str | None:
     return name.lower() if name else "the default colour"
 
 
-def degradations(annot: fitz.Annot) -> list[str]:
+def degradations(annot: fitz.Annot, *, new_color: bool = False, new_note: bool = False) -> list[str]:
     """Features this annotation carries that adoption would **lose**, in plain words.
 
     Adoption re-creates the mark from our own descriptor, so anything the descriptor cannot hold is
     dropped — and it must be said *before* the edit, with a way out, rather than discovered
     afterwards when the original is gone. Empty means adoption is lossless.
+
+    ``new_color`` and ``new_note`` say that the same edit gives the mark a new colour or a new note,
+    as the bridge's ``edit_annotations`` can (M112.2). The old colour or note is then replaced on
+    purpose rather than lost, so what only it had is not listed: the colour items below, and the
+    formatting of a text mark's note, which is what ``/RC`` holds on a highlight, underline or
+    strike-through. Without this, recolouring a mark with no colour was refused for losing a colour
+    it does not have. The app passes neither, because it adopts on a double-click, before any change.
     """
     doc = annot.parent.parent
     lost: list[str] = []
@@ -338,7 +348,8 @@ def degradations(annot: fitz.Annot) -> list[str]:
         return kind not in ("null", "unknown") and bool(value)
 
     kind = annot.type[0]
-    if has("RC"):
+    # On a text box, `/RC` formats the box's own text, which no note replaces.
+    if has("RC") and not (new_note and kind in _TEXT_MARKS):
         lost.append("rich text formatting")
     # A callout is identified by its **intent** (`/IT /FreeTextCallout`), not by `/CL` being
     # present: PyMuPDF writes a degenerate `/CL` on every FreeText it creates, so testing for the
@@ -382,12 +393,13 @@ def degradations(annot: fitz.Annot) -> list[str]:
     # A text box can also give its text an ink colour, in `/DA`.
     colors = annot.colors or {}
     da_tokens = doc.xref_get_key(annot.xref, "DA")[1].split() if kind == PDF_ANNOT_FREE_TEXT else []
-    if any(len(colors.get(key) or ()) == 4 for key in ("stroke", "fill")) or "k" in da_tokens:
+    ink = any(len(colors.get(key) or ()) == 4 for key in ("stroke", "fill")) or "k" in da_tokens
+    if ink and not new_color:
         lost.append("its printing-ink colour (it will become the screen colour it is drawn in)")
     # A mark of these kinds always has a colour in the model, so one with none gets the default.
     # A shape with no border colour keeps having no border (M155), and a text box no fill.
     default = _default_color_name(kind)
-    if default is not None and not colors.get("stroke"):
+    if default is not None and not colors.get("stroke") and not new_color:
         lost.append(f"its lack of colour (it will become {default})")
     # Opacity: only the drawn types carry /CA in the model (M59.9); the text-markup descriptors and
     # TextBox have no opacity field, so a translucent one would come back solid.

@@ -36,6 +36,7 @@ READ_TOOLS = {
 }
 WRITE_TOOLS = {
     "annotate",
+    "edit_annotations",
     "extract_pages",
     "delete_pages",
     "reorder",

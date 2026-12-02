@@ -46,8 +46,8 @@ from mcp.server.mcpserver import Image
 from mcp.server.mcpserver.exceptions import ResourceError, ToolError
 from mcp_types import CallToolRequestParams, CallToolResult, TextContent
 
+from klarpdf.mcp_bridge import annotation_edits, headings, queries, redaction, tables, transforms
 from klarpdf.mcp_bridge import annotations as annotation_tools
-from klarpdf.mcp_bridge import headings, queries, redaction, tables, transforms
 from klarpdf.mcp_bridge.config import Config, PathNotAllowed, PathPolicy
 from klarpdf.mcp_bridge.environment import environment
 from klarpdf.mcp_bridge.strict_args import rejection_message, unknown_parameters
@@ -749,6 +749,19 @@ def create_server(config: Config | None = None) -> MCPServer:
     ) -> dict[str, Any]:
         return _sent(annotation_tools.annotate(
             check(path), marks, check(out), password=password, overwrite=overwrite
+        ))
+
+    # The description: text/tools/edit_annotations.md
+    @register_tool()
+    def edit_annotations(
+        path: str,
+        edits: list[dict[str, object]],
+        out: str,
+        password: str | None = None,
+        overwrite: bool = False,
+    ) -> dict[str, Any]:
+        return _sent(annotation_edits.edit_annotations(
+            check(path), edits, check(out), password=password, overwrite=overwrite
         ))
 
     # ---- redaction: destructive, and verified before success is reported ----

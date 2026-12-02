@@ -517,3 +517,54 @@ def test_adopting_a_grey_mark_keeps_the_page_drawing(tmp_path, app, monkeypatch)
     finally:
         window.undo_stack.setClean()
         window.close()
+
+
+# ---- a new colour or note in the same edit (M112.2) ----------------------------
+#
+# The bridge's `edit_annotations` adopts a mark and gives it a new colour or note in one edit. What
+# only the old colour or note had is then replaced on purpose, not lost, so it must not be listed:
+# a recolour of a mark with no colour was otherwise refused for losing a colour it does not have.
+
+
+@pytest.mark.parametrize("stroke", [(), _INK_RED])
+@pytest.mark.parametrize("kind", ["highlight", "underline"])
+def test_a_new_colour_is_not_a_lost_colour(kind, stroke):
+    doc, page, annot = _coloured(kind, stroke=stroke)
+    try:
+        assert any("colour" in item for item in degradations(annot))
+        assert not any("colour" in item for item in degradations(annot, new_color=True))
+        assert degradations(annot, new_note=True) == degradations(annot)
+    finally:
+        doc.close()
+
+
+def test_a_new_note_is_not_lost_formatting_on_a_text_mark():
+    """A highlight's ``/RC`` is its note's formatting, so a new note replaces it."""
+    doc, page, annot = _one(None, "highlight", (60, 292, 160, 306), "styled note")
+    try:
+        doc.xref_set_key(annot.xref, "RC", fitz.get_pdf_str("<body><b>styled</b> note</body>"))
+        assert degradations(annot) == ["rich text formatting"]
+        assert degradations(annot, new_note=True) == []
+        assert degradations(annot, new_color=True) == ["rich text formatting"]
+    finally:
+        doc.close()
+
+
+def test_a_new_note_does_not_hide_a_text_boxs_formatting():
+    """On a text box, ``/RC`` formats the box's own text, which no note replaces."""
+    doc, page, annot = _one(None, "freetext", (60, 200, 260, 260), "styled")
+    try:
+        doc.xref_set_key(annot.xref, "RC", fitz.get_pdf_str("<body>rich</body>"))
+        assert "rich text formatting" in degradations(annot, new_note=True)
+    finally:
+        doc.close()
+
+
+def test_other_losses_stay_listed_with_a_new_colour_and_note():
+    doc, page, annot = _one(None, "highlight", (60, 292, 160, 306))
+    try:
+        annot.set_opacity(0.4)
+        annot.update()
+        assert degradations(annot, new_color=True, new_note=True) == ["its transparency"]
+    finally:
+        doc.close()

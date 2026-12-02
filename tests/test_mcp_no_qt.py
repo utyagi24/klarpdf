@@ -127,6 +127,13 @@ _CHILD = textwrap.dedent(
                 "out": out("a.pdf"),
             },
         )
+        # `edit_annotations` reaches model.foreign_annots and model.mark_ids (M112.2)
+        listed = await server.call_tool("get_annotations", {"path": out("a.pdf")})
+        mark_id = json.loads(listed.content[0].text)["annotations"][0]["id"]
+        await server.call_tool(
+            "edit_annotations",
+            {"path": out("a.pdf"), "edits": [{"id": mark_id, "color": "green", "note": "seen"}], "out": out("e.pdf")},
+        )
         await server.call_tool(
             "export_images", {"path": PDF, "out_dir": WORK, "pages": [1], "dpi": 36}
         )

@@ -187,7 +187,8 @@ The consequence for the review workflow below: step 2 assumes the person reviews
 where every mark this tool wrote is ordinary and editable. A reviewer working in Acrobat or Edge
 produces marks the next `annotate` pass stacks against rather than merges with. Read them with
 `get_annotations` — they are all reported, with `mine: false` — and decide what to do with them
-yourself.
+yourself. To merge with one, first adopt it with `edit_annotations`: it is then KlarPDF's, and
+merges like any mark KlarPDF wrote.
 
 **On a page with no text layer, merging works on plain geometry.** Two overlapping marks become the
 single box *enclosing* both, which on a scan paints corners that were in neither. On a text page
@@ -215,6 +216,6 @@ app's find bar.
 ## What is not here
 
 Ink, lines, rectangles, ellipses and text boxes are drawing rather than markup, take different
-geometry, and are not written by this tool. Neither is editing an annotation that already exists —
-recolouring one, deleting one, or attaching a note to a mark someone else made. `annotate` adds
-marks; the app edits them.
+geometry, and are not written by this tool. Neither is changing an annotation that already exists —
+recolouring one, deleting one, or changing the note on a mark someone else made. `annotate` adds
+marks; `edit_annotations` changes them, by the `id` `get_annotations` reports.

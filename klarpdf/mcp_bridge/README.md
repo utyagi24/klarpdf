@@ -1,11 +1,11 @@
 # KlarPDF MCP bridge
 
 KlarPDF's PDF engine as [MCP](https://modelcontextprotocol.io) tools — for Claude Code, Claude
-Desktop, Codex CLI, Gemini CLI, and any other client that speaks MCP over stdio. Twenty-three
+Desktop, Codex CLI, Gemini CLI, and any other client that speaks MCP over stdio. Twenty-four
 tools: read a document without pulling it whole into context; work out its structure from its
 headings, links and tables, and write that back as bookmarks; transform it by splitting, merging,
-reordering, rotating, deleting pages, filling forms and annotating; and redact it destructively
-with cross-engine verification.
+reordering, rotating, deleting pages, filling forms, and adding and changing annotations; and
+redact it destructively with cross-engine verification.
 
 ## Quick setup
 
@@ -302,7 +302,7 @@ you are configured. (It is offered rather than switched on silently, which is wh
 safe.) That file calls the bare `klarpdf-mcp`, so activate the virtualenv before you start Claude
 Code: `source .venv/bin/activate`.
 
-Confirm with `/mcp`: it should say **klarpdf — 23 tools**. If it says *failed*, run the command by
+Confirm with `/mcp`: it should say **klarpdf — 24 tools**. If it says *failed*, run the command by
 hand in the same shell you launch Claude from; the error is almost always `command not found`
 (nothing installed, or a different virtualenv active) or `No module named mcp` (installed the
 package but not its dependencies).
@@ -474,6 +474,7 @@ error, never a silent clamp. Every tool takes an optional `password` — see
 | `set_outline` | Give a document bookmarks: write `[{level, title, page, top}]` as its outline — the shape `get_outline` returns, so an outline round-trips and enriching one is `get_outline` + concatenate. `top` is optional: give it and the bookmark lands on its heading rather than the top of the page. Refuses if the document already has an outline unless `replace_outline: true`; a page the document does not have is an error, levels are repaired. |
 | `export_images` | Rasterise pages — or one `clip` region of each — to png/jpg files. |
 | `annotate` | Write highlights / underlines / strike-throughs, each able to carry a note. Takes boxes, not queries; merges with markup already there rather than stacking. |
+| `edit_annotations` | Delete, recolour or re-note marks already in the file, anyone's, or adopt another program's mark so it becomes KlarPDF's. Names each mark by the `id` `get_annotations` reports, which stays the same through every change. Refuses an adoption that would lose part of the mark unless the edit accepts the loss. |
 
 | Redact — **destructive**, verified | |
 |---|---|
@@ -620,6 +621,14 @@ on the way — both tools work in unrotated page points, at any page rotation.
 different colour takes the span over, and notes are carried onto the survivor — the app's own rules,
 because it is the app's own function. So retrying a call is safe.
 
+**Changing the marks already there.** `edit_annotations` deletes a mark, gives it a new colour or
+note, or adopts another program's mark, as double-clicking it in the app does. An adopted mark is an
+ordinary KlarPDF mark, so `annotate` merges with it from then on. Each edit names its mark by the
+`id` from `get_annotations`, and a mark keeps its ID through every change, so one read serves several
+calls. Adopting draws the mark again, so a feature KlarPDF cannot hold, such as a mark's
+transparency, would be lost. Then the call is refused and lists what, unless the edit says
+`accept_loss`: the app's own warning, given as a refusal.
+
 ### What redaction guarantees, and where it stops
 
 The text is **physically removed**, not covered with a black box, and the redaction annotation is
@@ -745,8 +754,8 @@ prompt, so prompting would hang the client instead of asking anyone anything.
 Each tool's description carries what you need **before** calling it. Every tool also has a page,
 `klarpdf://docs/<tool>`, with its description, a list of its parameters and a list of the fields
 its reply holds, each saying what it means. The reference half — the counting and scope rules, how
-to feed `search` hits to `redact_regions` — is on the pages of the eight tools whose replies need
-it, and those eight are listed as MCP resources:
+to feed `search` hits to `redact_regions` — is on the pages of the nine tools whose replies need
+it, and those nine are listed as MCP resources:
 
 ```
 klarpdf://docs/redact_text
@@ -756,6 +765,7 @@ klarpdf://docs/get_heading_candidates
 klarpdf://docs/get_links
 klarpdf://docs/set_outline
 klarpdf://docs/annotate
+klarpdf://docs/edit_annotations
 klarpdf://docs/get_annotations
 ```
 

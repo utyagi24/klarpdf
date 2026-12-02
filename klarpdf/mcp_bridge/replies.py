@@ -374,6 +374,26 @@ class AnnotateReply(TypedDict):
     warnings: NotRequired[list[str]]
 
 
+class Loss(TypedDict):
+    """What adopting one mark lost, when the caller accepted it."""
+
+    id: str
+    lost: list[str]
+
+
+class EditAnnotationsReply(TypedDict):
+    out: str
+    source: str
+    source_unchanged: bool
+    pages: int
+    bytes: int
+    deleted: list[str]
+    adopted: list[str]
+    losses: list[Loss]
+    annotations: list[AnnotationEntry]
+    warnings: NotRequired[list[str]]
+
+
 # ---- redaction -----------------------------------------------------------------
 
 
