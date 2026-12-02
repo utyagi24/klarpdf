@@ -407,7 +407,7 @@ Done: [M114](docs/milestones/M114.md).
 
 Done: [M113](docs/milestones/M113.md).
 
-### 2026-08-21 · M112 · The bridge can edit an annotation, not only add one · Not started
+### 2026-08-21 · M112 · The bridge can edit an annotation, not only add one · In progress
 
 A new bridge tool deletes a mark, recolours it, changes its note, and adopts another program's mark
 so that it becomes editable. The app can already do all of this (M66, M67, M68, M90.4). The bridge
@@ -418,6 +418,7 @@ The owner asked for it on 2026-08-21, without a roadmap. On 2026-11-30 the owner
 caller names a mark: every mark has an ID that does not change. Our marks get one written into the
 file. Other tools' marks get one computed from the mark. It is written only when the mark is
 changed: adopted in the bridge or the app, or moved in the app.
+M112.1 gives every mark its ID. M112.2 adds the bridge tool `edit_annotation`.
 Design: [`docs/milestones/M112.md`](docs/milestones/M112.md).
 
 ### 2026-08-21 · M111 · The export paths never followed M93, and one of them reports a number it does not write · Done

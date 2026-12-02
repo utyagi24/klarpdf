@@ -274,6 +274,10 @@ class VirtualDocument:
         # straight-from-source render for clean documents and switch to the edits-applied copy
         # (our marks stripped, redrawn editable) only for documents that actually have our marks.
         self._source_has_ours: dict[str, bool] = {}
+        # Cache: the IDs of the marks other programs left on each source page (M112), keyed by
+        # (source id, page index). Read-only sources never change, so neither does this; cleared
+        # with the cache above. See :meth:`_foreign_ids`.
+        self._source_foreign_ids: dict[tuple[str, int], tuple[str, ...]] = {}
         # The exact bytes each PDF source's file held on disk when it was opened (M116), and the
         # KlarPDF marks each of its pages arrived carrying. Both are what an **appending** save
         # needs and neither can be recovered later: `tobytes()` re-serialises rather than handing
@@ -538,7 +542,7 @@ class VirtualDocument:
         """
         from collections import Counter
 
-        from klarpdf.model.page_edits import is_additive_mark
+        from klarpdf.model.page_edits import is_additive_mark, mark_id
 
         if not self.page_set_unchanged():
             return False
@@ -555,7 +559,11 @@ class VirtualDocument:
                 return False
             if not all(is_additive_mark(mark) for mark in ref.annotations):
                 return False
-            if not Counter(arrived) <= Counter(ref.annotations):
+            # With their IDs (M112): a mark with the same values and a new ID is a different mark,
+            # and leaving the file's copy in place would keep the old ID in the file.
+            if not Counter((m, mark_id(m)) for m in arrived) <= Counter(
+                (m, mark_id(m)) for m in ref.annotations
+            ):
                 return False
         return True
 
@@ -597,7 +605,11 @@ class VirtualDocument:
         if arrived_with is None or page_index >= len(arrived_with):
             return None
         arrived = arrived_with[page_index]
-        if ref.annotations[: len(arrived)] != arrived:
+        from klarpdf.model.page_edits import mark_id
+
+        # The IDs must match too (M112): the file's copies carry the IDs they arrived with.
+        kept = ref.annotations[: len(arrived)]
+        if kept != arrived or [mark_id(m) for m in kept] != [mark_id(m) for m in arrived]:
             return None
         return ref.annotations[len(arrived) :]
 
@@ -1157,6 +1169,75 @@ class VirtualDocument:
         """The annotation descriptors on the page at ``index``."""
         return self.ordered[index].annotations
 
+    def _foreign_ids(self, source_id: str, page_index: int) -> tuple[str, ...]:
+        """The IDs other programs' marks have on one source page, as the page arrived (M112)."""
+        key = (source_id, page_index)
+        cached = self._source_foreign_ids.get(key)
+        if cached is None:
+            from klarpdf.model.foreign_annots import read_foreign_annotations
+
+            page = self.sources[source_id][page_index]   # kept in a variable: marks die with it
+            cached = tuple(annot.id for annot in read_foreign_annotations(page))
+            self._source_foreign_ids[key] = cached
+        return cached
+
+    def _page_mark_ids(self, ref: PageRef) -> list[str]:
+        """The IDs of every mark on one page as the next save will write them (M112): ours, and
+        other programs' marks that are not pending deletion, under any new ID a copy was given."""
+        from klarpdf.model.foreign_annots import ForeignDeletion, ForeignRename
+        from klarpdf.model.page_edits import mark_id
+
+        ours = [i for m in ref.annotations if (i := mark_id(m)) is not None]
+        deleted = {m.mark_id for m in ref.annotations if isinstance(m, ForeignDeletion)}
+        renamed = {m.mark_id: m.new_id for m in ref.annotations if isinstance(m, ForeignRename)}
+        theirs = [renamed.get(i, i) for i in self._foreign_ids(ref.source_id, ref.source_page_index)
+                  if i not in deleted]
+        return ours + theirs
+
+    def mark_ids(self) -> set[str]:
+        """The lasting IDs of every mark in the document (M112), ours and other programs', for
+        giving a pasted copy a new one."""
+        return {i for ref in self.ordered for i in self._page_mark_ids(ref)}
+
+    def pages_with_new_ids(self, refs: Iterable[PageRef]) -> list[PageRef]:
+        """``refs`` ready to be added to the document, with a new ID for every mark on them whose
+        ID the document already has (M112).
+
+        For every way a page arrives: duplicated, pasted, inserted from a file, merged. A copy of a
+        page carries copies of its marks, and an ID must name one mark. Our marks get a new ID
+        through :func:`~model.page_edits.with_new_ids`. Another program's mark gets a
+        :class:`~model.foreign_annots.ForeignRename`, which the save writes into the copy.
+
+        The test is the ID, not where the page came from, so it also catches a page from another
+        file that is a copy of this one. A page that was cut and is now pasted back finds its IDs
+        free, and keeps them, as a move should. Each ref's new IDs count as taken for the next, so
+        a page pasted twice in one go gets two sets.
+        """
+        from klarpdf.model.foreign_annots import ForeignDeletion, ForeignRename
+        from klarpdf.model.mark_ids import new_mark_id
+        from klarpdf.model.page_edits import with_new_ids
+
+        taken = self.mark_ids()
+        result = []
+        for ref in refs:
+            annotations = with_new_ids(ref.annotations, taken)
+            deleted = {m.mark_id for m in annotations if isinstance(m, ForeignDeletion)}
+            renamed = {m.mark_id: m.new_id for m in annotations if isinstance(m, ForeignRename)}
+            fresh: dict[str, str] = {}
+            for arrived in self._foreign_ids(ref.source_id, ref.source_page_index):
+                if arrived in deleted:
+                    continue
+                current = renamed.get(arrived, arrived)
+                if current in taken:
+                    current = fresh[arrived] = new_mark_id()
+                taken.add(current)
+            if fresh:
+                kept = tuple(m for m in annotations
+                             if not (isinstance(m, ForeignRename) and m.mark_id in fresh))
+                annotations = kept + tuple(ForeignRename(old, new) for old, new in fresh.items())
+            result.append(ref.with_annotations(annotations))
+        return result
+
     # Annotation edits match the target by **identity** first: descriptors are frozen value
     # objects, so two separately-built copies of "the same" mark compare equal, and identity is
     # what tells genuine duplicates apart (a paste clamped back onto its original, say).
@@ -1169,10 +1250,23 @@ class VirtualDocument:
 
     @staticmethod
     def _first_equal_index(annotations: tuple[PageEdit, ...], target: object) -> int:
+        """The first mark equal to ``target``, preferring one that also has its ID (M112).
+
+        A mark's ID is not part of its equality, so two marks with the same values compare equal
+        while having different IDs. Either is the same page, but only the one with ``target``'s ID
+        keeps the ID an agent may hold, so that one is taken when it is there.
+        """
+        from klarpdf.model.page_edits import mark_id
+
+        wanted = mark_id(target)
+        first = -1
         for i, annotation in enumerate(annotations):
             if annotation == target:
-                return i
-        return -1
+                if mark_id(annotation) == wanted:
+                    return i
+                if first < 0:
+                    first = i
+        return first
 
     def add_annotation(self, index: int, annotation: PageEdit) -> None:
         """Append an annotation descriptor to the page at ``index``."""
@@ -1180,12 +1274,21 @@ class VirtualDocument:
         self.ordered[index] = ref.with_annotations(ref.annotations + (annotation,))
         self.dirty = True
 
+    @staticmethod
+    def _same_marks(a: tuple[PageEdit, ...], b: tuple[PageEdit, ...]) -> bool:
+        """Equal values **and** equal IDs (M112). A mark's ID is not part of its equality, so a
+        change of ID alone would otherwise read as no change and be dropped."""
+        from klarpdf.model.page_edits import mark_id
+
+        return a == b and [mark_id(m) for m in a] == [mark_id(m) for m in b]
+
     def set_annotations(self, index: int, annotations: Iterable[PageEdit]) -> None:
         """Replace the page's whole annotation tuple — used by the z-order reorder (M59.8), where
         the *order* is the edit. Same contents in a new order still counts as dirty."""
         ref = self.ordered[index]
-        if tuple(annotations) != ref.annotations:
-            self.ordered[index] = ref.with_annotations(tuple(annotations))
+        new = tuple(annotations)
+        if not self._same_marks(new, ref.annotations):
+            self.ordered[index] = ref.with_annotations(new)
             self.dirty = True
 
     def remove_annotation(self, index: int, annotation: object) -> None:
@@ -1209,11 +1312,11 @@ class VirtualDocument:
         """
         ref = self.ordered[index]
         annotations = tuple(new if a is old else a for a in ref.annotations)
-        if annotations == ref.annotations:             # identity missed → fall back to value
+        if not any(a is old for a in ref.annotations):  # identity missed → fall back to value
             i = self._first_equal_index(ref.annotations, old)
             if i >= 0:
                 annotations = ref.annotations[:i] + (new,) + ref.annotations[i + 1:]
-        if annotations != ref.annotations:
+        if not self._same_marks(annotations, ref.annotations):
             self.ordered[index] = ref.with_annotations(annotations)
             self.dirty = True
 
@@ -1234,6 +1337,7 @@ class VirtualDocument:
         """
         self.sources = {}
         self._source_has_ours = {}  # new file's bytes → recompute whether our marks are baked in
+        self._source_foreign_ids = {}
         self._source_passwords = {}
         self._source_encryption = {}
         self._source_restrictions = {}

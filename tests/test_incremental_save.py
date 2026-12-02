@@ -38,7 +38,7 @@ import pytest
 from klarpdf.model import content_marks, foreign_annots, form_fields, page_edits
 from klarpdf.model.content_marks import ImageStamp, Stamp
 from klarpdf.model.edit_engine import GARBAGE_APPEND, PyMuPDFEngine, append_options
-from klarpdf.model.foreign_annots import ForeignDeletion, ForeignMove
+from klarpdf.model.foreign_annots import ForeignDeletion, ForeignMove, ForeignRename
 from klarpdf.model.form_fields import NewField
 from klarpdf.model.page_edits import (
     ADDITIVE_MARK_TYPES,
@@ -291,6 +291,7 @@ def test_a_redaction_is_never_appended(plain_pdf, tmp_path):
         ("image stamp", lambda v: v.add_annotation(0, ImageStamp((72, 60, 200, 80), b"png"))),
         ("foreign deletion", lambda v: v.add_annotation(0, ForeignDeletion("fp:x", "Highlight"))),
         ("foreign move", lambda v: v.add_annotation(0, ForeignMove("fp:x", 3.0, 4.0))),
+        ("foreign copy renamed", lambda v: v.add_annotation(0, ForeignRename("fp:x", "copy"))),
         ("new form field", lambda v: v.add_annotation(0, NewField((72, 60, 200, 80), "extra"))),
     ],
 )
@@ -334,7 +335,7 @@ def test_every_mark_the_model_can_hold_is_classified():
         "InkStroke": True, "Line": True, "Shape": True, "TextBox": True,
         # destructive, or a rewrite of something the page already had
         "Redaction": False, "Stamp": False, "ImageStamp": False,
-        "ForeignDeletion": False, "ForeignMove": False, "NewField": False,
+        "ForeignDeletion": False, "ForeignMove": False, "ForeignRename": False, "NewField": False,
         # read results, never stored on a PageRef — no classification to make
         "FormField": None, "ForeignAnnot": None,
     }

@@ -49,6 +49,8 @@ Form fields are not listed here — `get_form_fields` reports those.
 - `offset` (integer): where this reply starts in the full list, counted from 0.
 - `annotations` (array of objects): the marks, in page order, then each page's own order. Each one
   has:
+  - `id` (string): the mark's ID. It stays the same when the mark is edited, saved or moved. See
+    *`id`* below.
   - `page` (integer): the page, numbered from 1.
   - `type` (string): the kind of mark, such as `highlight`, `underline`, `strikeout`, or `text` for
     a sticky note.
@@ -98,6 +100,30 @@ Two flags separate the cases, and they differ in both directions:
 
 Form-field widgets are excluded; `get_form_fields` reports those properly, with values and states.
 Link rectangles are not annotations here either.
+
+## `id`
+
+Every mark has an ID, and it stays the same while the mark does. Editing a mark's colour or note,
+moving it in the app, saving the file and opening it again all keep it. So an ID read once can be
+used for several edits in a row, on the file each edit writes.
+
+* **A mark KlarPDF made** has an ID written into the file when it was saved. A copy made in
+  KlarPDF gets a new one: a pasted mark, and every mark on a duplicated, pasted or merged page,
+  including marks from other programs.
+* **A mark from another program** keeps the name that program gave it, such as
+  `4383abe1-a826-4d4c-8981-23cc2eede812` from Edge or Acrobat.
+* **A mark with no usable name** gets a code computed from its type, box, note, author, colours and
+  dates, such as `c-1f0e9a7b3c5d2e8f4a6b`. Reading it does not change the file, and every read gives
+  the same code. Two marks identical in all of these on one page end in `-1` and `-2`. If the mark
+  is later changed, the file that change writes keeps the code.
+
+When a highlight is joined with another of the same colour, the joined mark keeps the ID of the one
+that was on the page first. The other ID then matches no mark. An ID that matches no mark always
+means the mark is gone or was joined into another. It never means some other mark now has it.
+
+An ID is unique on its page. Two pages show the same ID only in a file that arrived that way:
+another program assembled it from copies of one page, or it holds identical marks with no name on
+two pages.
 
 ## Reading the whole document: `offset` and `more_available`
 

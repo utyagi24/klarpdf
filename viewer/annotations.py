@@ -56,7 +56,7 @@ from klarpdf.model.content_marks import (
     placed_at_origin,
     render_mark_document,
 )
-from klarpdf.model.foreign_annots import ForeignAnnot, ForeignDeletion, ForeignMove
+from klarpdf.model.foreign_annots import ForeignAnnot, ForeignDeletion, ForeignMove, ForeignRename
 from klarpdf.model.form_fields import NewField
 from klarpdf.model.page_edits import (
     TEXTBOX_PITCH,
@@ -934,8 +934,8 @@ class AnnotationOverlay:
         source, so an un-translated rect would leave the hit-test and the selection outline behind at
         the original position while the render showed the mark somewhere else.
 
-        The ``fingerprint`` deliberately stays the one the *source* page yields — it is the identity
-        every descriptor is keyed on, and it must not drift as the mark moves.
+        The ``id`` deliberately stays the one the *source* page yields — it is the identity every
+        descriptor is keyed on, and it must not drift as the mark moves.
         """
         from dataclasses import replace
 
@@ -944,13 +944,13 @@ class AnnotationOverlay:
         vdoc = self._view._vdoc
         ref = vdoc.ordered[page_index]
         page = vdoc.sources[ref.source_id][ref.source_page_index]
-        deleted = {a.fingerprint for a in ref.annotations if isinstance(a, ForeignDeletion)}
-        moved = {a.fingerprint: a for a in ref.annotations if isinstance(a, ForeignMove)}
+        deleted = {a.mark_id for a in ref.annotations if isinstance(a, ForeignDeletion)}
+        moved = {a.mark_id: a for a in ref.annotations if isinstance(a, ForeignMove)}
         live = []
         for annot in read_foreign_annotations(page):
-            if annot.fingerprint in deleted:
+            if annot.id in deleted:
                 continue
-            shift = moved.get(annot.fingerprint)
+            shift = moved.get(annot.id)
             if shift is None:
                 live.append(annot)
                 continue
@@ -1060,15 +1060,15 @@ class AnnotationOverlay:
         virtuals, so the app survived and the **context menu silently never appeared** for the rest
         of the session (M83.1). This is the only caller of this hit-test, and it *is* the menu.
 
-        The two records are skipped by name as well. That changes nothing when the code runs, since
-        ``rects_of`` answers ``()`` for them. It is there so the return type can say a hit is a mark
-        (M174).
+        The three records are skipped by name as well. That changes nothing when the code runs,
+        since ``rects_of`` answers ``()`` for them. It is there so the return type can say a hit is a
+        mark (M174).
         """
         page_index, local = self._view.page_and_local_at(scene_pt)
         if page_index is None or local is None:
             return None
         for annot in reversed(self._view._vdoc.ordered[page_index].annotations):
-            if isinstance(annot, (ForeignDeletion, ForeignMove)):
+            if isinstance(annot, (ForeignDeletion, ForeignMove, ForeignRename)):
                 continue
             # A pen stroke / line is hit by its actual geometry (not its box), so a loop drawn
             # around other marks no longer swallows every click inside it (M59.6 follow-up).
@@ -1285,7 +1285,8 @@ class AnnotationOverlay:
             # measures a box afresh, and that alone must not resize it, or move its text. The text
             # is stored verbatim — leading/trailing spaces and newlines are preserved.
             if raw != old.text or style != TextBoxStyle.from_textbox(old):
-                new = self._fitted(page_index, self._textbox(rect, raw, style, auto_width))
+                # Built afresh from the editor, so it takes the old box's ID (M112): an edit keeps it.
+                new = self._fitted(page_index, replace(self._textbox(rect, raw, style, auto_width), id=old.id))
                 self._replace(page_index, old, new, text="Edit text box")
                 return new
             return old

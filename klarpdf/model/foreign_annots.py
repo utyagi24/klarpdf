@@ -12,17 +12,14 @@ across R5: **delete** (M66), **move** (M67), and **adopt-on-edit** (M68).
 **Identity is the hard part, and it is why this is the keystone.** The obvious handle — the object's
 ``xref`` — is worthless to us: ``insert_pdf`` renumbers every object as it copies, so the xref a
 foreign annotation has in the *source* is not the one it has in the *output*, and a descriptor
-holding one would silently target the wrong annotation (or nothing) at materialise. Annotations also
-have no required unique key. So a foreign annotation is identified by a **fingerprint**:
+holding one would silently target the wrong annotation (or nothing) at materialise. So a foreign
+annotation is named by its **lasting ID** (M112, :mod:`model.mark_ids`): its own ``/NM`` name when
+that can be trusted, else a code computed from its type, box, note, author, colours and dates.
 
-* its ``/NM`` name when the writing tool set one (the PDF spec's own optional identifier), else
-* a hash of the things that do survive a copy: annotation **type**, **rect** (rounded, because a
-  round-trip through PDF floats is not bit-exact), and **contents**.
-
-The fallback is not guaranteed unique — two identical empty squares at the same spot fingerprint the
-same — so matching is deliberately **positional within a page**: the *n*-th annotation with a given
-fingerprint maps to the *n*-th in the output. Identical twins then resolve to themselves in order,
-which is the best available answer and never deletes the wrong *kind* of thing.
+Until M112 the identity was a "fingerprint" of type, box and note alone, with no colour. Two marks
+that differed only in colour got the same fingerprint and were told apart by their order on the
+page, so a delete aimed at the second deleted the first. The ID puts everything that tells marks
+apart into the code, and gives marks identical in all of it ``-1`` and ``-2`` by their order.
 
 **Zero fidelity risk.** A deletion removes an annotation; it never rewrites one. Every annotation not
 named by a :class:`ForeignDeletion` is copied through exactly as before, so this works for **every**
@@ -31,13 +28,13 @@ annotation type — including ones the model has no idea how to draw — and cos
 
 from __future__ import annotations
 
-import hashlib
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pymupdf as fitz
 
+from klarpdf.model.mark_ids import mark_id_of, page_mark_ids, write_mark_id
 from klarpdf.model.page_edits import KLARPDF_AUTHOR, AdditiveMark
 from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_CIRCLE,
@@ -45,60 +42,28 @@ from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_HIGHLIGHT,
     PDF_ANNOT_INK,
     PDF_ANNOT_LINE,
+    PDF_ANNOT_LINK,
+    PDF_ANNOT_POPUP,
     PDF_ANNOT_SQUARE,
     PDF_ANNOT_SQUIGGLY,
     PDF_ANNOT_STRIKE_OUT,
     PDF_ANNOT_UNDERLINE,
+    PDF_ANNOT_WIDGET,
 )
 
 if TYPE_CHECKING:  # named in annotations only: PageEdit is a name for the type checker alone
     from klarpdf.model.page_edits import PageEdit
     from klarpdf.model.tuples import Color
 
-# Rect rounding for the fallback fingerprint. Coordinates survive a copy but not bit-exactly (they
-# go out and back through PDF's decimal floats), so the hash must agree to within a hair. A tenth of
-# a point is far below anything a user could place by hand and far above the round-trip noise.
-_RECT_PRECISION = 1
-
-
-def _rect_key(rect: fitz.Rect) -> tuple[float, ...]:
-    return tuple(round(value, _RECT_PRECISION) for value in (rect.x0, rect.y0, rect.x1, rect.y1))
-
-
-def annot_name(annot: fitz.Annot) -> str:
-    """The annotation's ``/NM`` name, or ``""``.
-
-    Read from the object dictionary, **not** from ``annot.info``: PyMuPDF's ``info`` dict exposes a
-    ``"name"`` key that is always empty for this purpose (it reports the icon name for a few types,
-    never ``/NM``), so trusting it would silently disable the preferred identity path and send every
-    annotation down the hash fallback.
-    """
-    try:
-        kind, value = annot.parent.parent.xref_get_key(annot.xref, "NM")
-    except Exception:  # noqa: BLE001 — an /NM we cannot read is no /NM, and the hash identity takes over
-        return ""
-    return value.strip() if kind == "string" and value else ""
-
-
-def fingerprint(annot: fitz.Annot) -> str:
-    """A stable identity for a foreign annotation, surviving ``insert_pdf``'s renumbering.
-
-    Prefers the annotation's own ``/NM`` name; falls back to a hash of type + rect + contents. See
-    the module docstring for why the xref cannot be used.
-    """
-    name = annot_name(annot)
-    if name:
-        return f"nm:{name}"
-    info = annot.info or {}
-    payload = repr((annot.type[0], _rect_key(annot.rect), info.get("content", "")))
-    return "fp:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()[:32]
+# The annotations `page.annots()` leaves out: they are not marks.
+_NOT_MARKS = frozenset({PDF_ANNOT_LINK, PDF_ANNOT_POPUP, PDF_ANNOT_WIDGET})
 
 
 def is_foreign(annot: fitz.Annot) -> bool:
     """True for an annotation KlarPDF did not write.
 
     Our own marks are matched by author tag and round-trip into editable descriptors (M31), so they
-    are emphatically *not* foreign — they already have a better handle than a fingerprint.
+    are emphatically *not* foreign: the model holds them, ID and all.
     """
     return (annot.info or {}).get("title") != KLARPDF_AUTHOR
 
@@ -112,7 +77,7 @@ class ForeignAnnot:
     that a verb produces.
     """
 
-    fingerprint: str
+    id: str                                      # its lasting ID (M112, `model.mark_ids`)
     kind: int                                    # a PDF_ANNOT_* value
     kind_name: str
     rect: tuple[float, float, float, float]
@@ -134,11 +99,11 @@ class ForeignDeletion:
     """A foreign annotation marked for removal at materialise (M66).
 
     Rides the ``PageRef`` like every other page edit, so it snapshots for undo/redo and follows its
-    page through a reorder. Holds only the fingerprint — nothing about the annotation's content — so
+    page through a reorder. Holds only the mark's ID — nothing about the annotation's content — so
     it stays a small frozen value.
     """
 
-    fingerprint: str
+    mark_id: str
     label: str = ""          # what the UI called it, for a readable undo entry
 
 
@@ -150,16 +115,37 @@ class ForeignMove:
     this codebase uses); the conversion to PDF's y-up array values happens at apply time.
 
     Moves for one annotation **combine rather than stack**: dragging a mark twice replaces its
-    descriptor with the summed delta. That matters for more than tidiness — a hash fingerprint is
-    computed from the annotation's *rect*, so a second descriptor keyed on the moved position would
-    no longer match the annotation as it arrives at materialise. One descriptor per mark, always
-    holding the original fingerprint, keeps identity stable.
+    descriptor with the summed delta. That matters for more than tidiness — a computed ID is made
+    from the annotation's *box*, so a second descriptor keyed on the moved position would no longer
+    match the annotation as it arrives at materialise. One descriptor per mark, always holding the
+    ID the page arrived with, keeps identity stable. The save then writes that ID into the moved
+    mark (M112), so it keeps the ID after the move as well.
     """
 
-    fingerprint: str
+    mark_id: str
     dx: float
     dy: float
     label: str = ""
+
+
+@dataclass(frozen=True)
+class ForeignRename:
+    """A copy of another program's mark, given an ID of its own (M112).
+
+    Duplicating or pasting a page copies the marks on it, and a copy of another program's mark
+    arrives with the original's name. Two marks would then share one ID, and an ID must name one
+    mark. Our own marks are copied as descriptors and simply get a new ID
+    (:func:`~model.page_edits.with_new_ids`), but another program's mark stays in its source page
+    until the save copies it. So the page carries this record instead, and the save writes
+    ``new_id`` into the copy (:func:`apply_foreign_edits`). The original keeps its name.
+
+    Keyed, like the deletion and the move, on the ID the mark has on its source page. The app's
+    other records for the copy keep using that ID, since they only need to find the mark on the
+    page; ``new_id`` is the name the mark is saved with, and what an agent reads afterwards.
+    """
+
+    mark_id: str
+    new_id: str
 
 
 # ---- what may be dragged (M82) --------------------------------------------------
@@ -240,6 +226,7 @@ def _translate_annot(annot: fitz.Annot, dx: float, dy: float) -> None:
 
 def read_foreign_annotations(page: fitz.Page) -> tuple[ForeignAnnot, ...]:
     """Every foreign annotation on ``page``, in the page's annotation order."""
+    ids = page_mark_ids(page)
     found = []
     for annot in page.annots():
         if not is_foreign(annot):
@@ -248,7 +235,7 @@ def read_foreign_annotations(page: fitz.Page) -> tuple[ForeignAnnot, ...]:
         rect = annot.rect
         found.append(
             ForeignAnnot(
-                fingerprint=fingerprint(annot),
+                id=ids[annot.xref],
                 kind=annot.type[0],
                 kind_name=annot.type[1] or "Annotation",
                 rect=(rect.x0, rect.y0, rect.x1, rect.y1),
@@ -433,20 +420,57 @@ def adopt_annotation(annot: fitz.Annot) -> AdditiveMark | None:
 
     Uses :func:`model.page_edits.parse_annotation` — the *same* parser the round-trip path uses on
     our own marks — so an adopted annotation and one we drew ourselves cannot drift apart.
+
+    The descriptor keeps the mark's ID (M112): its own name, or the code computed for it. The save
+    writes it into the mark it draws, so an agent that read the ID before the adoption can still
+    use it after.
     """
     if not is_adoptable(annot):
         return None
     from klarpdf.model.page_edits import parse_annotation
 
-    return parse_annotation(annot)
+    return parse_annotation(annot, mark_id_of(annot))
 
 
-def find_annotation(page: fitz.Page, target_fingerprint: str) -> fitz.Annot | None:
-    """The foreign annotation on ``page`` matching ``target_fingerprint`` (the first), else None."""
+def find_annotation(page: fitz.Page, mark_id: str) -> fitz.Annot | None:
+    """The foreign annotation on ``page`` whose ID is ``mark_id``, else None."""
+    ids = page_mark_ids(page)
     for annot in page.annots():
-        if is_foreign(annot) and fingerprint(annot) == target_fingerprint:
+        if is_foreign(annot) and ids[annot.xref] == mark_id:
             return annot
     return None
+
+
+def own_foreign_copies(doc: fitz.Document, page_index: int) -> None:
+    """Give the page at ``page_index`` its own copy of each mark another program left on it (#498).
+
+    When a save rebuilds the file and one source page appears twice, as after Duplicate Pages, the
+    two output pages point at the **same** annotation objects (measured: both ``/Annots`` arrays
+    hold one xref). A deletion still works on one page alone, since it only takes the mark out of
+    that page's list. But a move or a new ID writes into the object itself, so it changed the mark
+    on both pages. This copies each such object for this page and points the page's list at the
+    copy. The drawing and the pop-up window stay shared, since nothing here writes to them.
+
+    PyMuPDF keeps its own list of a page's marks, so the page is reloaded after the swap. It refuses
+    while anything else holds the page, and every ``Annot`` does, so the marks are read here by
+    object number and author rather than as ``Annot`` objects.
+    """
+    page = doc[page_index]
+    listed = page.annot_xrefs()
+    swapped: dict[int, int] = {}
+    for xref, kind, _name in listed:
+        # The kinds `page.annots()` returns, and of those, the ones another program wrote.
+        if kind in _NOT_MARKS or doc.xref_get_key(xref, "T") == ("string", KLARPDF_AUTHOR):
+            continue
+        copy = doc.get_new_xref()
+        doc.update_object(copy, doc.xref_object(xref))
+        doc.xref_set_key(copy, "P", f"{page.xref} 0 R")
+        swapped[xref] = copy
+    if not swapped:
+        return
+    refs = [swapped.get(xref, xref) for xref, *_ in listed]
+    doc.xref_set_key(page.xref, "Annots", "[" + " ".join(f"{xref} 0 R" for xref in refs) + "]")
+    doc.reload_page(page)
 
 
 def apply_foreign_edits(page: fitz.Page, annotations: tuple[PageEdit, ...]) -> tuple[int, int]:
@@ -454,43 +478,51 @@ def apply_foreign_edits(page: fitz.Page, annotations: tuple[PageEdit, ...]) -> t
 
     Runs on the **materialised output page**, never a shared source.
 
-    **Fingerprints are resolved once, up front**, before anything is applied — a hash fingerprint is
-    computed from the annotation's rect, so moving an annotation changes its fingerprint, and
-    matching descriptor-by-descriptor as we went would make a move invalidate every later descriptor
-    aimed at the same mark. Resolving first means every descriptor is matched against the page as it
-    arrived.
+    **IDs are resolved once, up front**, before anything is applied — a computed ID is made from the
+    annotation's box, so moving an annotation changes it, and matching descriptor-by-descriptor as
+    we went would make a move invalidate every later descriptor aimed at the same mark. Resolving
+    first means every descriptor is matched against the page as it arrived. Our own marks have been
+    stripped from the page by now, and that cannot change a foreign mark's ID: a computed code
+    holds the author, so ours never count as its twins, and no name of ours is a name of theirs.
 
-    Matching is positional within the page: the *n*-th annotation with a fingerprint satisfies the
-    *n*-th descriptor carrying it, so identical twins resolve to themselves in order rather than one
-    descriptor claiming both.
+    A moved mark gets its ID written into it (M112). Its box has changed, and the box is part of a
+    computed ID, so without this the next read would give it a different one. A copied mark gets
+    the new ID its :class:`ForeignRename` gives it, moved or not.
 
     A descriptor whose target is not found is silently a no-op — the annotation may have been
     removed by an earlier redaction pass, or the page may have arrived from another document by
     drag/paste. Failing the save over a missing annotation would be much worse.
     """
-    deletions: dict[str, int] = {}
-    moves: dict[str, list[ForeignMove]] = {}
+    deletions = {mark.mark_id for mark in annotations if isinstance(mark, ForeignDeletion)}
+    renames = {mark.mark_id: mark.new_id for mark in annotations if isinstance(mark, ForeignRename)}
+    moves: dict[str, tuple[float, float]] = {}
     for mark in annotations:
-        if isinstance(mark, ForeignDeletion):
-            deletions[mark.fingerprint] = deletions.get(mark.fingerprint, 0) + 1
-        elif isinstance(mark, ForeignMove):
-            moves.setdefault(mark.fingerprint, []).append(mark)
-    if not deletions and not moves:
+        if isinstance(mark, ForeignMove):
+            dx, dy = moves.get(mark.mark_id, (0.0, 0.0))
+            moves[mark.mark_id] = (dx + mark.dx, dy + mark.dy)
+    if not deletions and not moves and not renames:
         return (0, 0)
 
-    resolved = [(annot, fingerprint(annot)) for annot in page.annots() if is_foreign(annot)]
-    to_delete, to_move = [], []
-    for annot, key in resolved:
+    ids = page_mark_ids(page)
+    to_delete, to_move, to_name = [], [], []
+    for annot in page.annots():
+        if not is_foreign(annot):
+            continue
+        mark_id = ids[annot.xref]
         # Deletion wins over a move for the same mark: dragging something and then deleting it
         # should delete it, and a deleted annotation has no position worth computing.
-        if deletions.get(key):
-            deletions[key] -= 1
+        if mark_id in deletions:
             to_delete.append(annot)
-        elif moves.get(key):
-            to_move.append((annot, moves[key].pop(0)))
+            continue
+        if mark_id in moves:
+            to_move.append((annot, mark_id))
+        if mark_id in moves or mark_id in renames:
+            to_name.append((annot, renames.get(mark_id, mark_id)))
 
-    for annot, mark in to_move:
-        _translate_annot(annot, mark.dx, mark.dy)
+    for annot, mark_id in to_move:
+        _translate_annot(annot, *moves[mark_id])
+    for annot, saved_id in to_name:
+        write_mark_id(annot, saved_id)
     for annot in to_delete:
         page.delete_annot(annot)
     return (len(to_delete), len(to_move))

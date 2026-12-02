@@ -237,6 +237,12 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   `doc.metadata["encryption"]`. Two of these can be repaired afterwards and were (the outline M33,
   the metadata stores M53); the structure tree cannot, which is why the save now avoids the graft
   entirely when no page has moved.
+- **`insert_pdf` of one page twice shares its annotations.** When a save rebuilds the file and a
+  source page appears twice (Duplicate Pages, a file merged with itself), both output pages point
+  at the same annotation objects. Taking a mark out of one page's list is safe. Writing into the
+  object changes the mark on both pages: a move did (#498). `own_foreign_copies` in
+  `klarpdf/model/foreign_annots.py` gives the later pages their own copies first. It runs before
+  anything else loads the page, because `reload_page` refuses while something still holds it.
 - **`tobytes()` writes the copy *decrypted* unless told otherwise**, and `Document.is_encrypted` is
   False for a file that opened without a password — so an owner-password-restricted document reads
   as "not encrypted" and silently saves that way. Ask `doc.metadata["encryption"]` (or
@@ -281,6 +287,13 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   suppress it. Check the new name with the dead-code test too. vulture matches names only, so a
   name another class already uses counts as used, and the first new name for `style()` hid an
   unused method that way (`PLAN.md` §M173).
+- **A mark's `id` is not part of its equality** (M112). Two marks with the same values compare
+  equal even when their IDs differ, so undo and the value fallbacks work as they did. A check that
+  decides whether something changed, or whether the file already holds a mark, must compare IDs
+  too, with `mark_id()` in `klarpdf/model/page_edits.py`. Five places in `VirtualDocument` do.
+  Without it, `set_annotations` dropped a change of ID alone. A copy of a mark needs a new ID:
+  `with_new_ids`. PyMuPDF names every new annotation by its place on the page (`fitz-A0`), and
+  those names change at every save, so `klarpdf/model/mark_ids.py` never uses them.
 - **An annotation crashes once its page is gone.** `doc[0].first_annot` lets the page be collected,
   and an annotation only holds a weak reference to it. Then `.rect` is a Windows access violation
   that takes down the whole test run, and `.parent` is a `ReferenceError`. Keep the page in a

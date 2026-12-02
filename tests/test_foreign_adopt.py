@@ -344,7 +344,7 @@ def test_the_degrade_warning_gates_the_adoption(win, monkeypatch, tmp_path):
     """Declining the warning must leave the annotation completely untouched."""
     ref = win.vdoc.ordered[0]
     source = win.vdoc.sources[ref.source_id][ref.source_page_index]
-    annot = find_annotation(source, _square(win).fingerprint)
+    annot = find_annotation(source, _square(win).id)
     source.parent.xref_set_key(annot.xref, "RC", fitz.get_pdf_str("<body>rich</body>"))
 
     monkeypatch.setattr(MainWindow, "_confirm_degrade", lambda self, mark, lost: False)
@@ -356,7 +356,7 @@ def test_the_degrade_warning_gates_the_adoption(win, monkeypatch, tmp_path):
 def test_accepting_the_degrade_warning_adopts(win, monkeypatch):
     ref = win.vdoc.ordered[0]
     source = win.vdoc.sources[ref.source_id][ref.source_page_index]
-    annot = find_annotation(source, _square(win).fingerprint)
+    annot = find_annotation(source, _square(win).id)
     source.parent.xref_set_key(annot.xref, "RC", fitz.get_pdf_str("<body>rich</body>"))
 
     captured = {}

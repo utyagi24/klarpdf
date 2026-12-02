@@ -2,14 +2,14 @@
 
 The R5 keystone. Until now a PDF's *existing* annotations were untouchable scenery: copied through
 by ``insert_pdf(annots=True)`` and otherwise ignored, because only KlarPDF-authored marks round-trip
-into the editable model. This adds the shared machinery to reach them — enumerate, fingerprint,
+into the editable model. This adds the shared machinery to reach them — enumerate, name,
 hit-test — and its first verb, **delete**.
 
 The claims under test:
 
 * **identity survives the copy** — an annotation's ``xref`` is renumbered by ``insert_pdf``, so
-  matching is by ``/NM`` or a hash of type + rect + contents, and identical twins resolve
-  positionally rather than both dying to one descriptor;
+  matching is by its lasting ID (M112): its ``/NM``, or a code computed from what the file says
+  about it, with identical twins numbered by their order on the page;
 * **zero fidelity risk** — deleting one annotation leaves every other one *byte-identical*, for
   every annotation type, including ones the model cannot draw;
 * **it is an ordinary page edit** — undoable, riding the PageRef, destroying nothing in the source.
@@ -24,12 +24,11 @@ from app import PdfApp
 from klarpdf.model.edit_engine import PyMuPDFEngine
 from klarpdf.model.foreign_annots import (
     ForeignDeletion,
-    annot_name,
     apply_foreign_edits,
-    fingerprint,
     is_foreign,
     read_foreign_annotations,
 )
+from klarpdf.model.mark_ids import annot_name, mark_id_of
 from klarpdf.model.page_edits import KLARPDF_AUTHOR, Highlight
 from klarpdf.model.virtual_document import VirtualDocument
 from main_window import MainWindow
@@ -37,11 +36,12 @@ from store.settings import Settings
 
 
 def _clear_nm(page) -> None:
-    """Strip every annotation's ``/NM``, to exercise the **hash fallback** deliberately.
+    """Strip every annotation's ``/NM``, to exercise the **computed code** deliberately.
 
     PyMuPDF stamps an auto-generated ``/NM`` ("fitz-A0", …) on annotations it creates, so a fixture
-    built with it would only ever test the preferred name path and leave the fallback — the one that
-    has to cope with float noise and identical twins — completely unexercised.
+    built with it would only ever test the name path and leave the computed code — the one that
+    has to cope with float noise and identical twins — completely unexercised. (M112 counts a
+    position name as no name, so this now matters less, but it keeps the fixtures honest.)
     """
     for annot in page.annots():
         page.parent.xref_set_key(annot.xref, "NM", "null")
@@ -111,8 +111,8 @@ def test_reads_every_foreign_annotation(vdoc):
 
 
 def test_our_own_marks_are_not_foreign(vdoc, tmp_path):
-    """A KlarPDF highlight round-trips into the editable model and already has a better handle than
-    a fingerprint — it must never show up as foreign, or it would be deletable twice over."""
+    """A KlarPDF highlight round-trips into the editable model, which holds it — it must never show
+    up as foreign, or it would be deletable twice over."""
     vdoc.add_annotation(0, Highlight(((60, 90, 140, 105),)))
     saved = fitz.open(_materialize(vdoc, tmp_path))
     try:
@@ -129,29 +129,29 @@ def test_label_names_the_type_and_author(vdoc):
     assert found[1].label == "Text by Bob"
 
 
-# ---- fingerprint identity -------------------------------------------------------
+# ---- identity -----------------------------------------------------------------
 
 
-def test_fingerprint_survives_a_materialise(vdoc, tmp_path):
-    """The whole reason fingerprints exist: ``insert_pdf`` renumbers every xref, so identity must
+def test_the_id_survives_a_materialise(vdoc, tmp_path):
+    """The whole reason the IDs exist: ``insert_pdf`` renumbers every xref, so identity must
     come from something that survives the copy."""
     before = read_foreign_annotations(_source_page(vdoc))
     saved = fitz.open(_materialize(vdoc, tmp_path))
     try:
         after = read_foreign_annotations(saved[0])
-        assert [a.fingerprint for a in after] == [a.fingerprint for a in before]
+        assert [a.id for a in after] == [a.id for a in before]
     finally:
         saved.close()
 
 
 def test_xrefs_really_do_change_when_the_document_is_rebuilt(vdoc, tmp_path):
-    """Pins the premise. If xrefs ever did survive *every* route, the fingerprint machinery would be
+    """Pins the premise. If xrefs ever did survive *every* route, the ID machinery would be
     unnecessary — and this test is what would tell us.
 
     It used to assert this of any save, which was true while every save sanitised its content
     streams and renumbered on the way through. M114 stopped doing that on the copy route, so the
     premise is now **route-dependent**: the graft assembles a new document and renumbers, which is
-    what fingerprints exist for; a plain save no longer does (pinned below). Narrowing the claim to
+    what the IDs exist for; a plain save no longer does (pinned below). Narrowing the claim to
     where it holds is the point — the machinery is still required, and this still proves it.
     """
     vdoc.ordered = vdoc.ordered + [vdoc.ordered[0]]     # a duplicated page — now a graft
@@ -193,14 +193,14 @@ def test_nm_name_is_preferred_when_present(tmp_path):
     reopened = fitz.open(path)
     try:
         found = read_foreign_annotations(reopened[0])
-        assert found[0].fingerprint == "nm:acrobat-comment-7"
+        assert found[0].id == "acrobat-comment-7"
     finally:
         reopened.close()
 
 
 def test_pymupdf_info_does_not_expose_the_name(tmp_path):
     """Pins the trap: ``annot.info["name"]`` is empty even when ``/NM`` is set, so reading identity
-    from it would silently send every annotation down the hash fallback."""
+    from it would silently send every annotation down the computed code."""
     doc = fitz.open()
     page = doc.new_page()
     try:
@@ -212,13 +212,13 @@ def test_pymupdf_info_does_not_expose_the_name(tmp_path):
         doc.close()
 
 
-def test_different_annotations_fingerprint_differently(vdoc):
-    prints = {a.fingerprint for a in read_foreign_annotations(_source_page(vdoc))}
+def test_different_annotations_get_different_ids(vdoc):
+    prints = {a.id for a in read_foreign_annotations(_source_page(vdoc))}
     assert len(prints) == 3
 
 
-def test_the_hash_fallback_is_used_when_there_is_no_name(tmp_path):
-    """Not every writer sets ``/NM``, so the fallback has to work on its own."""
+def test_the_computed_code_is_used_when_there_is_no_name(tmp_path):
+    """Not every writer sets ``/NM``, so the computed code has to work on its own."""
     path = str(tmp_path / "anon.pdf")
     doc = fitz.open()
     page = doc.new_page()
@@ -231,15 +231,15 @@ def test_the_hash_fallback_is_used_when_there_is_no_name(tmp_path):
     reopened = fitz.open(path)
     try:
         found = read_foreign_annotations(reopened[0])
-        assert all(a.fingerprint.startswith("fp:") for a in found)
-        assert len({a.fingerprint for a in found}) == 2
+        assert all(a.id.startswith("c-") for a in found)
+        assert len({a.id for a in found}) == 2
     finally:
         reopened.close()
 
 
-def test_fingerprint_tolerates_float_noise(tmp_path):
+def test_the_computed_code_tolerates_float_noise(tmp_path):
     """Coordinates go out and back through PDF decimals, so the hash rounds — an exact match would
-    make a fingerprint fail on the very round-trip it exists to survive. (Names cleared, or this
+    make a code fail on the very round-trip it exists to survive. (Names cleared, or this
     would compare two auto-assigned ``/NM``s and prove nothing about the hash.)"""
     doc_a = fitz.open()
     page_a = doc_a.new_page()
@@ -253,8 +253,8 @@ def test_fingerprint_tolerates_float_noise(tmp_path):
     try:
         a = next(iter(page_a.annots()))
         b = next(iter(page_b.annots()))
-        assert fingerprint(a) == fingerprint(b)
-        assert fingerprint(a).startswith("fp:")
+        assert mark_id_of(a) == mark_id_of(b)
+        assert mark_id_of(a).startswith("c-")
     finally:
         doc_a.close()
         doc_b.close()
@@ -265,7 +265,7 @@ def test_fingerprint_tolerates_float_noise(tmp_path):
 
 def test_delete_removes_exactly_that_annotation(vdoc, tmp_path):
     target = read_foreign_annotations(_source_page(vdoc))[1]      # the sticky note
-    vdoc.add_annotation(0, ForeignDeletion(target.fingerprint, target.label))
+    vdoc.add_annotation(0, ForeignDeletion(target.id, target.label))
     saved = fitz.open(_materialize(vdoc, tmp_path))
     try:
         remaining = read_foreign_annotations(saved[0])
@@ -279,7 +279,7 @@ def test_any_annotation_type_can_be_deleted(vdoc, tmp_path, index):
     """Works for **every** type because a deletion removes rather than rewrites — the model never
     has to understand what it is looking at."""
     found = read_foreign_annotations(_source_page(vdoc))
-    vdoc.add_annotation(0, ForeignDeletion(found[index].fingerprint))
+    vdoc.add_annotation(0, ForeignDeletion(found[index].id))
     saved = fitz.open(_materialize(vdoc, tmp_path, f"out{index}.pdf"))
     try:
         assert len(read_foreign_annotations(saved[0])) == 2
@@ -311,7 +311,7 @@ def test_remaining_annotations_are_byte_identical(vdoc, tmp_path):
                 stream = b""
                 if ap[0] == "xref":
                     stream = doc.xref_stream(int(ap[1].split()[0]))
-                out[fingerprint(annot)] = (
+                out[mark_id_of(annot)] = (
                     annot.type[0], tuple(annot.rect), info.get("content", ""), normalised, stream,
                 )
             return out
@@ -320,18 +320,18 @@ def test_remaining_annotations_are_byte_identical(vdoc, tmp_path):
 
     untouched = annot_objects(_materialize(vdoc, tmp_path, "before.pdf"))
     target = read_foreign_annotations(_source_page(vdoc))[1]
-    vdoc.add_annotation(0, ForeignDeletion(target.fingerprint))
+    vdoc.add_annotation(0, ForeignDeletion(target.id))
     after = annot_objects(_materialize(vdoc, tmp_path, "after.pdf"))
 
-    assert set(untouched) - set(after) == {target.fingerprint}
+    assert set(untouched) - set(after) == {target.id}
     for key, value in after.items():
         assert value == untouched[key], f"{key} was perturbed by an unrelated deletion"
 
 
 def test_deleting_two_leaves_the_third(vdoc, tmp_path):
     found = read_foreign_annotations(_source_page(vdoc))
-    vdoc.add_annotation(0, ForeignDeletion(found[0].fingerprint))
-    vdoc.add_annotation(0, ForeignDeletion(found[2].fingerprint))
+    vdoc.add_annotation(0, ForeignDeletion(found[0].id))
+    vdoc.add_annotation(0, ForeignDeletion(found[2].id))
     saved = fitz.open(_materialize(vdoc, tmp_path))
     try:
         assert [a.kind_name for a in read_foreign_annotations(saved[0])] == ["Text"]
@@ -340,8 +340,9 @@ def test_deleting_two_leaves_the_third(vdoc, tmp_path):
 
 
 def test_identical_twins_resolve_positionally(tmp_path):
-    """Two identical annotations fingerprint the same, so one deletion must remove **one** of
-    them — not both, and not neither."""
+    """Two identical annotations get the same code, so they are told apart by their order on the
+    page (M112): ``-1`` and ``-2``. One deletion must remove **one** of them — not both, and not
+    neither."""
     path = str(tmp_path / "twins.pdf")
     doc = fitz.open()
     page = doc.new_page()
@@ -354,8 +355,9 @@ def test_identical_twins_resolve_positionally(tmp_path):
     vdoc = VirtualDocument.from_path(path)
     try:
         found = read_foreign_annotations(_source_page(vdoc))
-        assert found[0].fingerprint == found[1].fingerprint     # the premise
-        vdoc.add_annotation(0, ForeignDeletion(found[0].fingerprint))
+        assert found[0].id[:-2] == found[1].id[:-2]                       # the premise: one code
+        assert (found[0].id[-2:], found[1].id[-2:]) == ("-1", "-2")      # told apart by order
+        vdoc.add_annotation(0, ForeignDeletion(found[0].id))
         saved = fitz.open(_materialize(vdoc, tmp_path))
         try:
             assert len(read_foreign_annotations(saved[0])) == 1
@@ -368,7 +370,7 @@ def test_identical_twins_resolve_positionally(tmp_path):
 def test_a_deletion_with_no_target_is_a_no_op(vdoc, tmp_path):
     """The page may have arrived from another document by drag/paste, or an earlier redaction may
     have consumed the annotation. Failing the save over that would be far worse."""
-    vdoc.add_annotation(0, ForeignDeletion("fp:nothing-matches-this"))
+    vdoc.add_annotation(0, ForeignDeletion("c-nothing-matches-this"))
     saved = fitz.open(_materialize(vdoc, tmp_path))
     try:
         assert len(read_foreign_annotations(saved[0])) == 3
@@ -382,7 +384,7 @@ def test_a_deletion_applied_twice_deletes_once(vdoc):
     try:
         _add_foreign(page, "square", (10, 10, 60, 40), contents="x")
         found = read_foreign_annotations(page)
-        deletion = (ForeignDeletion(found[0].fingerprint),)
+        deletion = (ForeignDeletion(found[0].id),)
         assert apply_foreign_edits(page, deletion) == (1, 0)
         assert apply_foreign_edits(page, deletion) == (0, 0)
     finally:
@@ -393,14 +395,14 @@ def test_deletion_never_touches_the_shared_source(vdoc, tmp_path):
     """Sources are shared across windows and must stay read-only — the deletion happens on the
     materialised copy, which is what makes undo a pure model operation."""
     target = read_foreign_annotations(_source_page(vdoc))[0]
-    vdoc.add_annotation(0, ForeignDeletion(target.fingerprint))
+    vdoc.add_annotation(0, ForeignDeletion(target.id))
     _materialize(vdoc, tmp_path)
     assert len(read_foreign_annotations(_source_page(vdoc))) == 3
 
 
 def test_deletion_rides_the_pageref_through_a_reorder(vdoc):
     target = read_foreign_annotations(_source_page(vdoc))[0]
-    mark = ForeignDeletion(target.fingerprint)
+    mark = ForeignDeletion(target.id)
     vdoc.add_annotation(0, mark)
     vdoc.move_pages([0], 2)
     assert vdoc.page_annotations(1) == (mark,)

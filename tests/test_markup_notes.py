@@ -386,9 +386,10 @@ def test_an_adopted_comment_round_trips_as_our_own_note(text_pdf, tmp_path):
     source = v.sources[ref.source_id][ref.source_page_index]
     (foreign,) = list(source.annots())
     adopted = adopt_annotation(foreign)
-    from klarpdf.model.foreign_annots import ForeignDeletion, fingerprint
+    from klarpdf.model.foreign_annots import ForeignDeletion
+    from klarpdf.model.mark_ids import mark_id_of
 
-    v.add_annotation(0, ForeignDeletion(fingerprint(foreign), "Highlight"))
+    v.add_annotation(0, ForeignDeletion(mark_id_of(foreign), "Highlight"))
     v.add_annotation(0, adopted)
     out = _materialize(v, tmp_path, "adopted.pdf")
     v.close()
