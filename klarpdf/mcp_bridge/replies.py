@@ -390,7 +390,6 @@ class EditAnnotationsReply(TypedDict):
     deleted: list[str]
     adopted: list[str]
     losses: list[Loss]
-    annotations: list[AnnotationEntry]
     warnings: NotRequired[list[str]]
 
 

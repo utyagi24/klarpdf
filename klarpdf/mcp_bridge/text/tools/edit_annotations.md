@@ -56,29 +56,6 @@ If any edit is refused, no file is written.
   - `id` (string): the mark's ID.
   - `lost` (array of strings): what it lost, in plain words. See *What a mark from another program
     can lose* below.
-- `annotations` (array of objects): every mark this call named and did not delete, read back from
-  the written file, in page order. Each one is in `get_annotations`' form. See
-  `klarpdf://docs/get_annotations` for what each field means.
-  - `id` (string): the mark's ID, the same as before the call.
-  - `page` (integer): the page, numbered from 1.
-  - `type` (string): the kind of mark, such as `highlight`.
-  - `boxes` (array of arrays of numbers): one rectangle for each line the mark covers,
-    `[x0, y0, x1, y1]` in unrotated page points from the top-left.
-  - `snippet` (string): the text the boxes cover, cut to a window for reading.
-  - `text_length` (integer): the full length of that text, in characters.
-  - `color` (array of numbers or null): the colour as stored, or `null` when the mark has none.
-  - `color_name` (string or null): the nearest palette name, or `null` when none is close. It is
-    advisory.
-  - `color_exact` (boolean): `true` only when the colour is one of the app's current swatches.
-  - `note` (string): the note on the mark, or an empty string.
-  - `author` (string): who wrote the mark, as the file records it. After an adoption it is
-    KlarPDF's.
-  - `mine` (boolean): `true` when KlarPDF wrote the mark. Every adopted mark has `true`.
-  - `editable` (boolean): `true` when the mark opens as an editable mark in the app.
-  - `note_truncated` (boolean, sometimes): `true` when `note` was cut because it alone was too long
-    for a reply. Only then.
-  - `note_length` (integer, sometimes): the full length of the note, in characters. Only when
-    `note_truncated` is `true`.
 - `warnings` (array of strings, sometimes): there when the document's permissions ask readers not to
   annotate it. That request is advisory and the edits were made; tell the user before the file is
   shared.
@@ -157,6 +134,15 @@ was a highlight joined into another one by `annotate`. An ID never comes to name
 One ID can be on two pages, in a file another program assembled from copies of one page. Then the
 edit is refused and the error lists the pages. Add `page` to say which. Two edits may name the same
 ID only when each names a different page.
+
+## Seeing the result
+
+The reply does not send the changed marks back, because they are what the edits asked for. What an
+edit cannot predict has its own fields: `adopted` and `losses`. To show the user the marks, read
+`out` with `get_annotations`.
+
+Before it replies, the tool reads the written file and checks that every changed mark is there
+under its ID. If one is not, the file is removed and the call fails.
 
 ## All or nothing
 

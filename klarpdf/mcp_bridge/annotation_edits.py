@@ -69,7 +69,7 @@ from klarpdf.model.page_edits import (
 )
 
 if TYPE_CHECKING:  # named in annotations only
-    from klarpdf.mcp_bridge.replies import AnnotationEntry, EditAnnotationsReply, Loss
+    from klarpdf.mcp_bridge.replies import EditAnnotationsReply, Loss
     from klarpdf.model.page_edits import AdditiveMark
     from klarpdf.model.tuples import Color
     from klarpdf.model.virtual_document import VirtualDocument
@@ -354,10 +354,14 @@ def edit_annotations(
 ) -> EditAnnotationsReply:
     """Make ``edits`` to the marks of ``path`` and write the result to ``out``.
 
-    The reply's ``annotations`` are the changed marks read back from the written file, as
-    ``annotate``'s are, so it shows what the file holds rather than what was asked. Each changed mark
-    must be there under its ID: that is the promise an agent relies on when it edits the same mark
-    again in a later call. If one is missing, the file is removed and the call fails.
+    The written file is read back, and each changed mark must be there under its ID: that is the
+    promise an agent relies on when it edits the same mark again in a later call. If one is missing,
+    the file is removed and the call fails.
+
+    The marks themselves are not sent back (owner, 2026-12-02). ``annotate`` sends them because a
+    merge can change what it laid down; here the result is what the caller asked for, and what it
+    cannot predict has its own fields, ``adopted`` and ``losses``. A caller that wants to show the
+    marks calls ``get_annotations``.
     """
     target = _resolve_out(out, sources=[path], overwrite=overwrite)
     with open_document(path, password) as vdoc:
@@ -365,13 +369,11 @@ def edit_annotations(
         permission_warning = _permission_warning(vdoc)
         _write(vdoc, target)
         page_count = vdoc.page_count
-    changed: list[AnnotationEntry] = []
     if outcome.changed:
         wanted = {(index0 + 1, mark_id) for index0, mark_id in outcome.changed}
         pages = sorted({page for page, _ in wanted})
         listed = get_annotations(target, pages, password=password, max_annotations=_NO_CAP, max_chars=_NO_CAP)
-        changed = [mark for mark in listed["annotations"] if (mark["page"], mark["id"]) in wanted]
-        missing = wanted - {(mark["page"], mark["id"]) for mark in changed}
+        missing = wanted - {(mark["page"], mark["id"]) for mark in listed["annotations"]}
         if missing:
             os.remove(target)
             raise RuntimeError(
@@ -387,7 +389,6 @@ def edit_annotations(
         "deleted": outcome.deleted,
         "adopted": outcome.adopted,
         "losses": outcome.losses,
-        "annotations": changed,
     }
     if permission_warning:
         result["warnings"] = [permission_warning]

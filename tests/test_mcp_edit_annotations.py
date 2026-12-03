@@ -107,9 +107,8 @@ def test_an_edge_highlight_is_recoloured_and_renoted_and_opens_editable(doc_path
     reply = edit_annotations(doc_path, [{"id": EDGE_NAME, "color": "green", "note": "approved"}], out)
 
     assert (reply["adopted"], reply["deleted"], reply["losses"]) == ([EDGE_NAME], [], [])
-    (mark,) = reply["annotations"]
+    (mark,) = _marks(out)                                           # replaced, not left underneath
     assert (mark["id"], mark["mine"], mark["color_name"], mark["note"]) == (EDGE_NAME, True, "Green", "approved")
-    assert [m["id"] for m in _marks(out)] == [EDGE_NAME]          # replaced, not left underneath
     vdoc = VirtualDocument.from_path(out)                           # how the app opens it
     try:
         (opened,) = vdoc.page_annotations(0)
@@ -134,7 +133,7 @@ def test_a_deletion_removes_exactly_one_mark(doc_path, tmp_path):
 
     first, second = str(tmp_path / "first.pdf"), str(tmp_path / "second.pdf")
     reply = edit_annotations(doc_path, [{"id": EDGE_NAME, "delete": True}], first)
-    assert (reply["deleted"], reply["annotations"]) == ([EDGE_NAME], [])
+    assert (reply["deleted"], reply["adopted"]) == ([EDGE_NAME], [])
     assert _by_id(first) == {key: mark for key, mark in before.items() if key != EDGE_NAME}
 
     edit_annotations(first, [{"id": ours_three, "delete": True}], second)
@@ -153,7 +152,6 @@ def test_several_marks_change_in_one_call_and_one_file(doc_path, tmp_path):
         {"id": OTHER_NAME, "color": "pink"},
     ], out)
     assert (reply["deleted"], reply["adopted"]) == ([EDGE_NAME], [OTHER_NAME])
-    assert [m["id"] for m in reply["annotations"]] == [ours, OTHER_NAME]
     after = _by_id(out)
     assert set(after) == {ours, OTHER_NAME}
     assert (after[ours]["note"], after[OTHER_NAME]["mine"]) == ("checked", True)
@@ -229,7 +227,7 @@ def test_a_new_colour_is_not_reported_as_a_lost_colour(doc_path, tmp_path):
     assert reply["losses"] == [{"id": EDGE_NAME, "lost": ["its lack of colour (it will become yellow)"]}]
     reply = edit_annotations(doc_path, [{"id": EDGE_NAME, "color": "blue"}], coloured)
     assert reply["losses"] == []
-    assert reply["annotations"][0]["color_name"] == "Blue"
+    assert _marks(coloured)[0]["color_name"] == "Blue"
 
 
 def test_every_refused_edit_is_named_at_once(doc_path, tmp_path):
@@ -315,9 +313,9 @@ def test_identical_marks_are_told_apart(doc_path, tmp_path):
     assert (first[-2:], second[-2:]) == ("-1", "-2")
     out = str(tmp_path / "out.pdf")
     reply = edit_annotations(doc_path, [{"id": first, "delete": True}, {"id": second, "note": "kept"}], out)
-    (mark,) = reply["annotations"]
+    assert (reply["deleted"], reply["adopted"]) == ([first], [second])
+    (mark,) = _marks(out)
     assert (mark["id"], mark["note"], mark["mine"]) == (second, "kept", True)
-    assert [m["id"] for m in _marks(out)] == [second]
 
 
 # ---- the shape of an edit -------------------------------------------------------------------
