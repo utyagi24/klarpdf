@@ -2664,9 +2664,9 @@ class MainWindow(QMainWindow):
         if not path:
             return
         source_id = self.vdoc.open_source(path)
-        doc = self.vdoc.sources[source_id]
-        # The file may be a copy of this one, so its marks may arrive with IDs already here (M112).
-        refs = self.vdoc.pages_with_new_ids(PageRef(source_id, i) for i in range(doc.page_count))
+        # The pages bring our marks with them (#493). The file may be a copy of this one, so its
+        # marks may arrive with IDs already here (M112).
+        refs = self.vdoc.pages_with_new_ids(self.vdoc.source_pages(source_id))
         self.undo_stack.push(InsertCommand(self.vdoc, self._insertion_index(), refs,
                                            text="Insert pages from file"))
 
@@ -2725,8 +2725,7 @@ class MainWindow(QMainWindow):
             except Exception as exc:  # noqa: BLE001 — report the bad file and go on with the rest
                 QMessageBox.warning(self, "Insert file", f"Could not open {os.path.basename(path)}:\n{exc}")
                 continue
-            doc = self.vdoc.sources[source_id]
-            refs.extend(PageRef(source_id, i) for i in range(doc.page_count))
+            refs.extend(self.vdoc.source_pages(source_id))  # with our marks (#493)
         if refs:
             refs = self.vdoc.pages_with_new_ids(refs)   # as Insert Pages from PDF (M112)
             label = "Insert dropped file" if len(paths) == 1 else f"Insert {len(paths)} dropped files"

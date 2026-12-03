@@ -21,6 +21,7 @@ import os
 import pymupdf as fitz
 import pytest
 
+from klarpdf.mcp_bridge import annotations as annotation_tools
 from klarpdf.mcp_bridge import queries
 from klarpdf.mcp_bridge import transforms as T
 from tests.conftest import A_TEXT, B_TEXT
@@ -258,6 +259,33 @@ def test_merge_concatenates_in_order(a_pdf, b_pdf, out):
     assert result["pages"] == 5
     assert A_TEXT[0] in _text(out, 0)
     assert B_TEXT[0] in _text(out, 3)
+
+
+def _marked_copy(a_pdf: str, tmp_path) -> str:
+    """A.pdf with one highlight on page 1, written by the bridge's own `annotate`."""
+    path = str(tmp_path / "A_marked.pdf")
+    annotation_tools.annotate(a_pdf, [{"page": 1, "box": [70, 60, 200, 76]}], path)
+    return path
+
+
+def _marks(path: str) -> list[tuple[int, str]]:
+    """``(page, id)`` of every annotation in ``path``, as `get_annotations` reports them."""
+    return [(m["page"], m["id"]) for m in annotation_tools.get_annotations(path)["annotations"]]
+
+
+def test_merge_keeps_our_marks_on_every_file_not_only_the_first(a_pdf, out, tmp_path):
+    """#493: the pages of every file after the first lost the marks KlarPDF had made on them."""
+    marked = _marked_copy(a_pdf, tmp_path)
+    T.merge([a_pdf, marked], out)
+    assert [page for page, _ in _marks(out)] == [4]
+
+
+def test_merge_of_a_file_with_itself_gives_each_copy_of_a_mark_its_own_id(a_pdf, out, tmp_path):
+    marked = _marked_copy(a_pdf, tmp_path)
+    T.merge([marked, marked], out)
+    marks = _marks(out)
+    assert [page for page, _ in marks] == [1, 4]
+    assert marks[0][1] != marks[1][1]
 
 
 def test_merge_renames_colliding_form_fields_rather_than_dropping_one(a_pdf, b_pdf, out):

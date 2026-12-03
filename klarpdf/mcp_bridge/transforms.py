@@ -37,7 +37,7 @@ from typing import TYPE_CHECKING, TypedDict
 
 from klarpdf.mcp_bridge.queries import open_document, resolve_pages
 from klarpdf.model.edit_engine import PyMuPDFEngine
-from klarpdf.model.virtual_document import PageRef, VirtualDocument
+from klarpdf.model.virtual_document import VirtualDocument
 from klarpdf.util.atomic import atomic_replace
 from klarpdf.util.paths import normalize_path
 
@@ -348,11 +348,10 @@ def merge(paths: list[str], out: str, *, overwrite: bool = False) -> MergeReply:
     try:
         for extra in paths[1:]:
             source_id = vdoc.open_source(extra)
-            # The same file twice, or a copy of one, brings marks whose IDs are already in the
-            # output; those get new ones, so an ID names one mark (M112).
-            vdoc.append_pages(vdoc.pages_with_new_ids(
-                PageRef(source_id, i) for i in range(vdoc.sources[source_id].page_count)
-            ))
+            # The pages bring our marks with them (#493). The same file twice, or a copy of one,
+            # brings marks whose IDs are already in the output; those get new ones, so an ID names
+            # one mark (M112).
+            vdoc.append_pages(vdoc.pages_with_new_ids(vdoc.source_pages(source_id)))
         _write(vdoc, target)
         return {
             "out": target,

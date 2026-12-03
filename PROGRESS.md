@@ -97,6 +97,10 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-03 · M195 · Pages from another file keep the marks KlarPDF made on them · Done
+
+Done: [M195](docs/milestones/M195.md).
+
 ### 2026-12-02 · M194 · Change another program's mark without double-clicking it first · Not started
 
 A person can type into another program's note, or give the mark a new colour, without double-clicking
