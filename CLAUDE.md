@@ -261,6 +261,8 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   change, so pass `PDF_ENCRYPT_KEEP` even for an unencrypted file. `Document.stream` returns the
   exact bytes a stream-opened document came from (`VirtualDocument.origin_bytes()`). An incremental
   save with nothing changed writes 0 bytes. Details: `docs/why-the-rules.md` §Incremental save.
+  Write it with `use_objstms=0`: with object streams on, `garbage` 0 or 1 fails on a file whose
+  cross-reference table leaves an object number out, as Brave writes them (M196, #501).
 - **PyMuPDF grows a `Square`/`Circle` annotation's `/Rect` by exactly 1.0 pt per side, at any border
   width** (1.27.2.3; M120, [#292](https://github.com/utyagi24/klarpdf/issues/292)).
   `parse_annotation` undoes it with `_SHAPE_RECT_GROWTH`. `FreeText` grows by `border_width / 2`,

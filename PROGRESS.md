@@ -97,6 +97,10 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-03 · M196 · Adding a mark works on a file that Brave saved · Done
+
+Done: [M196](docs/milestones/M196.md).
+
 ### 2026-12-03 · M195 · Pages from another file keep the marks KlarPDF made on them · Done
 
 Done: [M195](docs/milestones/M195.md).

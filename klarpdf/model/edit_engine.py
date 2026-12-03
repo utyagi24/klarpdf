@@ -124,7 +124,8 @@ def write_options(garbage: int, clean: bool) -> SaveKeywords:
     own structure look expensive: a 9-page tagged form came back at 316 KB against a 233 KB input.
     With it the same save is **151 KB — smaller than the input** while keeping everything. Most real
     PDFs arrive using object streams (that form had 26 of them), so this is closer to preserving how
-    the file was written than to compressing it further.
+    the file was written than to compressing it further. The append is the one write that turns it
+    off: see :func:`append_options`.
 
     ``garbage`` and ``clean`` are both the caller's, and **both are required**, because they are the
     two options that depend on *what this particular write is doing* rather than on what a PDF ought
@@ -140,7 +141,7 @@ def append_options() -> SaveKeywords:
     """The ``Document.save`` keywords for a write that **appends to the file it was given** (M116).
 
     :func:`write_options` with the only cleanup level an incremental write allows
-    (:data:`GARBAGE_APPEND`), plus the two keywords that make it one.
+    (:data:`GARBAGE_APPEND`) and no object streams, plus the two keywords that make it one.
 
     ``encryption=PDF_ENCRYPT_KEEP`` is passed even for a document that carries no encryption, and
     that is not belt-and-braces: PyMuPDF's default is ``PDF_ENCRYPT_NONE``, which MuPDF reads as a
@@ -154,9 +155,24 @@ def append_options() -> SaveKeywords:
     did not rewrite any page's content — and here there is a second one: measured, ``clean=True``
     is *accepted* on an incremental write and makes it write 33% more, which is the entire point of
     the route spent on sanitising streams nobody touched.
+
+    ``use_objstms`` is off here, the one keyword this route takes back from :func:`write_options`
+    (M196, #501). Before MuPDF writes, its object-stream step reads every object number up to the
+    highest one the file's cross-reference table lists. A number the table leaves out stops it with
+    *"cannot find object in xref (3 0 R)"*, so every append to such a file failed. Brave saves files
+    like that: it splits the table around numbers it dropped rather than listing them as free. The
+    full rewrites are not affected, because they renumber the objects first (:data:`GARBAGE_COPY`
+    and up).
+
+    What it costs: with it on, no append measured on 1.27.2.3 wrote an object stream. Its only
+    effect was to write the appended table as a compressed stream. Off, the appended table takes
+    the form the file's own table has. For a file whose table is not compressed, that is about 40
+    bytes fewer for one highlight, and about 7% more for a hundred marks over twenty pages
+    (``docs/milestones/M196.md``).
     """
     return {
         **write_options(GARBAGE_APPEND, clean=CLEAN_COPIED),
+        "use_objstms": 0,
         "incremental": True,
         "encryption": PDF_ENCRYPT_KEEP,
     }
