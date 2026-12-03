@@ -338,22 +338,34 @@ class VirtualDocument:
         the KlarPDF annotations baked into it (M31 round-trip read-back) so saved highlights /
         text-boxes reopen as editable model descriptors. Used by ``from_path`` + ``reload_from_file``.
         """
-        from klarpdf.model.page_edits import read_klarpdf_annotations
-
-        src = self.sources[source_id]
-        refs: list[PageRef] = []
-        had_ours = False
-        for i in range(src.page_count):
-            annotations = read_klarpdf_annotations(src[i])
-            had_ours = had_ours or bool(annotations)
-            refs.append(PageRef(source_id, i, annotations=annotations))
+        refs = self.source_pages(source_id)
         # Captured from the same read-back scan, so no second pass over the source pages.
-        self._source_has_ours[source_id] = had_ours
+        self._source_has_ours[source_id] = any(ref.annotations for ref in refs)
         # …and so is the per-page baseline an appending save compares against (M116): what these
         # pages *arrived* carrying, which is the only way to tell "a mark was added" from "a mark
         # was edited or removed" once `ordered` has been through an editing session.
         self._source_marks[source_id] = tuple(ref.annotations for ref in refs)
         return refs
+
+    def source_pages(self, source_id: str) -> list[PageRef]:
+        """Every page of the registered source ``source_id``, each carrying the KlarPDF marks
+        saved on it, read back as editable descriptors (M195).
+
+        For every way a file's pages arrive: opened, inserted from a file, dropped on the Pages
+        panel, merged. The save strips our baked marks from every source page and draws the ones
+        the model holds, so a page that arrived without its marks read back lost them (#493).
+        Another program's marks need nothing here: the save copies them through.
+
+        Pass the result through :meth:`pages_with_new_ids` before adding it to a document that may
+        already hold the same marks. Opening a file does not need to.
+        """
+        from klarpdf.model.page_edits import read_klarpdf_annotations
+
+        src = self.sources[source_id]
+        return [
+            PageRef(source_id, i, annotations=read_klarpdf_annotations(src[i]))
+            for i in range(src.page_count)
+        ]
 
     def source_has_klarpdf_annotations(self, source_id: str) -> bool:
         """Whether ``source_id``'s pages carry baked KlarPDF annotations (cached).
