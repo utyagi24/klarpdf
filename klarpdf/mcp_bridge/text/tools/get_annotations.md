@@ -118,7 +118,8 @@ used for several edits in a row, on the file each edit writes.
   is later changed, the file that change writes keeps the code.
 
 When a highlight is joined with another of the same colour, the joined mark keeps the ID of the one
-that was on the page first. The other ID then matches no mark. An ID that matches no mark always
+that was on the page first. The other ID then matches no mark, and `annotate`'s reply lists it in
+`removed`. An ID that matches no mark always
 means the mark is gone or was joined into another. It never means some other mark now has it.
 
 An ID is unique on its page. Two pages show the same ID only in a file that arrived that way:

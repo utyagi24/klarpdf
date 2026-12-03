@@ -370,6 +370,7 @@ class AnnotateReply(TypedDict):
     marks_requested: int
     pages_annotated: list[int]
     marks_added: int
+    removed: list[str]
     annotations: list[AnnotationEntry]
     warnings: NotRequired[list[str]]
 

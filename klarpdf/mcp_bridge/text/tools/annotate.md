@@ -61,6 +61,10 @@ error, not a silent default.
   bug: a mark that bridges two existing same-colour marks absorbs both and leaves one where there
   were two, so a call requesting one mark reports `marks_added: -1`. Read it as "the net change in
   how many annotations the page carries", never as "how many marks were laid".
+- `removed` (array of strings): the IDs of marks that were on the pages this call touched and are not
+  there now, because this call joined them into another mark or a new colour covered them whole.
+  The mark they became keeps the ID of the one that was first on the page. Empty when no mark went.
+  An agent holding one of these IDs from an earlier read should drop it: it now matches no mark.
 - `annotations` (array of objects): `get_annotations`' own output narrowed to **the spans this call
   touched**, read back off the written file rather than echoed from the request. So it shows the
   marks as they *are* — post-merge geometry, the colour actually stored, any note inherited from an
@@ -174,7 +178,11 @@ KlarPDF** resolve the same way. Against markup of the **same type** that the new
   their original colour.
 
 Different types never interact: a highlight and an underline over the same words are two marks, as
-they are in any PDF reader. Boxes must genuinely **overlap** to merge — touching exactly does not,
+they are in any PDF reader.
+
+A merge can remove marks: two joined into one, or two covered whole by one new colour. The mark that
+remains keeps the ID of the one that was first on the page, and the reply's `removed` lists the IDs
+that went. A mark trimmed by a new colour keeps its ID. Boxes must genuinely **overlap** to merge — touching exactly does not,
 and neither does a 0.01 pt intersection, though 0.5 pt does.
 
 **Merging never crosses authorship.** A mark made in Acrobat, Edge, Preview or any other tool is

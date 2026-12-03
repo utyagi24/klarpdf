@@ -169,6 +169,23 @@ def test_our_marks_colour_and_note_change_in_place_and_keep_the_id(doc_path, tmp
     assert (mark["id"], mark["note"], mark["color_name"]) == (held, "", "Orange")
 
 
+@pytest.mark.parametrize("order", [1, -1], ids=["page-order", "reversed"])
+def test_marks_given_one_colour_are_not_joined(doc_path, tmp_path, order):
+    """Only `annotate` joins marks. An edit changes the one mark it names, even when that leaves
+    several overlapping marks of one colour, so no ID goes that the agent did not delete. Both
+    orders, because another program's mark overlaps ours only once it has become KlarPDF's."""
+    _ours(doc_path, "Alice Smith")
+    _foreign(doc_path, "Smith lives", name=EDGE_NAME)
+    _ours(doc_path, "12 Elm", color="green")
+    held = [mark["id"] for mark in _marks(doc_path)][::order]
+    out = str(tmp_path / "out.pdf")
+    reply = edit_annotations(doc_path, [{"id": mark_id, "color": "yellow"} for mark_id in held], out)
+    assert reply["deleted"] == []
+    after = _marks(out)
+    assert sorted(mark["id"] for mark in after) == sorted(held)
+    assert {mark["color_name"] for mark in after} == {"Yellow"}
+
+
 def test_one_id_serves_a_chain_of_calls(doc_path, tmp_path):
     """The agent reads the marks once and edits one mark in three calls, each on the last one's file."""
     _foreign(doc_path, LINE_ONE, name=EDGE_NAME)

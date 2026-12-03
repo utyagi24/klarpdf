@@ -534,10 +534,22 @@ def annotate(
         # Read the written file back uncapped, then narrow to the marks this call actually touched
         # (M113.2) — otherwise a page that already held eighty marks would echo all eighty-one back
         # for one mark added, rather than the one that changed.
+        touched_pages = [i + 1 for i in sorted(touched)]
         full = get_annotations(
-            target, [i + 1 for i in sorted(touched)], password=password,
-            max_annotations=_NO_CAP, max_chars=_NO_CAP,
+            target, touched_pages, password=password, max_annotations=_NO_CAP, max_chars=_NO_CAP,
         )["annotations"]
+        # The IDs a merge removed (M112.2). A mark joined into another, or covered whole by a new
+        # colour, is gone, and the survivor keeps the first mark's ID. Found by comparing the
+        # touched pages before and after rather than by following the merge, so every way a mark
+        # can go is caught. The agent may hold one of these IDs from an earlier read.
+        now = {(mark["page"], mark["id"]) for mark in full}
+        removed = [
+            mark["id"]
+            for mark in get_annotations(
+                path, touched_pages, password=password, max_annotations=_NO_CAP, max_chars=_NO_CAP,
+            )["annotations"]
+            if (mark["page"], mark["id"]) not in now
+        ]
         touched_annotations = [
             a for a in full
             if any(
@@ -558,6 +570,7 @@ def annotate(
             # marks over one already-highlighted paragraph and this reports +1, not +3. It can also
             # be negative — a mark bridging two existing ones into one net removes an annotation.
             "marks_added": sum(after[i] - before[i] for i in sorted(touched)),
+            "removed": removed,
             "annotations": touched_annotations,
         }
         warnings: list[str] = []
