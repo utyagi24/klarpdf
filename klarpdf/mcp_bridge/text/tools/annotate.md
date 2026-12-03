@@ -61,6 +61,10 @@ error, not a silent default.
   bug: a mark that bridges two existing same-colour marks absorbs both and leaves one where there
   were two, so a call requesting one mark reports `marks_added: -1`. Read it as "the net change in
   how many annotations the page carries", never as "how many marks were laid".
+- `removed` (array of strings): the IDs of marks that were on the pages this call touched and are not
+  there now, because this call joined them into another mark or a new colour covered them whole.
+  The mark they became keeps the ID of the one that was first on the page. Empty when no mark went.
+  An agent holding one of these IDs from an earlier read should drop it: it now matches no mark.
 - `annotations` (array of objects): `get_annotations`' own output narrowed to **the spans this call
   touched**, read back off the written file rather than echoed from the request. So it shows the
   marks as they *are* — post-merge geometry, the colour actually stored, any note inherited from an
@@ -69,11 +73,12 @@ error, not a silent default.
   pages touched: adding one mark to a page already holding eighty would otherwise return eighty-one,
   a reply bounded by the page's history rather than by your request.
 
-  **Three kinds of entry can appear, and `mine` tells them apart.** A mark this call *wrote*; a mark
-  it *merged into* (same type and colour, absorbed); and a mark it *landed beside* — one at the same
-  span that this call could not merge with because KlarPDF did not write it (`mine: false`). The
-  third is included on purpose: if you have just laid a highlight over a reviewer's, their mark is
-  exactly what you need to see, and it pairs with the `warnings` entry naming its author.
+  **Four kinds of entry can appear.** A mark this call *wrote*; a mark it *merged into* (same type
+  and colour, absorbed); a mark it *trimmed*, where a new colour took over part of it, so its boxes
+  changed and its ID did not; and a mark it *landed beside* — one at the same span that this call
+  could not merge with because KlarPDF did not write it (`mine: false`). The last is included on
+  purpose: if you have just laid a highlight over a reviewer's, their mark is exactly what you need
+  to see, and it pairs with the `warnings` entry naming its author.
 
   Each one has:
   - `id` (string): the mark's ID, which stays the same when the mark is edited, saved or moved. See
@@ -174,7 +179,11 @@ KlarPDF** resolve the same way. Against markup of the **same type** that the new
   their original colour.
 
 Different types never interact: a highlight and an underline over the same words are two marks, as
-they are in any PDF reader. Boxes must genuinely **overlap** to merge — touching exactly does not,
+they are in any PDF reader.
+
+A merge can remove marks: two joined into one, or two covered whole by one new colour. The mark that
+remains keeps the ID of the one that was first on the page, and the reply's `removed` lists the IDs
+that went. A mark trimmed by a new colour keeps its ID. Boxes must genuinely **overlap** to merge — touching exactly does not,
 and neither does a 0.01 pt intersection, though 0.5 pt does.
 
 **Merging never crosses authorship.** A mark made in Acrobat, Edge, Preview or any other tool is
@@ -187,7 +196,8 @@ The consequence for the review workflow below: step 2 assumes the person reviews
 where every mark this tool wrote is ordinary and editable. A reviewer working in Acrobat or Edge
 produces marks the next `annotate` pass stacks against rather than merges with. Read them with
 `get_annotations` — they are all reported, with `mine: false` — and decide what to do with them
-yourself.
+yourself. A mark whose colour or note `edit_annotations` changed is KlarPDF's from then on, and
+merges like any mark KlarPDF wrote.
 
 **On a page with no text layer, merging works on plain geometry.** Two overlapping marks become the
 single box *enclosing* both, which on a scan paints corners that were in neither. On a text page
@@ -215,6 +225,6 @@ app's find bar.
 ## What is not here
 
 Ink, lines, rectangles, ellipses and text boxes are drawing rather than markup, take different
-geometry, and are not written by this tool. Neither is editing an annotation that already exists —
-recolouring one, deleting one, or attaching a note to a mark someone else made. `annotate` adds
-marks; the app edits them.
+geometry, and are not written by this tool. Neither is changing an annotation that already exists —
+recolouring one, deleting one, or changing the note on a mark someone else made. `annotate` adds
+marks; `edit_annotations` changes them, by the `id` `get_annotations` reports.

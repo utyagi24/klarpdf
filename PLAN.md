@@ -1039,6 +1039,7 @@ and already produces the page + snippet output `search` needs.
 | `flatten(path, out)` | `export.export_flattened_pdf` | transform |
 | `export_images(path, pages, dpi, out_dir)` | `export.export_page_images` | transform |
 | `annotate(path, marks, out)` → highlights / underlines / strike-throughs + notes (M101) | `page_edits.merge_markup` + `apply_annotations`; palette from `klarpdf/model/markup_palette.py` | transform |
+| `edit_annotations(path, edits, out)` → delete, recolour or re-note anyone's marks by their ID (M112) | `mark_ids.page_mark_ids` + `foreign_annots` (`ForeignDeletion`, `adopt_annotation`, `degradations`) | transform |
 | `redact_regions` / `redact_text(path, …, out)` | `Redaction` + `apply_redactions` + cross-engine leak verify | secure |
 | (encrypted input) | `password` param → `from_path(password_provider=…)` | all |
 

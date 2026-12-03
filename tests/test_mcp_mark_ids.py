@@ -121,3 +121,61 @@ def test_merging_a_file_with_itself_gives_the_second_copys_marks_new_ids(doc_pat
     ids = [(mark["page"], mark["id"]) for mark in _marks(out)]
     assert ids[0] == (1, EDGE_NAME)
     assert [page for page, _ in ids] == [1, 3] and ids[1][1] != EDGE_NAME
+
+
+# ---- the IDs a merge removes (M112.2) ------------------------------------------------------
+#
+# `annotate` merges: it joins marks of one colour, and a new colour covering a mark whole replaces
+# it. The mark that remains keeps the first mark's ID, and the reply's `removed` names the others,
+# so an agent holding one of them learns it now matches no mark.
+
+
+def _two_yellow(doc_path: str, out: str) -> tuple[str, str]:
+    annotations.annotate(doc_path, [
+        {"page": 1, "boxes": _boxes(doc_path, "Alice Smith")},
+        {"page": 1, "boxes": _boxes(doc_path, "12 Elm Street")},
+    ], out)
+    first, second = (mark["id"] for mark in _marks(out))
+    return first, second
+
+
+def test_a_join_names_the_id_it_removed(doc_path, tmp_path):
+    marked, joined = str(tmp_path / "marked.pdf"), str(tmp_path / "joined.pdf")
+    first, second = _two_yellow(doc_path, marked)
+    reply = annotations.annotate(marked, [{"page": 1, "boxes": _boxes(marked, LINE_ONE)}], joined)
+    assert (reply["marks_added"], reply["removed"]) == (-1, [second])
+    assert [mark["id"] for mark in _marks(joined)] == [first]
+
+
+def test_a_new_colour_over_two_marks_names_the_id_it_removed(doc_path, tmp_path):
+    marked, green = str(tmp_path / "marked.pdf"), str(tmp_path / "green.pdf")
+    first, second = _two_yellow(doc_path, marked)
+    reply = annotations.annotate(marked, [{"page": 1, "boxes": _boxes(marked, LINE_ONE), "color": "green"}], green)
+    assert reply["removed"] == [second]
+    (mark,) = _marks(green)
+    assert (mark["id"], mark["color_name"]) == (first, "Green")
+
+
+def test_a_trim_or_a_new_mark_removes_nothing(doc_path, tmp_path):
+    marked, trimmed = str(tmp_path / "marked.pdf"), str(tmp_path / "trimmed.pdf")
+    first, second = _two_yellow(doc_path, marked)
+    reply = annotations.annotate(marked, [
+        {"page": 1, "boxes": _boxes(marked, "Smith"), "color": "green"},
+        {"page": 2, "boxes": _boxes(marked, LINE_TWO, 1)},
+    ], trimmed)
+    assert reply["removed"] == []
+    assert {first, second} <= {mark["id"] for mark in _marks(trimmed)}
+
+
+def test_a_trimmed_mark_is_in_the_reply(doc_path, tmp_path):
+    """TC-041 F4: a new colour over part of a mark trims it, and it keeps its ID. It lies beside the
+    new mark rather than under it, so the reply missed it. The untouched mark stays out."""
+    marked, trimmed = str(tmp_path / "marked.pdf"), str(tmp_path / "trimmed.pdf")
+    first, second = _two_yellow(doc_path, marked)
+    before = {mark["id"]: mark["boxes"] for mark in _marks(marked)}
+    reply = annotations.annotate(marked, [{"page": 1, "boxes": _boxes(marked, "Smith"), "color": "green"}], trimmed)
+    listed = {mark["id"]: mark for mark in reply["annotations"]}
+    assert first in listed and second not in listed
+    assert listed[first]["boxes"] != before[first]
+    (new,) = set(listed) - {first}
+    assert listed[new]["color_name"] == "Green"

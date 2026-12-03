@@ -26,7 +26,7 @@
   <tr>
     <td><b>🏠 The app</b><br><sub>you are here</sub></td>
     <td><a href="klarpdf/mcp_bridge/QUICKSTART.md">🚀 <b>MCP — quick setup</b></a><br><sub>running in three commands</sub></td>
-    <td><a href="klarpdf/mcp_bridge/README.md">📖 <b>MCP — full reference</b></a><br><sub>23 tools · client config · restricting what it may touch</sub></td>
+    <td><a href="klarpdf/mcp_bridge/README.md">📖 <b>MCP — full reference</b></a><br><sub>24 tools · client config · restricting what it may touch</sub></td>
   </tr>
 </table>
 
@@ -102,6 +102,7 @@ Source / Donate… — which is handed to your own browser.
 **Foreign annotations** — marks left by another PDF tool
 - **Delete**, **move** (appearance preserved exactly), or **adopt** one into an ordinary editable KlarPDF mark, in the colour you see. A warning first lists anything adopting would lose.
 - **Marks an agent made are ordinary marks** — highlights written through the MCP bridge open here editable, notes and all, so an agent can propose and you dispose. See [Use it from an agent](#use-it-from-an-agent-mcp).
+- **An agent can change marks too** — through the MCP bridge it can delete, recolour or re-note any mark. Another tool's mark is left as it is until an agent changes its colour or note; then it becomes a KlarPDF mark, the way a double-click does here, and the agent is told anything the mark could not keep.
 
 **Export, print & images**
 - **Print** with your annotations, form values and redactions baked in.
@@ -157,12 +158,13 @@ tests and our weekly audit scans — not whatever is newest that day.
 Full install options, the Claude Desktop config, and the one-click `.mcpb` bundle are in
 **[klarpdf/mcp_bridge/README.md](klarpdf/mcp_bridge/README.md)**.
 
-Twenty-three tools in three groups. **Read** — `get_info`, `get_outline`, `get_links`, `get_tables`,
+Twenty-four tools in three groups. **Read** — `get_info`, `get_outline`, `get_links`, `get_tables`,
 `get_heading_candidates`, `search`, `extract_text`, `render_page`, `get_form_fields`,
 `get_annotations` — let an agent pull only the pages it needs instead of loading an 800-page file
 whole. **Transform** — `extract_pages`, `split`,
 `merge`, `reorder`, `delete_pages`, `rotate`, `fill_form`, `flatten`, `set_outline`,
-`export_images`, `annotate` — keep the content and always write a *new* file. **Redact** —
+`export_images`, `annotate`, `edit_annotations` — keep the content and always write a *new* file.
+**Redact** —
 `redact_text`, `redact_regions` — physically delete the content and then re-read the written file to
 prove it, with a second engine when Poppler is installed; if anything is still recoverable the
 output is deleted and the call fails.
@@ -226,6 +228,10 @@ propose in a form that deletes nothing, you review it in KlarPDF where every one
 ordinary and editable, and it then acts on what you left. `annotate` takes **boxes, not queries**:
 deciding which text is a name or a termination clause is yours, not the engine's, and colour means
 whatever your review says it means — nothing here decides that orange means delete.
+`edit_annotations` then changes the marks already there, anyone's: it deletes one, or gives it a
+new colour or note. Each mark is named by an ID that stays the same through every change. A new
+colour or note makes a reviewer's mark an ordinary KlarPDF mark, and the reply lists anything the
+mark could not keep, such as its transparency.
 
 Every tool rejects an argument name it does not declare, rather than ignoring it, and each one's
 full field-by-field contract, with what each parameter and each reply field means, is readable as

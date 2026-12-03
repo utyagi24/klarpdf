@@ -370,7 +370,28 @@ class AnnotateReply(TypedDict):
     marks_requested: int
     pages_annotated: list[int]
     marks_added: int
+    removed: list[str]
     annotations: list[AnnotationEntry]
+    warnings: NotRequired[list[str]]
+
+
+class Loss(TypedDict):
+    """What one of another program's marks lost when an edit made it KlarPDF's."""
+
+    id: str
+    lost: list[str]
+
+
+class EditAnnotationsReply(TypedDict):
+    out: str
+    source: str
+    source_unchanged: bool
+    pages: int
+    bytes: int
+    deleted: list[str]
+    changed: list[str]
+    adopted: list[str]
+    losses: list[Loss]
     warnings: NotRequired[list[str]]
 
 

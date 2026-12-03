@@ -50,6 +50,7 @@ REPLY_TYPES: dict[str, type | None] = {
     "flatten": replies.FlattenReply,
     "export_images": replies.ExportImagesReply,
     "annotate": replies.AnnotateReply,
+    "edit_annotations": replies.EditAnnotationsReply,
     "redact_text": replies.RedactTextReply,
     "redact_regions": replies.RedactRegionsReply,
 }
@@ -153,6 +154,12 @@ CALLS = [
         "path": f / "sample.pdf", "out": f / "annotated.pdf",
         "marks": [{"page": 1, "boxes": [[72, 90, 200, 105]], "color": "orange", "note": "why"}],
     }),
+    # The sample's highlight is another program's, so the edit makes it KlarPDF's. It loses nothing,
+    # so `losses` is empty here; `tests/test_mcp_edit_annotations.py` checks an entry field by field.
+    ("edit_annotations", lambda f: {
+        "path": f / "sample.pdf", "out": f / "edited.pdf",
+        "edits": [{"id": _first_mark_id(f / "sample.pdf"), "note": "seen"}],
+    }),
     ("redact_text", lambda f: {"path": f / "sample.pdf", "query": "Smith", "out": f / "one.pdf"}),
     ("redact_text", lambda f: {"path": f / "sample.pdf", "query": "John Smith", "out": f / "two_words.pdf"}),
     ("redact_text", lambda f: {"path": f / "sample.pdf", "queries": ["Smith", "John"], "out": f / "several.pdf"}),
@@ -161,6 +168,12 @@ CALLS = [
     ("redact_regions", lambda f: {"path": f / "sample.pdf", "regions": [{"page": 2, "box": [290, 290, 350, 350]}],
                                   "out": f / "image.pdf"}),
 ]
+
+
+def _first_mark_id(path: Path) -> str:
+    from klarpdf.mcp_bridge.annotations import get_annotations
+
+    return get_annotations(str(path))["annotations"][0]["id"]
 
 
 def test_every_tool_with_fields_is_called():

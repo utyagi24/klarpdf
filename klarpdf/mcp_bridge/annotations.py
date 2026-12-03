@@ -534,13 +534,34 @@ def annotate(
         # Read the written file back uncapped, then narrow to the marks this call actually touched
         # (M113.2) — otherwise a page that already held eighty marks would echo all eighty-one back
         # for one mark added, rather than the one that changed.
+        touched_pages = [i + 1 for i in sorted(touched)]
         full = get_annotations(
-            target, [i + 1 for i in sorted(touched)], password=password,
-            max_annotations=_NO_CAP, max_chars=_NO_CAP,
+            target, touched_pages, password=password, max_annotations=_NO_CAP, max_chars=_NO_CAP,
         )["annotations"]
+        # The touched pages as they were, to compare with the written file (M112.2). It is a
+        # comparison rather than a record of what the merge did, so every way a merge changes a
+        # mark is caught.
+        earlier = {
+            (mark["page"], mark["id"]): mark
+            for mark in get_annotations(
+                path, touched_pages, password=password, max_annotations=_NO_CAP, max_chars=_NO_CAP,
+            )["annotations"]
+        }
+        now = {(mark["page"], mark["id"]) for mark in full}
+        # The IDs a merge removed. A mark joined into another, or covered whole by a new colour, is
+        # gone, and the survivor keeps the first mark's ID. The agent may hold one of these IDs.
+        removed = [mark_id for (page, mark_id) in earlier if (page, mark_id) not in now]
+
+        def changed(mark: AnnotationEntry) -> bool:
+            """Was ``mark`` on the page before, and did this call change it? A new colour over
+            part of a mark trims it and keeps its ID, and it lies beside the new boxes rather than
+            under them, so the overlap test below misses it (TC-041 F4)."""
+            before = earlier.get((mark["page"], mark["id"]))
+            return before is not None and any(before[key] != mark[key] for key in ("boxes", "color", "note"))
+
         touched_annotations = [
             a for a in full
-            if any(
+            if changed(a) or any(
                 _x_overlap(tuple(box), tuple(other))
                 for box in requested_boxes.get((a["page"] - 1, a["type"]), [])
                 for other in a["boxes"]
@@ -558,6 +579,7 @@ def annotate(
             # marks over one already-highlighted paragraph and this reports +1, not +3. It can also
             # be negative — a mark bridging two existing ones into one net removes an annotation.
             "marks_added": sum(after[i] - before[i] for i in sorted(touched)),
+            "removed": removed,
             "annotations": touched_annotations,
         }
         warnings: list[str] = []

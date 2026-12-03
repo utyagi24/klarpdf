@@ -6,6 +6,14 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **TC-041 F11: thin orange edges where a new colour splits a highlight** — left as it is (owner,
+  2026-12-02). After a yellow highlight splits a pink one, the pink pieces' rounded ends lie over the
+  yellow and leave a thin edge on each side. It is cosmetic, and the app splits marks the same way.
+- **TC-041: a highlight Brave drew into the page is not listed** — not a defect (owner,
+  2026-12-02). Brave saved its highlight as part of the page's drawing, not as a mark, so
+  `get_annotations` cannot list it and `edit_annotations` cannot change it. A line saying so on
+  `get_annotations`' page was optional and was not added.
+
 - **Clean-machine install** and **Code signing** — closed on 2026-11-29, because both are items on
   `PROGRESS.md` §1.0 release readiness, and keeping them in both places repeated them. Their text
   as it was:

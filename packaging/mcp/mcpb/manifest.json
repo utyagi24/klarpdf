@@ -95,6 +95,9 @@
       "name": "annotate"
     },
     {
+      "name": "edit_annotations"
+    },
+    {
       "name": "export_images"
     },
     {
