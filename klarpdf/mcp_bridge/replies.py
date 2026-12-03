@@ -389,6 +389,7 @@ class EditAnnotationsReply(TypedDict):
     pages: int
     bytes: int
     deleted: list[str]
+    changed: list[str]
     adopted: list[str]
     losses: list[Loss]
     warnings: NotRequired[list[str]]

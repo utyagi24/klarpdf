@@ -387,6 +387,7 @@ def edit_annotations(
         "pages": page_count,
         "bytes": os.path.getsize(target),
         "deleted": outcome.deleted,
+        "changed": [mark_id for _page, mark_id in outcome.changed],
         "adopted": outcome.adopted,
         "losses": outcome.losses,
     }

@@ -73,11 +73,12 @@ error, not a silent default.
   pages touched: adding one mark to a page already holding eighty would otherwise return eighty-one,
   a reply bounded by the page's history rather than by your request.
 
-  **Three kinds of entry can appear, and `mine` tells them apart.** A mark this call *wrote*; a mark
-  it *merged into* (same type and colour, absorbed); and a mark it *landed beside* — one at the same
-  span that this call could not merge with because KlarPDF did not write it (`mine: false`). The
-  third is included on purpose: if you have just laid a highlight over a reviewer's, their mark is
-  exactly what you need to see, and it pairs with the `warnings` entry naming its author.
+  **Four kinds of entry can appear.** A mark this call *wrote*; a mark it *merged into* (same type
+  and colour, absorbed); a mark it *trimmed*, where a new colour took over part of it, so its boxes
+  changed and its ID did not; and a mark it *landed beside* — one at the same span that this call
+  could not merge with because KlarPDF did not write it (`mine: false`). The last is included on
+  purpose: if you have just laid a highlight over a reviewer's, their mark is exactly what you need
+  to see, and it pairs with the `warnings` entry naming its author.
 
   Each one has:
   - `id` (string): the mark's ID, which stays the same when the mark is edited, saved or moved. See

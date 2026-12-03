@@ -538,21 +538,30 @@ def annotate(
         full = get_annotations(
             target, touched_pages, password=password, max_annotations=_NO_CAP, max_chars=_NO_CAP,
         )["annotations"]
-        # The IDs a merge removed (M112.2). A mark joined into another, or covered whole by a new
-        # colour, is gone, and the survivor keeps the first mark's ID. Found by comparing the
-        # touched pages before and after rather than by following the merge, so every way a mark
-        # can go is caught. The agent may hold one of these IDs from an earlier read.
-        now = {(mark["page"], mark["id"]) for mark in full}
-        removed = [
-            mark["id"]
+        # The touched pages as they were, to compare with the written file (M112.2). It is a
+        # comparison rather than a record of what the merge did, so every way a merge changes a
+        # mark is caught.
+        earlier = {
+            (mark["page"], mark["id"]): mark
             for mark in get_annotations(
                 path, touched_pages, password=password, max_annotations=_NO_CAP, max_chars=_NO_CAP,
             )["annotations"]
-            if (mark["page"], mark["id"]) not in now
-        ]
+        }
+        now = {(mark["page"], mark["id"]) for mark in full}
+        # The IDs a merge removed. A mark joined into another, or covered whole by a new colour, is
+        # gone, and the survivor keeps the first mark's ID. The agent may hold one of these IDs.
+        removed = [mark_id for (page, mark_id) in earlier if (page, mark_id) not in now]
+
+        def changed(mark: AnnotationEntry) -> bool:
+            """Was ``mark`` on the page before, and did this call change it? A new colour over
+            part of a mark trims it and keeps its ID, and it lies beside the new boxes rather than
+            under them, so the overlap test below misses it (TC-041 F4)."""
+            before = earlier.get((mark["page"], mark["id"]))
+            return before is not None and any(before[key] != mark[key] for key in ("boxes", "color", "note"))
+
         touched_annotations = [
             a for a in full
-            if any(
+            if changed(a) or any(
                 _x_overlap(tuple(box), tuple(other))
                 for box in requested_boxes.get((a["page"] - 1, a["type"]), [])
                 for other in a["boxes"]

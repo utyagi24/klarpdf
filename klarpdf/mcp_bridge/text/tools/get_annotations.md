@@ -18,7 +18,8 @@ per line, all of them its own. Coordinates run from the **top-left**, y downward
 format measures from the bottom-left, so a box from a raw PDF read needs
 `y' = page_height - y`. `snippet` and `text_length` give the text each mark covers.
 
-`color_name` is the nearest palette name and is advisory; `color_exact` is `true` only when
+`color_name` is the nearest palette name, or `null` when none is close, and is advisory;
+`color_exact` is `true` only when
 the colour *is* a palette swatch, which a KlarPDF mark carries and an Acrobat one usually
 does not. Filter on colour, then show the user what you matched.
 
@@ -69,7 +70,8 @@ Form fields are not listed here — `get_form_fields` reports those.
   - `author` (string): who wrote the mark, as the file records it, or an empty string.
   - `mine` (boolean): `true` when KlarPDF wrote the mark. See *Every mark, not just this app's*
     below.
-  - `editable` (boolean): `true` when the mark opens as an editable mark in the app.
+  - `editable` (boolean): `true` when the mark opens as an editable mark in the app. It does not say
+    what `edit_annotations` can change: see *Every mark, not just this app's* below.
   - `note_truncated` (boolean, sometimes): `true` when `note` was cut because it alone was too long
     for a reply. Only then. See *Reading the whole document: `offset` and `more_available`* below.
   - `note_length` (integer, sometimes): the full length of the note, in characters. Only when
@@ -97,6 +99,10 @@ Two flags separate the cases, and they differ in both directions:
 * **`editable`** — the mark round-trips as an editable object in the app. A foreign highlight is
   `editable: true, mine: false`: the app adopts it when you double-click it. A sticky note is
   `false` on both — displayed, movable, deletable, but not editable in place.
+
+`editable` is about the app. `edit_annotations` can delete any mark listed here, but gives a new
+colour or note only to a highlight, underline or strikeout. A rectangle can be `editable: true` and
+still be refused a new colour by that tool.
 
 Form-field widgets are excluded; `get_form_fields` reports those properly, with values and states.
 Link rectangles are not annotations here either.

@@ -151,7 +151,7 @@ def test_several_marks_change_in_one_call_and_one_file(doc_path, tmp_path):
         {"id": EDGE_NAME, "delete": True},
         {"id": OTHER_NAME, "color": "pink"},
     ], out)
-    assert (reply["deleted"], reply["adopted"]) == ([EDGE_NAME], [OTHER_NAME])
+    assert (reply["deleted"], reply["changed"], reply["adopted"]) == ([EDGE_NAME], [ours, OTHER_NAME], [OTHER_NAME])
     after = _by_id(out)
     assert set(after) == {ours, OTHER_NAME}
     assert (after[ours]["note"], after[OTHER_NAME]["mine"]) == ("checked", True)
@@ -232,7 +232,7 @@ def test_deleting_a_mark_reports_no_loss(doc_path, tmp_path):
     _foreign(doc_path, LINE_ONE, name=EDGE_NAME, opacity=0.4)
     out = str(tmp_path / "out.pdf")
     reply = edit_annotations(doc_path, [{"id": EDGE_NAME, "delete": True}], out)
-    assert (reply["deleted"], reply["adopted"], reply["losses"]) == ([EDGE_NAME], [], [])
+    assert (reply["deleted"], reply["changed"], reply["adopted"], reply["losses"]) == ([EDGE_NAME], [], [], [])
 
 
 def test_a_new_colour_is_not_reported_as_a_lost_colour(doc_path, tmp_path):

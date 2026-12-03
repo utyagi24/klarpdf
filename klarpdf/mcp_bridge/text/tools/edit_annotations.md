@@ -19,8 +19,11 @@ Each edit is one mark: `{"id": "…", "delete": true}` or `{"id": "…", "color"
 Marks from other programs take the same edits. A new colour or note makes such a mark
 KlarPDF's: it is drawn again, and its author becomes KlarPDF. Anything KlarPDF cannot hold,
 such as transparency, is then lost. The edit is still made, and the reply's `losses` lists
-what each mark lost: tell the user. The input file is never changed. A sticky note can only be
-deleted.
+what each mark lost: tell the user. The input file is never changed.
+
+Every other kind of mark can only be deleted: a sticky note, a pen stroke, a line, a shape, a
+text box. `get_annotations` shows some of them with `editable: true`, which is about the app,
+not this tool.
 
 A mark keeps its `id` through every change here, so one read serves several calls.
 
@@ -49,6 +52,8 @@ If any edit is refused, no file is written.
 - `pages` (integer): how many pages the new PDF has.
 - `bytes` (integer): the size of the new PDF, in bytes.
 - `deleted` (array of strings): the IDs of the marks this call deleted.
+- `changed` (array of strings): the IDs of the marks this call gave a new colour or note, in the
+  order of the edits. Each keeps its ID. The tool checked that each one is in the written file.
 - `adopted` (array of strings): the IDs of other programs' marks that this call made KlarPDF's,
   because it gave them a new colour or note. Each keeps its ID, and its author is now KlarPDF.
 - `losses` (array of objects): one entry for each of those marks that lost something KlarPDF
@@ -98,6 +103,8 @@ on, `annotate` merges with it like any mark KlarPDF wrote. The reply lists it in
 
 Only highlights, underlines and strikeouts take a new colour or note here. Every other kind can only
 be deleted: a pen stroke, a line, a shape, a text box, a sticky note, a squiggly underline, a stamp.
+That holds even where `get_annotations` reports `editable: true`. That field says whether the app
+can edit the mark, and the app can change more kinds than this tool.
 
 ## What a mark from another program can lose
 
@@ -137,9 +144,9 @@ ID only when each names a different page.
 
 ## Seeing the result
 
-The reply does not send the changed marks back, because they are what the edits asked for. What an
-edit cannot predict has its own fields: `adopted` and `losses`. To show the user the marks, read
-`out` with `get_annotations`.
+The reply does not send the changed marks back, because they are what the edits asked for. It lists
+their IDs in `changed` and `deleted`. What an edit cannot predict has its own fields: `adopted` and
+`losses`. To show the user the marks, read `out` with `get_annotations`.
 
 Before it replies, the tool reads the written file and checks that every changed mark is there
 under its ID. If one is not, the file is removed and the call fails.

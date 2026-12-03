@@ -165,3 +165,17 @@ def test_a_trim_or_a_new_mark_removes_nothing(doc_path, tmp_path):
     ], trimmed)
     assert reply["removed"] == []
     assert {first, second} <= {mark["id"] for mark in _marks(trimmed)}
+
+
+def test_a_trimmed_mark_is_in_the_reply(doc_path, tmp_path):
+    """TC-041 F4: a new colour over part of a mark trims it, and it keeps its ID. It lies beside the
+    new mark rather than under it, so the reply missed it. The untouched mark stays out."""
+    marked, trimmed = str(tmp_path / "marked.pdf"), str(tmp_path / "trimmed.pdf")
+    first, second = _two_yellow(doc_path, marked)
+    before = {mark["id"]: mark["boxes"] for mark in _marks(marked)}
+    reply = annotations.annotate(marked, [{"page": 1, "boxes": _boxes(marked, "Smith"), "color": "green"}], trimmed)
+    listed = {mark["id"]: mark for mark in reply["annotations"]}
+    assert first in listed and second not in listed
+    assert listed[first]["boxes"] != before[first]
+    (new,) = set(listed) - {first}
+    assert listed[new]["color_name"] == "Green"
