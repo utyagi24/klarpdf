@@ -754,7 +754,7 @@ def _outline_entries(entries: list[dict[str, object]]) -> list[_OutlineIn]:
         if not isinstance(entry, dict):
             raise ValueError(
                 f"entry {number} is {type(entry).__name__}, not an object — each entry is "
-                '{"level": 1, "title": "...", "page": 1}'
+                '{"level": 1, "title": "...", "page": 1}. Nothing was written.'
             )
         unknown = sorted(set(entry) - allowed)
         if unknown:

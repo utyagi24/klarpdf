@@ -1089,7 +1089,10 @@ class VirtualDocument:
         for number, entry in enumerate(entries, start=1):
             level, title, page = entry[0], entry[1], entry[2]
             if not isinstance(page, int) or isinstance(page, bool):
-                raise ValueError(f"entry {number}: page must be an integer, got {page!r}")
+                raise ValueError(
+                    f"entry {number} ({title!r}) has page {page!r}; pages are integers from 1. "
+                    "Nothing was written."
+                )
             if not 1 <= page <= self.page_count:
                 raise ValueError(
                     f"entry {number} ({title!r}) points at page {page}, and the document has "
@@ -1102,7 +1105,13 @@ class VirtualDocument:
                     f"entry {number} ({title!r}) has level {level!r}; levels are integers from "
                     "1 (top). Nothing was written."
                 )
-            if not isinstance(title, str) or not title.strip():
+            if not isinstance(title, str):
+                # Worded apart from a blank title (#528): this entry has a title, but not as text.
+                raise ValueError(
+                    f"entry {number} has title {title!r}, which is not text. A title must be "
+                    "text. Nothing was written."
+                )
+            if not title.strip():
                 raise ValueError(
                     f"entry {number} has no title ({title!r}). A bookmark with no text is a row "
                     "a reader cannot read or click meaningfully. Nothing was written."

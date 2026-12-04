@@ -6,6 +6,16 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **TC-047 N1: one `set_outline` reply counts an entry two ways** — left as it is (owner,
+  2026-12-04). The warning about a `top` outside its page says "entry 2", counted from 1 since
+  M199 (#527), and `tops_outside_the_page` gives the same entry `index: 1`. The tool's text says
+  `index` counts from 0, so changing it would break a caller who followed the text. Each item
+  also carries the entry's title.
+- **TC-047 N2: a list item that is not an object gets the MCP library's message** — left as it is
+  (owner, 2026-12-04). `entries.1 … Input should be a valid dictionary` counts from 0 and is
+  written for programmers, in every tool that takes a list. The library checks the arguments
+  before KlarPDF's own checks run. Rewriting its messages would be a larger change for a rare
+  mistake, and an agent can read the message as it is.
 - **TC-046 N1: `redact_regions` accepts `color` on a region written by hand, and ignores it** —
   left as it is (owner, 2026-12-04). `get_annotations`' text says its entries go into
   `redact_regions` whole, and an entry has `color`, `note`, `type` and `id`. So a region accepts
