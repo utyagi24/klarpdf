@@ -23,10 +23,11 @@ machine tags, filenames, URLs and `key:value` pairs. For a single token with no 
 account number, a reference, an ID — `whole_words: false` is usually right and cannot
 over-match.
 
-Each hit carries `invisible`. When true, the text is in the file but is not drawn on the
-page — white-on-white, transparent, or painted over — so it will not appear in
-`render_page` and the reader cannot see it. Tell the user: it is where sensitive values
-hide, and it is invisible to every check they could run themselves.
+Each hit carries `invisible`. When true, the text is in the file but the reader cannot see
+it, and it will not appear in `render_page`. `invisible_reason` says why: the text is
+outside the part of the page a viewer shows, cut off on the page, or drawn so nothing shows
+(white on white, transparent, covered). Tell the user, with the reason: it is where
+sensitive values hide, and other programs still read it.
 
 `boxes` is normally one rectangle. A phrase that wraps a line break occupies one on
 **each** line, and all of them come back under the one hit, so `count` counts occurrences
@@ -53,8 +54,12 @@ of the phrase legible. Handing hits to `redact_regions` is covered in
   - `boxes` (array of arrays of numbers): the rectangles the match covers, `[x0, y0, x1, y1]` in
     unrotated page points from the top-left. A match that wraps a line has a box on each line. See
     *Feeding hits straight to `redact_regions`* below.
-  - `invisible` (boolean): `true` when the text is in the file but not drawn on the page: white on
-    white, transparent, or painted over. Tell the user.
+  - `invisible` (boolean): `true` when the text is in the file but the reader cannot see it. Tell the
+    user.
+  - `invisible_reason` (string or null): why the reader cannot see it, or `null` when they can.
+    `outside_visible_area`: the text lies outside the part of the page a viewer shows.
+    `clipped`: the page cuts it off. `no_visible_ink`: nothing shows where it is drawn: white on
+    white, transparent, or covered. See *Text the reader cannot see* below.
 - `truncated` (boolean, sometimes): `true` when there were more matches than one reply holds. Only
   then.
 - `total_matches` (integer, sometimes): how many matches there were in all. Only when `truncated` is
@@ -70,6 +75,23 @@ line, the way a find bar highlights a wrapped match, and all of them come back u
 so `count` counts occurrences, not fragments. Redact every box of a hit: clearing only the first
 leaves the tail of the phrase legible. Passing the whole hit to `redact_regions` as
 `{"page": hit["page"], "boxes": hit["boxes"]}` does that for you.
+
+## Text the reader cannot see
+
+A PDF can hold text that no viewer shows. Other programs read it: copy and paste, an indexer,
+another PDF library. So `search` finds it, and says why it cannot be seen:
+
+- `outside_visible_area`: a page can show only part of itself. Text in the rest is still in the
+  file. Its boxes lie outside the page's width and height, and can be negative. `render_page`
+  refuses a `clip` there, because nothing there is drawn. `redact_regions` and `redact_text`
+  remove it.
+- `clipped`: the page draws the text inside a region that cuts it off. A table cell narrower than
+  its words is the usual case: the page shows `sh equivalents` and the file holds
+  `Cash equivalents`. Part of a match can show while the rest is cut off.
+- `no_visible_ink`: the text is drawn, but nothing shows: white on white, transparent, or painted
+  over. This check renders the box. It cannot see dark text on an equally dark ground.
+
+`extract_text` keeps the first two apart from a page's `text`, in `hidden_text`.
 
 ## Why `whole_words: false` is usually right for an identifier
 

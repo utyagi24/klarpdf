@@ -1,0 +1,142 @@
+"""The app's find and Find and Redact find text the page does not show, and say why (M200, #526).
+Offscreen GUI.
+
+The owner's choice (2026-12-04): both find it, and a hit the reader cannot see says why. The core
+half is ``test_hidden_text.py``; the bridge's is in ``test_mcp_queries.py``.
+"""
+
+from __future__ import annotations
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QDialog, QGraphicsRectItem
+
+from app import PdfApp
+from klarpdf.model.edit_engine import PyMuPDFEngine
+from klarpdf.model.hidden_text import all_text
+from klarpdf.model.page_edits import Redaction
+from main_window import MainWindow
+from store.settings import Settings
+from tests.conftest import write_hidden_text_pdf
+from ui.redact_matches_dialog import RedactMatchesDialog
+from viewer.search import REASON_LABELS
+
+
+@pytest.fixture(scope="session")
+def qapp():
+    return PdfApp.instance() or PdfApp([])
+
+
+@pytest.fixture
+def app(qapp, tmp_path):
+    qapp.settings = Settings(tmp_path / "vs.json")
+    qapp.page_clipboard = []
+    for w in list(qapp._windows.values()):
+        w.close()
+    qapp._windows.clear()
+    yield qapp
+    for w in list(qapp._windows.values()):
+        w.undo_stack.setClean()
+        w.close()
+    qapp._windows.clear()
+
+
+@pytest.fixture
+def win(app, tmp_path):
+    """Page 1 shows part of itself, with text outside it. Page 2 cuts off "Ca" of "Cash"."""
+    w = MainWindow(app, write_hidden_text_pdf(str(tmp_path / "hidden.pdf")), app.settings)
+    yield w
+    w.undo_stack.setClean()
+    w.close()
+
+
+def _found(win) -> dict[str, object]:
+    search = win.view.search
+    return {snippet: search.reason(i) for i, (_page, _boxes, snippet) in enumerate(search.hits())}
+
+
+def test_find_finds_text_the_page_does_not_show_and_says_why(win):
+    assert win.view.search.search("alpha bravo Cash") == 3
+    assert _found(win) == {"Shown alpha": None, "Left bravo": "outside_visible_area",
+                           "Cash equivalents": "clipped"}
+
+
+def test_the_find_bar_count_says_why(win, qapp):
+    win.find_bar.show_bar()
+    win.find_bar._edit.setText("alpha bravo")
+    qapp.processEvents()
+    # "Left bravo" comes first: it sits above the part shown, and hits go top to bottom.
+    assert win.find_bar._label.text() == f"1 of 2 · {REASON_LABELS['outside_visible_area']}"
+    win.find_bar.find_next()
+    assert win.find_bar._label.text() == "2 of 2"
+
+
+def test_a_hidden_row_in_the_list_says_why(win, qapp):
+    win.find_bar.show_bar()
+    win.find_bar._edit.setText("alpha Cash")
+    win.find_bar._list_btn.setChecked(True)
+    qapp.processEvents()
+    rows = [win.search_results.item(i) for i in range(win.search_results.count())]
+    assert [row.text() for row in rows] == [
+        "p. 1   Shown alpha", f"p. 2   Cash equivalents   [{REASON_LABELS['clipped']}]"]
+    assert "cuts it off" in rows[1].toolTip()
+
+
+def test_no_highlight_lands_off_the_page(win):
+    """A match outside the page has no highlight: drawn, it would cover the gap or the next page."""
+    win.view.search.search("alpha bravo charlie delta")
+    page = win.view.page_scene_rect(0)
+    items = win.view.search._items
+    assert len(items) == 1                                   # "alpha" alone is on the page
+    assert all(page.contains(item.rect()) for item in items)
+
+
+def test_going_to_a_hit_outside_the_page_stays_on_its_page(win, monkeypatch):
+    shown = []
+    monkeypatch.setattr(win.view, "ensure_box_visible", lambda page, box: shown.append((page, box)))
+    win.view.search.search("bravo")
+    win.view.search.goto(0)
+    ((page, (x0, y0, x1, y1)),) = shown[-1:]
+    assert page == 0
+    assert 0 <= x0 <= x1 <= 300 and 0 <= y0 <= y1 <= 400     # the part shown is 300 x 400
+
+
+def test_a_crop_not_yet_saved_hides_what_it_cuts_off(win):
+    """The app's crop (M48) shows less of the page until it is saved."""
+    win.vdoc.set_crop([0], (100.0, 0.0, 300.0, 400.0))   # cuts off "Shown", keeps nothing of "alpha"
+    win.view.search.search("alpha")
+    assert _found(win) == {"Shown alpha": "outside_visible_area"}
+
+
+def test_find_and_redact_marks_and_removes_hidden_text(win, monkeypatch, tmp_path):
+    counts = []
+
+    def fake_exec(self):
+        self.query.setText("alpha bravo")
+        counts.append(self.count_label.text())
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(RedactMatchesDialog, "exec", fake_exec)
+    win._redact_matches()
+    assert counts == ["2 matches — untick any you want to keep. 1 of them is not shown on the page."]
+    (mark,) = [a for a in win.vdoc.page_annotations(0) if isinstance(a, Redaction)]
+    assert len(mark.rects) == 2
+    out = str(tmp_path / "redacted.pdf")
+    PyMuPDFEngine().materialize(win.vdoc, out)
+    import pymupdf as fitz
+
+    with fitz.open(out) as saved:
+        text = all_text(saved[0])
+    assert "alpha" not in text and "bravo" not in text
+    assert "Shown" in text and "Left" in text
+
+
+def test_a_pending_redaction_outside_the_page_paints_nothing_off_it(win, monkeypatch):
+    monkeypatch.setattr(RedactMatchesDialog, "exec",
+                        lambda self: (self.query.setText("bravo"), QDialog.DialogCode.Accepted)[1])
+    win._redact_matches()
+    win.view._build_scene()
+    page = win.view.page_scene_rect(0)
+    black = [item for item in win.view.scene().items()
+             if isinstance(item, QGraphicsRectItem) and item.brush().color() == Qt.GlobalColor.black]
+    assert all(page.contains(item.sceneBoundingRect().adjusted(1, 1, -1, -1)) for item in black)

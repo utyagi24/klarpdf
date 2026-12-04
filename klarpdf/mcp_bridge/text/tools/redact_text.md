@@ -148,9 +148,10 @@ per-query shape, the text-layer limit — is `klarpdf://docs/redact_text`.
     - `leaves` (string): as above.
     - `pages` (array of integers): as above.
     - `count` (integer): as above.
-- `invisible_matches` (integer, sometimes): counts removals that were never visible on the page.
-  They are gone, but their presence means this document hides data where a reader cannot see it.
-  Only when there were some.
+- `invisible_matches` (integer, sometimes): counts removals that were never visible on the page:
+  outside the part a viewer shows, cut off on the page, or drawn so nothing shows. `warnings` says
+  which. They are gone, but their presence means this document hides data where a reader cannot
+  see it. Only when there were some.
 - `images_recoded` (array of objects, sometimes): each image under a box that had to be stored
   again, losslessly. It can make the file larger. Only when it happened. See *When the output is
   larger than the input* below. Each one has:

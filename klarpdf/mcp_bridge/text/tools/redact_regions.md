@@ -15,8 +15,8 @@ whole. Use this when you know *where* rather than *what*: a signature block, a l
 photo, a table cell.
 
 A box wholly off the page is an error. A page can show only part of itself, and a box may reach
-outside that part: content there is removed too, but KlarPDF reads no text there, so `warnings`
-says it was not checked.
+outside that part: content there is removed and checked too. A `search` hit outside the part
+shown can go in whole.
 
 Content is physically deleted, the written file is re-read and verified (PyMuPDF, plus
 Poppler when installed), and the output is deleted if anything survives. Images and vector
@@ -69,5 +69,4 @@ occurrence *here*.
   - `bytes_before` (integer): the image's size before, in bytes.
   - `bytes_after` (integer): its size now, in bytes.
 - `warnings` (array of strings, sometimes): how much larger the file grew from the images stored
-  again, with `images_recoded`. Also a note when a box reaches outside the part of a page a viewer
-  shows, where KlarPDF cannot read text.
+  again, with `images_recoded`.

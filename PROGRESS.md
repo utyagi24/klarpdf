@@ -97,6 +97,10 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-04 · M200 · Find, read and redact text the page does not show · Done
+
+Done: [M200](docs/milestones/M200.md).
+
 ### 2026-12-04 · M199 · The bridge's tools refuse bad input and say what is wrong · Done
 
 Done: [M199](docs/milestones/M199.md).
@@ -726,6 +730,18 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **`get_info` counts only the text a page shows** (noticed 2026-12-04, while building M200).
+  `has_text_layer` and `first_page_with_text` use PyMuPDF's ordinary reading, which leaves out text
+  outside the part of the page a viewer shows and text the page cuts off. A page whose only text is
+  hidden reads as having no text layer, while `search` finds text on it.
+  **Open question:** should `get_info` count hidden text, or report it apart?
+- **`get_tables` and `get_heading_candidates` read only the text a page shows** (noticed
+  2026-12-04, while building M200). They use PyMuPDF's ordinary reading, so a cut-off word in a
+  cell or a heading would read as the page shows it. On page 64 of the Alphabet 10-K in the test
+  corpus, a column is narrower than its labels: the page shows `sh equivalents`, and the file holds
+  `Cash equivalents`. `get_tables` finds no table on that page, so no cell was seen this way yet.
+  **Open question:** should a cell or a heading hold the text the file holds, or the text the page
+  shows?
 - **A page move prints a MuPDF error for a document with an internal link** (noticed 2026-12-01,
   while building M179.5). `reorder`, `delete_pages`, `extract_pages` and `merge` print
   `MuPDF error: format error: cannot find object in xref (13 0 R)` on stderr when the document has

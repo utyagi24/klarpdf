@@ -97,8 +97,9 @@ def test_every_tool_has_a_reply_type():
 @pytest.fixture(scope="module")
 def sample(tmp_path_factory):
     """A three-page PDF with what the tools read: headings, a link out and a link in, a highlight, a
-    form field, an outline, a JPEG under a box `redact_regions` clears, and hidden text. Also an
-    encrypted copy, for `get_info` without a password."""
+    form field, an outline, a JPEG under a box `redact_regions` clears, and hidden text: drawn
+    invisibly, and outside the part of page 3 a viewer shows. Also an encrypted copy, for `get_info`
+    without a password."""
     folder = tmp_path_factory.mktemp("replies")
     doc = fitz.open()
     for number in range(3):
@@ -118,6 +119,8 @@ def sample(tmp_path_factory):
     picture.set_rect(picture.irect, (200, 30, 30))
     doc[1].insert_image(fitz.Rect(300, 300, 400, 400), stream=picture.tobytes("jpeg"))
     doc[2].insert_text((72, 300), "Smith hidden", fontsize=11, render_mode=3)
+    doc[2].insert_text((72, 760), "Smith outside", fontsize=11)   # below the part shown (M200)
+    doc[2].set_cropbox(fitz.Rect(0, 0, 595, 700))
     doc.save(folder / "sample.pdf")
     doc.save(folder / "locked.pdf", encryption=fitz.PDF_ENCRYPT_AES_256, user_pw="u", owner_pw="o")
     doc.close()
@@ -224,6 +227,8 @@ def type_in_words(hint: object) -> tuple[str, object]:
         return f"object of {_plural(words)}", inner
     if typing.is_typeddict(hint):
         return "object", hint
+    if origin is typing.Literal and all(isinstance(value, str) for value in typing.get_args(hint)):
+        return "string", None  # one of a few fixed words, which the field's line names
     return _WORDS[hint], None
 
 
