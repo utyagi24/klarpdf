@@ -307,6 +307,23 @@ def test_merge_renames_colliding_form_fields_rather_than_dropping_one(a_pdf, b_p
     assert fields is not None and len(fields) == 2
 
 
+def test_a_page_move_writes_no_null_document_details(tmp_path, out):
+    """#516. `reorder` of a file with no details wrote all nine details as `null`."""
+    src = str(tmp_path / "bare.pdf")
+    doc = fitz.open()
+    for i in range(2):
+        doc.new_page().insert_text((72, 100), f"Page {i + 1}")
+    doc.save(src)
+    doc.close()
+
+    T.reorder(src, [2, 1], out)
+    with fitz.open(out) as result:
+        assert result.xref_get_key(-1, "Info")[0] == "null"  # no Info dict is made at all
+
+    pypdf = pytest.importorskip("pypdf", reason="the bridge lock has no pypdf; it is a dev cross-check")
+    assert pypdf.PdfReader(out).metadata is None
+
+
 def test_merge_needs_at_least_two_documents(a_pdf, out):
     with pytest.raises(ValueError, match="at least two"):
         T.merge([a_pdf], out)
@@ -324,6 +341,26 @@ def test_fill_form_writes_the_value_and_keeps_the_field_editable(a_pdf, out):
         assert widgets[0].field_value == "Ada Lovelace"
     finally:
         doc.close()
+
+
+def test_fill_form_clears_a_field_without_a_null_appearance(a_pdf, out, tmp_path):
+    """#512. An emptied field carried `/AP null`, and pypdf could not fill the form again."""
+    T.fill_form(a_pdf, {"name": ""}, out)
+    doc = fitz.open(out)
+    try:
+        page = doc[0]
+        (widget,) = page.widgets()
+        assert widget.field_value == ""
+        assert "AP" not in doc.xref_get_keys(widget.xref)
+    finally:
+        doc.close()
+
+    pypdf = pytest.importorskip("pypdf", reason="the bridge lock has no pypdf; it is a dev cross-check")
+    writer = pypdf.PdfWriter(clone_from=out)
+    writer.update_page_form_field_values(writer.pages[0], {"name": "again"})
+    refilled = str(tmp_path / "refilled.pdf")
+    writer.write(refilled)
+    assert pypdf.PdfReader(refilled).get_fields()["name"]["/V"] == "again"
 
 
 def test_fill_form_rejects_an_unknown_field(a_pdf, out):

@@ -6,6 +6,12 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **TC-044: `split` names a part `…-p4-.pdf` for the range `"4-"`** — kept as it is (2026-12-03).
+  A part's file name repeats the range as it was given, with spaces taken out and commas turned
+  into underscores (`split` in `klarpdf/mcp_bridge/transforms.py`). The name says what was asked
+  for, and the reply's `source_pages` lists each part's pages. Writing the last page number into
+  the name instead would make it change with the length of the file.
+
 - **TC-043 N2: a text box's drawing in a test file is cut short** — not a KlarPDF defect, as far
   as the file can show (2026-12-03). Poppler warns `Bad block header in flate stream` on a test
   file that holds a text box added in Edge. The text box's drawing is compressed, and its

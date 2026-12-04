@@ -175,6 +175,33 @@ def test_clear_prefilled_field_through_materialize(tmp_path):
     assert vals["t"] == ""  # actually empty, not "PREFILLED" and not a space
 
 
+def test_a_cleared_field_has_no_null_appearance_and_pypdf_can_fill_it(tmp_path):
+    """#512. Clearing a filled field wrote `/AP null`. The standard reads a null entry as a missing
+    one, but pypdf's form filler stopped with an `AttributeError` on it. The key is removed now."""
+    path = str(tmp_path / "prefilled.pdf")
+    doc = fitz.open()
+    _add_widget(doc.new_page(), "t", fitz.PDF_WIDGET_TYPE_TEXT, (72, 72, 272, 92), value="PREFILLED")
+    doc.save(path)
+    doc.close()
+
+    vd = VirtualDocument.from_path(path)
+    vd.set_field_value("t", "")
+    out = str(tmp_path / "cleared.pdf")
+    PyMuPDFEngine().materialize(vd, out)
+    with fitz.open(out) as result:
+        page = result[0]
+        (widget,) = page.widgets()
+        assert widget.field_value == ""
+        assert "AP" not in result.xref_get_keys(widget.xref)
+
+    pypdf = pytest.importorskip("pypdf", reason="a dev-only cross-check (M115.1)")
+    writer = pypdf.PdfWriter(clone_from=out)
+    writer.update_page_form_field_values(writer.pages[0], {"t": "again"})
+    refilled = str(tmp_path / "refilled.pdf")
+    writer.write(refilled)
+    assert pypdf.PdfReader(refilled).get_fields()["t"]["/V"] == "again"
+
+
 def test_inplace_save_not_blocked_by_file_lock(form_pdf):
     """Regression (Issue 1): the open document must not lock its file, so in-place Save's atomic
     os.replace succeeds on Windows (PermissionError otherwise)."""

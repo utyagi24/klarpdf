@@ -97,6 +97,10 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-03 · M198 · pypdf reads the bookmarks, emptied fields and document details KlarPDF writes · Done
+
+Done: [M198](docs/milestones/M198.md).
+
 ### 2026-12-03 · M197 · Fit Page and Fit Width stay steady · Done
 
 Done: [M197](docs/milestones/M197.md).
@@ -729,6 +733,11 @@ raising a question again.
   the MCP library (2.3.0) keeps the real standard output for the protocol and points ordinary
   standard output at standard error. Run over stdio, `reorder` replied normally, and the line went
   to standard error. The app turns MuPDF's messages off (`launcher.py`); the bridge does not.
+  Seen again on 2026-12-03 in M198's hand check, from `merge` only (`docs/milestones/M198.md`).
+  A file merged with another file came out correct in PyMuPDF, pypdf 6.21.4 and pypdf 7.2.0. A
+  file merged with itself had a link that points into the wrong copy
+  ([#514](https://github.com/utyagi24/klarpdf/issues/514)). Whether the message is tied to that
+  was not checked.
   **Open question:** is it only noise, or a sign of a case that does break, so that it should be
   filed as an issue?
 

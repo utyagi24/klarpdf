@@ -41,11 +41,55 @@ INFO_KEYS = (
 # What the Properties dialog lets the user change; the rest is view-only provenance.
 EDITABLE_KEYS = ("title", "author", "subject", "keywords")
 
+# How the Info dict spells each of ``INFO_KEYS``.
+_PDF_KEYS = {
+    "title": "Title",
+    "author": "Author",
+    "subject": "Subject",
+    "keywords": "Keywords",
+    "creator": "Creator",
+    "producer": "Producer",
+    "creationDate": "CreationDate",
+    "modDate": "ModDate",
+    "trapped": "Trapped",
+}
+
 
 def read_info(doc: fitz.Document) -> dict[str, str]:
     """The writable Info-dict fields of ``doc`` as a plain ``{key: str}`` (blanks as ``""``)."""
     metadata = doc.metadata or {}
     return {key: (metadata.get(key) or "") for key in INFO_KEYS}
+
+
+def write_info(doc: fitz.Document, values: dict[str, str]) -> None:
+    """Write ``values`` into ``doc``'s Info dict. A blank value takes its key out.
+
+    ``Document.set_metadata`` cannot be used for this. It writes every blank value as ``null``, so
+    a page move of a file with no details wrote all nine as ``null``, and pypdf then gave the title
+    as a null object instead of ``None`` (#516). It also turns a title that is the word ``none`` or
+    ``null`` into ``null``. Keys other than the nine stay as the file has them. No Info dict is
+    made when there is nothing to put in one.
+    """
+    from pymupdf import get_pdf_str
+
+    from klarpdf.model.pdf_keys import delete_key
+
+    kept = {_PDF_KEYS[key]: value for key, value in values.items() if key in _PDF_KEYS and value}
+    kind, ref = doc.xref_get_key(-1, "Info")
+    if kind == "xref":
+        info = int(ref.split()[0])
+    elif not kept:
+        return
+    else:
+        info = doc.get_new_xref()
+        doc.update_object(info, "<<>>")
+        doc.xref_set_key(-1, "Info", f"{info} 0 R")
+    for pdf_key in _PDF_KEYS.values():
+        if pdf_key in kept:
+            doc.xref_set_key(info, pdf_key, get_pdf_str(kept[pdf_key]))
+        else:
+            delete_key(doc, info, pdf_key)
+    doc.init_doc()  # `doc.metadata` is read once and kept: refresh it, as `set_metadata` does
 
 
 def build_xmp(values: dict[str, str]) -> str:
@@ -96,12 +140,14 @@ def apply_metadata(out: fitz.Document, vdoc: VirtualDocument) -> None:
     """
     override = vdoc.metadata_override
     if override == {}:
+        # `set_metadata({})` puts `/Info null` in the trailer it holds in memory, but MuPDF leaves a
+        # null out when it writes the trailer: the saved file has no `/Info` at all (measured, #516).
         out.set_metadata({})
         out.del_xml_metadata()
     elif override is not None:
-        out.set_metadata({k: v for k, v in override.items() if k in INFO_KEYS})
+        write_info(out, override)
         out.set_xml_metadata(build_xmp(override))
     else:
-        out.set_metadata({k: v for k, v in vdoc.origin_metadata.items() if k in INFO_KEYS})
+        write_info(out, vdoc.origin_metadata)
         if vdoc.origin_xmp:
             out.set_xml_metadata(vdoc.origin_xmp)
