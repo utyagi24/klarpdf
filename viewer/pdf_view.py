@@ -466,6 +466,9 @@ class PdfView(QGraphicsView):
         # starts from exactly that point. See :meth:`_kept_anchor`.
         self._sent_axes: frozenset[str] = frozenset()
         self._sent_anchor: tuple[tuple[int, float, float], str] | None = None
+        # The ``_sent`` record of the last placement a fit made (M197). While the view is still
+        # there, the current page stays the one the fit sized. See :meth:`_keep_fitted_page`.
+        self._fit_placed: dict[str, tuple[float, int, bool]] | None = None
         self._zoom_timer = QTimer(self)
         self._zoom_timer.setSingleShot(True)
         self._zoom_timer.timeout.connect(self._flush_wheel_zoom)
@@ -2990,9 +2993,20 @@ class PdfView(QGraphicsView):
         sent view still holds the page before it whole. So while the view is stopped short, a tie
         goes to the page it was sent to rather than the earlier one. Anywhere else the earlier
         page still wins, exactly as above.
+
+        **A fit does not change the current page; only the reader does** (M197, #507). Fit Width
+        and Fit Page size the current page. If the view a fit leaves made another page current,
+        the next resize would fit that page instead. On a document whose pages change shape, the
+        two fits can each make the other page current. Each fit also showed or hid the
+        horizontal scrollbar, which resized the window and started the next fit, so the window
+        stopped responding. So while the view is where a fit put it, the current page stays the
+        one the fit sized. The first scroll by the reader ends that, and the rule above applies
+        again.
         """
         actual = self.mapToScene(self.viewport().rect()).boundingRect()
         view_rect = actual.translated(self._intended_origin() - actual.topLeft())
+        if self._fit_placed is self._sent and "y" in self._sent:
+            return      # the view is where a fit put it, and the reader has not scrolled since
         first, last = self._pages_in(view_rect)
         short = any(stopped for _want, _value, stopped in self._sent.values())
         sent = self._sent_page if short else None
@@ -3430,6 +3444,8 @@ class PdfView(QGraphicsView):
                     self._restore_anchor(held, anchor_pos)
                 else:
                     self.goto_page(page_anchor)
+                    if fit is not None:
+                        self._keep_fitted_page()
         self.zoomChanged.emit(self._zoom)
 
     def zoom_in(self) -> None:
@@ -3560,7 +3576,17 @@ class PdfView(QGraphicsView):
                       keep_page=top is None)
         if top is not None:
             self._put_on_top_line(top)
+            self._keep_fitted_page()
         self._center_horizontally()
+
+    def _keep_fitted_page(self) -> None:
+        """Mark the placement just made as a fit's, so the current page stays the page the fit
+        sized until the reader scrolls (M197, #507). See :meth:`_update_current`.
+
+        Call it right after the placement and before the render that ends the hold. Any later
+        placement, or a rebuild, replaces ``_sent`` with a new record, and that ends the mark.
+        """
+        self._fit_placed = self._sent
 
     def _center_horizontally(self) -> None:
         """Centre the viewport on the scene's horizontal midline. Pages are laid out centred in the
@@ -3591,6 +3617,8 @@ class PdfView(QGraphicsView):
             if self._fit_mode is not None:
                 self._reapply_fit()  # rebuilds again only if the re-fitted zoom differs
             self.goto_page(anchor)
+            if self._fit_mode is not None:
+                self._keep_fitted_page()
         self._slide_row = self._row_of(self._current)
 
     # ---- slideshow (M78) --------------------------------------------------------
@@ -3864,6 +3892,7 @@ class PdfView(QGraphicsView):
             self._center_horizontally()               # `self._current`: the hold happens to keep the
                                                       # field intact here, but the restore must not
                                                       # depend on a render optimisation (see above).
+            self._keep_fitted_page()                  # the fit sized this page; it stays current (M197)
         # **Announce the restored page** (M91.4). ``_current`` was assigned directly above, because
         # the fit has to be sized against that page's row before a scene exists to derive it from —
         # so by the time ``goto_page`` scrolls there, :meth:`_update_current` finds the page it

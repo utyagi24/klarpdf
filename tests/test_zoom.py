@@ -10,6 +10,7 @@ from __future__ import annotations
 import pytest
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QWheelEvent
+from PySide6.QtTest import QTest
 
 from app import PdfApp
 from klarpdf.model.virtual_document import VirtualDocument
@@ -37,6 +38,19 @@ def _wheel(view, pos, units, ctrl=True):
     view.wheelEvent(QWheelEvent(pt, view.viewport().mapToGlobal(pt), delta, delta,
                                 Qt.MouseButton.NoButton, mods,
                                 Qt.ScrollPhase.NoScrollPhase, False))
+
+
+
+def _type(widget: ZoomWidget, text: str) -> None:
+    """Type ``text`` into the zoom box and commit it, as Enter or a click away does.
+
+    **Really typed**, not ``setEditText``. Since M197 the box applies its text only when the reader
+    edited it, which Qt's ``isModified`` records and ``setEditText`` clears (#390). The page
+    counter's tests type for the same reason (M91.4)."""
+    edit = widget.lineEdit()
+    edit.selectAll()
+    QTest.keyClicks(edit, text)
+    edit.editingFinished.emit()
 
 
 def test_zoom_changed_emitted_on_change(view):
@@ -72,23 +86,20 @@ def test_widget_displays_live_percent(view):
 
 def test_widget_typed_percent_applies(view):
     widget = ZoomWidget(view)
-    widget.setEditText("200%")
-    widget.lineEdit().editingFinished.emit()
+    _type(widget, "200%")
     assert view.zoom == pytest.approx(2.0)
 
 
 def test_widget_typed_without_percent_sign(view):
     widget = ZoomWidget(view)
-    widget.setEditText("75")
-    widget.lineEdit().editingFinished.emit()
+    _type(widget, "75")
     assert view.zoom == pytest.approx(0.75)
 
 
 def test_widget_garbage_reverts_to_current(view):
     widget = ZoomWidget(view)
     view.set_zoom(1.25)
-    widget.setEditText("nonsense")
-    widget.lineEdit().editingFinished.emit()
+    _type(widget, "nonsense")
     assert view.zoom == pytest.approx(1.25)  # unchanged
     assert widget.lineEdit().text() == "125%"  # restored
 
@@ -105,13 +116,11 @@ def test_widget_clamps_out_of_range(view):
     """Written against the constants, not the numbers: M88.6 re-based the range from 10%–800% to
     25%–500% and a literal here would have to be chased each time the bounds move."""
     widget = ZoomWidget(view)
-    widget.setEditText("5000%")
-    widget.lineEdit().editingFinished.emit()
+    _type(widget, "5000%")
     assert view.zoom == pytest.approx(_MAX_ZOOM)
     assert widget.lineEdit().text() == f"{round(_MAX_ZOOM * 100)}%"
 
-    widget.setEditText("1%")
-    widget.lineEdit().editingFinished.emit()
+    _type(widget, "1%")
     assert view.zoom == pytest.approx(_MIN_ZOOM)
     assert widget.lineEdit().text() == f"{round(_MIN_ZOOM * 100)}%"
 
@@ -519,8 +528,7 @@ def test_the_zoom_field_cannot_reach_below_the_floor_at_any_window_size(qapp, a_
             qapp.processEvents()
             view.open_at({})
             widget = ZoomWidget(view)
-            widget.lineEdit().setText("10%")
-            widget.lineEdit().editingFinished.emit()
+            _type(widget, "10%")
             assert view.zoom == pytest.approx(_MIN_ZOOM), f"at {width}x{height}"
             assert widget.lineEdit().text() == "25%", f"at {width}x{height}"
         finally:
@@ -555,3 +563,52 @@ def test_a_fit_in_a_small_window_still_fits(qapp, small_window_view):
         assert page["w"] <= view.viewport().width() + 1
     finally:
         view.deleteLater()
+
+
+# ---- M197, #390: opening the zoom list leaves Fit Page on -------------------------------------
+
+
+def test_opening_the_zoom_list_and_closing_it_leaves_fit_page_on(qapp, a_pdf, tmp_path):
+    """The steps of #390, in the app's own window. Opening the list took the focus from the box,
+    and Qt then reported the box as edited, so its text was applied: Fit Page at 60.3% became a
+    plain 60%, and a smaller window no longer made the page smaller."""
+    from store.settings import Settings
+
+    qapp.settings = Settings(tmp_path / "zoom-list.json")
+    win = qapp.open_document(a_pdf)
+    try:
+        win.resize(1100, 800)
+        win.show()
+        QTest.qWaitForWindowExposed(win)
+        view, box = win.view, win.zoom_widget
+        fitted = view.zoom
+        assert fitted != pytest.approx(round(fitted * 100) / 100), "the fit is a whole percent"
+
+        QTest.mouseClick(box, Qt.MouseButton.LeftButton)   # the box takes the focus, as a click does
+        qapp.processEvents()
+        assert box.lineEdit().hasFocus()
+        box.showPopup()
+        qapp.processEvents()
+        assert not box.lineEdit().hasFocus()
+        QTest.keyClick(box.view(), Qt.Key.Key_Escape)
+        qapp.processEvents()
+
+        assert view.zoom == fitted
+        win.resize(900, 600)
+        qapp.processEvents()
+        assert view.zoom < fitted, "Fit Page no longer follows the window"
+    finally:
+        win.undo_stack.setClean()
+        win.close()
+
+
+def test_a_typed_zoom_applies_once(view):
+    """After a typed zoom is applied, a later focus-out must not apply it again: Fit Page chosen
+    in between would be turned off."""
+    widget = ZoomWidget(view)
+    _type(widget, "150%")
+    assert view.zoom == pytest.approx(1.5)
+    view.fit_page()
+    fitted = view.zoom
+    widget.lineEdit().editingFinished.emit()   # the box loses the focus again
+    assert view.zoom == fitted
