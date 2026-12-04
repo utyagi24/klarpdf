@@ -12,9 +12,14 @@ result of both:
 * a form text field emptied by ``fill_form`` or the app carried ``/AP null``. pypdf could then not
   fill the form again.
 
+A third came from PyMuPDF itself: ``Document.set_metadata`` writes every blank document detail as
+``null``. A page move of a file with no details wrote all nine that way (#516), so
+``klarpdf/model/metadata.py`` writes the details itself.
+
 So :func:`delete_key` removes the key through MuPDF's own bindings, which PyMuPDF ships as
-``pymupdf.mupdf``. ``tests/test_project_rules.py`` fails on a new ``xref_set_key(…, "null")`` in
-shipped code.
+``pymupdf.mupdf``. ``tests/test_mcp_no_null_entries.py`` fails on any null entry in what a write
+tool or the app's save writes, and ``tests/test_project_rules.py`` on a new
+``xref_set_key(…, "null")`` in shipped code.
 
 Model-layer (uses PyMuPDF, no GUI) and headless-testable.
 """

@@ -307,6 +307,23 @@ def test_merge_renames_colliding_form_fields_rather_than_dropping_one(a_pdf, b_p
     assert fields is not None and len(fields) == 2
 
 
+def test_a_page_move_writes_no_null_document_details(tmp_path, out):
+    """#516. `reorder` of a file with no details wrote all nine details as `null`."""
+    src = str(tmp_path / "bare.pdf")
+    doc = fitz.open()
+    for i in range(2):
+        doc.new_page().insert_text((72, 100), f"Page {i + 1}")
+    doc.save(src)
+    doc.close()
+
+    T.reorder(src, [2, 1], out)
+    with fitz.open(out) as result:
+        assert result.xref_get_key(-1, "Info")[0] == "null"  # no Info dict is made at all
+
+    pypdf = pytest.importorskip("pypdf", reason="the bridge lock has no pypdf; it is a dev cross-check")
+    assert pypdf.PdfReader(out).metadata is None
+
+
 def test_merge_needs_at_least_two_documents(a_pdf, out):
     with pytest.raises(ValueError, match="at least two"):
         T.merge([a_pdf], out)

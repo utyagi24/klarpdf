@@ -80,6 +80,16 @@ def test_save_carries_both_stores_through(meta_pdf, tmp_path):
         assert _XMP_MARKER in doc.get_xml_metadata()
 
 
+def _null_details(path: str) -> list[str]:
+    """The keys of the file's Info dict whose value is ``null`` (#516)."""
+    with fitz.open(path) as doc:
+        kind, ref = doc.xref_get_key(-1, "Info")
+        if kind != "xref":
+            return []
+        info = int(ref.split()[0])
+        return [key for key in doc.xref_get_keys(info) if doc.xref_get_key(info, key)[0] == "null"]
+
+
 def test_save_carries_metadata_through_page_edits(meta_pdf, tmp_path):
     v = VirtualDocument.from_path(meta_pdf)
     v.move_pages([0], 2)
@@ -87,6 +97,29 @@ def test_save_carries_metadata_through_page_edits(meta_pdf, tmp_path):
     with fitz.open(out) as doc:
         assert doc.metadata["title"] == "Original Title"
         assert _XMP_MARKER in doc.get_xml_metadata()
+    # The details the file lacks (`ModDate`, `Trapped`) stay out. They were written as null (#516).
+    assert _null_details(out) == []
+
+
+def test_a_page_move_of_a_file_without_details_writes_none(tmp_path):
+    """#516. A page move copies the details over, and a file with none got all nine written as
+    `null`. pypdf then gave the title as a null object, and code that used it as text failed."""
+    path = str(tmp_path / "bare.pdf")
+    doc = fitz.open()
+    for i in range(2):
+        doc.new_page().insert_text((72, 72), f"page {i}")
+    doc.save(path)
+    doc.close()
+
+    v = VirtualDocument.from_path(path)
+    v.move_pages([0], 2)
+    out = _saved(v, tmp_path)
+    with fitz.open(out) as result:
+        assert result.xref_get_key(-1, "Info")[0] == "null"  # no Info dict is made at all
+
+    from pypdf import PdfReader
+
+    assert PdfReader(out).metadata is None
 
 
 def test_extract_carries_metadata(meta_pdf, tmp_path):
@@ -122,6 +155,38 @@ def test_edit_writes_both_stores_consistently(meta_pdf, tmp_path):
     assert reader.metadata.title == "Edited Title"
 
 
+def test_blanking_a_detail_takes_its_key_out(meta_pdf, tmp_path):
+    """#516. A blank value was written as `null`. Now its key is removed, and the rest stay."""
+    v = VirtualDocument.from_path(meta_pdf)
+    values = v.effective_metadata()
+    values["title"] = ""
+    v.set_metadata_override(values)
+    out = _saved(v, tmp_path)
+    with fitz.open(out) as doc:
+        info = int(doc.xref_get_key(-1, "Info")[1].split()[0])
+        assert "Title" not in doc.xref_get_keys(info)
+        assert doc.metadata["author"] == "Original Author"
+    assert _null_details(out) == []
+
+    from pypdf import PdfReader
+
+    reader = PdfReader(out)
+    assert reader.metadata.title is None
+    assert reader.metadata.author == "Original Author"
+
+
+@pytest.mark.parametrize("title", ["null", "none"])
+def test_a_title_that_is_the_word_null_is_kept(meta_pdf, tmp_path, title):
+    """PyMuPDF's `set_metadata` writes the words `null` and `none` as an empty value (#516)."""
+    v = VirtualDocument.from_path(meta_pdf)
+    values = v.effective_metadata()
+    values["title"] = title
+    v.set_metadata_override(values)
+    out = _saved(v, tmp_path)
+    with fitz.open(out) as doc:
+        assert doc.metadata["title"] == title
+
+
 # ---- remove all: both stores cleared, cross-engine ---------------------------
 
 
@@ -144,6 +209,9 @@ def test_remove_clears_both_stores_cross_engine(meta_pdf, tmp_path):
     info = reader.metadata
     assert info is None or all(not v for v in info.values())
     assert "/Metadata" not in reader.trailer["/Root"]
+    # `set_metadata({})` puts `/Info null` in the trailer it holds, and MuPDF leaves a null out when
+    # it writes the file. `apply_metadata` relies on that, so it is pinned here (#516).
+    assert "/Info" not in reader.trailer
 
 
 # ---- model state: undo, effective view, reload -------------------------------

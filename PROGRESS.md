@@ -97,7 +97,7 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
-### 2026-12-03 · M198 · pypdf reads the bookmarks KlarPDF writes, and can fill a field KlarPDF emptied · Done
+### 2026-12-03 · M198 · pypdf reads the bookmarks, emptied fields and document details KlarPDF writes · Done
 
 Done: [M198](docs/milestones/M198.md).
 
