@@ -6,6 +6,17 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **TC-043 N2: a text box's drawing in a test file is cut short** — not a KlarPDF defect, as far
+  as the file can show (2026-12-03). Poppler warns `Bad block header in flate stream` on a test
+  file that holds a text box added in Edge. The text box's drawing is compressed, and its
+  compressed data has no end marker. MuPDF writes that marker whenever it compresses data, so
+  the short data most likely came unchanged from Edge. The file cannot prove it. Its last full
+  write was by MuPDF 1.27.2 (KlarPDF), so Edge's own copy is gone. KlarPDF and Poppler both
+  still show the text box. After `flatten`, Poppler instead warns about the text box's font
+  (`Save (q) operator before d0/d1 in Type 3 glyph`), and a file Brave never saved gives the
+  same warning. Look again only if an Edge-saved file with a complete drawing loses its end
+  after a KlarPDF save.
+
 - **TC-041 F11: thin orange edges where a new colour splits a highlight** — left as it is (owner,
   2026-12-02). After a yellow highlight splits a pink one, the pink pieces' rounded ends lie over the
   yellow and leave a thin edge on each side. It is cosmetic, and the app splits marks the same way.
