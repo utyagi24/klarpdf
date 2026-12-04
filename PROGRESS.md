@@ -97,6 +97,10 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-03 · M197 · Fit Page and Fit Width stay steady · Done
+
+Done: [M197](docs/milestones/M197.md).
+
 ### 2026-12-03 · M196 · Adding a mark works on a file that Brave saved · Done
 
 Done: [M196](docs/milestones/M196.md).

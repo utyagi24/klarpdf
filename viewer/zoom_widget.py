@@ -58,6 +58,18 @@ class ZoomWidget(QComboBox):
             self._view.set_zoom(float(factor))
 
     def _apply_text(self) -> None:
+        """Apply a typed percentage. **Only when the reader typed one** (M197, #390).
+
+        ``editingFinished`` fires on every focus-out, and opening the zoom list takes the focus
+        from the box. So opening the list applied the box's text, even with nothing chosen. The
+        text is the zoom rounded to a whole percent, so Fit Page at 60.3% became a plain 60%, and
+        Fit Page no longer followed the window. Qt sets ``isModified`` when the reader edits the
+        box, and :meth:`show_zoom` clears it through ``setEditText``. The page counter has the
+        same guard (M91.4).
+        """
+        if not self._edit.isModified():
+            return
+        self._edit.setModified(False)   # applied: the next focus-out must not apply it again
         raw = self._edit.text().strip().rstrip("%").strip()
         try:
             percent = float(raw)

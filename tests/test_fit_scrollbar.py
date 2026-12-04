@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import pymupdf as fitz
 import pytest
+from PySide6.QtCore import QRectF
 
 from app import PdfApp
 from klarpdf.model.virtual_document import VirtualDocument
@@ -140,3 +141,166 @@ def test_a_long_document_still_fits_beside_its_scrollbar(qapp, tmp_path, fit):
         assert scene_w <= vp_w, f"{width}x700"
         if fit == "width":
             assert scene_w == pytest.approx(vp_w), f"{width}x700"
+
+
+# ---- M197, #507: a fit does not change the page it fits ----------------------------------------
+#
+# The fits size the current page. On a document whose pages change shape, the view a fit left could
+# make another page current, and the next resize fitted that page instead. Two fits could each make
+# the other page current, and each showed or hid the horizontal scrollbar, which resized the view
+# and fitted again. The window stopped responding. Reported on three Letter pages, portrait,
+# landscape, portrait, in a tall window with the landscape page at the top.
+
+
+def _mixed_pdf(path) -> str:
+    doc = fitz.open()
+    for width, height in ((612, 792), (792, 612), (612, 792)):
+        doc.new_page(width=width, height=height)
+    doc.save(path)
+    doc.close()
+    return str(path)
+
+
+def _largest_on_screen(view) -> int:
+    """The page that fills most of the view: the current page before M197, ties aside."""
+    shown = view.mapToScene(view.viewport().rect()).boundingRect()
+    areas = []
+    for page in view._pages:
+        part = shown.intersected(QRectF(page["x"], page["y"], page["w"], page["h"]))
+        areas.append(part.width() * part.height())
+    return max(range(len(areas)), key=areas.__getitem__)
+
+
+def _resize_guarded(qapp, view, width, height) -> int:
+    """:func:`_resize`, but a loop is stopped after a few turns, so a failure does not run on."""
+    changes: list[float] = []
+
+    def note(zoom: float) -> None:
+        changes.append(zoom)
+        if len(changes) > 6:
+            view._fit_mode = None   # ends the loop; the count already fails the test
+
+    view.zoomChanged.connect(note)
+    try:
+        view.resize(width, height)
+        for _ in range(_PASSES):
+            qapp.processEvents()
+    finally:
+        view.zoomChanged.disconnect(note)
+    return len(changes)
+
+
+@pytest.mark.parametrize("fit", ["page", "width"])
+@pytest.mark.parametrize(("layout", "width", "heights"), [
+    ("single", 790, range(1100, 1290, 10)),   # main looped at 790x1130
+    ("facing", 1000, range(700, 1010, 20)),   # main looped at 1000x980
+])
+def test_a_fit_settles_on_pages_that_change_shape(qapp, tmp_path, fit, layout, width, heights):
+    """The reader scrolls a fifth of the way into the landscape page, then drags the window's
+    bottom edge. Every step settles, and the current page does not change.
+
+    The drag has to reach the windows where another row fills more of the view than the current
+    page's row, which is where it looped. On ``main`` before M197, both drags looped at the size
+    noted above, and the zoom changed more than 100 times there."""
+    view = _open(qapp, _mixed_pdf(tmp_path / "mixed.pdf"), width, heights[0])
+    view.set_page_layout(layout)
+    getattr(view, f"fit_{fit}")()
+    qapp.processEvents()
+    view.goto_page(1)
+    bar = view.verticalScrollBar()
+    bar.setValue(bar.value() + round(0.2 * view._pages[1]["h"]))   # the reader scrolls
+    qapp.processEvents()
+    reading = view.current_page
+    in_the_band = 0
+    for height in heights:
+        changes = _resize_guarded(qapp, view, width, height)
+        assert changes <= 1, f"the zoom changed {changes} times at {width}x{height}"
+        assert view.current_page == reading, f"{width}x{height}"
+        if view._row_of(_largest_on_screen(view)) != view._row_of(reading):
+            in_the_band += 1
+    assert in_the_band, "the drag never reached the windows that looped"
+
+
+def _banner_pdf(path) -> str:
+    """Portrait, a short wide page, portrait. Fitted, the short page fills less of the view than
+    the portrait page below it."""
+    doc = fitz.open()
+    for width, height in ((612, 792), (792, 300), (612, 792)):
+        doc.new_page(width=width, height=height)
+    doc.save(path)
+    doc.close()
+    return str(path)
+
+
+@pytest.mark.parametrize("fit", ["page", "width"])
+def test_a_fit_button_keeps_the_page_it_fitted(qapp, tmp_path, fit):
+    """Clicking Fit Page or Fit Width on the short page fits that page, and it stays current. On
+    ``main`` before M197, Fit Width looped here with no resize at all, and Fit Page made the page
+    below current and changed the zoom a second time."""
+    view = _open(qapp, _banner_pdf(tmp_path / "banner.pdf"), 790, 700)
+    view.set_zoom(1.0)
+    view.goto_page(1)
+    qapp.processEvents()
+    assert view.current_page == 1
+    changes: list[float] = []
+
+    def note(zoom: float) -> None:
+        changes.append(zoom)
+        if len(changes) > 6:
+            view._fit_mode = None   # ends a loop; the count already fails the test
+
+    view.zoomChanged.connect(note)
+    getattr(view, f"fit_{fit}")()
+    for _ in range(_PASSES):
+        qapp.processEvents()
+    assert len(changes) == 1
+    assert view.current_page == 1
+    assert _largest_on_screen(view) == 2, "the page below no longer fills more of the view"
+
+
+def test_a_document_reopened_on_a_short_page_opens_on_it(qapp, tmp_path):
+    """The page a document is reopened on is the page Fit Page fits, and it stays current. Before
+    M197 the page below it became current, and the first resize fitted that page instead."""
+    view = PdfView(VirtualDocument.from_path(_banner_pdf(tmp_path / "banner.pdf")))
+    changes: list[float] = []
+    view.zoomChanged.connect(changes.append)
+    view.resize(790, 700)
+    view.show()
+    qapp.processEvents()
+    view.open_at({"page": 1})
+    for _ in range(_PASSES):
+        qapp.processEvents()
+    assert view.current_page == 1
+    assert len(changes) == 1
+
+
+def test_switching_to_two_pages_and_back_keeps_the_page(qapp, tmp_path):
+    """With a fit on, switching layout re-fits and goes to the current page. Before M197 the fit's
+    own placement chose the current page again, and on a spread of two pages of equal area the
+    earlier one won: the reader on page 2 came back to page 1."""
+    view = PdfView(VirtualDocument.from_path(_mixed_pdf(tmp_path / "mixed.pdf")))
+    view.resize(1000, 1100)
+    view.show()
+    qapp.processEvents()
+    view.open_at({"page": 1})
+    qapp.processEvents()
+    view.set_page_layout("facing")
+    qapp.processEvents()
+    assert view.current_page == 1
+    view.set_page_layout("single")
+    qapp.processEvents()
+    assert view.current_page == 1
+
+
+def test_a_scroll_by_the_reader_ends_the_hold(qapp, tmp_path):
+    """The fitted page stays current only until the reader moves. The first scroll makes the page
+    that fills most of the view current again, as before M197."""
+    view = _open(qapp, _banner_pdf(tmp_path / "banner.pdf"), 790, 700)
+    view.set_zoom(1.0)
+    view.goto_page(1)
+    view.fit_page()
+    qapp.processEvents()
+    assert view.current_page == 1 and _largest_on_screen(view) == 2
+    view.verticalScrollBar().setValue(view.verticalScrollBar().value() + 1)
+    qapp.processEvents()
+    assert view.current_page == 2

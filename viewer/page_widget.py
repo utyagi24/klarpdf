@@ -125,11 +125,9 @@ class PageWidget(QWidget):
 
         ``isModified`` is the exact question to ask: Qt sets it when the *user* edits and clears it
         on ``setText``, which is how :meth:`show_page` marks the value as the view's rather than
-        theirs. The zoom box next door has the same ``editingFinished`` wiring and is **not** wrong,
-        which is worth recording so this is not "fixed" there too: re-applying a stale zoom is a
-        genuine no-op because ``set_zoom`` returns early on an unchanged value, while ``goto_page``
-        has no such early-out and must not — jumping to the page you are already on is exactly what
-        a reader means by clicking its thumbnail (M91.4).
+        theirs. The zoom box next door needs the same guard, and has it since M197 (#390). It
+        once seemed not to: the box shows the zoom rounded to a whole percent, so applying it
+        again changed the zoom slightly, and turned Fit Page off.
         """
         if not self.field.isModified():
             return
