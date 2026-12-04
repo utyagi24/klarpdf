@@ -46,7 +46,6 @@ from typing import TYPE_CHECKING, TypedDict, cast
 import pymupdf as fitz
 
 from klarpdf.mcp_bridge.queries import (
-    _whole_page,
     open_document,
     parse_box,
     require_on_page,
@@ -78,8 +77,14 @@ class _Expectation(TypedDict):
     """What a redacted page is checked against: the words under its boxes, how often each was on the
     page before, as each engine read it, and the images under the boxes.
 
-    ``poppler_boxes`` is ``boxes`` counted only on the whole page (its media box), the part Poppler
-    reads. A page can draw text beyond it, and PyMuPDF reads that text since M200.
+    ``poppler_boxes`` counts only the words a viewer shows under the boxes, as every check did
+    before M200. ``boxes`` counts every word the page holds there, which is what PyMuPDF's check
+    reads since M200. Builds of Poppler differ in what they read beyond the words shown (M200):
+    Poppler 24.02 on WSL reads the whole media box and the text the page cuts off, and the
+    ``pdftotext`` on GitHub's Windows image reads only the visible area. Holding Poppler to the
+    words shown fits every build. For text a viewer does not show, it can only make Poppler's
+    count check looser, never fail a correct redaction. PyMuPDF's check reads that text, and
+    ``redact_text``'s check for leftover matches reads each engine's whole text.
     """
 
     boxes: dict[str, int]
@@ -196,9 +201,8 @@ def _verify(out: str, expectations: dict[int, _Expectation], password: str | Non
 
     ``expectations`` maps 1-based page → ``{"boxes": {token: n}, "poppler_boxes": {token: n},
     "fitz_before": {token: n}, "poppler_before": {token: n}}``. Raises :class:`RedactionLeak` on the
-    first shortfall. Each engine is held to what it can read: PyMuPDF reads all the text a page
-    draws (M200), and Poppler reads the text on the page's media box, so text drawn beyond it is not
-    in Poppler's counts.
+    first shortfall. PyMuPDF is held to all the text a page draws (M200), and Poppler to the words a
+    viewer shows, which every build of it reads: see :class:`_Expectation`.
 
     **What this cannot catch**, and why :func:`_no_residual_match` exists: the budget above is
     derived from the boxes this call chose, so a match the *matcher* never found is not a shortfall
@@ -613,8 +617,11 @@ def _no_residual_match(
     return report
 
 
-def _covered_tokens(page: fitz.Page, boxes: list[Box]) -> dict[str, int]:
+def _covered_tokens(page: fitz.Page, boxes: list[Box], *, hidden: bool = True) -> dict[str, int]:
     """How many times each checkable token is covered by ``boxes``, counting each one **once**.
+
+    ``hidden`` counts the text the page does not show too (M200). Poppler's count passes ``False``:
+    see :class:`_Expectation`.
 
     ``PageText`` indexes the page once and answers by character *centre* rather than by clipping,
     so a box gets what it actually covers instead of whatever shared its horizontal band — the
@@ -650,7 +657,7 @@ def _covered_tokens(page: fitz.Page, boxes: list[Box]) -> dict[str, int]:
     requiring the ``1`` inside ``2031`` to survive and the two standalone ones to go.
     """
     counts: dict[str, int] = {}
-    for token in PageText(page, hidden=True).text_under_all(boxes).split():
+    for token in PageText(page, hidden=hidden).text_under_all(boxes).split():
         counts[token] = counts.get(token, 0) + 1
     return counts
 
@@ -791,10 +798,7 @@ def _apply(
         page = vdoc.sources[ref.source_id][ref.source_page_index]
 
         covered = _covered_tokens(page, boxes)
-        whole = _whole_page(page)
-        on_page = [(max(b[0], whole.x0), max(b[1], whole.y0), min(b[2], whole.x1), min(b[3], whole.y1))
-                   for b in boxes]
-        poppler_covered = _covered_tokens(page, [b for b in on_page if b[0] < b[2] and b[1] < b[3]])
+        poppler_covered = _covered_tokens(page, boxes, hidden=False)
 
         fitz_before = all_text(page)
         poppler_before = _poppler_text(source, page1, password) or ""
@@ -802,7 +806,7 @@ def _apply(
             "boxes": covered,
             "poppler_boxes": poppler_covered,
             "fitz_before": {t: _count(fitz_before, t) for t in covered},
-            "poppler_before": {t: _count(poppler_before, t) for t in covered},
+            "poppler_before": {t: _count(poppler_before, t) for t in poppler_covered},
             # Read here for the same reason the text counts are: after materialise the source
             # encoding is gone, and this is the last moment it can be seen.
             "images": _images_under(page, boxes),
