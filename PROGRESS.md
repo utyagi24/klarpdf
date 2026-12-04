@@ -97,6 +97,10 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-04 · M199 · The bridge's tools refuse bad input and say what is wrong · Done
+
+Done: [M199](docs/milestones/M199.md).
+
 ### 2026-12-03 · M198 · pypdf reads the bookmarks, emptied fields and document details KlarPDF writes · Done
 
 Done: [M198](docs/milestones/M198.md).

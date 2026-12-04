@@ -192,6 +192,14 @@ def test_malformed_regions_are_rejected(secret_pdf, out, region, match):
     assert not os.path.exists(out)
 
 
+def test_a_region_wholly_off_the_page_is_refused(secret_pdf, out):
+    """#520. It removed nothing, and the reply listed page 1 under `pages_redacted`, verified by two
+    readers."""
+    with pytest.raises(ValueError, match="lies wholly outside page 1"):
+        redaction.redact_regions(secret_pdf, [{"page": 1, "box": [700, 10, 900, 30]}], out)
+    assert not os.path.exists(out)
+
+
 def test_redacting_nothing_is_refused(secret_pdf, out):
     with pytest.raises(ValueError, match="must remove something"):
         redaction.redact_regions(secret_pdf, [], out)

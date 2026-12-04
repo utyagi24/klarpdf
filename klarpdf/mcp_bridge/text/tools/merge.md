@@ -9,6 +9,9 @@ Concatenate two or more PDFs into one, in the order given.
 Form fields with colliding names are renamed rather than dropped, so merging two documents
 that both have a field called `name` leaves you with two working fields.
 
+`merge` takes no password. A file that needs one to open is refused, and the error says how
+to make an unlocked copy to merge instead.
+
 # Parameters
 
 - `paths` (array of strings, required): the PDFs to join, in order. At least two. None of them is

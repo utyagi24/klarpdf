@@ -37,7 +37,7 @@ from typing import TYPE_CHECKING, TypedDict
 
 from klarpdf.mcp_bridge.queries import open_document, resolve_pages
 from klarpdf.model.edit_engine import PyMuPDFEngine
-from klarpdf.model.virtual_document import VirtualDocument
+from klarpdf.model.virtual_document import PasswordRequired, VirtualDocument
 from klarpdf.util.atomic import atomic_replace
 from klarpdf.util.paths import normalize_path
 
@@ -163,7 +163,9 @@ def delete_pages(
     and the survivors re-point at their new positions."""
     target = _resolve_out(out, sources=[path], overwrite=overwrite)
     with open_document(path, password) as vdoc:
-        indices = resolve_pages(vdoc, pages)
+        indices = resolve_pages(
+            vdoc, pages, when_empty="`pages` is an empty list, so it names no page to delete."
+        )
         if len(indices) >= vdoc.page_count:
             raise ValueError("refusing to delete every page — the result would be an empty document")
         vdoc.delete_pages(indices)
@@ -188,7 +190,9 @@ def reorder(
     """
     target = _resolve_out(out, sources=[path], overwrite=overwrite)
     with open_document(path, password) as vdoc:
-        indices = resolve_pages(vdoc, order)
+        indices = resolve_pages(
+            vdoc, order, when_empty="`order` is an empty list. It must list every page exactly once."
+        )
         if len(indices) != vdoc.page_count:
             missing = sorted(set(range(1, vdoc.page_count + 1)) - {i + 1 for i in indices})
             raise ValueError(
@@ -261,6 +265,12 @@ def split(
             groups = [[i] for i in range(vdoc.page_count)]
             labels = [str(i + 1) for i in range(vdoc.page_count)]
         else:
+            # An empty list names no part, and the call wrote nothing and reported success (#521).
+            if not ranges:
+                raise ValueError(
+                    "`ranges` is an empty list, so it names no part to write. Name at least one "
+                    "range, or leave `ranges` out to split into single pages."
+                )
             # An empty spec means "every page" to parse_page_range — the right default for a
             # dialog's untouched Pages box, and a trap here: `["1-2", ""]` would silently make part
             # two the whole document. In a split list it can only be a mistake, so it is refused.
@@ -320,9 +330,9 @@ def extract_pages(
 
     target = _resolve_out(out, sources=[path], overwrite=overwrite)
     with open_document(path, password) as vdoc:
-        indices = resolve_pages(vdoc, pages)
-        if not indices:
-            raise ValueError("no pages given — extract_pages must select something")
+        indices = resolve_pages(
+            vdoc, pages, when_empty="no pages given — extract_pages must select something"
+        )
         _write(vdoc, target, writer=lambda doc, tmp: export_selected_pages(doc, indices, tmp))
         return {
             "out": target,
@@ -332,6 +342,20 @@ def extract_pages(
             "source": os.path.abspath(path),
             "source_unchanged": True,
         }
+
+
+def _locked_for_merge(exc: PasswordRequired) -> ValueError:
+    """The error for a file ``merge`` cannot open without a password (M199, #510).
+
+    The server's own message for a locked file says to call again with `password`, and `merge`
+    has none. So this one names what the caller can do instead.
+    """
+    name = exc.args[0] if exc.args else "a document"
+    return ValueError(
+        f"{name} needs a password to open, and merge takes no password. Make an unlocked copy "
+        "first: `extract_pages` with that file's `password` and all of its pages writes one. "
+        "Merge the copy, and delete it afterwards, because it is not protected. Nothing was written."
+    )
 
 
 def merge(paths: list[str], out: str, *, overwrite: bool = False) -> MergeReply:
@@ -344,10 +368,16 @@ def merge(paths: list[str], out: str, *, overwrite: bool = False) -> MergeReply:
     if len(paths) < 2:
         raise ValueError("merge needs at least two documents")
     target = _resolve_out(out, sources=paths, overwrite=overwrite)
-    vdoc = VirtualDocument.from_path(paths[0])
+    try:
+        vdoc = VirtualDocument.from_path(paths[0])
+    except PasswordRequired as exc:
+        raise _locked_for_merge(exc) from exc
     try:
         for extra in paths[1:]:
-            source_id = vdoc.open_source(extra)
+            try:
+                source_id = vdoc.open_source(extra)
+            except PasswordRequired as exc:
+                raise _locked_for_merge(exc) from exc
             # The pages bring our marks with them (#493). The same file twice, or a copy of one,
             # brings marks whose IDs are already in the output; those get new ones, so an ID names
             # one mark (M112).
@@ -405,7 +435,11 @@ def fill_form(
             )
         _check_button_values(fields, values)
         for name, value in values.items():
-            vdoc.set_field_value(name, value)
+            # `null` empties the field (M199, #519). The core reads None as "drop the change made
+            # to this field", and the app's undo relies on that. Passed through, it kept the old
+            # value, and the reply still listed the field under `filled`. Empty text clears every
+            # kind: the save unticks a checkbox or a radio button given it (`apply_form_values`).
+            vdoc.set_field_value(name, "" if value is None else value)
         _write(vdoc, target)
 
         xfa = _describe_xfa(vdoc)

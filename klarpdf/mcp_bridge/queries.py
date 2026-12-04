@@ -110,16 +110,31 @@ def _page_of(vdoc: VirtualDocument, index0: int) -> fitz.Page:
     return vdoc.sources[ref.source_id][ref.source_page_index]
 
 
-def resolve_pages(vdoc: VirtualDocument, pages: Sequence[object] | None) -> list[int]:
+_NO_PAGES = (
+    "`pages` is an empty list, so it names no page. Name at least one page, or leave `pages` out "
+    "to use every page."
+)
+
+
+def resolve_pages(
+    vdoc: VirtualDocument, pages: Sequence[object] | None, *, when_empty: str = _NO_PAGES
+) -> list[int]:
     """Turn a caller's 1-based page list into validated 0-based indices, in document order.
 
     ``None`` means the whole document. An out-of-range number is an error rather than a silent
     clamp: an agent that asked for page 900 of a 300-page file has a wrong belief, and quietly
     returning page 300 would confirm it.
+
+    An empty list is an error too, with the message ``when_empty`` (M199, #503). It names no page,
+    and every tool that took one did nothing and said nothing: a read found no marks on a file with
+    160, `delete_pages` and `rotate` wrote a copy that changed nothing, and `redact_text` said its
+    text was not found. A tool whose list cannot be left out passes a message of its own.
     """
     count = vdoc.page_count
     if pages is None:
         return list(range(count))
+    if not pages:
+        raise ValueError(when_empty)
     out: list[int] = []
     for page in pages:
         if not isinstance(page, int) or isinstance(page, bool):
@@ -151,6 +166,31 @@ def parse_box(entry: object) -> Box:
     if x0 >= x1 or y0 >= y1:
         raise ValueError(f"box {values} is empty or inverted")
     return (x0, y0, x1, y1)
+
+
+def require_on_page(vdoc: VirtualDocument, index0: int, box: Box) -> None:
+    """Refuse ``box`` if no part of it lies on the page at ``index0`` (M199, #502, #520).
+
+    Shared by ``annotate`` and ``redact_regions``. Both accepted such a box and reported success:
+    ``annotate`` wrote a mark nobody could see, and ``redact_regions`` listed the page under
+    ``pages_redacted`` with nothing removed. A box that is partly on the page is allowed, because
+    its part on the page is marked or removed.
+
+    The page is measured as ``search`` measures it, unrotated, the same way ``resolve_clip`` checks
+    ``render_page``'s clip (``model/export.py``). A box that only touches an edge covers nothing on
+    the page, so it is refused too.
+    """
+    page = _page_of(vdoc, index0)
+    bounds = page.rect * page.derotation_matrix
+    x0, y0, x1, y1 = box
+    if x1 <= bounds.x0 or x0 >= bounds.x1 or y1 <= bounds.y0 or y0 >= bounds.y1:
+        raise ValueError(
+            f"box {list(box)} lies wholly outside page {index0 + 1}, which is "
+            f"[{bounds.x0:g}, {bounds.y0:g}, {bounds.x1:g}, {bounds.y1:g}] in points. Boxes "
+            "measure from the top-left of the page"
+            + (f" without its {page.rotation}° rotation" if page.rotation else "")
+            + ", as `search` reports them. Nothing was written."
+        )
 
 
 # ---- query/route: the cheap calls an agent makes before committing to content ----

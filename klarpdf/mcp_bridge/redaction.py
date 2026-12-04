@@ -45,7 +45,7 @@ from typing import TYPE_CHECKING, TypedDict, cast
 
 import pymupdf as fitz
 
-from klarpdf.mcp_bridge.queries import open_document, parse_box, resolve_pages, search
+from klarpdf.mcp_bridge.queries import open_document, parse_box, require_on_page, resolve_pages, search
 from klarpdf.mcp_bridge.transforms import _resolve_out, _write
 from klarpdf.model.page_edits import Redaction
 from klarpdf.model.page_text import PageText
@@ -890,7 +890,9 @@ def redact_regions(
             if not given:
                 raise ValueError(f"region {region!r} carries no boxes")
             for entry in given:
-                per_page.setdefault(index0, []).append(parse_box(entry))
+                box = parse_box(entry)
+                require_on_page(vdoc, index0, box)   # off the page, it would remove nothing (#520)
+                per_page.setdefault(index0, []).append(box)
         if not per_page:
             raise ValueError("no regions given — redaction must remove something")
         expectations = _apply(vdoc, per_page, path, password)
