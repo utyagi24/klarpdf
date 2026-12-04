@@ -270,6 +270,32 @@ def test_merge_does_not_ask_for_a_password_it_cannot_take(a_pdf, tmp_path):
     assert not os.path.exists(out)
 
 
+def test_merge_names_every_locked_file_once(a_pdf, tmp_path):
+    """TC-045 N5. Only the first was named, so the caller learnt of the second only after
+    unlocking the first."""
+    import pymupdf as fitz
+
+    locked = []
+    for name in ("first.pdf", "second.pdf"):
+        path = str(tmp_path / name)
+        doc = fitz.open()
+        doc.new_page().insert_text((72, 100), "Locked page.", fontsize=12)
+        doc.save(path, encryption=fitz.PDF_ENCRYPT_AES_256, owner_pw="owner", user_pw="secret")
+        doc.close()
+        locked.append(path)
+
+    out = str(tmp_path / "merged.pdf")
+    both = r"first\.pdf and .*second\.pdf need a password"
+    with pytest.raises(ToolError, match=both):
+        call("merge", paths=[a_pdf, *locked], out=out)
+    with pytest.raises(ToolError, match=both):
+        call("merge", paths=locked, out=out)
+    with pytest.raises(ToolError) as caught:
+        call("merge", paths=[locked[0], a_pdf, locked[0]], out=out)
+    assert str(caught.value).count("first.pdf") == 1
+    assert not os.path.exists(out)
+
+
 def test_a_missing_document_raises_a_tool_error(tmp_path):
     with pytest.raises(ToolError):
         call("get_info", path=str(tmp_path / "absent.pdf"))

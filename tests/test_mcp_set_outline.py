@@ -616,7 +616,11 @@ def test_an_entry_may_not_ask_for_a_left_edge(tmp_path, src10):
     """The other half: `left` is not a key an entry has, and an unknown key is refused rather than
     ignored — so a caller who tries gets told, instead of silently getting a bookmark that behaves
     differently from the one they asked for."""
-    with pytest.raises(ValueError, match=r"unknown key\(s\) \['left'\]"):
+    # The message names `top` too (#525): it said an entry was level, title and page "and nothing
+    # else".
+    with pytest.raises(
+        ValueError, match=r"unknown key\(s\) \['left'\]; an entry takes level, title and page, and may take top"
+    ):
         T.set_outline(
             src10, [{"level": 1, "title": "A", "page": 1, "top": 90.0, "left": 72.0}],
             str(tmp_path / "left.pdf"),

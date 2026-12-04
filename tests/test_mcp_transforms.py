@@ -194,6 +194,18 @@ def test_split_rejects_an_empty_list_of_ranges(a_pdf, tmp_path):
     assert os.listdir(parts) == []
 
 
+@pytest.mark.parametrize("ranges", [["7"], ["1-2", "5-6"], ["4-"]])
+def test_split_refuses_a_page_past_the_end(a_pdf, tmp_path, ranges):
+    """#523. `["7"]` on 3 pages wrote page 3 into a file named for page 7, and reported success."""
+    from klarpdf.util.page_range import PageRangeError
+
+    parts = tmp_path / "parts"
+    parts.mkdir()
+    with pytest.raises(PageRangeError, match="past the end"):
+        T.split(a_pdf, str(parts), ranges=ranges)
+    assert os.listdir(parts) == []
+
+
 def test_split_rejects_a_nonsense_range(a_pdf, tmp_path):
     from klarpdf.util.page_range import PageRangeError
 

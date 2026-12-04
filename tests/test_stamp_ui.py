@@ -682,6 +682,18 @@ def test_bad_page_range_raises(text):
         parse_page_range(text, 5)
 
 
+@pytest.mark.parametrize("text", ["99", "4-6", "6-", "6-4", "1, 7"])
+def test_a_page_past_the_end_is_refused_when_asked(text):
+    """The bridge's `split` asks for this (M199, #523). The dialogs keep the default, above."""
+    with pytest.raises(PageRangeError, match="past the end"):
+        parse_page_range(text, 5, clamp=False)
+
+
+def test_without_clamping_the_pages_on_the_document_read_as_before():
+    assert parse_page_range("2-4, 5", 5, clamp=False) == [1, 2, 3, 4]
+    assert parse_page_range("3-", 5, clamp=False) == [2, 3, 4]
+
+
 # ---- content marks are painted lazily, by viewport band (M69.4) ------------------
 #
 # Every other overlay is a handful of cheap Qt items, but a content mark is *rasterised* through the

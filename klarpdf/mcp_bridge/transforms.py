@@ -280,7 +280,8 @@ def split(
                         "an empty range means 'every page'; name the pages you want, "
                         "or omit `ranges` to split into single pages"
                     )
-            groups = [parse_page_range(spec, vdoc.page_count) for spec in ranges]
+            # A page past the end is refused, not moved to the last page (#523).
+            groups = [parse_page_range(spec, vdoc.page_count, clamp=False) for spec in ranges]
             labels = [spec.replace(" ", "").replace(",", "_") for spec in ranges]
             for spec, group in zip(ranges, groups, strict=True):
                 if not group:
@@ -344,17 +345,26 @@ def extract_pages(
         }
 
 
-def _locked_for_merge(exc: PasswordRequired) -> ValueError:
-    """The error for a file ``merge`` cannot open without a password (M199, #510).
+def _locked_for_merge(locked: list[str]) -> ValueError:
+    """The error for the files ``merge`` cannot open without a password (M199, #510).
 
     The server's own message for a locked file says to call again with `password`, and `merge`
-    has none. So this one names what the caller can do instead.
+    has none. So this one names what the caller can do instead. It names every locked file, so
+    the caller does not learn of the second only after unlocking the first (TC-045, N5).
     """
-    name = exc.args[0] if exc.args else "a document"
+    names = list(dict.fromkeys(locked))   # a file listed twice is named once
+    if len(names) == 1:
+        return ValueError(
+            f"{names[0]} needs a password to open, and merge takes no password. Make an unlocked "
+            "copy first: `extract_pages` with that file's `password` and all of its pages writes "
+            "one. Merge the copy, and delete it afterwards, because it is not protected. Nothing "
+            "was written."
+        )
     return ValueError(
-        f"{name} needs a password to open, and merge takes no password. Make an unlocked copy "
-        "first: `extract_pages` with that file's `password` and all of its pages writes one. "
-        "Merge the copy, and delete it afterwards, because it is not protected. Nothing was written."
+        f"{', '.join(names[:-1])} and {names[-1]} need a password to open, and merge takes no "
+        "password. Make an unlocked copy of each first: `extract_pages` with that file's "
+        "`password` and all of its pages writes one. Merge the copies, and delete them afterwards, "
+        "because they are not protected. Nothing was written."
     )
 
 
@@ -368,20 +378,26 @@ def merge(paths: list[str], out: str, *, overwrite: bool = False) -> MergeReply:
     if len(paths) < 2:
         raise ValueError("merge needs at least two documents")
     target = _resolve_out(out, sources=paths, overwrite=overwrite)
+    # Every file is opened before any refusal, so a refusal names every locked file (TC-045, N5).
+    # A locked first file leaves the next one to start the document; the call is refused anyway.
+    vdoc: VirtualDocument | None = None
+    locked: list[str] = []
     try:
-        vdoc = VirtualDocument.from_path(paths[0])
-    except PasswordRequired as exc:
-        raise _locked_for_merge(exc) from exc
-    try:
-        for extra in paths[1:]:
+        for source in paths:
             try:
-                source_id = vdoc.open_source(extra)
-            except PasswordRequired as exc:
-                raise _locked_for_merge(exc) from exc
+                if vdoc is None:
+                    vdoc = VirtualDocument.from_path(source)
+                    continue
+                source_id = vdoc.open_source(source)
+            except PasswordRequired:
+                locked.append(source)
+                continue
             # The pages bring our marks with them (#493). The same file twice, or a copy of one,
             # brings marks whose IDs are already in the output; those get new ones, so an ID names
             # one mark (M112).
             vdoc.append_pages(vdoc.pages_with_new_ids(vdoc.source_pages(source_id)))
+        if locked or vdoc is None:
+            raise _locked_for_merge(locked)
         _write(vdoc, target)
         return {
             "out": target,
@@ -391,7 +407,8 @@ def merge(paths: list[str], out: str, *, overwrite: bool = False) -> MergeReply:
             "source_unchanged": True,
         }
     finally:
-        vdoc.close()
+        if vdoc is not None:
+            vdoc.close()
 
 
 # ---- content transforms --------------------------------------------------------
@@ -740,8 +757,8 @@ def _outline_entries(entries: list[dict[str, object]]) -> list[_OutlineIn]:
         unknown = sorted(set(entry) - allowed)
         if unknown:
             raise ValueError(
-                f"entry {position} has unknown key(s) {unknown}; an entry is "
-                '{"level", "title", "page"} and nothing else. Nothing was written.'
+                f"entry {position} has unknown key(s) {unknown}; an entry takes level, title and "
+                "page, and may take top. Nothing was written."
             )
         missing = sorted(_REQUIRED - set(entry))
         if missing:

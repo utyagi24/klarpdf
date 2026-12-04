@@ -200,6 +200,87 @@ def test_a_region_wholly_off_the_page_is_refused(secret_pdf, out):
     assert not os.path.exists(out)
 
 
+def _cropped(tmp_path, crop: str) -> str:
+    """A 612 x 792 page that shows only the part ``crop`` (a PDF ``/CropBox``), with a line of
+    text in the shown part and one left of it, both still in the file."""
+    path = str(tmp_path / "cropped.pdf")
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((150, 200), "Shown words", fontsize=11)
+    page.insert_text((20, 100), "Hidden words", fontsize=11)
+    doc.xref_set_key(page.xref, "CropBox", crop)
+    doc.save(path)
+    doc.close()
+    return path
+
+
+def _all_text(path: str) -> str:
+    """Every word on page 1, the hidden part's too: PyMuPDF reads only the part a viewer shows,
+    so the page is first set to show all of itself."""
+    with fitz.open(path) as doc:
+        page = doc[0]
+        page.set_cropbox(page.mediabox)
+        return page.get_text()
+
+
+def test_text_outside_the_part_a_viewer_shows_can_be_redacted(tmp_path, out):
+    """TC-045 P1. The page shows its part from (100, 150) to (400, 550), measured from the top. In
+    `search`'s coordinates that part starts at (0, 0), so the hidden line at (20, 100) lies at
+    negative numbers. #520's check measured only the part shown and refused the box."""
+    path = _cropped(tmp_path, "[100 242 400 642]")
+    assert "Hidden words" in _all_text(path)
+    assert "Hidden words" not in _text(path, 0)        # PyMuPDF does not read it
+    reply = redaction.redact_regions(path, [{"page": 1, "box": [-85, -62, 0, -45]}], out)
+    assert "Hidden words" not in _all_text(out)
+    assert "Shown words" in _all_text(out)
+    assert reply["verified_text"] == {}
+    (warning,) = reply["warnings"]
+    assert "outside the part of the page a viewer shows" in warning
+
+
+def test_a_box_in_the_part_shown_gives_no_warning(tmp_path, out):
+    path = _cropped(tmp_path, "[100 242 400 642]")
+    (hit,) = queries.search(path, "Shown words", whole_words=True)
+    reply = redaction.redact_regions(path, [hit], out)
+    assert reply["verified_text"] == {"1": ["Shown", "words"]}
+    assert "warnings" not in reply
+
+
+def test_a_box_beyond_the_whole_page_is_still_refused(tmp_path, out):
+    path = _cropped(tmp_path, "[100 242 400 642]")
+    with pytest.raises(ValueError, match=r"page 1, which is \[-100, -150, 512, 642\]"):
+        redaction.redact_regions(path, [{"page": 1, "box": [520, 10, 600, 30]}], out)
+    assert not os.path.exists(out)
+
+
+def test_a_misspelt_key_in_a_region_is_refused(secret_pdf, out):
+    """#524. A region with `pages` beside `page` redacted page 1 only, and said nothing."""
+    region = {"page": 1, "box": _box_of(secret_pdf, 0, SECRET), "pages": [2]}
+    with pytest.raises(ValueError, match=r"region 1: 'pages' is not a key of a region"):
+        redaction.redact_regions(secret_pdf, [region], out)
+    assert not os.path.exists(out)
+
+
+def test_a_search_hit_and_a_get_annotations_entry_go_in_whole(secret_pdf, tmp_path, out):
+    """`search`'s and `get_annotations`' text say their results go into `redact_regions` as they
+    are, so their other keys are accepted."""
+    from klarpdf.mcp_bridge import annotations
+
+    hit = queries.search(secret_pdf, SECRET)[0]
+    assert set(hit) > {"page", "boxes"}
+    redaction.redact_regions(secret_pdf, [hit], out)
+    assert SECRET not in _text(out, 0)
+
+    marked = str(tmp_path / "marked.pdf")
+    public_on_2 = queries.search(secret_pdf, PUBLIC)[1]
+    annotations.annotate(secret_pdf, [{"page": 2, "boxes": public_on_2["boxes"]}], marked)
+    (entry,) = annotations.get_annotations(marked)["annotations"]
+    assert {"id", "type", "color", "author"} <= set(entry)
+    second = str(tmp_path / "second.pdf")
+    redaction.redact_regions(marked, [entry], second)
+    assert PUBLIC not in _text(second, 1)
+
+
 def test_redacting_nothing_is_refused(secret_pdf, out):
     with pytest.raises(ValueError, match="must remove something"):
         redaction.redact_regions(secret_pdf, [], out)

@@ -559,6 +559,20 @@ def test_a_box_partly_on_the_page_is_written(doc_path, out):
     assert reply["marks_added"] == 1
 
 
+def test_a_mark_outside_the_part_a_viewer_shows_is_refused(tmp_path, out):
+    """A page can show only part of itself. A mark outside that part could not be seen, so
+    `annotate` measures the part shown, where `redact_regions` measures the whole page."""
+    path = str(tmp_path / "cropped.pdf")
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((400, 100), "Hidden words", fontsize=11)
+    page.set_cropbox(fitz.Rect(0, 0, 300, 400))
+    doc.save(path)
+    doc.close()
+    with pytest.raises(ValueError, match=r"which is \[0, 0, 300, 400\].*could not be seen"):
+        annotations.annotate(path, [{"page": 1, "box": [398, 88, 470, 104]}], out)
+
+
 @pytest.mark.parametrize("rotation", [90, 270])
 def test_off_the_page_is_measured_as_search_measures_a_turned_page(tmp_path, rotation):
     """`search` reports boxes on the page without its rotation. On a page 400 wide and 700 tall,

@@ -168,29 +168,78 @@ def parse_box(entry: object) -> Box:
     return (x0, y0, x1, y1)
 
 
-def require_on_page(vdoc: VirtualDocument, index0: int, box: Box) -> None:
+def _shown_part(page: fitz.Page) -> fitz.Rect:
+    """The part of ``page`` a viewer shows, in the coordinates ``search`` reports boxes in.
+
+    Unrotated, the same way ``resolve_clip`` checks ``render_page``'s clip (``model/export.py``).
+    It is the page's visible area (``/CropBox``), and the coordinates start at its top-left corner.
+    """
+    return page.rect * page.derotation_matrix
+
+
+def _whole_page(page: fitz.Page) -> fitz.Rect:
+    """All of ``page`` (its ``/MediaBox``), in the coordinates ``search`` reports boxes in.
+
+    A file can show only part of a page. The rest still holds whatever was drawn there, and other
+    programs read text from it (TC-045, #526). Those coordinates start at the top-left of the part
+    shown, so the rest lies at negative numbers or beyond its width and height.
+
+    PyMuPDF gives ``mediabox`` as the file has it, and ``cropbox`` measured down from the top of
+    the media box. Neither turns with ``/Rotate``. ``page.mediabox * page.transformation_matrix *
+    page.derotation_matrix`` looks like the same answer, and is wrong on a turned page whose shown
+    part is smaller than the page. Measured on twelve shapes: three pairs of boxes, each at four
+    rotations (M199).
+    """
+    media, crop = page.mediabox, page.cropbox
+    # `0.0 - crop.y0`, not `-crop.y0`: the minus sign alone gives -0.0, and a message prints "-0".
+    return fitz.Rect(media.x0 - crop.x0, 0.0 - crop.y0, media.x1 - crop.x0, media.height - crop.y0)
+
+
+def require_on_page(vdoc: VirtualDocument, index0: int, box: Box, *, whole_page: bool = False) -> None:
     """Refuse ``box`` if no part of it lies on the page at ``index0`` (M199, #502, #520).
 
     Shared by ``annotate`` and ``redact_regions``. Both accepted such a box and reported success:
     ``annotate`` wrote a mark nobody could see, and ``redact_regions`` listed the page under
     ``pages_redacted`` with nothing removed. A box that is partly on the page is allowed, because
-    its part on the page is marked or removed.
-
-    The page is measured as ``search`` measures it, unrotated, the same way ``resolve_clip`` checks
-    ``render_page``'s clip (``model/export.py``). A box that only touches an edge covers nothing on
+    its part on the page is marked or removed. A box that only touches an edge covers nothing on
     the page, so it is refused too.
+
+    ``annotate`` measures the part a viewer shows, because a mark anywhere else cannot be seen.
+    ``redact_regions`` passes ``whole_page``: text outside the part shown is still in the file, and
+    a redaction must be able to remove it. Measuring the part shown refused that (TC-045, P1).
     """
     page = _page_of(vdoc, index0)
-    bounds = page.rect * page.derotation_matrix
+    shown, whole = _shown_part(page), _whole_page(page)
+    bounds = whole if whole_page else shown
     x0, y0, x1, y1 = box
     if x1 <= bounds.x0 or x0 >= bounds.x1 or y1 <= bounds.y0 or y0 >= bounds.y1:
+        shows_part = shown != whole
         raise ValueError(
             f"box {list(box)} lies wholly outside page {index0 + 1}, which is "
             f"[{bounds.x0:g}, {bounds.y0:g}, {bounds.x1:g}, {bounds.y1:g}] in points. Boxes "
-            "measure from the top-left of the page"
+            "measure from the top-left of "
+            + ("the part of the page a viewer shows" if shows_part else "the page")
             + (f" without its {page.rotation}° rotation" if page.rotation else "")
-            + ", as `search` reports them. Nothing was written."
+            + ", as `search` reports them."
+            + (" A mark outside that part could not be seen." if shows_part and not whole_page else "")
+            + " Nothing was written."
         )
+
+
+def reaches_hidden_part(vdoc: VirtualDocument, index0: int, box: Box) -> bool:
+    """Does part of ``box`` lie on the page at ``index0``, but outside the part a viewer shows?
+
+    ``redact_regions`` warns when one does (M199). Text there is removed with the rest, but
+    PyMuPDF reads no text outside the part shown, so the check after the redaction cannot list it.
+    On a page that shows all of itself the two areas are the same, and this is always False.
+    """
+    page = _page_of(vdoc, index0)
+    on_page = fitz.Rect(box) & _whole_page(page)
+    shown = _shown_part(page)
+    return not on_page.is_empty and not (
+        shown.x0 <= on_page.x0 and shown.y0 <= on_page.y0
+        and on_page.x1 <= shown.x1 and on_page.y1 <= shown.y1
+    )
 
 
 # ---- query/route: the cheap calls an agent makes before committing to content ----

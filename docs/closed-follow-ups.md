@@ -6,6 +6,18 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **TC-045 N1: `fill_form` with no values writes an unchanged copy** — left as it is (owner,
+  2026-12-04). The reply says `filled: []`, which is true, so it misleads nobody. The empty lists
+  refused in M199 (#503, #521) gave a reply that looked like success.
+- **TC-045 N3: `split` with `"3-1"` gives pages 1, 2 and 3 in that order** — left as it is
+  (owner, 2026-12-04). The part holds the pages asked for; only their order differs from the
+  range as written. `split` reads ranges with the reader the app's page-range boxes use, which
+  takes a backward range as the same span on purpose (`klarpdf/util/page_range.py`).
+- **TC-045 N6: `merge` gives no warning when a file asks not to have its pages put into another
+  document** — left as it is (owner, 2026-12-04). The bridge's instructions already tell agents
+  that a tool that moves pages does not keep a file's protection. The file's request is advice
+  that only its own encryption enforces.
+
 - **TC-044: `split` names a part `…-p4-.pdf` for the range `"4-"`** — kept as it is (2026-12-03).
   A part's file name repeats the range as it was given, with spaces taken out and commas turned
   into underscores (`split` in `klarpdf/mcp_bridge/transforms.py`). The name says what was asked

@@ -20,11 +20,16 @@ class PageRangeError(ValueError):
     """A page-range string that could not be parsed. The message is user-facing."""
 
 
-def parse_page_range(text: str, page_count: int) -> list[int]:
+def parse_page_range(text: str, page_count: int, *, clamp: bool = True) -> list[int]:
     """``text`` → sorted 0-based page indices within ``page_count``.
 
     An empty / whitespace-only string means **every page** — the natural reading of an untouched
     "Pages:" box, and what a watermark dialog should default to.
+
+    ``clamp=False`` refuses a page past the end instead of moving it to the last page (M199,
+    #523). The bridge's ``split`` asks for this: it names each part's file after the range it was
+    given, so ``"7"`` on a 3-page file wrote page 3 into a file named for page 7, and reported
+    success. The app's dialogs keep the default, for the reason in this module's docstring.
     """
     if page_count <= 0:
         return []
@@ -45,6 +50,10 @@ def parse_page_range(text: str, page_count: int) -> list[int]:
             start = end = _number(term, default=None, term=term)
         if start > end:
             start, end = end, start
+        if not clamp and end > page_count:
+            raise PageRangeError(
+                f"Page {end} is past the end ({term!r}): the document has {page_count} pages."
+            )
         start = max(1, min(start, page_count))
         end = max(1, min(end, page_count))
         pages.update(range(start - 1, end))

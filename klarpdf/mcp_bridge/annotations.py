@@ -48,6 +48,7 @@ from typing import TYPE_CHECKING
 import pymupdf as fitz
 
 from klarpdf.mcp_bridge.queries import _page_of, open_document, parse_box, require_on_page, resolve_pages
+from klarpdf.mcp_bridge.replies import SEARCH_HIT_KEYS
 from klarpdf.mcp_bridge.transforms import _resolve_out, _write
 from klarpdf.model.mark_ids import page_mark_ids
 from klarpdf.model.markup_palette import (
@@ -98,12 +99,9 @@ MARK_TYPES: dict[str, type[TextMarkup]] = {
 
 # The keys a mark for `annotate` may have (M199, #468). Any other key is refused, as
 # `edit_annotations` refuses one in an edit: a misspelt `colour` was read as "no colour", and the
-# call wrote a yellow mark and reported success.
+# call wrote a yellow mark and reported success. A `search` hit's other keys are accepted too,
+# because a hit can go in whole (`SEARCH_HIT_KEYS`).
 MARK_KEYS = ("type", "page", "boxes", "box", "color", "note")
-
-# The other keys of a `search` hit. A hit can go into `annotate` whole, as it goes into
-# `redact_regions`, so these two are accepted and not used.
-_SEARCH_HIT_KEYS = ("snippet", "invisible")
 
 # Annotation types that are not markup and would only be noise in a listing. Widgets are form
 # fields — `get_form_fields` reports them properly, with their values, flags and export states,
@@ -507,7 +505,7 @@ def annotate(
         for number, mark in enumerate(marks, start=1):
             if not isinstance(mark, dict):
                 raise ValueError(f"each mark must be an object; got {mark!r}")
-            unknown = [key for key in mark if key not in MARK_KEYS + _SEARCH_HIT_KEYS]
+            unknown = [key for key in mark if key not in MARK_KEYS and key not in SEARCH_HIT_KEYS]
             if unknown:
                 named = ", ".join(repr(key) for key in unknown)
                 raise ValueError(
