@@ -326,6 +326,26 @@ def test_fill_form_writes_the_value_and_keeps_the_field_editable(a_pdf, out):
         doc.close()
 
 
+def test_fill_form_clears_a_field_without_a_null_appearance(a_pdf, out, tmp_path):
+    """#512. An emptied field carried `/AP null`, and pypdf could not fill the form again."""
+    T.fill_form(a_pdf, {"name": ""}, out)
+    doc = fitz.open(out)
+    try:
+        page = doc[0]
+        (widget,) = page.widgets()
+        assert widget.field_value == ""
+        assert "AP" not in doc.xref_get_keys(widget.xref)
+    finally:
+        doc.close()
+
+    pypdf = pytest.importorskip("pypdf", reason="the bridge lock has no pypdf; it is a dev cross-check")
+    writer = pypdf.PdfWriter(clone_from=out)
+    writer.update_page_form_field_values(writer.pages[0], {"name": "again"})
+    refilled = str(tmp_path / "refilled.pdf")
+    writer.write(refilled)
+    assert pypdf.PdfReader(refilled).get_fields()["name"]["/V"] == "again"
+
+
 def test_fill_form_rejects_an_unknown_field(a_pdf, out):
     """A typo that writes nothing and reports success is the worst outcome, so it is an error."""
     with pytest.raises(ValueError, match="no such form field"):

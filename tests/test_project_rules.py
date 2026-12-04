@@ -10,6 +10,10 @@ each held on the day it became a test, by habit alone:
 * **No ``get_textbox`` in shipped code.** It re-extracts the whole page on every call, and it reads
   a box by clipping, so it returns whatever shares the box's band (the module docstring of
   ``klarpdf/model/page_text.py``, and PLAN.md §M138).
+* **No key set to ``null`` with ``xref_set_key``** (M198, #512). It keeps the key with a null
+  value. The standard reads that as a missing key, but pypdf does not, and it failed on the
+  bookmarks and the cleared form fields KlarPDF wrote that way. Use
+  ``klarpdf.model.pdf_keys.delete_key``.
 * **No ``.connect`` to a signal of ``windowHandle()``** (CLAUDE.md, *Never connect a widget's slot
   to a signal on a QObject that outlives it*). PySide6 does not reliably drop the connection when
   the widget dies, so the slot later runs on freed memory: a crash, not an exception.
@@ -138,6 +142,45 @@ def test_no_shipped_code_uses_get_textbox():
         f"shipped code uses page.get_textbox: {offenders}. It re-extracts the page on every call and "
         "clips, so it returns neighbouring text too. Read the page once with "
         "klarpdf.model.page_text.PageText instead (its module docstring has the measurements)."
+    )
+
+
+# ---- no key set to null --------------------------------------------------------------------------
+
+
+def _null_key_writes(tree: ast.AST) -> list[int]:
+    """Lines that call ``xref_set_key`` with the value ``"null"``, given by position or by name."""
+    found = []
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "xref_set_key"):
+            continue
+        values = node.args[2:3] + [k.value for k in node.keywords if k.arg == "value"]
+        if any(isinstance(v, ast.Constant) and v.value == "null" for v in values):
+            found.append(node.lineno)
+    return sorted(found)
+
+
+def test_the_null_key_check_finds_both_shapes():
+    tree = ast.parse(
+        '"""Never doc.xref_set_key(x, "A", "null")."""\n'
+        'doc.xref_set_key(x, "A", "null")\n'
+        'doc.xref_set_key(x, "AP", value="null")\n'
+        'doc.xref_set_key(x, "V", "()")\n'
+    )
+    assert _null_key_writes(tree) == [2, 3]
+
+
+@needs_git
+def test_no_shipped_code_sets_a_key_to_null():
+    offenders = [
+        f"{path.relative_to(ROOT).as_posix()}:{line}"
+        for path in _shipped_modules()
+        for line in _null_key_writes(ast.parse(path.read_text("utf-8")))
+    ]
+    assert offenders == [], (
+        f"shipped code sets a PDF key to null: {offenders}. The key stays in the file, and pypdf "
+        "fails on it (#512). Remove the key with klarpdf.model.pdf_keys.delete_key instead."
     )
 
 

@@ -531,13 +531,50 @@ def test_apply_outline_destinations_writes_nothing_when_the_counts_disagree():
     doc.close()
 
 
-def test_write_destination_clears_the_action_a_reader_would_have_preferred():
+def test_write_destination_removes_the_action_a_reader_would_have_preferred():
     """``/A`` wins over ``/Dest`` in a PDF reader, so leaving one behind writes a destination
-    nobody uses — which is a change that tests green and does nothing."""
+    nobody uses — which is a change that tests green and does nothing.
+
+    The key is removed, not set to ``null``. ``xref_get_key`` reports a missing key and a null one
+    the same way, so this asks for the list of keys: pypdf cannot read a bookmark whose ``/A`` is
+    null (#512).
+    """
     doc = _doc(2)
     item = doc.get_new_xref()
     doc.update_object(item, f"<< /Title (B) /A << /S /GoTo /D [{doc.page_xref(0)} 0 R /Fit] >> >>")
     write_destination(doc, item, doc.page_xref(1), "/XYZ 10 20 0")
-    assert doc.xref_get_key(item, "A")[0] == "null"
+    assert "A" not in doc.xref_get_keys(item)
     assert read_destination(doc, item, page_index_map(doc)) == Destination(1, "/XYZ 10 20 0")
     doc.close()
+
+
+def test_a_page_move_leaves_no_null_action_for_pypdf_to_trip_on(tmp_path):
+    """#512, through the app's save. A bookmark and a link that name a spot on their page, carried
+    through a page move, keep no ``/A`` entry at all. With ``/A null`` left in, pypdf stopped with
+    a ``TypeError`` on the first bookmark."""
+    src = tmp_path / "in.pdf"
+    doc = _doc(3)
+    _set_outline(doc, f"[{doc.page_xref(2)} 0 R /XYZ null 600 0]", title="Positioned")
+    _link(doc, 0, f"[{doc.page_xref(2)} 0 R /XYZ null 600 0]")
+    doc.save(str(src))
+    doc.close()
+
+    vdoc = VirtualDocument.from_path(str(src))
+    vdoc.move_pages([0], 3)
+    out = tmp_path / "out.pdf"
+    PyMuPDFEngine().materialize(vdoc, str(out))
+
+    doc = fitz.open(out)
+    (item,) = outline_item_xrefs(doc)
+    (link,) = doc[2].get_links()
+    assert "A" not in doc.xref_get_keys(item)
+    assert "A" not in doc.xref_get_keys(link["xref"])
+    doc.close()
+
+    # pypdf is a dev-only cross-check, absent from the bridge's lock (M115.1).
+    pypdf = pytest.importorskip("pypdf", reason="the bridge lock has no pypdf; it is a dev cross-check")
+    reader = pypdf.PdfReader(out)
+    assert [entry.title for entry in reader.outline] == ["Positioned"]
+    assert reader.get_destination_page_number(reader.outline[0]) == 1
+    (annot,) = [ref.get_object() for ref in reader.pages[2]["/Annots"]]
+    assert "/A" not in annot

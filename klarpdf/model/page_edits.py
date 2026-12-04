@@ -31,6 +31,7 @@ import pymupdf as fitz
 
 from klarpdf.model.mark_ids import new_mark_id, write_mark_id
 from klarpdf.model.markup_palette import as_rgb
+from klarpdf.model.pdf_keys import delete_key
 from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_CIRCLE,
     PDF_ANNOT_FREE_TEXT,
@@ -1719,8 +1720,10 @@ def apply_form_values(out_doc: fitz.Document, values: dict[str, object]) -> None
 
     Clearing a text-like field is special: PyMuPDF silently ignores ``field_value = ""`` (the
     assignment doesn't persist), so an already-filled field could never be emptied. We instead
-    reset ``/V`` to an empty string and drop the stale ``/AP`` appearance via the xref, and do NOT
-    call ``update()`` afterwards (it would rewrite the old value back).
+    reset ``/V`` to an empty string and remove the stale ``/AP`` appearance via the xref, and do
+    NOT call ``update()`` afterwards (it would rewrite the old value back). ``/AP`` is removed
+    rather than set to ``null``, because pypdf cannot fill a form whose field has ``/AP null``
+    (#512, ``klarpdf/model/pdf_keys.py``).
     """
     if not values:
         return
@@ -1732,7 +1735,7 @@ def apply_form_values(out_doc: fitz.Document, values: dict[str, object]) -> None
             value = values[name]
             if widget.field_type in _TEXTLIKE and (value is None or value == ""):
                 out_doc.xref_set_key(widget.xref, "V", "()")     # empty PDF string
-                out_doc.xref_set_key(widget.xref, "AP", "null")  # force a blank appearance
+                delete_key(out_doc, widget.xref, "AP")  # force a blank appearance
             else:
                 widget.field_value = value
                 widget.update()

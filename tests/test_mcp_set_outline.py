@@ -389,6 +389,37 @@ def test_an_entry_with_a_top_lands_where_it_says(tmp_path, src10):
     assert _tops(out) == [0.0, 400.0, 700.25]
 
 
+@pytest.mark.parametrize("move_pages", [False, True], ids=["set_outline", "then_reorder"])
+def test_a_positioned_bookmark_has_no_null_action_and_pypdf_reads_it(tmp_path, src10, move_pages):
+    """#512. A bookmark with a `top` was written with `/A null` beside its `/Dest`. The standard
+    reads a null entry as a missing one, but pypdf stopped with a `TypeError` on the outline.
+    `reorder` carries the destination over with the same code, so it is checked too."""
+    entries = [{"level": 1, "title": "Positioned", "page": 2, "top": 400.0},
+               {"level": 1, "title": "Plain", "page": 3}]
+    out = T.set_outline(src10, entries, str(tmp_path / "positioned.pdf"))["out"]
+    if move_pages:
+        out = T.reorder(out, list(range(10, 0, -1)), str(tmp_path / "reversed.pdf"))["out"]
+    pages = [9, 8] if move_pages else [2, 3]
+
+    from klarpdf.model.destinations import outline_item_xrefs
+
+    doc = fitz.open(out)
+    try:
+        null_keys = [key for x in outline_item_xrefs(doc) for key in doc.xref_get_keys(x)
+                     if doc.xref_get_key(x, key)[0] == "null"]
+    finally:
+        doc.close()
+    assert null_keys == []
+    assert [(e["title"], e["page"]) for e in queries.outline(out)] == \
+        [("Positioned", pages[0]), ("Plain", pages[1])]
+
+    # pypdf is a dev-only cross-check, absent from the bridge's lock (M115.1).
+    pypdf = pytest.importorskip("pypdf", reason="the bridge lock has no pypdf; it is a dev cross-check")
+    reader = pypdf.PdfReader(out)
+    assert [(e.title, reader.get_destination_page_number(e) + 1) for e in reader.outline] == \
+        [("Positioned", pages[0]), ("Plain", pages[1])]
+
+
 def _raw_destinations(path) -> list[str]:
     """Each bookmark's destination exactly as the file spells it."""
     from klarpdf.model.destinations import outline_item_xrefs

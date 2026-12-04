@@ -409,11 +409,14 @@ def read_destination(
 def write_destination(doc: fitz.Document, xref: int, page_xref: int, tail: str) -> None:
     """Point the outline item or link annotation at ``xref`` at ``page_xref``, keeping ``tail``.
 
-    Written as ``/Dest``, and any ``/A`` on the object is cleared — a PDF reader prefers ``/A`` when
+    Written as ``/Dest``, and any ``/A`` on the object is removed — a PDF reader prefers ``/A`` when
     both are present, so leaving one behind would mean the destination written here was the one
-    nobody used.
+    nobody used. It is removed rather than set to ``null``, because pypdf cannot read a bookmark
+    whose ``/A`` is null (#512, ``klarpdf/model/pdf_keys.py``).
     """
-    doc.xref_set_key(xref, "A", "null")
+    from klarpdf.model.pdf_keys import delete_key
+
+    delete_key(doc, xref, "A")
     doc.xref_set_key(xref, "Dest", f"[{page_xref} 0 R {tail}]")
 
 

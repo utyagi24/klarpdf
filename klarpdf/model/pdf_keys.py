@@ -1,0 +1,35 @@
+"""Taking a key out of a PDF dictionary (M198, #512).
+
+PyMuPDF has no call that removes a key. ``Document.xref_set_key(xref, key, "null")`` keeps the key
+and gives it the value ``null``. The PDF standard says a key whose value is null counts as missing
+(ISO 32000-1, 7.3.7), and PyMuPDF and Poppler read such a file as if the key were gone. pypdf
+does not. It finds the key, takes the null for the dictionary it expected, and stops with a
+``TypeError`` or an ``AttributeError``. Two places wrote ``null`` this way, and pypdf failed on the
+result of both:
+
+* every bookmark and internal link that names a position on its page carried ``/A null``. pypdf
+  could not read the bookmarks of such a file at all.
+* a form text field emptied by ``fill_form`` or the app carried ``/AP null``. pypdf could then not
+  fill the form again.
+
+So :func:`delete_key` removes the key through MuPDF's own bindings, which PyMuPDF ships as
+``pymupdf.mupdf``. ``tests/test_project_rules.py`` fails on a new ``xref_set_key(…, "null")`` in
+shipped code.
+
+Model-layer (uses PyMuPDF, no GUI) and headless-testable.
+"""
+
+from __future__ import annotations
+
+import pymupdf as fitz
+
+
+def delete_key(doc: fitz.Document, xref: int, key: str) -> None:
+    """Remove ``key`` from the dictionary at ``xref``. A key that is not there is no error.
+
+    The change is made to the object the document holds, so every way of saving writes it: a full
+    save, an incremental one and ``tobytes``.
+    """
+    mupdf = fitz.mupdf
+    pdf = mupdf.pdf_document_from_fz_document(doc.this)
+    mupdf.pdf_dict_dels(mupdf.pdf_load_object(pdf, xref), key)
