@@ -186,22 +186,25 @@ a rule's short form does not settle a question. The rule in `CLAUDE.md` is the o
 
 ## Tests before a push
 
-- **Run the tests for your change locally, and let CI run the full suite** (owner, 2026-09-25).
-  Before pushing, run the test files that cover the code you changed. Check that each new test
-  fails when the fix is broken on purpose, as the bullet above asks. Both take seconds, and the
-  second can only be done locally. Then push. CI runs the full suite on Linux (about 7 minutes) and
-  on Windows (about 9 minutes). Wait for it once in the background, not by polling, and report its
-  result.
+- **Run the tests for your change locally, and let CI run the full suite** (owner, 2026-09-25 and
+  2026-12-04). Before pushing, run the test files that cover the code you changed. Check that each
+  new test fails when the fix is broken on purpose, as the bullet above asks. Both take seconds,
+  and the second can only be done locally. Then push. CI runs the full suite on Linux and on
+  Windows, about 13 minutes each in December 2026. Wait for it once in the background, not by
+  polling, and report its result.
 
-  Run the full suite locally too when a change reaches code that every test goes through: app
-  startup (`PdfApp`), `tests/conftest.py`, or the core in `klarpdf/model/` and `klarpdf/util/`.
-  There a CI failure costs a round trip of 10 minutes or more, and a local run finds it sooner. An
-  event filter on the whole app is one of these, because every test's events pass through it. A
-  filter that is off in the tests is not.
+  **The full suite does not run locally before a push** (owner, 2026-12-04). Until then it did,
+  whenever a change reached code that every test goes through: app startup (`PdfApp`),
+  `tests/conftest.py`, or the core in `klarpdf/model/` and `klarpdf/util/`. The reason was that a
+  failure there found only by CI cost a round trip of 10 minutes or more.
 
-  **Why:** the full suite takes about 5 minutes on WSL, and it repeats CI's Linux job. WSL cannot
-  run the Windows one. A local run costs few tokens when its output goes to a file and only the
-  last lines are read, so skipping it saves time, not context.
+  **Why it stopped:** by December 2026 the suite had 3,826 tests and took 5 to 6 minutes on WSL,
+  and it repeated CI's Linux job. WSL cannot run the Windows one. M199 ran it four times on
+  2026-12-04, after changes to the core. It passed each time, and it never found anything that the
+  test files for the change had missed. A failure that only CI finds costs one round trip, about
+  15 minutes. The local run cost every change to the core 5 to 6 minutes. Most of that wait came
+  from writing the local count into the milestone file, so the record is now CI's result. Run the
+  full suite locally only to look into a CI failure.
 
   **Do not hand a test run to a separate agent.** It starts with none of the session's context, so
   telling it what to run and reading its report cost more than the run itself. The exception is a
