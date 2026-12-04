@@ -175,13 +175,15 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   after it has been run once. A green local suite is grounds to push, not proof the change is
   right. Examples: `docs/why-the-rules.md` §Verify the checks.
 
-- **Run the tests for your change locally, and let CI run the full suite** (owner, 2026-09-25).
-  Run the test files that cover your change. Check that each new test fails when the fix is broken.
-  Then push, and wait for CI once in the background, not by polling (Linux about 7 minutes,
-  Windows about 9). Also run the full suite locally (about 5 minutes on WSL) when the change
-  reaches `PdfApp` startup, `tests/conftest.py`, or `klarpdf/model/` and `klarpdf/util/`. Send the
-  output to a file and read only the end. Do not hand a test run to a separate agent; for many
-  failures, use `pytest -rf --tb=line`. Why: `docs/why-the-rules.md` §Tests before a push.
+- **Run the tests for your change locally, and let CI run the full suite** (owner, 2026-09-25 and
+  2026-12-04). Run the test files that cover your change. When it reaches the core, that means the
+  tests of both surfaces that cover it. Check that each new test fails when the fix is broken.
+  Then push, and wait for CI once in the background, not by polling (about 13 minutes each on
+  Linux and Windows). Do not run the full suite locally before a push, even for a change to the
+  core: CI runs it on both systems. Run it locally only to look into a CI failure. Record CI's
+  result, not a local count. Send test output to a file and read only the end. Do not hand a test
+  run to a separate agent; for many failures, use `pytest -rf --tb=line`. Why:
+  `docs/why-the-rules.md` §Tests before a push.
 
 - **Run `invoke lint` before a push, and give every suppression a reason** (M167, M172, M173). It
   runs the pinned Ruff, then mypy as Windows and as Linux, like the required `lint` and `typecheck`
