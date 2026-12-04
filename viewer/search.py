@@ -16,7 +16,8 @@ module's docstring records why the obvious ``page.get_textbox`` is not used.
 **It finds text the page does not show, and says why** (M200, #526). A file can hold text outside
 the part of the page a viewer shows, text the page cuts off, and white-on-white text. Other programs
 read all three, so Find and Redact must find them, and the owner chose that the find bar does too.
-Each such hit says why it cannot be seen: in the bar's count, and on its row in the list.
+Each such hit says why it cannot be seen: in the bar's count, and on its row in the list. On any
+other hit, the bar's count says how many hits are hidden.
 :mod:`klarpdf.model.hidden_text` says how a hidden match is told from a shown one. A highlight is
 drawn only where it falls on the page, so a hit outside the page shows none.
 """
@@ -186,6 +187,10 @@ class SearchController:
     def reason(self, index: int) -> HiddenReason | None:
         """Why hit ``index`` cannot be seen on the page, or ``None`` when it can (M200)."""
         return self._reasons[index] if 0 <= index < len(self._reasons) else None
+
+    def hidden_count(self) -> int:
+        """How many hits the page does not show (M200): the find bar says so from the start."""
+        return sum(reason is not None for reason in self._reasons)
 
     def position(self) -> tuple[int, int]:
         """``(current_index, total)`` — current is -1 when there are no hits."""
@@ -505,9 +510,14 @@ class FindBar(QWidget):
     def _update_label(self) -> None:
         idx, total = search_of(self._view).position()
         if total:
-            reason = search_of(self._view).reason(idx)
-            hidden = "" if reason is None else f" · {REASON_LABELS[reason]}"   # M200
-            self._label.setText(f"{idx + 1} of {total}{hidden}")
+            # Text the page does not show (M200). On a hidden hit, why; on any other, how many hits
+            # are hidden, so the reader knows from the first hit, not only on reaching one. The
+            # owner's choice (2026-12-04), after the first version said nothing until then.
+            search = search_of(self._view)
+            reason, hidden = search.reason(idx), search.hidden_count()
+            note = (f" · {REASON_LABELS[reason]}" if reason is not None
+                    else f" · {hidden} not shown" if hidden else "")
+            self._label.setText(f"{idx + 1} of {total}{note}")
         else:
             self._label.setText("No results" if self._edit.text() else "")
         self._sync_controls()

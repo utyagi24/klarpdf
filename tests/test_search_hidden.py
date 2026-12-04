@@ -68,7 +68,25 @@ def test_the_find_bar_count_says_why(win, qapp):
     # "Left bravo" comes first: it sits above the part shown, and hits go top to bottom.
     assert win.find_bar._label.text() == f"1 of 2 · {REASON_LABELS['outside_visible_area']}"
     win.find_bar.find_next()
-    assert win.find_bar._label.text() == "2 of 2"
+    assert win.find_bar._label.text() == "2 of 2 · 1 not shown"
+
+
+def test_the_find_bar_says_from_the_first_hit_that_some_are_hidden(win, qapp):
+    """The owner tested the first version on the 10-K: "Cash" found 150 hits, and nothing said two
+    were cut off until hit 99. The count says so from hit 1 (2026-12-04)."""
+    win.find_bar.show_bar()
+    win.find_bar._edit.setText("alpha Cash")
+    qapp.processEvents()
+    assert win.find_bar._label.text() == "1 of 2 · 1 not shown"
+    win.find_bar.find_next()
+    assert win.find_bar._label.text() == f"2 of 2 · {REASON_LABELS['clipped']}"
+
+
+def test_the_find_bar_count_is_plain_when_nothing_is_hidden(win, qapp):
+    win.find_bar.show_bar()
+    win.find_bar._edit.setText("alpha")
+    qapp.processEvents()
+    assert win.find_bar._label.text() == "1 of 1"
 
 
 def test_a_hidden_row_in_the_list_says_why(win, qapp):
