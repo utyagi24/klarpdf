@@ -6,6 +6,33 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **TC-047 N1: one `set_outline` reply counts an entry two ways** — left as it is (owner,
+  2026-12-04). The warning about a `top` outside its page says "entry 2", counted from 1 since
+  M199 (#527), and `tops_outside_the_page` gives the same entry `index: 1`. The tool's text says
+  `index` counts from 0, so changing it would break a caller who followed the text. Each item
+  also carries the entry's title.
+- **TC-047 N2: a list item that is not an object gets the MCP library's message** — left as it is
+  (owner, 2026-12-04). `entries.1 … Input should be a valid dictionary` counts from 0 and is
+  written for programmers, in every tool that takes a list. The library checks the arguments
+  before KlarPDF's own checks run. Rewriting its messages would be a larger change for a rare
+  mistake, and an agent can read the message as it is.
+- **TC-046 N1: `redact_regions` accepts `color` on a region written by hand, and ignores it** —
+  left as it is (owner, 2026-12-04). `get_annotations`' text says its entries go into
+  `redact_regions` whole, and an entry has `color`, `note`, `type` and `id`. So a region accepts
+  those keys (M199, #524). Refusing them on a hand-written region would mean telling it apart from
+  an entry. Nothing is lost: the box is redacted as asked.
+- **TC-045 N1: `fill_form` with no values writes an unchanged copy** — left as it is (owner,
+  2026-12-04). The reply says `filled: []`, which is true, so it misleads nobody. The empty lists
+  refused in M199 (#503, #521) gave a reply that looked like success.
+- **TC-045 N3: `split` with `"3-1"` gives pages 1, 2 and 3 in that order** — left as it is
+  (owner, 2026-12-04). The part holds the pages asked for; only their order differs from the
+  range as written. `split` reads ranges with the reader the app's page-range boxes use, which
+  takes a backward range as the same span on purpose (`klarpdf/util/page_range.py`).
+- **TC-045 N6: `merge` gives no warning when a file asks not to have its pages put into another
+  document** — left as it is (owner, 2026-12-04). The bridge's instructions already tell agents
+  that a tool that moves pages does not keep a file's protection. The file's request is advice
+  that only its own encryption enforces.
+
 - **TC-044: `split` names a part `…-p4-.pdf` for the range `"4-"`** — kept as it is (2026-12-03).
   A part's file name repeats the range as it was given, with spaces taken out and commas turned
   into underscores (`split` in `klarpdf/mcp_bridge/transforms.py`). The name says what was asked

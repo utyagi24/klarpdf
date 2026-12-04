@@ -219,10 +219,10 @@ def test_a_well_formed_outline_reports_no_normalisation(tmp_path):
         ([{"level": 0, "title": "X", "page": 1}], "level 0"),
         ([{"level": 1, "text": "X", "page": 1}], "unknown key"),
         ([{"level": 1, "title": "X"}], "missing"),
-        ([{"level": 1, "title": "X", "page": True}], "must be an integer"),
+        ([{"level": 1, "title": "X", "page": True}], "pages are integers from 1"),
         # A page sent as text reached Python's own "unsupported operand" error first (M174.2).
-        ([{"level": 1, "title": "X", "page": "3"}], "page must be an integer"),
-        ([{"level": 1, "title": "X", "page": "3", "top": 10}], "page must be an integer"),
+        ([{"level": 1, "title": "X", "page": "3"}], "has page '3'; pages are integers from 1"),
+        ([{"level": 1, "title": "X", "page": "3", "top": 10}], "has page '3'; pages are integers from 1"),
         (["Introduction"], "not an object"),
         ([], "empty"),
     ],
@@ -616,9 +616,45 @@ def test_an_entry_may_not_ask_for_a_left_edge(tmp_path, src10):
     """The other half: `left` is not a key an entry has, and an unknown key is refused rather than
     ignored — so a caller who tries gets told, instead of silently getting a bookmark that behaves
     differently from the one they asked for."""
-    with pytest.raises(ValueError, match=r"unknown key\(s\) \['left'\]"):
+    # The message names `top` too (#525): it said an entry was level, title and page "and nothing
+    # else".
+    with pytest.raises(
+        ValueError, match=r"unknown key\(s\) \['left'\]; an entry takes level, title and page, and may take top"
+    ):
         T.set_outline(
             src10, [{"level": 1, "title": "A", "page": 1, "top": 90.0, "left": 72.0}],
             str(tmp_path / "left.pdf"),
         )
     assert not Path(tmp_path / "left.pdf").exists()
+
+
+# The second entry, wrong in each way a message names an entry. Every message calls it entry 2,
+# as `annotate` calls the second mark `mark 2` (#527), and ends by saying nothing was written
+# (#528). The first three are the bridge's checks, the rest the core's
+# (`VirtualDocument.set_outline_override`).
+@pytest.mark.parametrize("second, message", [
+    ("not an object", "entry 2 is str"),
+    ({"level": 1, "title": "B", "pg": 2}, r"entry 2 has unknown key\(s\)"),
+    ({"level": 1, "page": 2}, r"entry 2 is missing \['title'\]"),
+    ({"level": 1, "title": "B", "page": "2"}, r"entry 2 \('B'\) has page '2'; pages are integers from 1"),
+    ({"level": 1, "title": "B", "page": 99}, r"entry 2 \('B'\) points at page 99"),
+    ({"level": "x", "title": "B", "page": 2}, r"entry 2 \('B'\) has level 'x'"),
+    ({"level": 1, "title": " ", "page": 2}, "entry 2 has no title"),
+    ({"level": 1, "title": 42, "page": 2}, "entry 2 has title 42, which is not text"),
+    ({"level": 1, "title": "B", "page": 2, "top": "x"}, r"entry 2 \('B'\) has top 'x'"),
+])
+def test_a_message_counts_entries_from_1(tmp_path, src10, second, message):
+    out = str(tmp_path / "out.pdf")
+    with pytest.raises(ValueError, match=message) as caught:
+        T.set_outline(src10, [{"level": 1, "title": "A", "page": 1}, second], out)
+    assert "Nothing was written." in str(caught.value)
+    assert not os.path.exists(out)
+
+
+def test_the_warning_counts_from_1_and_the_index_from_0(tmp_path, src10):
+    """The text counts as a person does. `index` is a position in the list, and the tool's text
+    says it counts from 0."""
+    entries = [{"level": 1, "title": "A", "page": 1}, {"level": 1, "title": "B", "page": 2, "top": 5000}]
+    reply = T.set_outline(src10, entries, str(tmp_path / "out.pdf"))
+    assert reply["tops_outside_the_page"][0]["index"] == 1
+    assert "entry 2 ('B') top 5000" in " ".join(reply["warnings"])

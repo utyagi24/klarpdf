@@ -37,7 +37,7 @@ from typing import TYPE_CHECKING, TypedDict
 
 from klarpdf.mcp_bridge.queries import open_document, resolve_pages
 from klarpdf.model.edit_engine import PyMuPDFEngine
-from klarpdf.model.virtual_document import VirtualDocument
+from klarpdf.model.virtual_document import PasswordRequired, VirtualDocument
 from klarpdf.util.atomic import atomic_replace
 from klarpdf.util.paths import normalize_path
 
@@ -163,7 +163,9 @@ def delete_pages(
     and the survivors re-point at their new positions."""
     target = _resolve_out(out, sources=[path], overwrite=overwrite)
     with open_document(path, password) as vdoc:
-        indices = resolve_pages(vdoc, pages)
+        indices = resolve_pages(
+            vdoc, pages, when_empty="`pages` is an empty list, so it names no page to delete."
+        )
         if len(indices) >= vdoc.page_count:
             raise ValueError("refusing to delete every page — the result would be an empty document")
         vdoc.delete_pages(indices)
@@ -188,7 +190,9 @@ def reorder(
     """
     target = _resolve_out(out, sources=[path], overwrite=overwrite)
     with open_document(path, password) as vdoc:
-        indices = resolve_pages(vdoc, order)
+        indices = resolve_pages(
+            vdoc, order, when_empty="`order` is an empty list. It must list every page exactly once."
+        )
         if len(indices) != vdoc.page_count:
             missing = sorted(set(range(1, vdoc.page_count + 1)) - {i + 1 for i in indices})
             raise ValueError(
@@ -261,6 +265,12 @@ def split(
             groups = [[i] for i in range(vdoc.page_count)]
             labels = [str(i + 1) for i in range(vdoc.page_count)]
         else:
+            # An empty list names no part, and the call wrote nothing and reported success (#521).
+            if not ranges:
+                raise ValueError(
+                    "`ranges` is an empty list, so it names no part to write. Name at least one "
+                    "range, or leave `ranges` out to split into single pages."
+                )
             # An empty spec means "every page" to parse_page_range — the right default for a
             # dialog's untouched Pages box, and a trap here: `["1-2", ""]` would silently make part
             # two the whole document. In a split list it can only be a mistake, so it is refused.
@@ -270,7 +280,8 @@ def split(
                         "an empty range means 'every page'; name the pages you want, "
                         "or omit `ranges` to split into single pages"
                     )
-            groups = [parse_page_range(spec, vdoc.page_count) for spec in ranges]
+            # A page past the end is refused, not moved to the last page (#523).
+            groups = [parse_page_range(spec, vdoc.page_count, clamp=False) for spec in ranges]
             labels = [spec.replace(" ", "").replace(",", "_") for spec in ranges]
             for spec, group in zip(ranges, groups, strict=True):
                 if not group:
@@ -320,9 +331,9 @@ def extract_pages(
 
     target = _resolve_out(out, sources=[path], overwrite=overwrite)
     with open_document(path, password) as vdoc:
-        indices = resolve_pages(vdoc, pages)
-        if not indices:
-            raise ValueError("no pages given — extract_pages must select something")
+        indices = resolve_pages(
+            vdoc, pages, when_empty="no pages given — extract_pages must select something"
+        )
         _write(vdoc, target, writer=lambda doc, tmp: export_selected_pages(doc, indices, tmp))
         return {
             "out": target,
@@ -332,6 +343,29 @@ def extract_pages(
             "source": os.path.abspath(path),
             "source_unchanged": True,
         }
+
+
+def _locked_for_merge(locked: list[str]) -> ValueError:
+    """The error for the files ``merge`` cannot open without a password (M199, #510).
+
+    The server's own message for a locked file says to call again with `password`, and `merge`
+    has none. So this one names what the caller can do instead. It names every locked file, so
+    the caller does not learn of the second only after unlocking the first (TC-045, N5).
+    """
+    names = list(dict.fromkeys(locked))   # a file listed twice is named once
+    if len(names) == 1:
+        return ValueError(
+            f"{names[0]} needs a password to open, and merge takes no password. Make an unlocked "
+            "copy first: `extract_pages` with that file's `password` and all of its pages writes "
+            "one. Merge the copy, and delete it afterwards, because it is not protected. Nothing "
+            "was written."
+        )
+    return ValueError(
+        f"{', '.join(names[:-1])} and {names[-1]} need a password to open, and merge takes no "
+        "password. Make an unlocked copy of each first: `extract_pages` with that file's "
+        "`password` and all of its pages writes one. Merge the copies, and delete them afterwards, "
+        "because they are not protected. Nothing was written."
+    )
 
 
 def merge(paths: list[str], out: str, *, overwrite: bool = False) -> MergeReply:
@@ -344,14 +378,26 @@ def merge(paths: list[str], out: str, *, overwrite: bool = False) -> MergeReply:
     if len(paths) < 2:
         raise ValueError("merge needs at least two documents")
     target = _resolve_out(out, sources=paths, overwrite=overwrite)
-    vdoc = VirtualDocument.from_path(paths[0])
+    # Every file is opened before any refusal, so a refusal names every locked file (TC-045, N5).
+    # A locked first file leaves the next one to start the document; the call is refused anyway.
+    vdoc: VirtualDocument | None = None
+    locked: list[str] = []
     try:
-        for extra in paths[1:]:
-            source_id = vdoc.open_source(extra)
+        for source in paths:
+            try:
+                if vdoc is None:
+                    vdoc = VirtualDocument.from_path(source)
+                    continue
+                source_id = vdoc.open_source(source)
+            except PasswordRequired:
+                locked.append(source)
+                continue
             # The pages bring our marks with them (#493). The same file twice, or a copy of one,
             # brings marks whose IDs are already in the output; those get new ones, so an ID names
             # one mark (M112).
             vdoc.append_pages(vdoc.pages_with_new_ids(vdoc.source_pages(source_id)))
+        if locked or vdoc is None:
+            raise _locked_for_merge(locked)
         _write(vdoc, target)
         return {
             "out": target,
@@ -361,7 +407,8 @@ def merge(paths: list[str], out: str, *, overwrite: bool = False) -> MergeReply:
             "source_unchanged": True,
         }
     finally:
-        vdoc.close()
+        if vdoc is not None:
+            vdoc.close()
 
 
 # ---- content transforms --------------------------------------------------------
@@ -405,7 +452,11 @@ def fill_form(
             )
         _check_button_values(fields, values)
         for name, value in values.items():
-            vdoc.set_field_value(name, value)
+            # `null` empties the field (M199, #519). The core reads None as "drop the change made
+            # to this field", and the app's undo relies on that. Passed through, it kept the old
+            # value, and the reply still listed the field under `filled`. Empty text clears every
+            # kind: the save unticks a checkbox or a radio button given it (`apply_form_values`).
+            vdoc.set_field_value(name, "" if value is None else value)
         _write(vdoc, target)
 
         xfa = _describe_xfa(vdoc)
@@ -618,7 +669,8 @@ def set_outline(
                 "as given. A viewer pulls such a spot back onto the page, so the bookmark opens at "
                 "the page's edge rather than where you asked. Check these if they were not "
                 "deliberate: " + ", ".join(
-                    f"entry {o['index']} ({o['title']!r}) top {o['top']:g} on a page "
+                    # `index` counts from 0, as the reply's field does; the text counts from 1.
+                    f"entry {o['index'] + 1} ({o['title']!r}) top {o['top']:g} on a page "
                     f"{o['page_height']:g} pt tall" for o in outside[:5]
                 ) + ("…" if len(outside) > 5 else "")
             )
@@ -697,22 +749,23 @@ def _outline_entries(entries: list[dict[str, object]]) -> list[_OutlineIn]:
     """
     allowed = {"level", "title", "page", "top"}
     prepared: list[_OutlineIn] = []
-    for position, entry in enumerate(entries):
+    # Numbered from 1, as the core numbers them (M199, #527).
+    for number, entry in enumerate(entries, start=1):
         if not isinstance(entry, dict):
             raise ValueError(
-                f"entry {position} is {type(entry).__name__}, not an object — each entry is "
-                '{"level": 1, "title": "...", "page": 1}'
+                f"entry {number} is {type(entry).__name__}, not an object — each entry is "
+                '{"level": 1, "title": "...", "page": 1}. Nothing was written.'
             )
         unknown = sorted(set(entry) - allowed)
         if unknown:
             raise ValueError(
-                f"entry {position} has unknown key(s) {unknown}; an entry is "
-                '{"level", "title", "page"} and nothing else. Nothing was written.'
+                f"entry {number} has unknown key(s) {unknown}; an entry takes level, title and "
+                "page, and may take top. Nothing was written."
             )
         missing = sorted(_REQUIRED - set(entry))
         if missing:
             raise ValueError(
-                f"entry {position} is missing {missing}; every entry needs level, title and page. "
+                f"entry {number} is missing {missing}; every entry needs level, title and page. "
                 "Nothing was written."
             )
         prepared.append({

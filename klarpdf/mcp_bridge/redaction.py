@@ -45,7 +45,15 @@ from typing import TYPE_CHECKING, TypedDict, cast
 
 import pymupdf as fitz
 
-from klarpdf.mcp_bridge.queries import open_document, parse_box, resolve_pages, search
+from klarpdf.mcp_bridge.queries import (
+    open_document,
+    parse_box,
+    reaches_hidden_part,
+    require_on_page,
+    resolve_pages,
+    search,
+)
+from klarpdf.mcp_bridge.replies import ANNOTATION_ENTRY_KEYS, SEARCH_HIT_KEYS
 from klarpdf.mcp_bridge.transforms import _resolve_out, _write
 from klarpdf.model.page_edits import Redaction
 from klarpdf.model.page_text import PageText
@@ -856,6 +864,16 @@ def _merged(*parts: RedactionReport) -> RedactionReport:
     return out
 
 
+# The keys a region may have (M199, #524). Any other key is refused, as `annotate` refuses one in a
+# mark (#468): `{"page": 1, "box": …, "pages": [2, 3]}` redacted page 1 and said nothing about
+# `pages`.
+_REGION_KEYS = ("page", "box", "boxes")
+
+# A `search` hit or a `get_annotations` entry can go in whole: `search`'s and `get_annotations`'
+# text say so. Their other keys are accepted and not used.
+_PASSED_WHOLE = SEARCH_HIT_KEYS | ANNOTATION_ENTRY_KEYS
+
+
 def redact_regions(
     path: str,
     regions: list[dict[str, object]],
@@ -877,7 +895,18 @@ def redact_regions(
     target = _resolve_out(out, sources=[path], overwrite=overwrite)
     with open_document(path, password) as vdoc:
         per_page: dict[int, list[Box]] = {}
-        for region in regions:
+        hidden: list[int] = []
+        for number, region in enumerate(regions, start=1):
+            if isinstance(region, dict):
+                unknown = [key for key in region if key not in _REGION_KEYS and key not in _PASSED_WHOLE]
+                if unknown:
+                    named = ", ".join(repr(key) for key in unknown)
+                    raise ValueError(
+                        f"region {number}: {named} "
+                        f"{'is not a key' if len(unknown) == 1 else 'are not keys'} of a region. A "
+                        f"region takes {', '.join(_REGION_KEYS)}. A `search` hit or a "
+                        "`get_annotations` entry can also go in whole. Nothing was written."
+                    )
             if (not isinstance(region, dict) or "page" not in region
                     or not ("box" in region or "boxes" in region)):
                 raise ValueError(f"each region needs 'page' and 'box' (or 'boxes'); got {region!r}")
@@ -890,7 +919,13 @@ def redact_regions(
             if not given:
                 raise ValueError(f"region {region!r} carries no boxes")
             for entry in given:
-                per_page.setdefault(index0, []).append(parse_box(entry))
+                box = parse_box(entry)
+                # Off the page, it would remove nothing (#520). The whole page, not only the part
+                # a viewer shows: text outside that part is still in the file (TC-045, P1).
+                require_on_page(vdoc, index0, box, whole_page=True)
+                if reaches_hidden_part(vdoc, index0, box) and index0 + 1 not in hidden:
+                    hidden.append(index0 + 1)
+                per_page.setdefault(index0, []).append(box)
         if not per_page:
             raise ValueError("no regions given — redaction must remove something")
         expectations = _apply(vdoc, per_page, path, password)
@@ -902,6 +937,13 @@ def redact_regions(
             password,
             extra={"regions": len(regions), "pages_redacted": sorted(expectations)},
         )
+        if hidden:
+            report.setdefault("warnings", []).append(
+                f"On page(s) {', '.join(map(str, sorted(hidden)))}, a box reaches outside the part "
+                "of the page a viewer shows. Content there is removed with the rest. But KlarPDF "
+                "reads no text outside that part, so `verified_text` cannot list what was removed "
+                "there, and `search` cannot check it. Another program can read such text."
+            )
         # Merged from parts, so only a cast names the whole. tests/test_mcp_replies.py checks real
         # replies against the type (M179.5).
         return cast("RedactRegionsReply", report)

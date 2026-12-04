@@ -518,6 +518,80 @@ def test_a_page_out_of_range_is_refused(doc_path, out):
         annotations.annotate(doc_path, [{"page": 99, "box": [72, 100, 200, 120]}], out)
 
 
+def test_a_misspelt_key_in_a_mark_is_refused(doc_path, out):
+    """#468. `colour` and `nte` were ignored: the call wrote a yellow mark with no note."""
+    mark = {"page": 1, "boxes": _find(doc_path, NAME), "colour": "orange", "nte": "check this"}
+    with pytest.raises(ValueError, match=r"mark 1: 'colour', 'nte' are not keys of a mark"):
+        annotations.annotate(doc_path, [mark], out)
+    assert not os.path.exists(out)
+
+
+def test_the_mark_with_the_misspelt_key_is_named(doc_path, out):
+    good = {"page": 1, "boxes": _find(doc_path, NAME)}
+    with pytest.raises(ValueError, match=r"mark 2: 'colr' is not a key of a mark\. A mark takes type"):
+        annotations.annotate(doc_path, [good, {**good, "colr": "orange"}], out)
+
+
+def test_a_search_hit_goes_in_whole(doc_path, out):
+    """A hit's `snippet` and `invisible` are not keys of a mark, and they are accepted: a hit goes
+    into `redact_regions` whole, so an agent may send it to `annotate` whole too."""
+    (hit,) = queries.search(doc_path, NAME, whole_words=True)
+    assert set(hit) == {"page", "boxes", "snippet", "invisible"}
+    assert annotations.annotate(doc_path, [hit], out)["marks_added"] == 1
+
+
+def test_a_box_wholly_off_the_page_is_refused(doc_path, out):
+    """#502. The call wrote a mark nobody could see, and reported `marks_added: 1`."""
+    with pytest.raises(ValueError, match=r"lies wholly outside page 1, which is \[0, 0, 612, 792\]"):
+        annotations.annotate(doc_path, [{"page": 1, "boxes": [[700, 10, 900, 30]]}], out)
+    assert not os.path.exists(out)
+
+
+@pytest.mark.parametrize("box", [[612, 100, 700, 120], [72, -30, 200, 0], [-90, 100, -10, 120]])
+def test_a_box_that_only_touches_an_edge_or_lies_beyond_one_is_refused(doc_path, out, box):
+    with pytest.raises(ValueError, match="lies wholly outside page 1"):
+        annotations.annotate(doc_path, [{"page": 1, "box": box}], out)
+
+
+def test_a_box_partly_on_the_page_is_written(doc_path, out):
+    """Its part on the page is marked, so it is not refused."""
+    reply = annotations.annotate(doc_path, [{"page": 1, "box": [500, 100, 900, 120]}], out)
+    assert reply["marks_added"] == 1
+
+
+def test_a_mark_outside_the_part_a_viewer_shows_is_refused(tmp_path, out):
+    """A page can show only part of itself. A mark outside that part could not be seen, so
+    `annotate` measures the part shown, where `redact_regions` measures the whole page."""
+    path = str(tmp_path / "cropped.pdf")
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((400, 100), "Hidden words", fontsize=11)
+    page.set_cropbox(fitz.Rect(0, 0, 300, 400))
+    doc.save(path)
+    doc.close()
+    with pytest.raises(ValueError, match=r"which is \[0, 0, 300, 400\].*could not be seen"):
+        annotations.annotate(path, [{"page": 1, "box": [398, 88, 470, 104]}], out)
+
+
+@pytest.mark.parametrize("rotation", [90, 270])
+def test_off_the_page_is_measured_as_search_measures_a_turned_page(tmp_path, rotation):
+    """`search` reports boxes on the page without its rotation. On a page 400 wide and 700 tall,
+    turned a quarter, a box at y 500 is on the page, though the turned page shows 400 tall."""
+    path = str(tmp_path / "turned.pdf")
+    doc = fitz.open()
+    page = doc.new_page(width=400, height=700)
+    page.insert_text((72, 515), "Low on the page", fontsize=11)
+    page.set_rotation(rotation)
+    doc.save(path)
+    doc.close()
+
+    (hit,) = queries.search(path, "Low on the page", whole_words=True)
+    assert hit["boxes"][0][1] > 400   # below the bottom of the turned page as it is shown
+    assert annotations.annotate(path, [hit], str(tmp_path / "a.pdf"))["marks_added"] == 1
+    with pytest.raises(ValueError, match=f"without its {rotation}° rotation"):
+        annotations.annotate(path, [{"page": 1, "box": [72, 710, 200, 730]}], str(tmp_path / "b.pdf"))
+
+
 # ---- M113: what TC-012 and TC-013 found -------------------------------------
 
 

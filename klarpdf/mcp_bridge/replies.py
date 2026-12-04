@@ -253,6 +253,14 @@ class AnnotationsReply(TypedDict):
     warnings: NotRequired[list[str]]
 
 
+# The keys of a `search` hit and of a `get_annotations` entry (M199). The tools' text says a hit can
+# go into `annotate` or `redact_regions` whole, and an entry into `redact_regions`, so those tools
+# accept these keys beside their own and do not use them. Read from the types, so a field added to
+# either is accepted too.
+SEARCH_HIT_KEYS = frozenset(SearchHit.__required_keys__ | SearchHit.__optional_keys__)
+ANNOTATION_ENTRY_KEYS = frozenset(AnnotationEntry.__required_keys__ | AnnotationEntry.__optional_keys__)
+
+
 # ---- writes --------------------------------------------------------------------
 
 

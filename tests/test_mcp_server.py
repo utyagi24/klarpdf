@@ -211,6 +211,91 @@ def test_bad_arguments_raise_a_tool_error(a_pdf, name, arguments):
         call(name, path=a_pdf, **arguments)
 
 
+# The other arguments each tool with a list of pages needs, to be called with an empty one. A new
+# tool that takes `pages` fails the test below until it has a line here.
+_EMPTY_PAGES_CALLS = {
+    "get_links": {},
+    "extract_text": {},
+    "get_tables": {},
+    "get_heading_candidates": {},
+    "get_annotations": {},
+    "delete_pages": {"out": "out.pdf"},
+    "rotate": {"degrees": 90, "out": "out.pdf"},
+    "extract_pages": {"out": "out.pdf"},
+    "export_images": {"out_dir": "."},
+    "redact_text": {"query": "Alpha", "out": "out.pdf"},
+    "reorder": {"out": "out.pdf"},
+}
+
+
+def test_every_tool_refuses_an_empty_list_of_pages(a_pdf, tmp_path):
+    """#503. An empty list names no page. A read gave an empty reply that looked like a document
+    with nothing in it, `delete_pages` and `rotate` wrote a copy that changed nothing, and
+    `redact_text` said its text was not found."""
+    takes_pages = {
+        tool.name: "order" if "order" in tool.input_schema.get("properties", {}) else "pages"
+        for tool in asyncio.run(server.list_tools())
+        if {"pages", "order"} & set(tool.input_schema.get("properties", {}))
+    }
+    assert set(takes_pages) == set(_EMPTY_PAGES_CALLS)
+    written = tmp_path / "written"
+    written.mkdir()
+    for name, parameter in takes_pages.items():
+        arguments = {
+            key: str(written / value) if key.startswith("out") else value
+            for key, value in _EMPTY_PAGES_CALLS[name].items()
+        }
+        with pytest.raises(ToolError, match="empty list|explicit page range|must select something"):
+            call(name, path=a_pdf, **{parameter: []}, **arguments)
+    assert os.listdir(written) == []
+
+
+def test_merge_does_not_ask_for_a_password_it_cannot_take(a_pdf, tmp_path):
+    """#510. The server's message for a locked file says to call again with `password`, and merge
+    has no `password`."""
+    import pymupdf as fitz
+
+    locked = str(tmp_path / "locked.pdf")
+    doc = fitz.open()
+    doc.new_page().insert_text((72, 100), "Locked page.", fontsize=12)
+    doc.save(locked, encryption=fitz.PDF_ENCRYPT_AES_256, owner_pw="owner", user_pw="secret")
+    doc.close()
+
+    out = str(tmp_path / "merged.pdf")
+    for paths in ([a_pdf, locked], [locked, a_pdf]):
+        with pytest.raises(ToolError, match="merge takes no password") as caught:
+            call("merge", paths=paths, out=out)
+        assert "Call again with `password`" not in str(caught.value)
+        assert "`extract_pages` with that file's `password`" in str(caught.value)
+    assert not os.path.exists(out)
+
+
+def test_merge_names_every_locked_file_once(a_pdf, tmp_path):
+    """TC-045 N5. Only the first was named, so the caller learnt of the second only after
+    unlocking the first."""
+    import pymupdf as fitz
+
+    locked = []
+    for name in ("first.pdf", "second.pdf"):
+        path = str(tmp_path / name)
+        doc = fitz.open()
+        doc.new_page().insert_text((72, 100), "Locked page.", fontsize=12)
+        doc.save(path, encryption=fitz.PDF_ENCRYPT_AES_256, owner_pw="owner", user_pw="secret")
+        doc.close()
+        locked.append(path)
+
+    out = str(tmp_path / "merged.pdf")
+    both = r"first\.pdf and .*second\.pdf need a password"
+    with pytest.raises(ToolError, match=both):
+        call("merge", paths=[a_pdf, *locked], out=out)
+    with pytest.raises(ToolError, match=both):
+        call("merge", paths=locked, out=out)
+    with pytest.raises(ToolError) as caught:
+        call("merge", paths=[locked[0], a_pdf, locked[0]], out=out)
+    assert str(caught.value).count("first.pdf") == 1
+    assert not os.path.exists(out)
+
+
 def test_a_missing_document_raises_a_tool_error(tmp_path):
     with pytest.raises(ToolError):
         call("get_info", path=str(tmp_path / "absent.pdf"))

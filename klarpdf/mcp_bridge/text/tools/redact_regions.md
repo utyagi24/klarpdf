@@ -9,8 +9,14 @@ Destructively remove regions, verified.
 `regions` is a list of `{"page": 1, "box": [x0, y0, x1, y1]}` in page points — the same
 coordinate space `search` and `get_form_fields` report boxes in. A region may carry
 `boxes` (a list) instead of `box`, which is the shape a `search` hit already has, so a hit
-can be handed straight back as one region without being taken apart. Use this when you know
-*where* rather than *what*: a signature block, a letterhead, a photo, a table cell.
+can be handed straight back as one region without being taken apart. Any other key is an
+error, except the other keys of a `search` hit or a `get_annotations` entry, which can go in
+whole. Use this when you know *where* rather than *what*: a signature block, a letterhead, a
+photo, a table cell.
+
+A box wholly off the page is an error. A page can show only part of itself, and a box may reach
+outside that part: content there is removed too, but KlarPDF reads no text there, so `warnings`
+says it was not checked.
 
 Content is physically deleted, the written file is re-read and verified (PyMuPDF, plus
 Poppler when installed), and the output is deleted if anything survives. Images and vector
@@ -63,4 +69,5 @@ occurrence *here*.
   - `bytes_before` (integer): the image's size before, in bytes.
   - `bytes_after` (integer): its size now, in bytes.
 - `warnings` (array of strings, sometimes): how much larger the file grew from the images stored
-  again. Only with `images_recoded`.
+  again, with `images_recoded`. Also a note when a box reaches outside the part of a page a viewer
+  shows, where KlarPDF cannot read text.

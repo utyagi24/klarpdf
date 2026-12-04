@@ -214,6 +214,31 @@ def test_out_of_range_pages_are_rejected_not_clamped(a_pdf, bad):
         queries.extract_text(a_pdf, pages=[bad])
 
 
+# The whole page in `search`'s coordinates, worked out by hand from each pair of boxes: x less
+# the shown part's left edge, and y measured down from the shown part's top (M199).
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+@pytest.mark.parametrize("media, crop, whole", [
+    ("[100 100 712 892]", None, (0, 0, 612, 792)),
+    ("[100 100 712 892]", "[200 300 500 700]", (-100, -192, 512, 600)),
+    ("[0 0 612 792]", "[100 242 400 642]", (-100, -150, 512, 642)),
+])
+def test_the_whole_page_is_measured_as_search_measures(tmp_path, media, crop, whole, rotation):
+    from klarpdf.mcp_bridge.queries import _whole_page
+
+    path = str(tmp_path / "boxes.pdf")
+    doc = fitz.open()
+    page = doc.new_page()
+    doc.xref_set_key(page.xref, "MediaBox", media)
+    if crop:
+        doc.xref_set_key(page.xref, "CropBox", crop)
+    doc.xref_set_key(page.xref, "Rotate", str(rotation))
+    doc.save(path)
+    doc.close()
+    with fitz.open(path) as doc:
+        page = doc[0]
+        assert tuple(_whole_page(page)) == tuple(float(v) for v in whole)
+
+
 def test_non_integer_pages_are_rejected(a_pdf):
     with pytest.raises(ValueError, match="must be integers"):
         queries.extract_text(a_pdf, pages=["2"])

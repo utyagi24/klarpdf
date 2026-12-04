@@ -185,6 +185,27 @@ def test_split_rejects_an_empty_range(a_pdf, tmp_path):
         T.split(a_pdf, str(tmp_path), ranges=["1-2", ""])
 
 
+def test_split_rejects_an_empty_list_of_ranges(a_pdf, tmp_path):
+    """#521. It wrote nothing and reported success with `parts: []`."""
+    parts = tmp_path / "parts"
+    parts.mkdir()
+    with pytest.raises(ValueError, match="`ranges` is an empty list"):
+        T.split(a_pdf, str(parts), ranges=[])
+    assert os.listdir(parts) == []
+
+
+@pytest.mark.parametrize("ranges", [["7"], ["1-2", "5-6"], ["4-"]])
+def test_split_refuses_a_page_past_the_end(a_pdf, tmp_path, ranges):
+    """#523. `["7"]` on 3 pages wrote page 3 into a file named for page 7, and reported success."""
+    from klarpdf.util.page_range import PageRangeError
+
+    parts = tmp_path / "parts"
+    parts.mkdir()
+    with pytest.raises(PageRangeError, match="past the end"):
+        T.split(a_pdf, str(parts), ranges=ranges)
+    assert os.listdir(parts) == []
+
+
 def test_split_rejects_a_nonsense_range(a_pdf, tmp_path):
     from klarpdf.util.page_range import PageRangeError
 
@@ -361,6 +382,52 @@ def test_fill_form_clears_a_field_without_a_null_appearance(a_pdf, out, tmp_path
     refilled = str(tmp_path / "refilled.pdf")
     writer.write(refilled)
     assert pypdf.PdfReader(refilled).get_fields()["name"]["/V"] == "again"
+
+
+@pytest.fixture
+def every_kind_of_field_pdf(tmp_path) -> str:
+    """A form with one field of each kind, each with a value, and one more text field that the
+    tests below leave out of the list."""
+    path = str(tmp_path / "kinds.pdf")
+    doc = fitz.open()
+    page = doc.new_page()
+    for name, kind, rect, value, choices in (
+        ("name", fitz.PDF_WIDGET_TYPE_TEXT, (72, 72, 300, 92), "Alice", None),
+        ("agree", fitz.PDF_WIDGET_TYPE_CHECKBOX, (72, 110, 90, 128), True, None),
+        ("size", fitz.PDF_WIDGET_TYPE_RADIOBUTTON, (72, 140, 90, 158), False, None),
+        ("city", fitz.PDF_WIDGET_TYPE_COMBOBOX, (72, 170, 300, 190), "Paris", ["Paris", "Rome"]),
+        ("pick", fitz.PDF_WIDGET_TYPE_LISTBOX, (72, 200, 300, 260), "Rome", ["Paris", "Rome"]),
+        ("other", fitz.PDF_WIDGET_TYPE_TEXT, (72, 280, 300, 300), "keep me", None),
+    ):
+        widget = fitz.Widget()
+        widget.field_name, widget.field_type, widget.rect = name, kind, fitz.Rect(*rect)
+        if choices:
+            widget.choice_values = choices
+        widget.field_value = value
+        page.add_widget(widget)
+    doc.save(path)
+    doc.close()
+    # PyMuPDF cannot tick a lone radio button as it adds it, so the fill ticks it.
+    ticked = str(tmp_path / "kinds_ticked.pdf")
+    T.fill_form(path, {"size": True}, ticked)
+    return ticked
+
+
+def _values(path: str) -> dict[str, object]:
+    return {field["name"]: field["value"] for field in queries.form_fields(path)}
+
+
+def test_fill_form_null_empties_every_kind_of_field(every_kind_of_field_pdf, out):
+    """#519. `null` kept each field's old value, and the reply listed the field under `filled`."""
+    assert _values(every_kind_of_field_pdf) == {
+        "name": "Alice", "agree": "Yes", "size": "Yes", "city": "Paris", "pick": "Rome", "other": "keep me",
+    }
+    emptied = ["agree", "city", "name", "pick", "size"]
+    reply = T.fill_form(every_kind_of_field_pdf, dict.fromkeys(emptied), out)
+    assert reply["filled"] == emptied
+    assert _values(out) == {
+        "name": "", "agree": "Off", "size": "Off", "city": "", "pick": "", "other": "keep me",
+    }
 
 
 def test_fill_form_rejects_an_unknown_field(a_pdf, out):
