@@ -1083,25 +1083,28 @@ class VirtualDocument:
         from klarpdf.model.toc_remap import repair_levels
 
         cleaned: list[TocEntry] = []
-        for position, entry in enumerate(entries):
+        # Numbered from 1 in the messages, as `annotate` numbers marks and `edit_annotations` edits
+        # (M199, #527). Numbered from 0, "entry 1" sent the caller to the first entry, not the
+        # second.
+        for number, entry in enumerate(entries, start=1):
             level, title, page = entry[0], entry[1], entry[2]
             if not isinstance(page, int) or isinstance(page, bool):
-                raise ValueError(f"entry {position}: page must be an integer, got {page!r}")
+                raise ValueError(f"entry {number}: page must be an integer, got {page!r}")
             if not 1 <= page <= self.page_count:
                 raise ValueError(
-                    f"entry {position} ({title!r}) points at page {page}, and the document has "
+                    f"entry {number} ({title!r}) points at page {page}, and the document has "
                     f"{self.page_count} page(s). Nothing was written. Pages are 1-based; an "
                     "out-of-range page is not refused by the PDF layer, it is silently moved to "
                     "the nearest real page, so this is checked here instead."
                 )
             if not isinstance(level, int) or isinstance(level, bool) or level < 1:
                 raise ValueError(
-                    f"entry {position} ({title!r}) has level {level!r}; levels are integers from "
+                    f"entry {number} ({title!r}) has level {level!r}; levels are integers from "
                     "1 (top). Nothing was written."
                 )
             if not isinstance(title, str) or not title.strip():
                 raise ValueError(
-                    f"entry {position} has no title ({title!r}). A bookmark with no text is a row "
+                    f"entry {number} has no title ({title!r}). A bookmark with no text is a row "
                     "a reader cannot read or click meaningfully. Nothing was written."
                 )
             top = entry[3] if len(entry) > 3 else None
@@ -1110,7 +1113,7 @@ class VirtualDocument:
                 continue
             if isinstance(top, bool) or not isinstance(top, (int, float)):
                 raise ValueError(
-                    f"entry {position} ({title!r}) has top {top!r}; top is how far down the page "
+                    f"entry {number} ({title!r}) has top {top!r}; top is how far down the page "
                     "to land, in points, as a number. Nothing was written."
                 )
             ref = self.ordered[page - 1]

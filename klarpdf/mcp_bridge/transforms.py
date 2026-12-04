@@ -669,7 +669,8 @@ def set_outline(
                 "as given. A viewer pulls such a spot back onto the page, so the bookmark opens at "
                 "the page's edge rather than where you asked. Check these if they were not "
                 "deliberate: " + ", ".join(
-                    f"entry {o['index']} ({o['title']!r}) top {o['top']:g} on a page "
+                    # `index` counts from 0, as the reply's field does; the text counts from 1.
+                    f"entry {o['index'] + 1} ({o['title']!r}) top {o['top']:g} on a page "
                     f"{o['page_height']:g} pt tall" for o in outside[:5]
                 ) + ("…" if len(outside) > 5 else "")
             )
@@ -748,22 +749,23 @@ def _outline_entries(entries: list[dict[str, object]]) -> list[_OutlineIn]:
     """
     allowed = {"level", "title", "page", "top"}
     prepared: list[_OutlineIn] = []
-    for position, entry in enumerate(entries):
+    # Numbered from 1, as the core numbers them (M199, #527).
+    for number, entry in enumerate(entries, start=1):
         if not isinstance(entry, dict):
             raise ValueError(
-                f"entry {position} is {type(entry).__name__}, not an object — each entry is "
+                f"entry {number} is {type(entry).__name__}, not an object — each entry is "
                 '{"level": 1, "title": "...", "page": 1}'
             )
         unknown = sorted(set(entry) - allowed)
         if unknown:
             raise ValueError(
-                f"entry {position} has unknown key(s) {unknown}; an entry takes level, title and "
+                f"entry {number} has unknown key(s) {unknown}; an entry takes level, title and "
                 "page, and may take top. Nothing was written."
             )
         missing = sorted(_REQUIRED - set(entry))
         if missing:
             raise ValueError(
-                f"entry {position} is missing {missing}; every entry needs level, title and page. "
+                f"entry {number} is missing {missing}; every entry needs level, title and page. "
                 "Nothing was written."
             )
         prepared.append({

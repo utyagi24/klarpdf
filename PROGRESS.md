@@ -753,6 +753,10 @@ raising a question again.
   gets when it connects unchanged, so M179.4 added no pointer. **Open question:** should the
   descriptions or the list of resources point at all 23 pages? M180 is planned to make what an
   agent gets when it connects smaller, so decide it with M180 (`docs/milestones/M180.md`).
+  Seen again on 2026-12-04 in the black-box retest TC-046, N3: M199 added "A page past the end is
+  an error" to `split`'s `ranges`, and the tester did not find it in the tool list, because a
+  parameter's text is only on the tool's page. `fill_form`'s new line, that `null` empties a
+  field, is in the same place. Both errors explain themselves, so M199 changed nothing for it.
 
 - **A comment points at a follow-up that is gone** (noticed 2026-11-29, while splitting this
   section). `klarpdf/model/content_marks.py` says *"See PROGRESS.md Open follow-ups for making

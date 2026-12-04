@@ -6,6 +6,11 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **TC-046 N1: `redact_regions` accepts `color` on a region written by hand, and ignores it** —
+  left as it is (owner, 2026-12-04). `get_annotations`' text says its entries go into
+  `redact_regions` whole, and an entry has `color`, `note`, `type` and `id`. So a region accepts
+  those keys (M199, #524). Refusing them on a hand-written region would mean telling it apart from
+  an entry. Nothing is lost: the box is redacted as asked.
 - **TC-045 N1: `fill_form` with no values writes an unchanged copy** — left as it is (owner,
   2026-12-04). The reply says `filled: []`, which is true, so it misleads nobody. The empty lists
   refused in M199 (#503, #521) gave a reply that looked like success.

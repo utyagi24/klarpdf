@@ -626,3 +626,32 @@ def test_an_entry_may_not_ask_for_a_left_edge(tmp_path, src10):
             str(tmp_path / "left.pdf"),
         )
     assert not Path(tmp_path / "left.pdf").exists()
+
+
+# The second entry, wrong in each way a message names an entry. Every message calls it entry 2,
+# as `annotate` calls the second mark `mark 2` (#527). The first three are the bridge's checks,
+# the rest the core's (`VirtualDocument.set_outline_override`).
+@pytest.mark.parametrize("second, message", [
+    ("not an object", "entry 2 is str"),
+    ({"level": 1, "title": "B", "pg": 2}, r"entry 2 has unknown key\(s\)"),
+    ({"level": 1, "page": 2}, r"entry 2 is missing \['title'\]"),
+    ({"level": 1, "title": "B", "page": "2"}, "entry 2: page must be an integer"),
+    ({"level": 1, "title": "B", "page": 99}, r"entry 2 \('B'\) points at page 99"),
+    ({"level": "x", "title": "B", "page": 2}, r"entry 2 \('B'\) has level 'x'"),
+    ({"level": 1, "title": " ", "page": 2}, "entry 2 has no title"),
+    ({"level": 1, "title": "B", "page": 2, "top": "x"}, r"entry 2 \('B'\) has top 'x'"),
+])
+def test_a_message_counts_entries_from_1(tmp_path, src10, second, message):
+    out = str(tmp_path / "out.pdf")
+    with pytest.raises(ValueError, match=message):
+        T.set_outline(src10, [{"level": 1, "title": "A", "page": 1}, second], out)
+    assert not os.path.exists(out)
+
+
+def test_the_warning_counts_from_1_and_the_index_from_0(tmp_path, src10):
+    """The text counts as a person does. `index` is a position in the list, and the tool's text
+    says it counts from 0."""
+    entries = [{"level": 1, "title": "A", "page": 1}, {"level": 1, "title": "B", "page": 2, "top": 5000}]
+    reply = T.set_outline(src10, entries, str(tmp_path / "out.pdf"))
+    assert reply["tops_outside_the_page"][0]["index"] == 1
+    assert "entry 2 ('B') top 5000" in " ".join(reply["warnings"])
