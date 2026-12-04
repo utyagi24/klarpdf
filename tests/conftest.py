@@ -328,6 +328,68 @@ def write_idless_pdf(path: str, texts: list[str], encryption: int | None = None)
     return path
 
 
+#: The one line of text :func:`write_gapped_xref_pdf` draws.
+GAPPED_XREF_TEXT = "Minimum to open - $25.00"
+
+
+def write_gapped_xref_pdf(path: str, table: str) -> str:
+    """Write a one-page PDF whose cross-reference table leaves object number 3 out (M196, #501).
+
+    Its objects are numbered 1, 2, 4, 5 and 6. Nothing refers to 3, and the table has no entry
+    for it, not even a free one. Brave saves files like this, and MuPDF's object-stream step
+    failed on them. PyMuPDF lists every number it writes, so the file is written by hand.
+
+    ``table`` is the form of the cross-reference table:
+
+    * ``"plain"``: an uncompressed table in two sections, ``0 3`` and ``4 3``, as Brave writes it.
+    * ``"stream"``: a cross-reference stream (PDF 1.5) whose ``/Index`` is ``[0 3 4 4]``.
+
+    The result is checked before it is handed back: MuPDF must open it without repairing it, and
+    must find no entry for object 3. A fixture that MuPDF repaired would have a complete table again.
+    """
+    content = b"BT /F1 24 Tf 72 700 Td (" + GAPPED_XREF_TEXT.encode() + b") Tj ET"
+    objects = {
+        1: b"<< /Type /Catalog /Pages 2 0 R >>",
+        2: b"<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
+        4: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R"
+           b" /Resources << /Font << /F1 6 0 R >> >> >>",
+        5: b"<< /Length %d >>\nstream\n" % len(content) + content + b"\nendstream",
+        6: b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    }
+    data = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+    offsets = {}
+    for number, body in objects.items():
+        offsets[number] = len(data)
+        data += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+    table_at = len(data)
+    if table == "plain":
+        def entry(number: int) -> bytes:
+            return b"%010d 00000 n\r\n" % offsets[number]
+
+        data += b"xref\n0 3\n0000000000 65535 f\r\n" + entry(1) + entry(2)
+        data += b"4 3\n" + entry(4) + entry(5) + entry(6)
+        data += b"trailer\n<< /Size 7 /Root 1 0 R >>\n"
+    elif table == "stream":
+        # Each row is a type byte, a 4-byte offset and a 2-byte generation (/W [1 4 2]). The last
+        # row is the cross-reference stream itself, object 7.
+        rows = [(0, 0, 65535)] + [(1, offsets[n], 0) for n in (1, 2, 4, 5, 6)] + [(1, table_at, 0)]
+        packed = b"".join(bytes([kind]) + at.to_bytes(4, "big") + gen.to_bytes(2, "big")
+                          for kind, at, gen in rows)
+        data += (b"7 0 obj\n<< /Type /XRef /Size 8 /Index [0 3 4 4] /W [1 4 2] /Root 1 0 R"
+                 b" /Length %d >>\nstream\n" % len(packed) + packed + b"\nendstream\nendobj\n")
+    else:
+        raise ValueError(f"unknown table form {table!r}")
+    data += b"startxref\n%d\n%%%%EOF\n" % table_at
+    pathlib.Path(path).write_bytes(bytes(data))
+
+    with fitz.open(path) as check:
+        assert not check.is_repaired, "MuPDF repaired the fixture, so its table is complete again"
+        with pytest.raises(RuntimeError, match="cannot find object in xref"):
+            check.xref_object(3)
+        assert check[0].get_text().strip() == GAPPED_XREF_TEXT
+    return path
+
+
 def write_top_aligned_textbox(path: str) -> str:
     """Write one of our text boxes as every version up to v0.20.0 saved it (M164): drawn by PyMuPDF
     alone, so its text sits at the top of the box. A box a person has already lined up against a
