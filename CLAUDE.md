@@ -281,7 +281,10 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   (`/CropBox`) and text a clipping region cuts off. pypdf and Poppler read both, so a search or a
   redaction check on the ordinary reading misses text still in the file. When the question is what
   the file holds, read with `read_page`, `PageText(page, hidden=True)` or `all_text`
-  (`klarpdf/model/page_text.py`, `klarpdf/model/hidden_text.py`). Builds of Poppler differ in what
+  (`klarpdf/model/page_text.py`, `klarpdf/model/hidden_text.py`). PyMuPDF judges a letter by its
+  ink, as `TEXT_ACCURATE_BBOXES` measures it, not by its ordinary box, which reaches above and
+  below the ink: a line whose boxes reach 3 points into the visible area is still left out (M200,
+  TC-049). Builds of Poppler differ in what
   they read beyond the words a viewer shows: Poppler 24.02 on WSL reads the whole media box and
   cut-off text, and the `pdftotext` on GitHub's Windows image reads only the visible area. So a
   redaction holds Poppler to the words a viewer shows.

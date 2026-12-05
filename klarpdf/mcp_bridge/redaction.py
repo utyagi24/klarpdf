@@ -1401,10 +1401,11 @@ def _invisible_report(invisible: dict[int, list[tuple[str, HiddenReason, bool]]]
     """Report the occurrences that were removed but were never *visible* on the page, and why.
 
     Good news that has to be said out loud, because it is unverifiable by the caller any other way.
-    These were redacted — they are gone — but nobody looking at the document before or after could
-    have known they were there: they do not appear in a render, and a human approving the change by
-    comparing renders sees no difference. Saying so is what turns "the render looks right" from the
-    caller's evidence into what it actually is (TC-003 ISSUE 2).
+    These were redacted — they are gone — but nobody looking at the document before could have known
+    they were there: they did not appear in a render. Afterwards the page shows a black box for some
+    of them and nothing for the rest (:func:`_marks_left`), which says nothing about what was there.
+    Saying so is what turns "the render looks right" from the caller's evidence into what it actually
+    is (TC-003 ISSUE 2).
 
     It is also the tell for a document that hides data elsewhere. A bill that stamps its account
     number into white-on-white tags very likely stamps other things there too, and the caller has
@@ -1425,9 +1426,8 @@ def _invisible_report(invisible: dict[int, list[tuple[str, HiddenReason, bool]]]
         parts.append(
             f"{len(wholly)} of the redacted occurrence(s) were **invisible** on the page, and are "
             f"gone now. Why they could not be seen: {_reasons_counted(wholly)}. Where: "
-            f"{_where(wholly)}. They never showed in a render, so comparing the page before and "
-            "after would not have revealed them, and nothing outside this tool would have told the "
-            "reader they existed."
+            f"{_where(wholly)}. Nobody could see them on the page, and nothing outside this tool "
+            f"would have told the reader they existed. {_marks_left(wholly)}"
         )
     if partly:
         parts.append(
@@ -1441,6 +1441,24 @@ def _invisible_report(invisible: dict[int, list[tuple[str, HiddenReason, bool]]]
         "show."
     )
     return {"invisible_matches": len(entries), "warnings": [" ".join(parts)]}
+
+
+def _marks_left(found: list[tuple[int, str, HiddenReason]]) -> str:
+    """What the page shows where wholly hidden occurrences were removed (TC-049 N4).
+
+    The first version said comparing the page before and after would not reveal them. But every
+    redaction draws a black box, and for text cut off or drawn with no visible ink the box falls on
+    the page, where nothing showed before. Only text outside the part a viewer shows leaves no mark.
+    """
+    reasons = {reason for _page1, _snippet, reason in found}
+    marked = [words for reason, words in (
+        (CLIPPED, "cut off"), (NO_INK, "drawn with no visible ink")) if reason in reasons]
+    said = []
+    if marked:
+        said.append(f"A black box now shows where the text {' or '.join(marked)} was.")
+    if OUTSIDE in reasons:
+        said.append("Text outside the part of the page a viewer shows leaves no mark.")
+    return " ".join(said)
 
 
 def _reasons_counted(found: list[tuple[int, str, HiddenReason]]) -> str:

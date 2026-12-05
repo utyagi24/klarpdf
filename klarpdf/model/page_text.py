@@ -127,6 +127,11 @@ def shares_line(word: Box, box: Box) -> bool:
     return box[1] <= word_middle <= box[3] or word[1] <= box_middle <= word[3]
 
 
+def _box_key(char: Char) -> tuple[float, ...]:
+    """A character's box as a dict key."""
+    return (round(char[0], 2), round(char[1], 2), round(char[2], 2), round(char[3], 2))
+
+
 def _centre_inside(char: Box | Char, box: Box) -> bool:
     """Does ``char``'s centre fall inside ``box``? The rule the whole module answers by.
 
@@ -173,6 +178,7 @@ class PageText:
         self._chars: list[_Line[Char]] | None = None
         self._spans: list[_Line[Span]] | None = None
         self._drawing: fitz.DisplayList | None = None
+        self._inks: dict[tuple[str, tuple[float, ...]], Box] | None = None
 
     def _read(self, page: fitz.Page) -> fitz.TextPage:
         """One reading of ``page``, which serves its words, its spans and its characters (M200).
@@ -479,14 +485,46 @@ class PageText:
         return self._chars_under(box)
 
     def has_char_outside(self, box: Box, area: Box) -> bool:
-        """Has ``box`` a character with no part inside ``area``? (M200)
+        """Has ``box`` a character none of whose ink is inside ``area``? (M200)
 
-        The characters are those whose centres fall inside ``box``, as everywhere in this module.
-        "No part inside" is MuPDF's own rule for the visible area: it keeps a character any part of
-        which is inside. A box with no characters under it is judged by itself.
+        The characters are those whose centres fall inside ``box``, as everywhere in this module,
+        less spaces, which have no ink. Ink is MuPDF's own rule for the visible area: it keeps a
+        character whose ink reaches inside (:meth:`ink_of`). A box with no characters under it is
+        judged by itself.
         """
-        chars = self._chars_under(box) or [(*box, "")]
-        return any(not boxes_touch((c[0], c[1], c[2], c[3]), area) for c in chars)
+        chars = [c for c in self._chars_under(box) if not c[4].isspace()]
+        if not chars:
+            return not boxes_touch(box, area)
+        return any(not boxes_touch(self.ink_of(c), area) for c in chars)
+
+    def ink_of(self, char: Char) -> Box:
+        """The box of ``char``'s ink, as ``TEXT_ACCURATE_BBOXES`` measures it (TC-049 N2).
+
+        A character's ordinary box runs from the font's highest point to its lowest, so it reaches
+        above and below the ink. MuPDF decides by the ink whether a character is inside the visible
+        area. Measured on one letter moved across the bottom edge in steps: it kept the letter
+        exactly while the ink reached inside, and left it out once the ink was wholly below, though
+        its box still reached 8 points inside. At the right edge it left out a letter whose ink, as
+        measured, reached 0.1 points inside, so less than a point of disagreement remains there.
+
+        One more reading of the page, on first use. It gives the same characters in the same order
+        as the ordinary one, which is how each is paired with its ink. If the two ever disagree,
+        each character is judged by its own box.
+        """
+        if self._inks is None:
+            self._inks = {}
+            if self._page is not None:
+                textpage = read_page(
+                    self._page, fitz.TEXTFLAGS_TEXT | fitz.TEXT_ACCURATE_BBOXES, everything=self._hidden
+                )
+                raw = self._page.get_text("rawdict", textpage=textpage)
+                inks = [(ch["c"], tuple(ch["bbox"])) for block in raw.get("blocks", [])
+                        for line in block.get("lines", []) for span in line.get("spans", [])
+                        for ch in span.get("chars", [])]
+                chars = [c for _y0, _y1, line_chars in self._char_lines() for c in line_chars]
+                if len(inks) == len(chars) and all(ink[0] == c[4] for ink, c in zip(inks, chars, strict=True)):
+                    self._inks = {(c[4], _box_key(c)): ink for (_ch, ink), c in zip(inks, chars, strict=True)}
+        return self._inks.get((char[4], _box_key(char)), (char[0], char[1], char[2], char[3]))
 
     def text_under(self, box: Box) -> str:
         """The text actually under ``box`` — every character whose centre falls inside it, in

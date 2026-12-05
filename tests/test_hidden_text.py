@@ -78,8 +78,8 @@ def test_a_match_the_page_cuts_off_says_so():
 
 
 def test_a_word_across_the_edge_is_shown_up_to_its_last_character_inside():
-    """MuPDF keeps a character any part of which is inside the part shown. So "ABC" is shown, with
-    "C" across the edge, and "CDE" is not."""
+    """MuPDF keeps a character whose ink reaches inside the part shown. So "ABC" is shown, with "C"
+    across the edge, and "CDE" is not."""
     doc = fitz.open()
     page = doc.new_page(width=612, height=792)
     page.insert_text((270, 100), "ABCDEFGHIJ", fontsize=20, fontname="cour")   # 12 pt a letter
@@ -161,3 +161,26 @@ def test_white_on_white_is_never_partly_shown():
     doc = fitz.open()
     doc.new_page().insert_text((72, 140), "Pale words", fontsize=11, color=(1, 1, 1))
     assert _hidden(_reopened(doc)[0], ["Pale"]) == {"Pale": [Hidden(NO_INK, partly=False)]}
+
+
+def _below_the_edge() -> fitz.Document:
+    """A line just below a part shown 400 pt tall. Its letters' boxes reach 1.8 pt inside; their ink
+    starts 2 pt below the edge, so MuPDF leaves the line out (TC-049 N2)."""
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((72, 380), "Above edge", fontsize=11)
+    page.insert_text((72, 410), "wrapend here", fontsize=11)
+    page.set_cropbox(fitz.Rect(0, 0, 300, 400))
+    return _reopened(doc)
+
+
+def test_text_whose_ink_is_wholly_outside_is_outside_though_its_boxes_reach_in():
+    """TC-049 N2: judged by its letters' boxes, which reach inside, the line was called cut off."""
+    page = _below_the_edge()[0]
+    assert page.get_text().split() == ["Above", "edge"]
+    (top,) = {round(w[1], 1) for w in page.get_text("words", clip=fitz.INFINITE_RECT(),
+                                                     flags=fitz.TEXTFLAGS_WORDS & ~fitz.TEXT_MEDIABOX_CLIP)
+              if w[4] == "wrapend"}
+    assert top < 400   # the fixture is the shape it claims: the box reaches inside
+    assert _reasons(page, ["wrapend"]) == {"wrapend": [OUTSIDE]}
+    assert hidden_lines(page, page.get_text()) == [HiddenRun("wrapend here", OUTSIDE, "wrapend here")]

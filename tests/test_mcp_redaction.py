@@ -306,6 +306,8 @@ def test_redact_text_removes_text_the_page_does_not_show_and_says_why(tmp_path, 
     assert reply["invisible_matches"] == 2
     (warning,) = [warning for warning in reply["warnings"] if "invisible" in warning]
     assert "Why they could not be seen: 1 outside the part of the page a viewer shows." in warning
+    assert "Text outside the part of the page a viewer shows leaves no mark." in warning   # TC-049 N4
+    assert "black box" not in warning
     assert "1 of the redacted occurrence(s) were **partly shown**" in warning   # "sh" of "Cash"
     assert "Part of each could not be seen: 1 cut off on the page." in warning
     if shutil.which("pdftotext"):
@@ -847,6 +849,8 @@ def test_redacting_invisible_text_says_so(tagged_pdf, out):
     result = redaction.redact_text(tagged_pdf, TAGGED, out, whole_words=False)
     assert result["invisible_matches"] == 2
     assert "invisible" in "\n".join(result["warnings"])
+    # TC-049 N4: its removal leaves a black box where nothing showed, and the warning says so.
+    assert "A black box now shows where the text drawn with no visible ink was." in "\n".join(result["warnings"])
 
 
 def test_an_ordinary_redaction_carries_no_warnings(secret_pdf, out):

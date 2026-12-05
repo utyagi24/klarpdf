@@ -21,10 +21,12 @@ So this module reads a page twice: everything, and what a viewer shows. A match 
 the first reading and not in the second is hidden. That compares two readings of the page. It does
 not guess from what pages usually look like.
 
-**Which of the two causes** is decided by where the text is: a character with no part inside the
-visible area is outside it, and any other hidden character is cut off. That is MuPDF's own rule for
-the visible area. It keeps a character any part of which is inside, measured on a word that crosses
-the edge.
+**Which of the two causes** is decided by where the text's ink is: a character none of whose ink is
+inside the visible area is outside it, and any other hidden character is cut off. That is MuPDF's
+own rule: it keeps a character whose ink reaches inside, as ``TEXT_ACCURATE_BBOXES`` measures the
+ink (:meth:`~klarpdf.model.page_text.PageText.ink_of`). The first version judged by the
+character's ordinary box, which reaches above and below its ink, so text just below the visible
+area was called cut off (TC-049 N2).
 
 A third kind of hidden text is drawn and not cut off, but nothing shows where it is: white on
 white, transparent, or covered (M95, :meth:`~klarpdf.model.page_text.PageText.is_invisible`).
@@ -64,6 +66,9 @@ class Hidden(NamedTuple):
     #: viewer shows, or the page cuts part of it off. Never with :data:`NO_INK` (TC-048 N1).
     partly: bool
 
+
+#: ``extract_text``'s reading, with each character's box drawn round its ink (TC-049 N2).
+_INK_FLAGS = fitz.TEXTFLAGS_TEXT | fitz.TEXT_ACCURATE_BBOXES
 
 #: ``page.search_for``'s own default, named so both readings of a search use it.
 _SEARCH_FLAGS = (
@@ -147,7 +152,7 @@ class PageMatches:
         ``text`` is a :class:`PageText` of the same page, built with ``hidden=True``. ``frame`` is
         the part of the page the reader sees, when that is smaller than the page's visible area:
         the app's crop that is not saved yet (M48). A match is outside it when one of its characters
-        has no part inside it, the rule MuPDF applies to the visible area once the crop is saved.
+        has no ink inside it, the rule MuPDF applies to the visible area once the crop is saved.
         """
         if not all(self._is_shown(box) for box in boxes):
             area = shown_area(self._page)
@@ -163,7 +168,7 @@ class PageMatches:
         """Does any character of a hidden match show? (TC-048 N1)
 
         A character shows when the ordinary reading has it at the same place, and, with ``frame``,
-        when any part of it is inside the frame. The first version reported "Straddleword", which
+        when some of its ink is inside the frame. The first version reported "Straddleword", which
         crosses the edge of the part shown, as wholly hidden while the page showed "Straddle".
         """
         if self._shown_chars is None:
@@ -173,7 +178,7 @@ class PageMatches:
         chars = [c for box in boxes for c in text.chars_under(box) if not c[4].isspace()]
         return any(
             (c[4], _key((c[0], c[1], c[2], c[3]))) in self._shown_chars
-            and (frame is None or boxes_touch((c[0], c[1], c[2], c[3]), frame))
+            and (frame is None or boxes_touch(text.ink_of(c), frame))
             for c in chars
         )
 
@@ -182,13 +187,15 @@ def _letters(text: str) -> int:
     return sum(not ch.isspace() for ch in text)
 
 
-def _chars_by_line(page: fitz.Page, textpage: fitz.TextPage | None = None) -> list[list[tuple[str, Box]]]:
+def _chars_by_line(
+    page: fitz.Page, textpage: fitz.TextPage | None = None, flags: int = fitz.TEXTFLAGS_TEXT
+) -> list[list[tuple[str, Box]]]:
     """Each line's characters, as ``(character, box)``, in reading order.
 
-    From ``textpage`` when one is given, else from the ordinary reading of ``page``.
+    From ``textpage`` when one is given, else from the ordinary reading of ``page`` with ``flags``.
     """
     if textpage is None:
-        raw = page.get_text("rawdict", flags=fitz.TEXTFLAGS_TEXT)
+        raw = page.get_text("rawdict", flags=flags)
     else:
         raw = page.get_text("rawdict", textpage=textpage)
     return [
@@ -221,10 +228,11 @@ def hidden_lines(page: fitz.Page, shown_text: str) -> list[HiddenRun]:
     character the ordinary one has, so the same number of letters means nothing is hidden. Only a
     page that hides something is read character by character, twice.
     """
-    everything = read_page(page, fitz.TEXTFLAGS_TEXT)
+    # Both readings give each character its ink box: the one MuPDF decides by (TC-049 N2).
+    everything = read_page(page, _INK_FLAGS)
     if _letters(page.get_text("text", textpage=everything)) == _letters(shown_text):
         return []
-    shown = Counter((char, _key(box)) for line in _chars_by_line(page) for char, box in line)
+    shown = Counter((char, _key(box)) for line in _chars_by_line(page, flags=_INK_FLAGS) for char, box in line)
     area = shown_area(page)
     found: list[HiddenRun] = []
     for line in _chars_by_line(page, everything):
@@ -236,6 +244,8 @@ def hidden_lines(page: fitz.Page, shown_text: str) -> list[HiddenRun]:
             this: HiddenReason | None = None
             if shown[key] > 0:  # the ordinary reading has it: shown
                 shown[key] -= 1
+            elif char.isspace():  # no ink: it goes with the run it is in
+                this = reason
             else:
                 this = CLIPPED if boxes_touch(box, area) else OUTSIDE
             if this != reason:

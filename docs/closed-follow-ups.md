@@ -6,6 +6,10 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **TC-049 N1: a match partly drawn in white is reported as wholly hidden** — became
+  [#536](https://github.com/utyagi24/klarpdf/issues/536) (owner, 2026-12-04).
+- **TC-049 N3: clearing the find box with Whole words or Match case ticked raises an error** —
+  became [#537](https://github.com/utyagi24/klarpdf/issues/537) (owner, 2026-12-04).
 - **TC-048 N6: removing text the page did not show leaves a black box** — left as it is (owner,
   2026-12-04). For text that is cut off or has no visible ink, the box shows on the page where
   nothing showed before. The owner chose to keep it: the page shows where something was removed,
