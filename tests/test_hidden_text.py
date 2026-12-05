@@ -1,0 +1,186 @@
+"""Text a page holds and does not show, and why (M200, #526): ``klarpdf/model/hidden_text.py``.
+
+The core half. The bridge's tools are checked in ``test_mcp_queries.py`` and
+``test_mcp_redaction.py``, and the app's find in ``test_search_hidden.py``.
+"""
+
+from __future__ import annotations
+
+import pymupdf as fitz
+import pytest
+
+from klarpdf.model.hidden_text import (
+    CLIPPED,
+    NO_INK,
+    OUTSIDE,
+    Hidden,
+    HiddenRun,
+    PageMatches,
+    all_text,
+    hidden_lines,
+    shown_area,
+)
+from klarpdf.model.page_text import PageText
+from tests.conftest import clipped_doc, cropped_doc
+
+
+def _reopened(doc: fitz.Document) -> fitz.Document:
+    """``doc`` as a file would open, so every box it holds is read back as written."""
+    return fitz.open("pdf", doc.tobytes())
+
+
+def _hidden(page: fitz.Page, terms: list[str], frame=None) -> dict[str, list]:
+    matches = PageMatches(page, terms)
+    text = PageText(page, hidden=True)
+    return {term: [matches.hidden((box,), text, frame) for box in boxes] for term, boxes in matches.found}
+
+
+def _reasons(page: fitz.Page, terms: list[str], frame=None) -> dict[str, list]:
+    return {term: [hidden and hidden.reason for hidden in found]
+            for term, found in _hidden(page, terms, frame).items()}
+
+
+def test_pymupdfs_ordinary_reading_leaves_hidden_text_out():
+    """The library fact the module stands on. If a PyMuPDF update reads such text by default, or
+    stops returning it with the clip flag off, this says so first."""
+    page = cropped_doc()[0]
+    assert page.get_text().split() == ["Shown", "alpha"]
+    assert all_text(page).split() == [
+        "Shown", "alpha", "Left", "bravo", "Below", "charlie", "Beyond", "delta"]
+    page = clipped_doc()[0]
+    assert page.get_text().split() == ["sh", "equivalents"]
+    assert all_text(page).split() == ["Cash", "equivalents"]
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+def test_a_match_outside_the_part_shown_says_so(rotation):
+    """At every rotation, and on a part shown that does not start at the page's corner. Text
+    beyond the whole page (its media box) is outside too."""
+    page = cropped_doc(rotation=rotation)[0]
+    assert _reasons(page, ["alpha", "bravo", "charlie", "delta"]) == {
+        "alpha": [None], "bravo": [OUTSIDE], "charlie": [OUTSIDE], "delta": [OUTSIDE]}
+
+
+def test_boxes_are_where_the_ordinary_reading_puts_them():
+    """A box for hidden text is in the coordinates of the part shown, so it is negative to the left
+    of it. A shown match's box does not move."""
+    page = cropped_doc()[0]
+    ((_t, (shown,)), (_u, (left,))) = PageMatches(page, ["alpha", "bravo"]).found
+    (ordinary,) = page.search_for("alpha")
+    assert shown == pytest.approx(tuple(ordinary))
+    assert left[0] < 0 and left[1] < 0
+    assert shown_area(page) == (0, 0, 300, 400)
+
+
+def test_a_match_the_page_cuts_off_says_so():
+    page = clipped_doc()[0]
+    assert _reasons(page, ["Cash", "equivalents"]) == {"Cash": [CLIPPED], "equivalents": [None]}
+
+
+def test_a_word_across_the_edge_is_shown_up_to_its_last_character_inside():
+    """MuPDF keeps a character whose ink reaches inside the part shown. So "ABC" is shown, with "C"
+    across the edge, and "CDE" is not."""
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((270, 100), "ABCDEFGHIJ", fontsize=20, fontname="cour")   # 12 pt a letter
+    page.set_cropbox(fitz.Rect(0, 0, 300, 400))
+    page = _reopened(doc)[0]
+    assert page.get_text().split() == ["ABC"]
+    assert _reasons(page, ["ABC", "CDE"]) == {"ABC": [None], "CDE": [OUTSIDE]}
+    assert hidden_lines(page, page.get_text()) == [HiddenRun("DEFGHIJ", OUTSIDE, "ABCDEFGHIJ")]
+
+
+def test_white_on_white_says_so():
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "Plain words", fontsize=11)
+    page.insert_text((72, 140), "Pale words", fontsize=11, color=(1, 1, 1))
+    page = _reopened(doc)[0]
+    assert _reasons(page, ["Plain", "Pale"]) == {"Plain": [None], "Pale": [NO_INK]}
+
+
+def test_a_crop_not_yet_saved_is_a_smaller_part_shown():
+    """The app's crop (M48) shows less than the file does until it is saved."""
+    page = cropped_doc("[0 0 612 792]")[0]
+    assert _reasons(page, ["alpha", "bravo"]) == {"alpha": [None], "bravo": [None]}
+    assert _reasons(page, ["alpha", "bravo"], frame=(100, 150, 400, 550)) == {
+        "alpha": [None], "bravo": [OUTSIDE]}
+
+
+def test_hidden_lines_keep_hidden_text_apart_in_reading_order():
+    page = cropped_doc()[0]
+    assert hidden_lines(page, page.get_text()) == [
+        HiddenRun("Left bravo", OUTSIDE, "Left bravo"),
+        HiddenRun("Below charlie", OUTSIDE, "Below charlie"),
+        HiddenRun("Beyond delta", OUTSIDE, "Beyond delta"),
+    ]
+    page = clipped_doc()[0]
+    assert hidden_lines(page, page.get_text()) == [HiddenRun("Ca", CLIPPED, "Cash equivalents")]
+
+
+def test_a_page_that_hides_nothing_has_no_hidden_lines():
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "Nothing hidden here", fontsize=11)
+    page = _reopened(doc)[0]
+    assert hidden_lines(page, page.get_text()) == []
+
+
+def test_the_ordinary_page_text_reads_only_what_the_page_shows():
+    """A mark's text and a link's text are what the reader sees. Only search and redaction pass
+    ``hidden``."""
+    page = clipped_doc()[0]
+    assert PageText(page).text_under((0, 0, 300, 200)) == "sh equivalents"
+    assert PageText(page, hidden=True).text_under((0, 0, 300, 200)) == "Cash equivalents"
+
+
+def test_a_match_partly_shown_says_so():
+    """TC-048 N1. "Straddleword" crossed the edge of the part shown, and the page showed "Straddle",
+    but the match was reported as wholly hidden. A match is partly shown when the ordinary reading
+    has any of its characters."""
+    assert _hidden(clipped_doc()[0], ["Cash"]) == {"Cash": [Hidden(CLIPPED, partly=True)]}   # "sh" shows
+    assert _hidden(cropped_doc()[0], ["bravo"]) == {"bravo": [Hidden(OUTSIDE, partly=False)]}
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((270, 100), "ABCDEFGHIJ", fontsize=20, fontname="cour")   # 12 pt a letter
+    page.set_cropbox(fitz.Rect(0, 0, 300, 400))
+    page = _reopened(doc)[0]
+    assert _hidden(page, ["CDE", "FGH"]) == {
+        "CDE": [Hidden(OUTSIDE, partly=True)],    # "C", across the edge, shows
+        "FGH": [Hidden(OUTSIDE, partly=False)],
+    }
+
+
+def test_a_match_partly_inside_a_crop_not_yet_saved_says_so():
+    page = cropped_doc("[0 0 612 792]")[0]   # "Shown alpha" at x 150; "Shown" ends near x 184
+    assert _hidden(page, ["Shown", "alpha"], frame=(100, 150, 170, 550)) == {
+        "Shown": [Hidden(OUTSIDE, partly=True)], "alpha": [Hidden(OUTSIDE, partly=False)]}
+
+
+def test_white_on_white_is_never_partly_shown():
+    doc = fitz.open()
+    doc.new_page().insert_text((72, 140), "Pale words", fontsize=11, color=(1, 1, 1))
+    assert _hidden(_reopened(doc)[0], ["Pale"]) == {"Pale": [Hidden(NO_INK, partly=False)]}
+
+
+def _below_the_edge() -> fitz.Document:
+    """A line just below a part shown 400 pt tall. Its letters' boxes reach 1.8 pt inside; their ink
+    starts 2 pt below the edge, so MuPDF leaves the line out (TC-049 N2)."""
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((72, 380), "Above edge", fontsize=11)
+    page.insert_text((72, 410), "wrapend here", fontsize=11)
+    page.set_cropbox(fitz.Rect(0, 0, 300, 400))
+    return _reopened(doc)
+
+
+def test_text_whose_ink_is_wholly_outside_is_outside_though_its_boxes_reach_in():
+    """TC-049 N2: judged by its letters' boxes, which reach inside, the line was called cut off."""
+    page = _below_the_edge()[0]
+    assert page.get_text().split() == ["Above", "edge"]
+    (top,) = {round(w[1], 1) for w in page.get_text("words", clip=fitz.INFINITE_RECT(),
+                                                     flags=fitz.TEXTFLAGS_WORDS & ~fitz.TEXT_MEDIABOX_CLIP)
+              if w[4] == "wrapend"}
+    assert top < 400   # the fixture is the shape it claims: the box reaches inside
+    assert _reasons(page, ["wrapend"]) == {"wrapend": [OUTSIDE]}
+    assert hidden_lines(page, page.get_text()) == [HiddenRun("wrapend here", OUTSIDE, "wrapend here")]

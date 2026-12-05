@@ -65,6 +65,34 @@ _TRANSPARENT_ALPHA = 8    # …as is one that is barely painted at all
 _INVISIBLE_CONTRAST = 12  # rendered luminance spread below this: nothing was drawn
 
 
+# ---- reading everything (M200) ------------------------------------------------
+#
+# PyMuPDF's default readings leave out text a viewer does not show: outside the visible area, and
+# cut off on the page. `klarpdf.model.hidden_text` says why that matters and how it was measured.
+
+#: The bit that drops text outside the visible area and text cut off on the page. MuPDF's newer
+#: name for it is ``TEXT_CLIP``: the same bit.
+_DROPS_HIDDEN = fitz.TEXT_MEDIABOX_CLIP
+
+
+def _everywhere() -> fitz.Rect:
+    """A clip that leaves nothing out. A new one each time, because a ``Rect`` can be changed."""
+    return fitz.INFINITE_RECT()
+
+
+def read_page(page: fitz.Page, flags: int, *, everything: bool = True) -> fitz.TextPage:
+    """One reading of ``page`` with ``flags``, and with ``everything``, nothing left out.
+
+    With ``everything`` the reading holds the text outside the visible area and the text cut off on
+    the page too, at the coordinates the ordinary reading gives. ``flags`` is the reading's usual
+    set, such as ``fitz.TEXTFLAGS_TEXT``. Without ``everything`` it is the ordinary reading. Pass it
+    to ``page.get_text`` or ``page.search_for`` as ``textpage``.
+    """
+    if not everything:
+        return page.get_textpage(flags=flags)
+    return page.get_textpage(clip=_everywhere(), flags=flags & ~_DROPS_HIDDEN)
+
+
 def _luminance(color: int) -> float:
     """Perceived brightness of a packed ``0xRRGGBB``, 0 (black) to 255 (white)."""
     return ((color >> 16 & 0xFF) * 299 + (color >> 8 & 0xFF) * 587 + (color & 0xFF) * 114) / 1000
@@ -99,6 +127,11 @@ def shares_line(word: Box, box: Box) -> bool:
     return box[1] <= word_middle <= box[3] or word[1] <= box_middle <= word[3]
 
 
+def _box_key(char: Char) -> tuple[float, ...]:
+    """A character's box as a dict key."""
+    return (round(char[0], 2), round(char[1], 2), round(char[2], 2), round(char[3], 2))
+
+
 def _centre_inside(char: Box | Char, box: Box) -> bool:
     """Does ``char``'s centre fall inside ``box``? The rule the whole module answers by.
 
@@ -120,14 +153,22 @@ class PageText:
     Build from a ``page`` for the full service, or from a bare ``words`` list
     (``get_text("words")``) when only the word-based lookups are wanted and there is no page to
     hand — :meth:`text_under` is then empty, since characters can only come from a page.
+
+    ``hidden`` reads all the text the page holds, also the text a viewer does not show: outside the
+    visible area, or cut off on the page (M200, :mod:`klarpdf.model.hidden_text`). Search and
+    redaction read it. Other callers read what the page shows, the text under a mark for example.
     """
 
-    def __init__(self, page: fitz.Page | None = None, words: list[Word] | None = None) -> None:
+    def __init__(
+        self, page: fitz.Page | None = None, words: list[Word] | None = None, *, hidden: bool = False
+    ) -> None:
         self._page = page
+        self._hidden = hidden
+        self._textpage: fitz.TextPage | None = None
         if words is None:
             if page is None:
                 raise ValueError("PageText needs a page or a list of words")
-            words = page.get_text("words")
+            words = page.get_text("words", textpage=self._read(page))
         self.words: list[Word] = words
         self._by_key: dict[tuple[int, int], list[tuple[int, Word]]] = {}
         for i, w in enumerate(self.words):
@@ -136,6 +177,19 @@ class PageText:
                        for ws in self._by_key.values()]
         self._chars: list[_Line[Char]] | None = None
         self._spans: list[_Line[Span]] | None = None
+        self._drawing: fitz.DisplayList | None = None
+        self._inks: dict[tuple[str, tuple[float, ...]], Box] | None = None
+
+    def _read(self, page: fitz.Page) -> fitz.TextPage:
+        """One reading of ``page``, which serves its words, its spans and its characters (M200).
+
+        Each used to read the page on its own, and a search reads three of them. Their usual
+        settings, ``TEXTFLAGS_WORDS`` and ``TEXTFLAGS_TEXT``, are the same number, 195, in the
+        pinned PyMuPDF, so one reading gives each what its own did.
+        """
+        if self._textpage is None:
+            self._textpage = read_page(page, fitz.TEXTFLAGS_TEXT, everything=self._hidden)
+        return self._textpage
 
     @staticmethod
     def _band(lines: list[_Line[_T]], box: Box) -> list[_Line[_T]]:
@@ -281,13 +335,22 @@ class PageText:
     def _rendered_contrast(self, box: Box) -> float:
         """Spread between the lightest and darkest pixel of ``box`` as the page actually draws it.
 
-        Rendered at 72 dpi — the glyphs only have to disturb the ground, not be readable, and a
-        pale-text page costs one small pixmap per candidate box (measured: ~3 ms).
+        Rendered at 72 dpi — the glyphs only have to disturb the ground, not be readable.
+
+        **From the page's drawing, kept** (M200). ``page.get_pixmap`` reads the whole page on every
+        call, clip or not (``CLAUDE.md`` gotchas), and a document with a hidden copy of its text
+        sends every match here: on the 400-page SpaceX prospectus a search for "the" took 91 s
+        against 9 s, nearly all of it reading. From a kept drawing a box costs 0.03 ms instead of
+        2.7 ms, and the pictures are identical: 240 of 240 boxes, at two rotations.
         """
         if self._page is None:  # built from words alone: nothing to draw, so nothing to claim
             return float("inf")
         try:
-            pixmap = self._page.get_pixmap(clip=fitz.Rect(*box), alpha=False)
+            if self._drawing is None:
+                self._drawing = self._page.get_displaylist()
+            pixmap = self._drawing.get_pixmap(
+                matrix=fitz.Identity, colorspace=fitz.csRGB, alpha=False, clip=fitz.Rect(*box)
+            )
         except Exception:  # noqa: BLE001 — an unrenderable box is not a claim that it is invisible
             return float("inf")
         if not pixmap.width or not pixmap.height:
@@ -305,7 +368,7 @@ class PageText:
         if self._spans is None:
             self._spans = []
             if self._page is not None:
-                raw = self._page.get_text("dict", flags=fitz.TEXTFLAGS_TEXT)
+                raw = self._page.get_text("dict", textpage=self._read(self._page))
                 for block in raw.get("blocks", []):
                     for line in block.get("lines", []):
                         entries = [(span["bbox"], span.get("color", 0), span.get("alpha", 255))
@@ -387,7 +450,7 @@ class PageText:
         if self._chars is None:
             self._chars = []
             if self._page is not None:
-                raw = self._page.get_text("rawdict", flags=fitz.TEXTFLAGS_TEXT)
+                raw = self._page.get_text("rawdict", textpage=self._read(self._page))
                 for block in raw.get("blocks", []):
                     for line in block.get("lines", []):
                         chars = [(*ch["bbox"], ch["c"])
@@ -415,6 +478,53 @@ class PageText:
         """The character entries whose centres fall inside ``box``, in reading order. Empty for a
         words-only :class:`PageText`, which has no page to take characters from."""
         return [c for line in self._lines_under(box) for c in line]
+
+    def chars_under(self, box: Box) -> list[Char]:
+        """The characters whose centres fall inside ``box``, as ``(x0, y0, x1, y1, char)``, in
+        reading order (M200)."""
+        return self._chars_under(box)
+
+    def has_char_outside(self, box: Box, area: Box) -> bool:
+        """Has ``box`` a character none of whose ink is inside ``area``? (M200)
+
+        The characters are those whose centres fall inside ``box``, as everywhere in this module,
+        less spaces, which have no ink. Ink is MuPDF's own rule for the visible area: it keeps a
+        character whose ink reaches inside (:meth:`ink_of`). A box with no characters under it is
+        judged by itself.
+        """
+        chars = [c for c in self._chars_under(box) if not c[4].isspace()]
+        if not chars:
+            return not boxes_touch(box, area)
+        return any(not boxes_touch(self.ink_of(c), area) for c in chars)
+
+    def ink_of(self, char: Char) -> Box:
+        """The box of ``char``'s ink, as ``TEXT_ACCURATE_BBOXES`` measures it (TC-049 N2).
+
+        A character's ordinary box runs from the font's highest point to its lowest, so it reaches
+        above and below the ink. MuPDF decides by the ink whether a character is inside the visible
+        area. Measured on one letter moved across the bottom edge in steps: it kept the letter
+        exactly while the ink reached inside, and left it out once the ink was wholly below, though
+        its box still reached 8 points inside. At the right edge it left out a letter whose ink, as
+        measured, reached 0.1 points inside, so less than a point of disagreement remains there.
+
+        One more reading of the page, on first use. It gives the same characters in the same order
+        as the ordinary one, which is how each is paired with its ink. If the two ever disagree,
+        each character is judged by its own box.
+        """
+        if self._inks is None:
+            self._inks = {}
+            if self._page is not None:
+                textpage = read_page(
+                    self._page, fitz.TEXTFLAGS_TEXT | fitz.TEXT_ACCURATE_BBOXES, everything=self._hidden
+                )
+                raw = self._page.get_text("rawdict", textpage=textpage)
+                inks = [(ch["c"], tuple(ch["bbox"])) for block in raw.get("blocks", [])
+                        for line in block.get("lines", []) for span in line.get("spans", [])
+                        for ch in span.get("chars", [])]
+                chars = [c for _y0, _y1, line_chars in self._char_lines() for c in line_chars]
+                if len(inks) == len(chars) and all(ink[0] == c[4] for ink, c in zip(inks, chars, strict=True)):
+                    self._inks = {(c[4], _box_key(c)): ink for (_ch, ink), c in zip(inks, chars, strict=True)}
+        return self._inks.get((char[4], _box_key(char)), (char[0], char[1], char[2], char[3]))
 
     def text_under(self, box: Box) -> str:
         """The text actually under ``box`` — every character whose centre falls inside it, in

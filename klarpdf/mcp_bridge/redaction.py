@@ -48,13 +48,13 @@ import pymupdf as fitz
 from klarpdf.mcp_bridge.queries import (
     open_document,
     parse_box,
-    reaches_hidden_part,
     require_on_page,
     resolve_pages,
     search,
 )
 from klarpdf.mcp_bridge.replies import ANNOTATION_ENTRY_KEYS, SEARCH_HIT_KEYS
 from klarpdf.mcp_bridge.transforms import _resolve_out, _write
+from klarpdf.model.hidden_text import CLIPPED, NO_INK, OUTSIDE, HiddenReason, PageMatches, all_text
 from klarpdf.model.page_edits import Redaction
 from klarpdf.model.page_text import PageText
 from klarpdf.model.virtual_document import VirtualDocument
@@ -75,9 +75,20 @@ _Images = dict[tuple[float, ...], tuple[str, int]]
 
 class _Expectation(TypedDict):
     """What a redacted page is checked against: the words under its boxes, how often each was on the
-    page before, as each engine read it, and the images under the boxes."""
+    page before, as each engine read it, and the images under the boxes.
+
+    ``poppler_boxes`` counts only the words a viewer shows under the boxes, as every check did
+    before M200. ``boxes`` counts every word the page holds there, which is what PyMuPDF's check
+    reads since M200. Builds of Poppler differ in what they read beyond the words shown (M200):
+    Poppler 24.02 on WSL reads the whole media box and the text the page cuts off, and the
+    ``pdftotext`` on GitHub's Windows image reads only the visible area. Holding Poppler to the
+    words shown fits every build. For text a viewer does not show, it can only make Poppler's
+    count check looser, never fail a correct redaction. PyMuPDF's check reads that text, and
+    ``redact_text``'s check for leftover matches reads each engine's whole text.
+    """
 
     boxes: dict[str, int]
+    poppler_boxes: dict[str, int]
     fitz_before: dict[str, int]
     poppler_before: dict[str, int]
     images: _Images
@@ -188,8 +199,10 @@ def _verify(out: str, expectations: dict[int, _Expectation], password: str | Non
     still catches the case where two boxes covered the same word and only one was removed (a
     presence check would pass that, since one occurrence legitimately remains).
 
-    ``expectations`` maps 1-based page → ``{"boxes": {token: n}, "fitz_before": {token: n},
-    "poppler_before": {token: n}}``. Raises :class:`RedactionLeak` on the first shortfall.
+    ``expectations`` maps 1-based page → ``{"boxes": {token: n}, "poppler_boxes": {token: n},
+    "fitz_before": {token: n}, "poppler_before": {token: n}}``. Raises :class:`RedactionLeak` on the
+    first shortfall. PyMuPDF is held to all the text a page draws (M200), and Poppler to the words a
+    viewer shows, which every build of it reads: see :class:`_Expectation`.
 
     **What this cannot catch**, and why :func:`_no_residual_match` exists: the budget above is
     derived from the boxes this call chose, so a match the *matcher* never found is not a shortfall
@@ -206,7 +219,7 @@ def _verify(out: str, expectations: dict[int, _Expectation], password: str | Non
     doc = _open_verified(out, password)
     try:
         for page1, expected in expectations.items():
-            after = doc[page1 - 1].get_text("text")
+            after = all_text(doc[page1 - 1])
             for token, covered in expected["boxes"].items():
                 allowed = expected["fitz_before"].get(token, 0) - covered
                 found = _count(after, token)
@@ -221,7 +234,7 @@ def _verify(out: str, expectations: dict[int, _Expectation], password: str | Non
     if poppler_available:
         for page1, expected in expectations.items():
             after = _poppler_text(out, page1, password) or ""
-            for token, covered in expected["boxes"].items():
+            for token, covered in expected["poppler_boxes"].items():
                 allowed = expected["poppler_before"].get(token, 0) - covered
                 found = _count(after, token)
                 if found > allowed:
@@ -496,7 +509,7 @@ def _no_residual_match(
 
     doc = _open_verified(out, password)
     try:
-        extracted = [("PyMuPDF", page1, doc[page1 - 1].get_text("text")) for page1 in sorted(scope)]
+        extracted = [("PyMuPDF", page1, all_text(doc[page1 - 1])) for page1 in sorted(scope)]
     finally:
         doc.close()
     if shutil.which(_PDFTOTEXT) is not None:
@@ -604,8 +617,11 @@ def _no_residual_match(
     return report
 
 
-def _covered_tokens(page: fitz.Page, boxes: list[Box]) -> dict[str, int]:
+def _covered_tokens(page: fitz.Page, boxes: list[Box], *, hidden: bool = True) -> dict[str, int]:
     """How many times each checkable token is covered by ``boxes``, counting each one **once**.
+
+    ``hidden`` counts the text the page does not show too (M200). Poppler's count passes ``False``:
+    see :class:`_Expectation`.
 
     ``PageText`` indexes the page once and answers by character *centre* rather than by clipping,
     so a box gets what it actually covers instead of whatever shared its horizontal band — the
@@ -641,7 +657,7 @@ def _covered_tokens(page: fitz.Page, boxes: list[Box]) -> dict[str, int]:
     requiring the ``1`` inside ``2031`` to survive and the two standalone ones to go.
     """
     counts: dict[str, int] = {}
-    for token in PageText(page).text_under_all(boxes).split():
+    for token in PageText(page, hidden=hidden).text_under_all(boxes).split():
         counts[token] = counts.get(token, 0) + 1
     return counts
 
@@ -782,13 +798,15 @@ def _apply(
         page = vdoc.sources[ref.source_id][ref.source_page_index]
 
         covered = _covered_tokens(page, boxes)
+        poppler_covered = _covered_tokens(page, boxes, hidden=False)
 
-        fitz_before = page.get_text("text")
+        fitz_before = all_text(page)
         poppler_before = _poppler_text(source, page1, password) or ""
         expectations[page1] = {
             "boxes": covered,
+            "poppler_boxes": poppler_covered,
             "fitz_before": {t: _count(fitz_before, t) for t in covered},
-            "poppler_before": {t: _count(poppler_before, t) for t in covered},
+            "poppler_before": {t: _count(poppler_before, t) for t in poppler_covered},
             # Read here for the same reason the text counts are: after materialise the source
             # encoding is gone, and this is the last moment it can be seen.
             "images": _images_under(page, boxes),
@@ -895,7 +913,6 @@ def redact_regions(
     target = _resolve_out(out, sources=[path], overwrite=overwrite)
     with open_document(path, password) as vdoc:
         per_page: dict[int, list[Box]] = {}
-        hidden: list[int] = []
         for number, region in enumerate(regions, start=1):
             if isinstance(region, dict):
                 unknown = [key for key in region if key not in _REGION_KEYS and key not in _PASSED_WHOLE]
@@ -923,8 +940,6 @@ def redact_regions(
                 # Off the page, it would remove nothing (#520). The whole page, not only the part
                 # a viewer shows: text outside that part is still in the file (TC-045, P1).
                 require_on_page(vdoc, index0, box, whole_page=True)
-                if reaches_hidden_part(vdoc, index0, box) and index0 + 1 not in hidden:
-                    hidden.append(index0 + 1)
                 per_page.setdefault(index0, []).append(box)
         if not per_page:
             raise ValueError("no regions given — redaction must remove something")
@@ -937,13 +952,6 @@ def redact_regions(
             password,
             extra={"regions": len(regions), "pages_redacted": sorted(expectations)},
         )
-        if hidden:
-            report.setdefault("warnings", []).append(
-                f"On page(s) {', '.join(map(str, sorted(hidden)))}, a box reaches outside the part "
-                "of the page a viewer shows. Content there is removed with the rest. But KlarPDF "
-                "reads no text outside that part, so `verified_text` cannot list what was removed "
-                "there, and `search` cannot check it. Another program can read such text."
-            )
         # Merged from parts, so only a cast names the whole. tests/test_mcp_replies.py checks real
         # replies against the type (M179.5).
         return cast("RedactRegionsReply", report)
@@ -1019,7 +1027,7 @@ def redact_text(
     with open_document(path, password) as vdoc:
         scope = resolve_pages(vdoc, pages)
         per_page: dict[int, list[Box]] = {}
-        invisible: dict[int, list[str]] = {}
+        invisible: dict[int, list[tuple[str, HiddenReason, bool]]] = {}
         stats: dict[str, _QueryStats] = {
             q: {"matches": 0, "terms": {}, "phrase": 0, "partial": {}} for q in all_queries
         }
@@ -1033,21 +1041,20 @@ def redact_text(
             added: set[tuple[tuple[float, ...], ...]] = set()
             for one in all_queries:
                 terms = [one] if whole_words else one.split()
-                per_term = [(term, [(r.x0, r.y0, r.x1, r.y1) for r in page.search_for(term)])
-                            for term in terms]
-                if not any(boxes for _term, boxes in per_term):
+                on_page = PageMatches(page, terms)
+                if not on_page:
                     continue
                 if text is None:
-                    text = PageText(page)
+                    text = PageText(page, hidden=True)
                 stat = stats[one]
                 if len(terms) > 1 and not whole_words:
-                    # What the caller would have got had they meant the phrase. Costs one extra
-                    # `search_for` on pages that already matched, and it is the number that makes an
+                    # What the caller would have got had they meant the phrase. Costs one more
+                    # reading of pages that already matched, and it is the number that makes an
                     # over-redaction legible — see `_term_report`.
-                    phrase_boxes = [(r.x0, r.y0, r.x1, r.y1) for r in page.search_for(one)]
+                    ((_one, phrase_boxes),) = PageMatches(page, [one]).found
                     stat["phrase"] += len(text.group_matches(phrase_boxes, one))
                 seen: set[tuple[tuple[float, ...], ...]] = set()
-                for term, term_boxes in per_term:
+                for term, term_boxes in on_page.found:
                     # Grouped, so a match wrapping a line break is one occurrence — and **every** box
                     # it occupies is redacted. Clearing only the first is what left the tail of the
                     # phrase legible next to a black box in TC-001.
@@ -1073,8 +1080,10 @@ def redact_text(
                             continue
                         added.add(key)
                         per_page.setdefault(index0, []).extend(boxes)
-                        if any(text.is_invisible(box) for box in boxes):
-                            invisible.setdefault(index0 + 1, []).append(text.snippet_for(boxes))
+                        hidden = on_page.hidden(boxes, text)
+                        if hidden is not None:
+                            invisible.setdefault(index0 + 1, []).append(
+                                (text.snippet_for(boxes), hidden.reason, hidden.partly))
         if not per_page:
             listed = all_queries[0] if len(all_queries) == 1 else all_queries
             raise ValueError(
@@ -1380,34 +1389,89 @@ def _partial_word_report(partial: dict[tuple[str, str], _Partial], *, whole_word
     }
 
 
-def _invisible_report(invisible: dict[int, list[str]]) -> RedactionReport:
-    """Report the occurrences that were removed but were never *visible* on the page.
+# Why a redacted occurrence could not be seen, in the words `_invisible_report` uses.
+_REASON_WORDS: dict[HiddenReason, str] = {
+    OUTSIDE: "outside the part of the page a viewer shows",
+    CLIPPED: "cut off on the page",
+    NO_INK: "white on white, transparent, or painted over",
+}
+
+
+def _invisible_report(invisible: dict[int, list[tuple[str, HiddenReason, bool]]]) -> RedactionReport:
+    """Report the occurrences that were removed but were never *visible* on the page, and why.
 
     Good news that has to be said out loud, because it is unverifiable by the caller any other way.
-    These were redacted — they are gone — but nobody looking at the document before or after could
-    have known they were there: they do not appear in a render, and a human approving the change by
-    comparing renders sees no difference. Saying so is what turns "the render looks right" from the
-    caller's evidence into what it actually is (TC-003 ISSUE 2).
+    These were redacted — they are gone — but nobody looking at the document before could have known
+    they were there: they did not appear in a render. Afterwards the page shows a black box for some
+    of them and nothing for the rest (:func:`_marks_left`), which says nothing about what was there.
+    Saying so is what turns "the render looks right" from the caller's evidence into what it actually
+    is (TC-003 ISSUE 2).
 
     It is also the tell for a document that hides data elsewhere. A bill that stamps its account
     number into white-on-white tags very likely stamps other things there too, and the caller has
     just learned that eyeballing the page is not enough for this file.
+
+    Each reason is counted, as ``search``'s ``invisible_reason`` gives it (M200): the caller is told
+    why it could not see them, not only that it could not. **An occurrence that was partly shown is
+    told apart** (TC-048 N1). Part of it was on the page, so its removal shows in a render, and the
+    first version's "they never showed in a render" was wrong for it: 1,776 pixels changed.
     """
-    found = {page1: snippets for page1, snippets in invisible.items() if snippets}
-    if not found:
+    entries = [(page1, entry) for page1, found in sorted(invisible.items()) for entry in found]
+    if not entries:
         return {}
-    total = sum(len(snippets) for snippets in found.values())
-    shown = "; ".join(
-        f"page {page1}: {snippets[0][:70]!r}" for page1, snippets in sorted(found.items())
+    wholly = [(page1, snippet, reason) for page1, (snippet, reason, partly) in entries if not partly]
+    partly = [(page1, snippet, reason) for page1, (snippet, reason, partly) in entries if partly]
+    parts = []
+    if wholly:
+        parts.append(
+            f"{len(wholly)} of the redacted occurrence(s) were **invisible** on the page, and are "
+            f"gone now. Why they could not be seen: {_reasons_counted(wholly)}. Where: "
+            f"{_where(wholly)}. Nobody could see them on the page, and nothing outside this tool "
+            f"would have told the reader they existed. {_marks_left(wholly)}"
+        )
+    if partly:
+        parts.append(
+            f"{len(partly)} of the redacted occurrence(s) were **partly shown**, and are gone now. "
+            f"Part of each could not be seen: {_reasons_counted(partly)}. Where: {_where(partly)}. "
+            "The part that showed is gone from the page too, so a render shows the change."
+        )
+    parts.append(
+        "Text like this often carries more than one identifier: consider `search` on the output, "
+        "and `extract_text`, whose `hidden_text` lists what the file holds and the page does not "
+        "show."
     )
-    return {
-        "invisible_matches": total,
-        "warnings": [
-            f"{total} of the redacted occurrence(s) were **invisible** on the page — white-on-"
-            f"white, transparent, or painted over — and are gone now ({shown}). They never showed "
-            "in a render, so comparing the page before and after would not have revealed them, and "
-            "nothing outside this tool would have told the reader they existed. Machine-readable "
-            "tags like these often carry more than one identifier: consider `extract_text` on the "
-            "output to see what else is in the text layer but not on the page."
-        ],
-    }
+    return {"invisible_matches": len(entries), "warnings": [" ".join(parts)]}
+
+
+def _marks_left(found: list[tuple[int, str, HiddenReason]]) -> str:
+    """What the page shows where wholly hidden occurrences were removed (TC-049 N4).
+
+    The first version said comparing the page before and after would not reveal them. But every
+    redaction draws a black box, and for text cut off or drawn with no visible ink the box falls on
+    the page, where nothing showed before. Only text outside the part a viewer shows leaves no mark.
+    """
+    reasons = {reason for _page1, _snippet, reason in found}
+    marked = [words for reason, words in (
+        (CLIPPED, "cut off"), (NO_INK, "drawn with no visible ink")) if reason in reasons]
+    said = []
+    if marked:
+        said.append(f"A black box now shows where the text {' or '.join(marked)} was.")
+    if OUTSIDE in reasons:
+        said.append("Text outside the part of the page a viewer shows leaves no mark.")
+    return " ".join(said)
+
+
+def _reasons_counted(found: list[tuple[int, str, HiddenReason]]) -> str:
+    """How many of ``found`` have each reason, in :data:`_REASON_WORDS`' words and order."""
+    counts = {reason: 0 for reason in _REASON_WORDS}
+    for _page1, _snippet, reason in found:
+        counts[reason] += 1
+    return "; ".join(f"{count} {_REASON_WORDS[reason]}" for reason, count in counts.items() if count)
+
+
+def _where(found: list[tuple[int, str, HiddenReason]]) -> str:
+    """The first snippet on each page of ``found``."""
+    first: dict[int, str] = {}
+    for page1, snippet, _reason in found:
+        first.setdefault(page1, snippet)
+    return "; ".join(f"page {page1}: {snippet[:70]!r}" for page1, snippet in first.items())

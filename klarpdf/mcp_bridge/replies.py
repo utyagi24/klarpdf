@@ -23,6 +23,10 @@ from __future__ import annotations
 
 from typing import NotRequired, TypedDict
 
+# Imported when the code runs, not for type checking only: tests/test_mcp_replies.py reads these
+# types with `typing.get_type_hints`, which needs every name they use.
+from klarpdf.model.hidden_text import HiddenReason
+
 # ---- reads ---------------------------------------------------------------------
 
 
@@ -93,6 +97,8 @@ class SearchHit(TypedDict):
     snippet: str
     boxes: list[list[float]]
     invisible: bool
+    invisible_reason: HiddenReason | None
+    partly_shown: bool
 
 
 class SearchReply(TypedDict):
@@ -103,9 +109,16 @@ class SearchReply(TypedDict):
     note: NotRequired[str]
 
 
+class HiddenText(TypedDict):
+    text: str
+    reason: HiddenReason
+    line: str
+
+
 class ExtractedPage(TypedDict):
     page: int
     text: str
+    hidden_text: NotRequired[list[HiddenText]]
 
 
 class ExtractTextReply(TypedDict):

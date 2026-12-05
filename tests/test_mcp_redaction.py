@@ -20,6 +20,8 @@ import pytest
 
 from klarpdf.mcp_bridge import queries, redaction
 from klarpdf.mcp_bridge.redaction import RedactionLeak
+from klarpdf.model.hidden_text import all_text
+from tests.conftest import write_hidden_text_pdf
 
 SECRET = "SECRETDATA"
 PUBLIC = "PUBLICINFO"
@@ -226,16 +228,18 @@ def _all_text(path: str) -> str:
 def test_text_outside_the_part_a_viewer_shows_can_be_redacted(tmp_path, out):
     """TC-045 P1. The page shows its part from (100, 150) to (400, 550), measured from the top. In
     `search`'s coordinates that part starts at (0, 0), so the hidden line at (20, 100) lies at
-    negative numbers. #520's check measured only the part shown and refused the box."""
+    negative numbers. #520's check measured only the part shown and refused the box.
+
+    The check after the redaction reads the hidden line too (M200, #526). Before, it could not, so
+    `verified_text` was empty and a warning said the text there went unchecked."""
     path = _cropped(tmp_path, "[100 242 400 642]")
     assert "Hidden words" in _all_text(path)
-    assert "Hidden words" not in _text(path, 0)        # PyMuPDF does not read it
+    assert "Hidden words" not in _text(path, 0)        # PyMuPDF's ordinary reading leaves it out
     reply = redaction.redact_regions(path, [{"page": 1, "box": [-85, -62, 0, -45]}], out)
     assert "Hidden words" not in _all_text(out)
     assert "Shown words" in _all_text(out)
-    assert reply["verified_text"] == {}
-    (warning,) = reply["warnings"]
-    assert "outside the part of the page a viewer shows" in warning
+    assert reply["verified_text"] == {"1": ["Hidden", "words"]}
+    assert "warnings" not in reply
 
 
 def test_a_box_in_the_part_shown_gives_no_warning(tmp_path, out):
@@ -250,7 +254,115 @@ def test_a_box_beyond_the_whole_page_is_still_refused(tmp_path, out):
     path = _cropped(tmp_path, "[100 242 400 642]")
     with pytest.raises(ValueError, match=r"page 1, which is \[-100, -150, 512, 642\]"):
         redaction.redact_regions(path, [{"page": 1, "box": [520, 10, 600, 30]}], out)
+    # TC-048 N5: a box there is accepted when text lies under it, and the message says so.
+    with pytest.raises(ValueError, match=r"accepted only when text lies under it, and none does"):
+        redaction.redact_regions(path, [{"page": 1, "box": [520, 10, 600, 30]}], out)
     assert not os.path.exists(out)
+
+
+def _whole_text(path: str, index: int) -> str:
+    """Page ``index``'s text with nothing left out, as PyMuPDF reads it since M200."""
+    with fitz.open(path) as doc:
+        return all_text(doc[index])
+
+
+def _pypdf_text(path: str, index: int) -> str:
+    """Page ``index``'s text as pypdf reads it: all of it, whatever the page shows (#526).
+
+    The cross-check with a second engine, after each test's own checks. pypdf is deliberately not in
+    the bridge's own lock (M115), so under the `bridge` job this skips (M115.1)."""
+    pypdf = pytest.importorskip("pypdf", reason="the bridge lock has no pypdf; it is a dev cross-check")
+    return pypdf.PdfReader(path).pages[index].extract_text()
+
+
+def test_the_reported_case_redacts(tmp_path, out):
+    """#526's steps: `redact_text` said "'Hidden' was not found" while pypdf read it."""
+    path = str(tmp_path / "cropped.pdf")
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((72, 100), "Shown line", fontsize=11)
+    page.insert_text((400, 100), "Hidden line", fontsize=11)
+    page.set_cropbox(fitz.Rect(0, 0, 300, 400))
+    doc.save(path)
+    doc.close()
+    assert "Hidden" in _whole_text(path, 0)
+    reply = redaction.redact_text(path, "Hidden", out)
+    assert "Hidden" not in _whole_text(out, 0)
+    assert "Shown line" in _whole_text(out, 0)
+    assert reply["verified_text"] == {"1": ["Hidden"]}
+    assert "Hidden" in _pypdf_text(path, 0)
+    assert "Hidden" not in _pypdf_text(out, 0)
+
+
+def test_redact_text_removes_text_the_page_does_not_show_and_says_why(tmp_path, out):
+    """Outside the part shown, and cut off on the page (M200). Before, `search_for` found neither,
+    and Poppler's check then found "Cash" left in the output and deleted it."""
+    path = write_hidden_text_pdf(str(tmp_path / "hidden.pdf"))
+    reply = redaction.redact_text(path, None, out, queries=["bravo", "Cash"])
+    assert "bravo" not in _whole_text(out, 0)
+    assert "Cash" not in _whole_text(out, 1)
+    assert "equivalents" in _whole_text(out, 1)
+    assert reply["verified_text"] == {"1": ["bravo"], "2": ["Cash"]}
+    assert reply["invisible_matches"] == 2
+    (warning,) = [warning for warning in reply["warnings"] if "invisible" in warning]
+    assert "Why they could not be seen: 1 outside the part of the page a viewer shows." in warning
+    assert "Text outside the part of the page a viewer shows leaves no mark." in warning   # TC-049 N4
+    assert "black box" not in warning
+    assert "1 of the redacted occurrence(s) were **partly shown**" in warning   # "sh" of "Cash"
+    assert "Part of each could not be seen: 1 cut off on the page." in warning
+    if shutil.which("pdftotext"):
+        poppler = subprocess.run(["pdftotext", "-f", "2", "-l", "2", out, "-"],
+                                 capture_output=True, text=True, check=True).stdout
+        assert "Cash" not in poppler
+    assert "bravo" not in _pypdf_text(out, 0)
+    assert "Cash" not in _pypdf_text(out, 1)
+
+
+def test_a_partly_shown_match_is_not_said_to_have_never_shown(tmp_path, out):
+    """TC-048 N1. The page showed "sh" of "Cash", and its removal changed the render, but the
+    warning said the match never showed in a render."""
+    path = write_hidden_text_pdf(str(tmp_path / "hidden.pdf"))
+    reply = redaction.redact_text(path, "Cash", out)
+    assert reply["invisible_matches"] == 1
+    (warning,) = [warning for warning in reply["warnings"] if "partly shown" in warning]
+    assert "a render shows the change" in warning
+    assert "never showed" not in warning
+
+
+def test_a_search_hit_beyond_the_whole_page_can_go_to_redact_regions(tmp_path, out):
+    """A page can draw text beyond its media box, and `search` finds it there (M200). A box there
+    is still refused when nothing lies under it: the test above."""
+    path = write_hidden_text_pdf(str(tmp_path / "hidden.pdf"))
+    (hit,) = queries.search(path, "delta")
+    assert hit["invisible_reason"] == "outside_visible_area"
+    reply = redaction.redact_regions(path, [hit], out)
+    assert "delta" not in _whole_text(out, 0)
+    assert reply["verified_text"] == {"1": ["delta"]}
+    assert "delta" not in _pypdf_text(out, 0)
+
+
+@pytest.mark.parametrize("reads", [
+    pytest.param(lambda page: page.get_text(), id="the-visible-area"),   # GitHub's Windows image
+    pytest.param(all_text, id="everything"),                             # Poppler 24.02 on WSL
+])
+def test_every_build_of_poppler_passes_a_correct_redaction_of_hidden_text(tmp_path, out, monkeypatch, reads):
+    """Builds of Poppler differ in what they read (M200). The `pdftotext` on GitHub's Windows image
+    reads only the visible area, and Poppler 24.02 on WSL reads more. Held to every word under the
+    boxes, the first failed each redaction of hidden text as "cannot verify": its count could never
+    include words it does not read. A stand-in for each build reads the real files."""
+
+    def poppler(path, page1, password=None):
+        with fitz.open(path) as doc:
+            return reads(doc[page1 - 1])
+
+    monkeypatch.setattr(redaction, "_poppler_text", poppler)
+    monkeypatch.setattr(redaction.shutil, "which", lambda _name: "/usr/bin/pdftotext")
+    path = write_hidden_text_pdf(str(tmp_path / "hidden.pdf"))
+    reply = redaction.redact_text(path, None, out, queries=["alpha", "bravo", "Cash"])
+    assert reply["cross_engine_verified"] is True
+    assert reply["verified_text"] == {"1": ["alpha", "bravo"], "2": ["Cash"]}
+    assert not {"alpha", "bravo"} & set(_whole_text(out, 0).split())
+    assert "Cash" not in _whole_text(out, 1)
 
 
 def test_a_misspelt_key_in_a_region_is_refused(secret_pdf, out):
@@ -737,6 +849,8 @@ def test_redacting_invisible_text_says_so(tagged_pdf, out):
     result = redaction.redact_text(tagged_pdf, TAGGED, out, whole_words=False)
     assert result["invisible_matches"] == 2
     assert "invisible" in "\n".join(result["warnings"])
+    # TC-049 N4: its removal leaves a black box where nothing showed, and the warning says so.
+    assert "A black box now shows where the text drawn with no visible ink was." in "\n".join(result["warnings"])
 
 
 def test_an_ordinary_redaction_carries_no_warnings(secret_pdf, out):

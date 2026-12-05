@@ -12,6 +12,14 @@ The per-hit text lookups — the snippet, Whole words, and Match case's read of 
 — all come from :class:`model.page_text.PageText`, which indexes a page once and is shared with the
 annotations list. Live typing is debounced (``SEARCH_DEBOUNCE_MS``); both are M78.7/M78.8, and that
 module's docstring records why the obvious ``page.get_textbox`` is not used.
+
+**It finds text the page does not show, and says why** (M200, #526). A file can hold text outside
+the part of the page a viewer shows, text the page cuts off, and white-on-white text. Other programs
+read all three, so Find and Redact must find them, and the owner chose that the find bar does too.
+Each such hit says why it cannot be seen: in the bar's count, and on its row in the list. On any
+other hit, the bar's count says how many hits are hidden.
+:mod:`klarpdf.model.hidden_text` says how a hidden match is told from a shown one. A highlight is
+drawn only where it falls on the page, so a hit outside the page shows none.
 """
 
 from __future__ import annotations
@@ -32,6 +40,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from klarpdf.model.hidden_text import CLIPPED, NO_INK, OUTSIDE, Hidden, HiddenReason, PageMatches
 from klarpdf.model.page_text import PageText
 from klarpdf.model.pymupdf_constants import PDF_ANNOT_FREE_TEXT
 
@@ -43,6 +52,30 @@ if TYPE_CHECKING:  # named in annotations only
 
 _HIT = QColor(255, 235, 59, 90)        # all matches: translucent yellow
 _CURRENT = QColor(255, 138, 0, 150)    # current match: stronger orange
+
+#: Why a hit cannot be seen, in a few words for the find bar's count and the list's rows (M200).
+_REASON_WORDS: dict[HiddenReason, str] = {
+    OUTSIDE: "outside the page",
+    CLIPPED: "cut off",
+    NO_INK: "white on white or covered",
+}
+
+#: The same, in a sentence, for a row's tooltip: the hit wholly hidden, then partly shown.
+_REASON_SENTENCES: dict[HiddenReason, tuple[str, str]] = {
+    OUTSIDE: ("The file holds this text, but it lies outside the part of the page a viewer shows.",
+              "The file holds this text, but part of it lies outside the part of the page a viewer "
+              "shows."),
+    CLIPPED: ("The file holds this text, but the page cuts it off.",
+              "The file holds this text, but the page cuts part of it off."),
+    NO_INK: ("The file holds this text, but nothing shows where it is drawn: white on white, "
+             "transparent, or covered.",) * 2,
+}
+
+
+def hidden_label(hidden: Hidden) -> str:
+    """A hidden hit in a few words: ``not shown: cut off``, or ``partly shown: cut off`` when part
+    of it shows (TC-048 N1)."""
+    return f"{'partly shown' if hidden.partly else 'not shown'}: {_REASON_WORDS[hidden.reason]}"
 
 #: Live search-as-you-type is coalesced over this idle gap (ms). Read at call time so tests can
 #: set it to 0 for a synchronous search — see :meth:`FindBar._on_text`.
@@ -89,6 +122,7 @@ class SearchController:
     def __init__(self, view: PdfView) -> None:
         self._view = view
         self._hits: list[tuple[int, tuple[Box, ...], str]] = []   # (page_index, boxes, snippet)
+        self._hidden: list[Hidden | None] = []   # why each hit cannot be seen, or None
         self._idx = -1
         self._items: list[QGraphicsRectItem] = []
         self._query = ""
@@ -110,20 +144,20 @@ class SearchController:
         """
         self._query = query or ""
         self._hits = []
+        self._hidden = []
         self._idx = -1
         terms = [self._query] if whole_word else self._query.split()
         if terms:
             for page_index in range(self._view._vdoc.page_count):
                 ref = self._view._vdoc.ordered[page_index]
                 page = self._view._vdoc.sources[ref.source_id][ref.source_page_index]
-                per_term = [(term, [(r.x0, r.y0, r.x1, r.y1) for r in page.search_for(term)])
-                            for term in terms]
-                if not any(boxes for _term, boxes in per_term):
+                matches = PageMatches(page, terms)   # hidden text too (M200)
+                if not matches:
                     continue
-                text = PageText(page)   # one extraction + index serves the page's hits
+                text = PageText(page, hidden=True)   # one extraction + index serves the page's hits
                 # A phrase wrapping a line break comes back as one box per line; group them so a
                 # match is an occurrence, not a fragment (the count and next/prev both read it).
-                found = [(boxes, term) for term, term_boxes in per_term
+                found = [(boxes, term) for term, term_boxes in matches.found
                          for boxes in text.group_matches(term_boxes, term)]
                 if len(terms) > 1:   # one term already comes back in reading order
                     found.sort(key=lambda f: (round(f[0][0][1], 1), f[0][0][0]))
@@ -141,6 +175,8 @@ class SearchController:
                     if case_sensitive and not all(text.matches_case(b, term) for b in boxes):
                         continue
                     self._hits.append((page_index, boxes, text.snippet_for(boxes)))
+                    # A crop not yet saved shows less of the page than the file does (M48).
+                    self._hidden.append(matches.hidden(boxes, text, ref.crop_override))
             if self._hits:
                 self._idx = 0
         self.repaint()
@@ -156,6 +192,19 @@ class SearchController:
         the results panel all speak in occurrences.
         """
         return list(self._hits)
+
+    def hidden(self, index: int) -> Hidden | None:
+        """Why hit ``index`` cannot be seen on the page, and whether part of it shows; ``None`` when
+        all of it can be seen (M200)."""
+        return self._hidden[index] if 0 <= index < len(self._hidden) else None
+
+    def hidden_summary(self) -> str:
+        """How many hits the page does not show, in a few words: ``2 not shown``, ``2 partly
+        shown``, or ``1 not shown, 1 partly shown``. Empty when there are none (M200)."""
+        wholly = sum(hidden is not None and not hidden.partly for hidden in self._hidden)
+        partly = sum(hidden is not None and hidden.partly for hidden in self._hidden)
+        return ", ".join(f"{count} {words}" for count, words in
+                         ((wholly, "not shown"), (partly, "partly shown")) if count)
 
     def position(self) -> tuple[int, int]:
         """``(current_index, total)`` — current is -1 when there are no hits."""
@@ -183,12 +232,15 @@ class SearchController:
     def clear(self) -> None:
         self._query = ""
         self._hits = []
+        self._hidden = []
         self._idx = -1
         self._clear_items()
 
     def _reveal(self) -> None:
         page_index, boxes, _snippet = self._hits[self._idx]
-        self._view.ensure_box_visible(page_index, boxes[0])   # a wrapped match starts on line 1
+        # A wrapped match starts on line 1. A match outside the page is brought to the page's edge
+        # nearest it, rather than to the gap or the next page (M200).
+        self._view.ensure_box_visible(page_index, self._view.clamp_to_page(page_index, boxes[0]))
 
     def _clear_items(self) -> None:
         scene = self._view.scene()
@@ -208,7 +260,13 @@ class SearchController:
             if page_index >= page_count:
                 continue  # a structural edit shrank the doc; these stale hits are about to be cleared
             for box in boxes:   # one rect per line the match occupies
-                item = QGraphicsRectItem(self._view.scene_rect_for_box(page_index, box))
+                # Only the part on the page: a match outside it must not paint the gap or the
+                # next page (M200).
+                rect = self._view.scene_rect_for_box(page_index, box).intersected(
+                    self._view.page_scene_rect(page_index))
+                if rect.isEmpty():
+                    continue
+                item = QGraphicsRectItem(rect)
                 item.setBrush(QBrush(_CURRENT if i == self._idx else _HIT))
                 item.setPen(QColor(0, 0, 0, 0))
                 item.setZValue(9)
@@ -249,11 +307,18 @@ class SearchResultsPanel(QListWidget):
     def refresh(self) -> None:
         """Rebuild the rows from the controller's current hits and mark the current one."""
         self.clear()
-        idx, _total = search_of(self._view).position()
-        for i, (page_index, _box, snippet) in enumerate(search_of(self._view).hits()):
-            item = QListWidgetItem(f"p. {page_index + 1}   {snippet}")
+        search = search_of(self._view)
+        idx, _total = search.position()
+        for i, (page_index, _box, snippet) in enumerate(search.hits()):
+            hidden = search.hidden(i)
+            label = f"p. {page_index + 1}   {snippet}"
+            tip = f"Page {page_index + 1}"
+            if hidden is not None:   # say why it cannot be seen (M200)
+                label += f"   [{hidden_label(hidden)}]"
+                tip += f". {_REASON_SENTENCES[hidden.reason][hidden.partly]}"
+            item = QListWidgetItem(label)
             item.setData(self._INDEX_ROLE, i)
-            item.setToolTip(f"Page {page_index + 1}")
+            item.setToolTip(tip)
             if self._checkable:
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 item.setCheckState(Qt.CheckState.Checked)   # opt-out, not opt-in: the user asked
@@ -459,7 +524,14 @@ class FindBar(QWidget):
     def _update_label(self) -> None:
         idx, total = search_of(self._view).position()
         if total:
-            self._label.setText(f"{idx + 1} of {total}")
+            # Text the page does not show (M200). On a hidden hit, why; on any other, how many hits
+            # are hidden, so the reader knows from the first hit, not only on reaching one. The
+            # owner's choice (2026-12-04), after the first version said nothing until then.
+            search = search_of(self._view)
+            hidden, summary = search.hidden(idx), search.hidden_summary()
+            note = (f" · {hidden_label(hidden)}" if hidden is not None
+                    else f" · {summary}" if summary else "")
+            self._label.setText(f"{idx + 1} of {total}{note}")
         else:
             self._label.setText("No results" if self._edit.text() else "")
         self._sync_controls()

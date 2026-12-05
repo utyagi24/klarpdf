@@ -69,7 +69,7 @@ Source / Donate… — which is handed to your own browser.
 - **An editable page counter** on the toolbar — `[ 10 ] of 320`; type a number to jump.
 - **View modes** — **Full Screen** (F11), **Slideshow**, and a **Two-Page** facing layout.
 - **Select & copy** the real text layer; **Night mode** inverts the page (file, print and export stay true-colour).
-- **Search** with highlighted hits, next/previous, **Match case** + **Whole words**, and **List All** — every match with its context line, click to jump.
+- **Search** with highlighted hits, next/previous, **Match case** + **Whole words**, and **List All** — every match with its context line, click to jump. It also finds text the page does not show, and says why: outside the page, cut off, or white on white.
 - **Pages sidebar** with live thumbnails — a 320-page file opens in ~150 ms.
 - **Outline** and **Annotations** tabs appear only when the document has them — a live bookmark tree and a list of every mark, both click-to-jump. Plus **Go to Page** (Ctrl+G).
 - **Clickable links** — jump internal links, landing on the exact spot the link points at rather than the top of the page (bookmarks too); click a web link to open it in your browser (hover to see where it goes), or copy its address instead. **Right-click menus** everywhere fit whatever is under the cursor.
@@ -97,7 +97,7 @@ Source / Donate… — which is handed to your own browser.
 
 **Redact — for real**
 - **Destructive redaction** — drag over text or a region and it is permanently removed at save, cross-engine verified.
-- **Find and Redact** — search the whole document, review the hits, redact the ones you check in one undo step.
+- **Find and Redact** — search the whole document, review the hits, redact the ones you check in one undo step. Text the page does not show is found and removed too.
 
 **Foreign annotations** — marks left by another PDF tool
 - **Delete**, **move** (appearance preserved exactly), or **adopt** one into an ordinary editable KlarPDF mark, in the colour you see. A warning first lists anything adopting would lose.
@@ -258,8 +258,9 @@ number — then `redact_text` for the ones that matter. Several values to remove
 as `queries: [...]`, each verified separately: chaining a call per value would leave an
 intermediate file per step, each a partly-redacted copy still holding the values not yet reached. The reply says which engines verified the
 removal, names anything that still matches the query literally, and tells you when a match was
-**invisible** on the page — white-on-white text is live to copy-paste and absent from every render,
-so it is where a machine-generated document hides identifiers. Preview before you delete: with
+**invisible** on the page, and why: white on white, outside the part of the page a viewer shows, or
+cut off. Such text is live to copy-paste and absent from every render, so it is where a
+machine-generated document hides identifiers. Preview before you delete: with
 `whole_words` off, "Smith" also matches inside "Smithsonian".
 
 **"Fill this form and lock it."**

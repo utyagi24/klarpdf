@@ -10,8 +10,8 @@ Nothing is deleted and the text stays intact and selectable.
 Each mark is `{"type": "highlight", "page": 1, "boxes": [[x0, y0, x1, y1]], "color":
 "orange", "note": "why this matters"}`. `type` is `highlight`, `underline` or `strikeout`
 and defaults to `highlight`; `color` and `note` are optional. A mark may carry `box`
-instead of `boxes`. Other keys are an error, except a `search` hit's `snippet` and
-`invisible`.
+instead of `boxes`. Other keys are an error, except a `search` hit's other keys, so a
+hit can go in whole.
 
 This tool does not find text. You give the position of each mark. Get it from `search` with
 `whole_words: true`, which returns one hit per phrase. Make one mark from each hit, with its

@@ -14,9 +14,9 @@ error, except the other keys of a `search` hit or a `get_annotations` entry, whi
 whole. Use this when you know *where* rather than *what*: a signature block, a letterhead, a
 photo, a table cell.
 
-A box wholly off the page is an error. A page can show only part of itself, and a box may reach
-outside that part: content there is removed too, but KlarPDF reads no text there, so `warnings`
-says it was not checked.
+A box wholly off the page is an error, unless text lies under it. A box may reach outside
+the part of the page a viewer shows: what lies there is removed and checked too. See
+`klarpdf://docs/redact_regions`.
 
 Content is physically deleted, the written file is re-read and verified (PyMuPDF, plus
 Poppler when installed), and the output is deleted if anything survives. Images and vector
@@ -69,5 +69,14 @@ occurrence *here*.
   - `bytes_before` (integer): the image's size before, in bytes.
   - `bytes_after` (integer): its size now, in bytes.
 - `warnings` (array of strings, sometimes): how much larger the file grew from the images stored
-  again, with `images_recoded`. Also a note when a box reaches outside the part of a page a viewer
-  shows, where KlarPDF cannot read text.
+  again, with `images_recoded`.
+
+# Reference
+
+## Boxes outside the part of the page a viewer shows
+
+A page can show only part of itself. The rest still holds what was drawn there, and other programs
+read text from it. A box may reach into that part: what lies there is removed, and the check after
+the redaction reads it too. A page can also draw text beyond its edge, and `search` finds it there.
+So a box wholly off the page is accepted when text lies under it, and refused when nothing does. A
+`search` hit for such text can go in whole.

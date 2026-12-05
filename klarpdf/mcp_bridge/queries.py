@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING
 import pymupdf as fitz
 
 from klarpdf.model.destinations import content_point, page_index_map, read_destination
+from klarpdf.model.hidden_text import PageMatches, hidden_lines, shown_area
 from klarpdf.model.links_remap import internal_link_target
 from klarpdf.model.page_text import PageText
 from klarpdf.model.pymupdf_constants import (
@@ -168,15 +169,6 @@ def parse_box(entry: object) -> Box:
     return (x0, y0, x1, y1)
 
 
-def _shown_part(page: fitz.Page) -> fitz.Rect:
-    """The part of ``page`` a viewer shows, in the coordinates ``search`` reports boxes in.
-
-    Unrotated, the same way ``resolve_clip`` checks ``render_page``'s clip (``model/export.py``).
-    It is the page's visible area (``/CropBox``), and the coordinates start at its top-left corner.
-    """
-    return page.rect * page.derotation_matrix
-
-
 def _whole_page(page: fitz.Page) -> fitz.Rect:
     """All of ``page`` (its ``/MediaBox``), in the coordinates ``search`` reports boxes in.
 
@@ -207,12 +199,17 @@ def require_on_page(vdoc: VirtualDocument, index0: int, box: Box, *, whole_page:
     ``annotate`` measures the part a viewer shows, because a mark anywhere else cannot be seen.
     ``redact_regions`` passes ``whole_page``: text outside the part shown is still in the file, and
     a redaction must be able to remove it. Measuring the part shown refused that (TC-045, P1).
+    With ``whole_page``, a box beyond even the whole page is allowed when text lies under it: a
+    page can draw text there, ``search`` finds it, and a redaction removes it (M200).
     """
     page = _page_of(vdoc, index0)
-    shown, whole = _shown_part(page), _whole_page(page)
+    shown, whole = fitz.Rect(shown_area(page)), _whole_page(page)
     bounds = whole if whole_page else shown
     x0, y0, x1, y1 = box
-    if x1 <= bounds.x0 or x0 >= bounds.x1 or y1 <= bounds.y0 or y0 >= bounds.y1:
+    off_page = x1 <= bounds.x0 or x0 >= bounds.x1 or y1 <= bounds.y0 or y0 >= bounds.y1
+    if off_page and whole_page and PageText(page, hidden=True).text_under(box).strip():
+        return
+    if off_page:
         shows_part = shown != whole
         raise ValueError(
             f"box {list(box)} lies wholly outside page {index0 + 1}, which is "
@@ -222,24 +219,11 @@ def require_on_page(vdoc: VirtualDocument, index0: int, box: Box, *, whole_page:
             + (f" without its {page.rotation}° rotation" if page.rotation else "")
             + ", as `search` reports them."
             + (" A mark outside that part could not be seen." if shows_part and not whole_page else "")
+            # TC-048 N5: the rule is "unless text lies under it", and the message says so.
+            + (" A box beyond the page is accepted only when text lies under it, and none does."
+               if whole_page else "")
             + " Nothing was written."
         )
-
-
-def reaches_hidden_part(vdoc: VirtualDocument, index0: int, box: Box) -> bool:
-    """Does part of ``box`` lie on the page at ``index0``, but outside the part a viewer shows?
-
-    ``redact_regions`` warns when one does (M199). Text there is removed with the rest, but
-    PyMuPDF reads no text outside the part shown, so the check after the redaction cannot list it.
-    On a page that shows all of itself the two areas are the same, and this is always False.
-    """
-    page = _page_of(vdoc, index0)
-    on_page = fitz.Rect(box) & _whole_page(page)
-    shown = _shown_part(page)
-    return not on_page.is_empty and not (
-        shown.x0 <= on_page.x0 and shown.y0 <= on_page.y0
-        and on_page.x1 <= shown.x1 and on_page.y1 <= shown.y1
-    )
 
 
 # ---- query/route: the cheap calls an agent makes before committing to content ----
@@ -720,13 +704,17 @@ def search(
     excluded — a freshly opened document has no pending overlays, and an agent searching a file
     wants what the file says.
 
-    Each hit carries ``invisible`` (M95): the text is in the file but is not drawn on the page —
-    white on white, transparent, or painted over. It is reported because a caller has no other way
-    to find out. ``search`` looks identical for visible and invisible text, ``render_page`` shows
-    nothing there, and a human comparing renders before and after a redaction sees a clean result
-    either way — which is how TC-003's bill kept its account number through a redaction that
-    everything reported as successful. See :meth:`~model.page_text.PageText.is_invisible` for what
-    the flag can and cannot see.
+    Each hit carries ``invisible`` (M95): the text is in the file but a reader cannot see it. It is
+    reported because a caller has no other way to find out. ``search`` looks identical for visible
+    and invisible text, ``render_page`` shows nothing there, and a human comparing renders before
+    and after a redaction sees a clean result either way — which is how TC-003's bill kept its
+    account number through a redaction that everything reported as successful.
+
+    ``invisible_reason`` says why (M200): ``outside_visible_area``, ``clipped`` or
+    ``no_visible_ink``. The first two are text PyMuPDF's ordinary reading leaves out and other
+    programs read, so ``search`` found neither before M200 (TC-045, #526). See
+    :mod:`klarpdf.model.hidden_text`, and :meth:`~model.page_text.PageText.is_invisible` for what
+    the third can and cannot see. ``partly_shown`` says that part of the match shows (TC-048 N1).
     """
     terms = [query] if whole_words else query.split()
     hits: list[SearchHit] = []
@@ -735,12 +723,11 @@ def search(
     with open_document(path, password) as vdoc:
         for index0 in range(vdoc.page_count):
             page = _page_of(vdoc, index0)
-            per_term = [(term, [(r.x0, r.y0, r.x1, r.y1) for r in page.search_for(term)])
-                        for term in terms]
-            if not any(boxes for _term, boxes in per_term):
+            matches = PageMatches(page, terms)
+            if not matches:
                 continue
-            text = PageText(page)
-            found = [(boxes, term) for term, term_boxes in per_term
+            text = PageText(page, hidden=True)
+            found = [(boxes, term) for term, term_boxes in matches.found
                      for boxes in text.group_matches(term_boxes, term)]
             if len(terms) > 1:  # one term already arrives in reading order
                 found.sort(key=lambda f: (round(f[0][0][1], 1), f[0][0][0]))
@@ -754,12 +741,15 @@ def search(
                     continue
                 if match_case and not all(text.matches_case(box, term) for box in boxes):
                     continue
+                hidden = matches.hidden(boxes, text)
                 hits.append(
                     {
                         "page": index0 + 1,
                         "snippet": text.snippet_for(boxes),
                         "boxes": [[round(v, 2) for v in box] for box in boxes],
-                        "invisible": any(text.is_invisible(box) for box in boxes),
+                        "invisible": hidden is not None,
+                        "invisible_reason": hidden.reason if hidden else None,
+                        "partly_shown": hidden.partly if hidden else False,
                     }
                 )
     return hits
@@ -784,6 +774,11 @@ def extract_text(path: str, pages: list[int] | None = None, password: str | None
     Deliberately over-inclusive: on that corpus it names all 72 of the 172 pages where
     ``get_tables`` returns a table, plus 84 where it does not. Missing a table is the expensive
     error; naming one page too many costs a call.
+
+    ``hidden_text`` lists the text a page holds and does not show (M200, #526): outside the part a
+    viewer shows, or cut off on the page. ``text`` stays what the page shows, so an agent cannot
+    take hidden text for what the reader sees. Present only on a page that has some. See
+    :func:`klarpdf.model.hidden_text.hidden_lines` for what it costs.
     """
     # Imported here rather than at module scope: `tables` imports this module for `open_document`
     # and `resolve_pages`, so a top-level import would be circular.
@@ -795,7 +790,13 @@ def extract_text(path: str, pages: list[int] | None = None, password: str | None
         ruled: list[int] = []
         for i in indices:
             page = _page_of(vdoc, i)
-            rendered.append({"page": i + 1, "text": page.get_text("text")})
+            entry: ExtractedPage = {"page": i + 1, "text": page.get_text("text")}
+            hidden = hidden_lines(page, entry["text"])
+            if hidden:
+                entry["hidden_text"] = [
+                    {"text": run.text, "reason": run.reason, "line": run.line} for run in hidden
+                ]
+            rendered.append(entry)
             if horizontal_rules(page) >= MIN_RULES:
                 ruled.append(i + 1)
         return {"page_count": vdoc.page_count, "pages": rendered, "table_pages": ruled}

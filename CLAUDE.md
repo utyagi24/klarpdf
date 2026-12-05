@@ -276,6 +276,18 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   bottom of a `g` or the end of a word is gone in every viewer (M166). To ask whether text is
   clipped, read each character's ink with `flags=fitz.TEXT_ACCURATE_BBOXES` and compare it with
   the clip, on text that has letters reaching below the line.
+- **PyMuPDF's ordinary text reading leaves out text the page does not show** (M200, #526). Every
+  default reading (`get_text`, `search_for`, `get_textpage`) drops text outside the visible area
+  (`/CropBox`) and text a clipping region cuts off. pypdf and Poppler read both, so a search or a
+  redaction check on the ordinary reading misses text still in the file. When the question is what
+  the file holds, read with `read_page`, `PageText(page, hidden=True)` or `all_text`
+  (`klarpdf/model/page_text.py`, `klarpdf/model/hidden_text.py`). PyMuPDF judges a letter by its
+  ink, as `TEXT_ACCURATE_BBOXES` measures it, not by its ordinary box, which reaches above and
+  below the ink: a line whose boxes reach 3 points into the visible area is still left out (M200,
+  TC-049). Builds of Poppler differ in what
+  they read beyond the words a viewer shows: Poppler 24.02 on WSL reads the whole media box and
+  cut-off text, and the `pdftotext` on GitHub's Windows image reads only the visible area. So a
+  redaction holds Poppler to the words a viewer shows.
 - **mypy cannot see PyMuPDF's `PDF_` constants, so `klarpdf/` reads them from one file.** PyMuPDF
   copies names such as `PDF_ANNOT_HIGHLIGHT` in with a loop when it is imported, so they exist
   when the code runs and are missing from its types. In `klarpdf/`, import them from

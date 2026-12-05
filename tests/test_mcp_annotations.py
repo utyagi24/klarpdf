@@ -536,7 +536,7 @@ def test_a_search_hit_goes_in_whole(doc_path, out):
     """A hit's `snippet` and `invisible` are not keys of a mark, and they are accepted: a hit goes
     into `redact_regions` whole, so an agent may send it to `annotate` whole too."""
     (hit,) = queries.search(doc_path, NAME, whole_words=True)
-    assert set(hit) == {"page", "boxes", "snippet", "invisible"}
+    assert set(hit) == {"page", "boxes", "snippet", "invisible", "invisible_reason", "partly_shown"}
     assert annotations.annotate(doc_path, [hit], out)["marks_added"] == 1
 
 

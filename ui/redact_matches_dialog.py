@@ -10,6 +10,10 @@ Nothing here is destructive. Checked hits become ordinary :class:`~model.page_ed
 descriptors, which stay editable and undoable until the existing confirmed Save applies them. That
 keeps one destructive path in the app rather than a second one that would need its own guarantees.
 
+**It finds text the page does not show** (M200, #526): outside the part of the page a viewer
+shows, cut off on the page, or white on white. Other programs read such text, so it must be found to
+be removed. Its rows say why it cannot be seen, and the count says how many there are.
+
 **What it cannot do**, said in the dialog rather than only here (PLAN.md §Design budgets → Honesty):
 
 * **Text layer only.** A scanned page with no text layer has nothing to search; the dialog counts
@@ -133,8 +137,12 @@ class RedactMatchesDialog(QDialog):
         if not text:
             self.count_label.setText("")
         elif count:
+            search = search_of(self._view)
+            summary = search.hidden_summary()
+            # Text the page does not show is found too (M200), and each row says why.
+            unseen = f" Not all of them show on the page: {summary}." if summary else ""
             self.count_label.setText(f"{count} match{'es' if count != 1 else ''} — "
-                                     "untick any you want to keep.")
+                                     f"untick any you want to keep.{unseen}")
         else:
             self.count_label.setText("No matches.")
 

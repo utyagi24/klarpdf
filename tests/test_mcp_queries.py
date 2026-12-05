@@ -17,7 +17,7 @@ import pytest
 
 from klarpdf.mcp_bridge import queries
 from klarpdf.model.virtual_document import PasswordRequired
-from tests.conftest import A_TEXT
+from tests.conftest import A_TEXT, write_hidden_text_pdf
 
 
 @pytest.fixture
@@ -237,6 +237,62 @@ def test_the_whole_page_is_measured_as_search_measures(tmp_path, media, crop, wh
     with fitz.open(path) as doc:
         page = doc[0]
         assert tuple(_whole_page(page)) == tuple(float(v) for v in whole)
+
+
+# ---- text the page does not show (M200, #526) ------------------------------------
+
+
+@pytest.fixture
+def hidden_pdf(tmp_path) -> str:
+    """Page 1 shows part of itself, with text outside it. Page 2 cuts off "Ca" of "Cash"."""
+    return write_hidden_text_pdf(str(tmp_path / "hidden.pdf"))
+
+
+def test_search_finds_text_the_page_does_not_show_and_says_why(hidden_pdf):
+    """TC-045 found `search` blind to both. Other programs read them."""
+    found = {hit["snippet"]: (hit["page"], hit["invisible"], hit["invisible_reason"], hit["partly_shown"])
+             for hit in queries.search(hidden_pdf, "alpha bravo charlie delta Cash")}
+    assert found == {
+        "Shown alpha": (1, False, None, False),
+        "Left bravo": (1, True, "outside_visible_area", False),
+        "Below charlie": (1, True, "outside_visible_area", False),
+        "Beyond delta": (1, True, "outside_visible_area", False),
+        "Cash equivalents": (2, True, "clipped", True),   # "sh" shows (TC-048 N1)
+    }
+
+
+def test_a_hit_outside_the_part_shown_has_boxes_outside_it(hidden_pdf):
+    (hit,) = queries.search(hidden_pdf, "Left bravo", whole_words=True)
+    ((x0, y0, _x1, _y1),) = hit["boxes"]
+    assert x0 < 0 and y0 < 0   # left of and above the part shown, which starts at (0, 0)
+
+
+def test_white_on_white_says_why(tmp_path):
+    path = str(tmp_path / "pale.pdf")
+    doc = fitz.open()
+    doc.new_page().insert_text((72, 100), "Pale words", fontsize=11, color=(1, 1, 1))
+    doc.save(path)
+    doc.close()
+    (hit,) = queries.search(path, "Pale")
+    assert (hit["invisible"], hit["invisible_reason"]) == (True, "no_visible_ink")
+
+
+def test_extract_text_keeps_hidden_text_apart(hidden_pdf):
+    """The owner's choice (2026-12-04): `text` reads as the page shows, and the hidden text comes
+    after it, each run with why it cannot be seen and the whole line it is part of."""
+    first, second = queries.extract_text(hidden_pdf)["pages"]
+    assert first["text"].split() == ["Shown", "alpha"]
+    assert first["hidden_text"] == [
+        {"text": "Left bravo", "reason": "outside_visible_area", "line": "Left bravo"},
+        {"text": "Below charlie", "reason": "outside_visible_area", "line": "Below charlie"},
+        {"text": "Beyond delta", "reason": "outside_visible_area", "line": "Beyond delta"},
+    ]
+    assert second["text"].split() == ["sh", "equivalents"]
+    assert second["hidden_text"] == [{"text": "Ca", "reason": "clipped", "line": "Cash equivalents"}]
+
+
+def test_a_page_that_hides_nothing_has_no_hidden_text(a_pdf):
+    assert all("hidden_text" not in page for page in queries.extract_text(a_pdf)["pages"])
 
 
 def test_non_integer_pages_are_rejected(a_pdf):

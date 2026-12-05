@@ -846,8 +846,15 @@ class AnnotationOverlay:
         # So a redaction keeps a fixed z *below* the whole annotation band, rather than the
         # index-derived z of every other mark (M59.11): its position in the tuple is irrelevant to
         # how it bakes, because it is not written as an annotation at all.
+        #
+        # Only the part on the page is drawn. Find and Redact can mark text outside the part of the
+        # page shown (M200), and its box must not paint over the gap or the next page.
+        page_rect = self._view.page_scene_rect(page_index)
         for box in annot.rects:
-            item = QGraphicsRectItem(self._view.scene_rect_for_box(page_index, box))
+            rect = self._view.scene_rect_for_box(page_index, box).intersected(page_rect)
+            if rect.isEmpty():
+                continue
+            item = QGraphicsRectItem(rect)
             item.setBrush(QBrush(QColor.fromRgbF(*annot.fill)))
             item.setPen(QPen(QColor(200, 0, 0), 1))
             item.setZValue(_REDACTION_Z)

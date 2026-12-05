@@ -459,8 +459,8 @@ error, never a silent clamp. Every tool takes an optional `password` — see
 | `get_tables` | Tables on the pages you name, as `rows` with each table's `title`, `page` and `bbox` — plus `unread_regions`, naming every region that could not be read and why. Rows come only from what the page draws (a grid, or ruled lines and shaded bands), columns from the white space no text crosses, and every table is checked against its page before it is returned. `pages` is required: reading tables costs far more than `extract_text`. |
 | `get_heading_candidates` | Lines set to stand out from the document's body text — larger, bold, or italic, including a heading that opens a paragraph — with page, `bbox` and a `style` id, plus a table describing each style once. For building bookmarks with `set_outline` when a document has neither an outline nor a linked contents page, or to add sections under an outline that has only chapters. The agent decides what is a heading; `styles` narrows to the ones it chose, and `tables: true` marks lines inside a table `get_tables` returns. |
 | `get_links` | Every link: where it points (`target_page` and `target_top` / `uri` / `file`), its `rect`, and the words under it. The structure a document carries when it has no bookmarks. Link *annotations* only — a URL merely typeset on the page is not one, so pair it with `search` for a privacy sweep. |
-| `search` | Hits with page, snippet, box, and whether the text is `invisible` on the page. `match_case`, `whole_words`. |
-| `extract_text` | Text of named pages. |
+| `search` | Hits with page, snippet, box, and whether the text is `invisible` on the page, and why. `match_case`, `whole_words`. |
+| `extract_text` | Text of named pages, with any text a page holds and does not show kept apart. |
 | `render_page` | One page — or one `clip` region of it — as a PNG image block. |
 | `get_form_fields` | Fillable fields, one entry per occurrence, with each one's checkbox on-state and read-only / required / multiline / max-length. |
 | `get_annotations` | Every mark on the page — anyone's — with its `note`, colour and boxes; `mine` / `editable` say who wrote it and whether the app can edit it. |
@@ -700,10 +700,11 @@ That case is why the reply carries two fields worth reading rather than just a s
   `'Smithsonian'` reads as fine, `'<AccountNumber:220885-1063303>'` does not. This check shares
   nothing with the matcher, which is the point: the older verification did, so it could confirm the
   matcher's own blind spots as clean.
-- **`invisible_matches`** — removals that were never *visible* on the page (white-on-white,
-  transparent, painted over). They are gone, but they tell you this document stores data where no
-  reader, and no before/after render comparison, would ever find it. `search` flags the same thing
-  per hit as `invisible`.
+- **`invisible_matches`** — removals that were never *visible* on the page: white-on-white,
+  transparent or painted over, outside the part of the page a viewer shows, or cut off on the page.
+  They are gone, but they tell you this document stores data where no reader, and no before/after
+  render comparison, would ever find it. `search` flags the same thing per hit as `invisible`, with
+  `invisible_reason`.
 - **`residual_normalized`** — spellings still in the file that differ from the query **only in
   separators**: `6073474692031` against `607347469 203 1`, `08/24/1970` against `08-24-1970`, or an
   identifier broken by a line wrap. A literal scan sees none of these, so redacting one form used to

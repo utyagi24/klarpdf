@@ -497,6 +497,42 @@ def write_edge_moved_textbox(path: str, author: str = "klarpdf") -> str:
 # ---- forms as they arrive in the wild (M94, modelled on the SSA-3 of TC-002) ----
 
 
+def cropped_doc(crop: str = "[100 242 400 642]", rotation: int = 0) -> fitz.Document:
+    """A 612 x 792 page that shows only ``crop`` (a PDF ``/CropBox``): from (100, 150) to (400, 550)
+    measured from the top, by default. One line is in the part shown. Three are outside it: left,
+    below, and beyond even the page's right edge (M200, #526)."""
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((150, 200), "Shown alpha", fontsize=11)
+    page.insert_text((20, 100), "Left bravo", fontsize=11)
+    page.insert_text((150, 700), "Below charlie", fontsize=11)
+    page.insert_text((640, 300), "Beyond delta", fontsize=11)
+    doc.xref_set_key(page.xref, "CropBox", crop)
+    doc.xref_set_key(page.xref, "Rotate", str(rotation))
+    return fitz.open("pdf", doc.tobytes())
+
+
+def clipped_doc() -> fitz.Document:
+    """A page that draws "Cash equivalents" and cuts off "Ca", as a table cell narrower than its
+    words does (M200). The page shows "sh equivalents"; Poppler reads "Cash"."""
+    source = fitz.open()
+    source.new_page(width=300, height=200).insert_text((50, 100), "Cash equivalents", fontsize=12)
+    doc = fitz.open()
+    page = doc.new_page(width=300, height=200)
+    page.show_pdf_page(page.rect, source, 0, clip=fitz.Rect(70, 0, 300, 200))
+    return fitz.open("pdf", doc.tobytes())
+
+
+def write_hidden_text_pdf(path: str) -> str:
+    """Two pages that hold text they do not show (M200): :func:`cropped_doc`, then
+    :func:`clipped_doc`."""
+    doc = cropped_doc()
+    doc.insert_pdf(clipped_doc())
+    doc.save(path)
+    doc.close()
+    return path
+
+
 @pytest.fixture
 def awkward_form_pdf(tmp_path) -> str:
     """A form with the three properties a caller cannot guess and could not previously read.
