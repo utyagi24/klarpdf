@@ -138,10 +138,9 @@ class RedactMatchesDialog(QDialog):
             self.count_label.setText("")
         elif count:
             search = search_of(self._view)
-            hidden = sum(search.reason(i) is not None for i in range(count))
+            summary = search.hidden_summary()
             # Text the page does not show is found too (M200), and each row says why.
-            unseen = (f" {hidden} of them {'is' if hidden == 1 else 'are'} not shown on the page."
-                      if hidden else "")
+            unseen = f" Not all of them show on the page: {summary}." if summary else ""
             self.count_label.setText(f"{count} match{'es' if count != 1 else ''} — "
                                      f"untick any you want to keep.{unseen}")
         else:

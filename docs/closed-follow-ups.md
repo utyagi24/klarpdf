@@ -6,6 +6,17 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **TC-048 N6: removing text the page did not show leaves a black box** — left as it is (owner,
+  2026-12-04). For text that is cut off or has no visible ink, the box shows on the page where
+  nothing showed before. The owner chose to keep it: the page shows where something was removed,
+  as it always has for white-on-white text. `search`'s and `redact_text`'s text say so (M200).
+- **TC-048 N2: `search` says text under an opaque box or a picture is visible** — became
+  [#533](https://github.com/utyagi24/klarpdf/issues/533) (owner, 2026-12-04).
+- **TC-048 N3: a redacted copy of a locked file no longer accepts its owner password** — became
+  [#534](https://github.com/utyagi24/klarpdf/issues/534) (owner, 2026-12-04).
+- **`get_info` counts only the text a page shows** (written down in M200's PR, confirmed by TC-048
+  N4) — became [#535](https://github.com/utyagi24/klarpdf/issues/535) (owner, 2026-12-04).
+
 - **TC-047 N1: one `set_outline` reply counts an entry two ways** — left as it is (owner,
   2026-12-04). The warning about a `top` outside its page says "entry 2", counted from 1 since
   M199 (#527), and `tops_outside_the_page` gives the same entry `index: 1`. The tool's text says

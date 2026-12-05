@@ -254,6 +254,9 @@ def test_a_box_beyond_the_whole_page_is_still_refused(tmp_path, out):
     path = _cropped(tmp_path, "[100 242 400 642]")
     with pytest.raises(ValueError, match=r"page 1, which is \[-100, -150, 512, 642\]"):
         redaction.redact_regions(path, [{"page": 1, "box": [520, 10, 600, 30]}], out)
+    # TC-048 N5: a box there is accepted when text lies under it, and the message says so.
+    with pytest.raises(ValueError, match=r"accepted only when text lies under it, and none does"):
+        redaction.redact_regions(path, [{"page": 1, "box": [520, 10, 600, 30]}], out)
     assert not os.path.exists(out)
 
 
@@ -302,13 +305,26 @@ def test_redact_text_removes_text_the_page_does_not_show_and_says_why(tmp_path, 
     assert reply["verified_text"] == {"1": ["bravo"], "2": ["Cash"]}
     assert reply["invisible_matches"] == 2
     (warning,) = [warning for warning in reply["warnings"] if "invisible" in warning]
-    assert "1 outside the part of the page a viewer shows; 1 cut off on the page" in warning
+    assert "Why they could not be seen: 1 outside the part of the page a viewer shows." in warning
+    assert "1 of the redacted occurrence(s) were **partly shown**" in warning   # "sh" of "Cash"
+    assert "Part of each could not be seen: 1 cut off on the page." in warning
     if shutil.which("pdftotext"):
         poppler = subprocess.run(["pdftotext", "-f", "2", "-l", "2", out, "-"],
                                  capture_output=True, text=True, check=True).stdout
         assert "Cash" not in poppler
     assert "bravo" not in _pypdf_text(out, 0)
     assert "Cash" not in _pypdf_text(out, 1)
+
+
+def test_a_partly_shown_match_is_not_said_to_have_never_shown(tmp_path, out):
+    """TC-048 N1. The page showed "sh" of "Cash", and its removal changed the render, but the
+    warning said the match never showed in a render."""
+    path = write_hidden_text_pdf(str(tmp_path / "hidden.pdf"))
+    reply = redaction.redact_text(path, "Cash", out)
+    assert reply["invisible_matches"] == 1
+    (warning,) = [warning for warning in reply["warnings"] if "partly shown" in warning]
+    assert "a render shows the change" in warning
+    assert "never showed" not in warning
 
 
 def test_a_search_hit_beyond_the_whole_page_can_go_to_redact_regions(tmp_path, out):

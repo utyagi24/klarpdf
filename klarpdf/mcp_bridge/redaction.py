@@ -1027,7 +1027,7 @@ def redact_text(
     with open_document(path, password) as vdoc:
         scope = resolve_pages(vdoc, pages)
         per_page: dict[int, list[Box]] = {}
-        invisible: dict[int, list[tuple[str, HiddenReason]]] = {}
+        invisible: dict[int, list[tuple[str, HiddenReason, bool]]] = {}
         stats: dict[str, _QueryStats] = {
             q: {"matches": 0, "terms": {}, "phrase": 0, "partial": {}} for q in all_queries
         }
@@ -1080,9 +1080,10 @@ def redact_text(
                             continue
                         added.add(key)
                         per_page.setdefault(index0, []).extend(boxes)
-                        reason = on_page.hidden_reason(boxes, text)
-                        if reason is not None:
-                            invisible.setdefault(index0 + 1, []).append((text.snippet_for(boxes), reason))
+                        hidden = on_page.hidden(boxes, text)
+                        if hidden is not None:
+                            invisible.setdefault(index0 + 1, []).append(
+                                (text.snippet_for(boxes), hidden.reason, hidden.partly))
         if not per_page:
             listed = all_queries[0] if len(all_queries) == 1 else all_queries
             raise ValueError(
@@ -1396,7 +1397,7 @@ _REASON_WORDS: dict[HiddenReason, str] = {
 }
 
 
-def _invisible_report(invisible: dict[int, list[tuple[str, HiddenReason]]]) -> RedactionReport:
+def _invisible_report(invisible: dict[int, list[tuple[str, HiddenReason, bool]]]) -> RedactionReport:
     """Report the occurrences that were removed but were never *visible* on the page, and why.
 
     Good news that has to be said out loud, because it is unverifiable by the caller any other way.
@@ -1410,29 +1411,49 @@ def _invisible_report(invisible: dict[int, list[tuple[str, HiddenReason]]]) -> R
     just learned that eyeballing the page is not enough for this file.
 
     Each reason is counted, as ``search``'s ``invisible_reason`` gives it (M200): the caller is told
-    why it could not see them, not only that it could not.
+    why it could not see them, not only that it could not. **An occurrence that was partly shown is
+    told apart** (TC-048 N1). Part of it was on the page, so its removal shows in a render, and the
+    first version's "they never showed in a render" was wrong for it: 1,776 pixels changed.
     """
-    found = {page1: entries for page1, entries in invisible.items() if entries}
-    if not found:
+    entries = [(page1, entry) for page1, found in sorted(invisible.items()) for entry in found]
+    if not entries:
         return {}
-    total = sum(len(entries) for entries in found.values())
-    counts = {reason: 0 for reason in _REASON_WORDS}
-    for entries in found.values():
-        for _snippet, reason in entries:
-            counts[reason] += 1
-    why = "; ".join(f"{count} {_REASON_WORDS[reason]}" for reason, count in counts.items() if count)
-    shown = "; ".join(
-        f"page {page1}: {entries[0][0][:70]!r}" for page1, entries in sorted(found.items())
+    wholly = [(page1, snippet, reason) for page1, (snippet, reason, partly) in entries if not partly]
+    partly = [(page1, snippet, reason) for page1, (snippet, reason, partly) in entries if partly]
+    parts = []
+    if wholly:
+        parts.append(
+            f"{len(wholly)} of the redacted occurrence(s) were **invisible** on the page, and are "
+            f"gone now. Why they could not be seen: {_reasons_counted(wholly)}. Where: "
+            f"{_where(wholly)}. They never showed in a render, so comparing the page before and "
+            "after would not have revealed them, and nothing outside this tool would have told the "
+            "reader they existed."
+        )
+    if partly:
+        parts.append(
+            f"{len(partly)} of the redacted occurrence(s) were **partly shown**, and are gone now. "
+            f"Part of each could not be seen: {_reasons_counted(partly)}. Where: {_where(partly)}. "
+            "The part that showed is gone from the page too, so a render shows the change."
+        )
+    parts.append(
+        "Text like this often carries more than one identifier: consider `search` on the output, "
+        "and `extract_text`, whose `hidden_text` lists what the file holds and the page does not "
+        "show."
     )
-    return {
-        "invisible_matches": total,
-        "warnings": [
-            f"{total} of the redacted occurrence(s) were **invisible** on the page, and are gone "
-            f"now. Why they could not be seen: {why}. Where: {shown}. They never showed in a "
-            "render, so comparing the page before and after would not have revealed them, and "
-            "nothing outside this tool would have told the reader they existed. Text like this "
-            "often carries more than one identifier: consider `search` on the output, and "
-            "`extract_text`, whose `hidden_text` lists what the file holds and the page does not "
-            "show."
-        ],
-    }
+    return {"invisible_matches": len(entries), "warnings": [" ".join(parts)]}
+
+
+def _reasons_counted(found: list[tuple[int, str, HiddenReason]]) -> str:
+    """How many of ``found`` have each reason, in :data:`_REASON_WORDS`' words and order."""
+    counts = {reason: 0 for reason in _REASON_WORDS}
+    for _page1, _snippet, reason in found:
+        counts[reason] += 1
+    return "; ".join(f"{count} {_REASON_WORDS[reason]}" for reason, count in counts.items() if count)
+
+
+def _where(found: list[tuple[int, str, HiddenReason]]) -> str:
+    """The first snippet on each page of ``found``."""
+    first: dict[int, str] = {}
+    for page1, snippet, _reason in found:
+        first.setdefault(page1, snippet)
+    return "; ".join(f"page {page1}: {snippet[:70]!r}" for page1, snippet in first.items())

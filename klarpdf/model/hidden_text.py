@@ -28,8 +28,8 @@ the edge.
 
 A third kind of hidden text is drawn and not cut off, but nothing shows where it is: white on
 white, transparent, or covered (M95, :meth:`~klarpdf.model.page_text.PageText.is_invisible`).
-:meth:`PageMatches.hidden_reason` gives that reason too, so a caller has one place to ask why a
-match cannot be seen.
+:meth:`PageMatches.hidden` gives that reason too, so a caller has one place to ask why a match
+cannot be seen. It also says whether part of a match shows.
 """
 
 from __future__ import annotations
@@ -54,6 +54,16 @@ OUTSIDE: HiddenReason = "outside_visible_area"
 CLIPPED: HiddenReason = "clipped"
 #: The text is drawn, but nothing shows: white on white, transparent, or covered.
 NO_INK: HiddenReason = "no_visible_ink"
+
+class Hidden(NamedTuple):
+    """Why a match cannot be seen, and whether part of it shows."""
+
+    #: Why the reader cannot see it, or all of it.
+    reason: HiddenReason
+    #: Part of the match shows and the rest does not: it crosses the edge of the part of the page a
+    #: viewer shows, or the page cuts part of it off. Never with :data:`NO_INK` (TC-048 N1).
+    partly: bool
+
 
 #: ``page.search_for``'s own default, named so both readings of a search use it.
 _SEARCH_FLAGS = (
@@ -97,7 +107,7 @@ class PageMatches:
     """Where each of ``terms`` occurs on ``page``, whether a viewer shows it or not.
 
     ``found`` holds ``(term, boxes)`` for each term, every box one place the term occurs, as
-    ``page.search_for`` gives them. :meth:`hidden_reason` says whether a match can be seen.
+    ``page.search_for`` gives them. :meth:`hidden` says whether a match can be seen.
 
     One reading serves every term. ``page.search_for`` reads the whole page again for each call,
     so a query of three words used to read each page three times.
@@ -111,6 +121,7 @@ class PageMatches:
             (term, _boxes(page.search_for(term, textpage=everything))) for term in terms
         ]
         self._shown: set[tuple[float, ...]] | None = None
+        self._shown_chars: set[tuple[str, tuple[float, ...]]] | None = None
 
     def __bool__(self) -> bool:
         return any(boxes for _term, boxes in self.found)
@@ -129,10 +140,9 @@ class PageMatches:
             }
         return _key(box) in self._shown
 
-    def hidden_reason(
-        self, boxes: tuple[Box, ...], text: PageText, frame: Box | None = None
-    ) -> HiddenReason | None:
-        """Why the match at ``boxes`` cannot be seen, or ``None`` when it can.
+    def hidden(self, boxes: tuple[Box, ...], text: PageText, frame: Box | None = None) -> Hidden | None:
+        """Why the match at ``boxes`` cannot be seen, and whether part of it shows; ``None`` when
+        all of it can be seen.
 
         ``text`` is a :class:`PageText` of the same page, built with ``hidden=True``. ``frame`` is
         the part of the page the reader sees, when that is smaller than the page's visible area:
@@ -141,12 +151,31 @@ class PageMatches:
         """
         if not all(self._is_shown(box) for box in boxes):
             area = shown_area(self._page)
-            return OUTSIDE if any(text.has_char_outside(box, area) for box in boxes) else CLIPPED
+            reason = OUTSIDE if any(text.has_char_outside(box, area) for box in boxes) else CLIPPED
+            return Hidden(reason, self._partly_shown(boxes, text, frame))
         if frame is not None and any(text.has_char_outside(box, frame) for box in boxes):
-            return OUTSIDE
+            return Hidden(OUTSIDE, self._partly_shown(boxes, text, frame))
         if any(text.is_invisible(box) for box in boxes):
-            return NO_INK
+            return Hidden(NO_INK, partly=False)
         return None
+
+    def _partly_shown(self, boxes: tuple[Box, ...], text: PageText, frame: Box | None) -> bool:
+        """Does any character of a hidden match show? (TC-048 N1)
+
+        A character shows when the ordinary reading has it at the same place, and, with ``frame``,
+        when any part of it is inside the frame. The first version reported "Straddleword", which
+        crosses the edge of the part shown, as wholly hidden while the page showed "Straddle".
+        """
+        if self._shown_chars is None:
+            self._shown_chars = {
+                (char, _key(box)) for line in _chars_by_line(self._page) for char, box in line
+            }
+        chars = [c for box in boxes for c in text.chars_under(box) if not c[4].isspace()]
+        return any(
+            (c[4], _key((c[0], c[1], c[2], c[3]))) in self._shown_chars
+            and (frame is None or boxes_touch((c[0], c[1], c[2], c[3]), frame))
+            for c in chars
+        )
 
 
 def _letters(text: str) -> int:

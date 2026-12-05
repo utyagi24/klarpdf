@@ -219,6 +219,9 @@ def require_on_page(vdoc: VirtualDocument, index0: int, box: Box, *, whole_page:
             + (f" without its {page.rotation}° rotation" if page.rotation else "")
             + ", as `search` reports them."
             + (" A mark outside that part could not be seen." if shows_part and not whole_page else "")
+            # TC-048 N5: the rule is "unless text lies under it", and the message says so.
+            + (" A box beyond the page is accepted only when text lies under it, and none does."
+               if whole_page else "")
             + " Nothing was written."
         )
 
@@ -711,7 +714,7 @@ def search(
     ``no_visible_ink``. The first two are text PyMuPDF's ordinary reading leaves out and other
     programs read, so ``search`` found neither before M200 (TC-045, #526). See
     :mod:`klarpdf.model.hidden_text`, and :meth:`~model.page_text.PageText.is_invisible` for what
-    the third can and cannot see.
+    the third can and cannot see. ``partly_shown`` says that part of the match shows (TC-048 N1).
     """
     terms = [query] if whole_words else query.split()
     hits: list[SearchHit] = []
@@ -738,14 +741,15 @@ def search(
                     continue
                 if match_case and not all(text.matches_case(box, term) for box in boxes):
                     continue
-                reason = matches.hidden_reason(boxes, text)
+                hidden = matches.hidden(boxes, text)
                 hits.append(
                     {
                         "page": index0 + 1,
                         "snippet": text.snippet_for(boxes),
                         "boxes": [[round(v, 2) for v in box] for box in boxes],
-                        "invisible": reason is not None,
-                        "invisible_reason": reason,
+                        "invisible": hidden is not None,
+                        "invisible_reason": hidden.reason if hidden else None,
+                        "partly_shown": hidden.partly if hidden else False,
                     }
                 )
     return hits

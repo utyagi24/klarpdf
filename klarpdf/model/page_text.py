@@ -473,6 +473,11 @@ class PageText:
         words-only :class:`PageText`, which has no page to take characters from."""
         return [c for line in self._lines_under(box) for c in line]
 
+    def chars_under(self, box: Box) -> list[Char]:
+        """The characters whose centres fall inside ``box``, as ``(x0, y0, x1, y1, char)``, in
+        reading order (M200)."""
+        return self._chars_under(box)
+
     def has_char_outside(self, box: Box, area: Box) -> bool:
         """Has ``box`` a character with no part inside ``area``? (M200)
 

@@ -730,11 +730,6 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
-- **`get_info` counts only the text a page shows** (noticed 2026-12-04, while building M200).
-  `has_text_layer` and `first_page_with_text` use PyMuPDF's ordinary reading, which leaves out text
-  outside the part of the page a viewer shows and text the page cuts off. A page whose only text is
-  hidden reads as having no text layer, while `search` finds text on it.
-  **Open question:** should `get_info` count hidden text, or report it apart?
 - **`get_tables` and `get_heading_candidates` read only the text a page shows** (noticed
   2026-12-04, while building M200). They use PyMuPDF's ordinary reading, so a cut-off word in a
   cell or a heading would read as the page shows it. On page 64 of the Alphabet 10-K in the test

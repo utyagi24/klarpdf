@@ -60,6 +60,9 @@ of the phrase legible. Handing hits to `redact_regions` is covered in
     `outside_visible_area`: the text lies outside the part of the page a viewer shows.
     `clipped`: the page cuts it off. `no_visible_ink`: nothing shows where it is drawn: white on
     white, transparent, or covered. See *Text the reader cannot see* below.
+  - `partly_shown` (boolean): `true` when part of the match shows and the rest does not. The match
+    crosses the edge of the part of the page a viewer shows, or the page cuts part of it off.
+    Only with `invisible: true`.
 - `truncated` (boolean, sometimes): `true` when there were more matches than one reply holds. Only
   then.
 - `total_matches` (integer, sometimes): how many matches there were in all. Only when `truncated` is
@@ -84,14 +87,18 @@ another PDF library. So `search` finds it, and says why it cannot be seen:
 - `outside_visible_area`: a page can show only part of itself. Text in the rest is still in the
   file. Its boxes lie outside the page's width and height, and can be negative. `render_page`
   refuses a `clip` there, because nothing there is drawn. `redact_regions` and `redact_text`
-  remove it.
+  remove it. A match that crosses the edge has `partly_shown: true`.
 - `clipped`: the page draws the text inside a region that cuts it off. A table cell narrower than
   its words is the usual case: the page shows `sh equivalents` and the file holds
-  `Cash equivalents`. Part of a match can show while the rest is cut off.
+  `Cash equivalents`. A search for `Cash` there has `partly_shown: true`, because `sh` shows.
 - `no_visible_ink`: the text is drawn, but nothing shows: white on white, transparent, or painted
   over. This check renders the box. It cannot see dark text on an equally dark ground.
 
 `extract_text` keeps the first two apart from a page's `text`, in `hidden_text`.
+
+Redacting such text draws a black box where it was, as every redaction does. For text that is cut
+off or drawn with no visible ink, that box shows on the page where nothing showed before. For text
+outside the part of the page a viewer shows, it falls outside what a viewer shows.
 
 ## Why `whole_words: false` is usually right for an identifier
 

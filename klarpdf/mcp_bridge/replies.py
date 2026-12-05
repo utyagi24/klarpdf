@@ -98,6 +98,7 @@ class SearchHit(TypedDict):
     boxes: list[list[float]]
     invisible: bool
     invisible_reason: HiddenReason | None
+    partly_shown: bool
 
 
 class SearchReply(TypedDict):

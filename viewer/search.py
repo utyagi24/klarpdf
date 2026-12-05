@@ -40,7 +40,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from klarpdf.model.hidden_text import CLIPPED, NO_INK, OUTSIDE, HiddenReason, PageMatches
+from klarpdf.model.hidden_text import CLIPPED, NO_INK, OUTSIDE, Hidden, HiddenReason, PageMatches
 from klarpdf.model.page_text import PageText
 from klarpdf.model.pymupdf_constants import PDF_ANNOT_FREE_TEXT
 
@@ -54,19 +54,28 @@ _HIT = QColor(255, 235, 59, 90)        # all matches: translucent yellow
 _CURRENT = QColor(255, 138, 0, 150)    # current match: stronger orange
 
 #: Why a hit cannot be seen, in a few words for the find bar's count and the list's rows (M200).
-REASON_LABELS: dict[HiddenReason, str] = {
-    OUTSIDE: "not shown: outside the page",
-    CLIPPED: "not shown: cut off",
-    NO_INK: "not shown: white on white or covered",
+_REASON_WORDS: dict[HiddenReason, str] = {
+    OUTSIDE: "outside the page",
+    CLIPPED: "cut off",
+    NO_INK: "white on white or covered",
 }
 
-#: The same, in a sentence, for a row's tooltip.
-_REASON_SENTENCES: dict[HiddenReason, str] = {
-    OUTSIDE: "The file holds this text, but it lies outside the part of the page a viewer shows.",
-    CLIPPED: "The file holds this text, but the page cuts it off, so part or all of it does not show.",
-    NO_INK: "The file holds this text, but nothing shows where it is drawn: white on white, "
-            "transparent, or covered.",
+#: The same, in a sentence, for a row's tooltip: the hit wholly hidden, then partly shown.
+_REASON_SENTENCES: dict[HiddenReason, tuple[str, str]] = {
+    OUTSIDE: ("The file holds this text, but it lies outside the part of the page a viewer shows.",
+              "The file holds this text, but part of it lies outside the part of the page a viewer "
+              "shows."),
+    CLIPPED: ("The file holds this text, but the page cuts it off.",
+              "The file holds this text, but the page cuts part of it off."),
+    NO_INK: ("The file holds this text, but nothing shows where it is drawn: white on white, "
+             "transparent, or covered.",) * 2,
 }
+
+
+def hidden_label(hidden: Hidden) -> str:
+    """A hidden hit in a few words: ``not shown: cut off``, or ``partly shown: cut off`` when part
+    of it shows (TC-048 N1)."""
+    return f"{'partly shown' if hidden.partly else 'not shown'}: {_REASON_WORDS[hidden.reason]}"
 
 #: Live search-as-you-type is coalesced over this idle gap (ms). Read at call time so tests can
 #: set it to 0 for a synchronous search — see :meth:`FindBar._on_text`.
@@ -113,7 +122,7 @@ class SearchController:
     def __init__(self, view: PdfView) -> None:
         self._view = view
         self._hits: list[tuple[int, tuple[Box, ...], str]] = []   # (page_index, boxes, snippet)
-        self._reasons: list[HiddenReason | None] = []   # why each hit cannot be seen, or None
+        self._hidden: list[Hidden | None] = []   # why each hit cannot be seen, or None
         self._idx = -1
         self._items: list[QGraphicsRectItem] = []
         self._query = ""
@@ -135,7 +144,7 @@ class SearchController:
         """
         self._query = query or ""
         self._hits = []
-        self._reasons = []
+        self._hidden = []
         self._idx = -1
         terms = [self._query] if whole_word else self._query.split()
         if terms:
@@ -167,7 +176,7 @@ class SearchController:
                         continue
                     self._hits.append((page_index, boxes, text.snippet_for(boxes)))
                     # A crop not yet saved shows less of the page than the file does (M48).
-                    self._reasons.append(matches.hidden_reason(boxes, text, ref.crop_override))
+                    self._hidden.append(matches.hidden(boxes, text, ref.crop_override))
             if self._hits:
                 self._idx = 0
         self.repaint()
@@ -184,13 +193,18 @@ class SearchController:
         """
         return list(self._hits)
 
-    def reason(self, index: int) -> HiddenReason | None:
-        """Why hit ``index`` cannot be seen on the page, or ``None`` when it can (M200)."""
-        return self._reasons[index] if 0 <= index < len(self._reasons) else None
+    def hidden(self, index: int) -> Hidden | None:
+        """Why hit ``index`` cannot be seen on the page, and whether part of it shows; ``None`` when
+        all of it can be seen (M200)."""
+        return self._hidden[index] if 0 <= index < len(self._hidden) else None
 
-    def hidden_count(self) -> int:
-        """How many hits the page does not show (M200): the find bar says so from the start."""
-        return sum(reason is not None for reason in self._reasons)
+    def hidden_summary(self) -> str:
+        """How many hits the page does not show, in a few words: ``2 not shown``, ``2 partly
+        shown``, or ``1 not shown, 1 partly shown``. Empty when there are none (M200)."""
+        wholly = sum(hidden is not None and not hidden.partly for hidden in self._hidden)
+        partly = sum(hidden is not None and hidden.partly for hidden in self._hidden)
+        return ", ".join(f"{count} {words}" for count, words in
+                         ((wholly, "not shown"), (partly, "partly shown")) if count)
 
     def position(self) -> tuple[int, int]:
         """``(current_index, total)`` — current is -1 when there are no hits."""
@@ -218,7 +232,7 @@ class SearchController:
     def clear(self) -> None:
         self._query = ""
         self._hits = []
-        self._reasons = []
+        self._hidden = []
         self._idx = -1
         self._clear_items()
 
@@ -296,12 +310,12 @@ class SearchResultsPanel(QListWidget):
         search = search_of(self._view)
         idx, _total = search.position()
         for i, (page_index, _box, snippet) in enumerate(search.hits()):
-            reason = search.reason(i)
+            hidden = search.hidden(i)
             label = f"p. {page_index + 1}   {snippet}"
             tip = f"Page {page_index + 1}"
-            if reason is not None:   # say why it cannot be seen (M200)
-                label += f"   [{REASON_LABELS[reason]}]"
-                tip += f". {_REASON_SENTENCES[reason]}"
+            if hidden is not None:   # say why it cannot be seen (M200)
+                label += f"   [{hidden_label(hidden)}]"
+                tip += f". {_REASON_SENTENCES[hidden.reason][hidden.partly]}"
             item = QListWidgetItem(label)
             item.setData(self._INDEX_ROLE, i)
             item.setToolTip(tip)
@@ -514,9 +528,9 @@ class FindBar(QWidget):
             # are hidden, so the reader knows from the first hit, not only on reaching one. The
             # owner's choice (2026-12-04), after the first version said nothing until then.
             search = search_of(self._view)
-            reason, hidden = search.reason(idx), search.hidden_count()
-            note = (f" · {REASON_LABELS[reason]}" if reason is not None
-                    else f" · {hidden} not shown" if hidden else "")
+            hidden, summary = search.hidden(idx), search.hidden_summary()
+            note = (f" · {hidden_label(hidden)}" if hidden is not None
+                    else f" · {summary}" if summary else "")
             self._label.setText(f"{idx + 1} of {total}{note}")
         else:
             self._label.setText("No results" if self._edit.text() else "")

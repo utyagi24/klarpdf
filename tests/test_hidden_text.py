@@ -13,6 +13,7 @@ from klarpdf.model.hidden_text import (
     CLIPPED,
     NO_INK,
     OUTSIDE,
+    Hidden,
     HiddenRun,
     PageMatches,
     all_text,
@@ -28,10 +29,15 @@ def _reopened(doc: fitz.Document) -> fitz.Document:
     return fitz.open("pdf", doc.tobytes())
 
 
-def _reasons(page: fitz.Page, terms: list[str], frame=None) -> dict[str, list]:
+def _hidden(page: fitz.Page, terms: list[str], frame=None) -> dict[str, list]:
     matches = PageMatches(page, terms)
     text = PageText(page, hidden=True)
-    return {term: [matches.hidden_reason((box,), text, frame) for box in boxes] for term, boxes in matches.found}
+    return {term: [matches.hidden((box,), text, frame) for box in boxes] for term, boxes in matches.found}
+
+
+def _reasons(page: fitz.Page, terms: list[str], frame=None) -> dict[str, list]:
+    return {term: [hidden and hidden.reason for hidden in found]
+            for term, found in _hidden(page, terms, frame).items()}
 
 
 def test_pymupdfs_ordinary_reading_leaves_hidden_text_out():
@@ -126,3 +132,32 @@ def test_the_ordinary_page_text_reads_only_what_the_page_shows():
     page = clipped_doc()[0]
     assert PageText(page).text_under((0, 0, 300, 200)) == "sh equivalents"
     assert PageText(page, hidden=True).text_under((0, 0, 300, 200)) == "Cash equivalents"
+
+
+def test_a_match_partly_shown_says_so():
+    """TC-048 N1. "Straddleword" crossed the edge of the part shown, and the page showed "Straddle",
+    but the match was reported as wholly hidden. A match is partly shown when the ordinary reading
+    has any of its characters."""
+    assert _hidden(clipped_doc()[0], ["Cash"]) == {"Cash": [Hidden(CLIPPED, partly=True)]}   # "sh" shows
+    assert _hidden(cropped_doc()[0], ["bravo"]) == {"bravo": [Hidden(OUTSIDE, partly=False)]}
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((270, 100), "ABCDEFGHIJ", fontsize=20, fontname="cour")   # 12 pt a letter
+    page.set_cropbox(fitz.Rect(0, 0, 300, 400))
+    page = _reopened(doc)[0]
+    assert _hidden(page, ["CDE", "FGH"]) == {
+        "CDE": [Hidden(OUTSIDE, partly=True)],    # "C", across the edge, shows
+        "FGH": [Hidden(OUTSIDE, partly=False)],
+    }
+
+
+def test_a_match_partly_inside_a_crop_not_yet_saved_says_so():
+    page = cropped_doc("[0 0 612 792]")[0]   # "Shown alpha" at x 150; "Shown" ends near x 184
+    assert _hidden(page, ["Shown", "alpha"], frame=(100, 150, 170, 550)) == {
+        "Shown": [Hidden(OUTSIDE, partly=True)], "alpha": [Hidden(OUTSIDE, partly=False)]}
+
+
+def test_white_on_white_is_never_partly_shown():
+    doc = fitz.open()
+    doc.new_page().insert_text((72, 140), "Pale words", fontsize=11, color=(1, 1, 1))
+    assert _hidden(_reopened(doc)[0], ["Pale"]) == {"Pale": [Hidden(NO_INK, partly=False)]}

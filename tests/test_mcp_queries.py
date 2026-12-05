@@ -250,14 +250,14 @@ def hidden_pdf(tmp_path) -> str:
 
 def test_search_finds_text_the_page_does_not_show_and_says_why(hidden_pdf):
     """TC-045 found `search` blind to both. Other programs read them."""
-    found = {hit["snippet"]: (hit["page"], hit["invisible"], hit["invisible_reason"])
+    found = {hit["snippet"]: (hit["page"], hit["invisible"], hit["invisible_reason"], hit["partly_shown"])
              for hit in queries.search(hidden_pdf, "alpha bravo charlie delta Cash")}
     assert found == {
-        "Shown alpha": (1, False, None),
-        "Left bravo": (1, True, "outside_visible_area"),
-        "Below charlie": (1, True, "outside_visible_area"),
-        "Beyond delta": (1, True, "outside_visible_area"),
-        "Cash equivalents": (2, True, "clipped"),
+        "Shown alpha": (1, False, None, False),
+        "Left bravo": (1, True, "outside_visible_area", False),
+        "Below charlie": (1, True, "outside_visible_area", False),
+        "Beyond delta": (1, True, "outside_visible_area", False),
+        "Cash equivalents": (2, True, "clipped", True),   # "sh" shows (TC-048 N1)
     }
 
 

@@ -13,13 +13,12 @@ from PySide6.QtWidgets import QDialog, QGraphicsRectItem
 
 from app import PdfApp
 from klarpdf.model.edit_engine import PyMuPDFEngine
-from klarpdf.model.hidden_text import all_text
+from klarpdf.model.hidden_text import CLIPPED, OUTSIDE, Hidden, all_text
 from klarpdf.model.page_edits import Redaction
 from main_window import MainWindow
 from store.settings import Settings
 from tests.conftest import write_hidden_text_pdf
 from ui.redact_matches_dialog import RedactMatchesDialog
-from viewer.search import REASON_LABELS
 
 
 @pytest.fixture(scope="session")
@@ -52,13 +51,13 @@ def win(app, tmp_path):
 
 def _found(win) -> dict[str, object]:
     search = win.view.search
-    return {snippet: search.reason(i) for i, (_page, _boxes, snippet) in enumerate(search.hits())}
+    return {snippet: search.hidden(i) for i, (_page, _boxes, snippet) in enumerate(search.hits())}
 
 
 def test_find_finds_text_the_page_does_not_show_and_says_why(win):
     assert win.view.search.search("alpha bravo Cash") == 3
-    assert _found(win) == {"Shown alpha": None, "Left bravo": "outside_visible_area",
-                           "Cash equivalents": "clipped"}
+    assert _found(win) == {"Shown alpha": None, "Left bravo": Hidden(OUTSIDE, partly=False),
+                           "Cash equivalents": Hidden(CLIPPED, partly=True)}   # "sh" shows
 
 
 def test_the_find_bar_count_says_why(win, qapp):
@@ -66,7 +65,7 @@ def test_the_find_bar_count_says_why(win, qapp):
     win.find_bar._edit.setText("alpha bravo")
     qapp.processEvents()
     # "Left bravo" comes first: it sits above the part shown, and hits go top to bottom.
-    assert win.find_bar._label.text() == f"1 of 2 · {REASON_LABELS['outside_visible_area']}"
+    assert win.find_bar._label.text() == "1 of 2 · not shown: outside the page"
     win.find_bar.find_next()
     assert win.find_bar._label.text() == "2 of 2 · 1 not shown"
 
@@ -77,9 +76,18 @@ def test_the_find_bar_says_from_the_first_hit_that_some_are_hidden(win, qapp):
     win.find_bar.show_bar()
     win.find_bar._edit.setText("alpha Cash")
     qapp.processEvents()
-    assert win.find_bar._label.text() == "1 of 2 · 1 not shown"
+    assert win.find_bar._label.text() == "1 of 2 · 1 partly shown"   # "sh" of "Cash" shows
     win.find_bar.find_next()
-    assert win.find_bar._label.text() == f"2 of 2 · {REASON_LABELS['clipped']}"
+    assert win.find_bar._label.text() == "2 of 2 · partly shown: cut off"
+
+
+def test_the_find_bar_counts_hidden_and_partly_shown_hits_apart(win, qapp):
+    """TC-048 N1: a hit partly shown is not called "not shown"."""
+    win.find_bar.show_bar()
+    win.find_bar._edit.setText("alpha bravo Cash")
+    qapp.processEvents()
+    win.find_bar.find_next()   # "Left bravo" is hit 1, above the part shown; "Shown alpha" is hit 2
+    assert win.find_bar._label.text() == "2 of 3 · 1 not shown, 1 partly shown"
 
 
 def test_the_find_bar_count_is_plain_when_nothing_is_hidden(win, qapp):
@@ -96,8 +104,8 @@ def test_a_hidden_row_in_the_list_says_why(win, qapp):
     qapp.processEvents()
     rows = [win.search_results.item(i) for i in range(win.search_results.count())]
     assert [row.text() for row in rows] == [
-        "p. 1   Shown alpha", f"p. 2   Cash equivalents   [{REASON_LABELS['clipped']}]"]
-    assert "cuts it off" in rows[1].toolTip()
+        "p. 1   Shown alpha", "p. 2   Cash equivalents   [partly shown: cut off]"]
+    assert "the page cuts part of it off" in rows[1].toolTip()
 
 
 def test_no_highlight_lands_off_the_page(win):
@@ -121,9 +129,11 @@ def test_going_to_a_hit_outside_the_page_stays_on_its_page(win, monkeypatch):
 
 def test_a_crop_not_yet_saved_hides_what_it_cuts_off(win):
     """The app's crop (M48) shows less of the page until it is saved."""
-    win.vdoc.set_crop([0], (100.0, 0.0, 300.0, 400.0))   # cuts off "Shown", keeps nothing of "alpha"
-    win.view.search.search("alpha")
-    assert _found(win) == {"Shown alpha": "outside_visible_area"}
+    win.vdoc.set_crop([0], (100.0, 0.0, 300.0, 400.0))   # cuts off "Shown" and "al" of "alpha"
+    win.view.search.search("Shown alpha")
+    assert _found(win) == {"Shown alpha": Hidden(OUTSIDE, partly=True)}
+    win.view.search.search("Shown")
+    assert _found(win) == {"Shown alpha": Hidden(OUTSIDE, partly=False)}
 
 
 def test_find_and_redact_marks_and_removes_hidden_text(win, monkeypatch, tmp_path):
@@ -136,7 +146,7 @@ def test_find_and_redact_marks_and_removes_hidden_text(win, monkeypatch, tmp_pat
 
     monkeypatch.setattr(RedactMatchesDialog, "exec", fake_exec)
     win._redact_matches()
-    assert counts == ["2 matches — untick any you want to keep. 1 of them is not shown on the page."]
+    assert counts == ["2 matches — untick any you want to keep. Not all of them show on the page: 1 not shown."]
     (mark,) = [a for a in win.vdoc.page_annotations(0) if isinstance(a, Redaction)]
     assert len(mark.rects) == 2
     out = str(tmp_path / "redacted.pdf")
