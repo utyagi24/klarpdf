@@ -97,6 +97,14 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-06 · M202 · Keep a file's passwords and limits, and set them separately · Not started
+
+Every save and export keeps the original file's passwords and limits, unless the reader asked to
+change them. In the Password Protection window, the opening password and the limits are added,
+changed or removed separately, and limits need no password. The app and the bridge still do not
+obey the limits. Fixes #534, #538, #539, #540, #541, #542, #543, #544 and #545. Design and the
+owner's decisions: [M202](docs/milestones/M202.md).
+
 ### 2026-12-05 · M201 · What search and get_info say about text that is covered or hidden · Done
 
 Done: [M201](docs/milestones/M201.md).
@@ -733,6 +741,23 @@ Questions that still wait for a decision. None of them blocks work. A reproducib
 a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
+
+- **Passwords and limits: five things for later** (the owner, 2026-12-06, while deciding M202).
+  M202 keeps room for the first two. **Open question:** whether and when to do each.
+  - A box to type an owner password, apart from the opening password: "We should design/implement
+    such that in future we are able to allow to let user enter owner password optionally,
+    independent of opening password."
+  - All eight limits in the Password Protection window, not three groups: "Also in future we may
+    chose to provide full granularity of the the limits."
+  - A bridge tool to set or remove the opening password and the limits. The owner chose "Not now,
+    app only" for M202.
+  - AES-GCM (ISO/TS 32003:2023) for new locks, once PyMuPDF and the common readers support it.
+    It also detects an altered file. PyMuPDF 1.27.2.3 cannot write or read it, and iText's
+    documentation says Acrobat and many other readers cannot open it. M202's new locks are
+    AES-256, revision 6.
+  - Whether a save should replace an old RC4 or AES-128 lock with AES-256. M202 keeps the lock a
+    file arrived with, by the owner's first decision. Replacing it would cost the original owner
+    password.
 
 - **What the app calls dark text on a dark ground** (noticed 2026-12-06, while building M201).
   Since M201, `search` finds it as it finds white text on the white page, with the same reason,
