@@ -59,7 +59,7 @@ of the phrase legible. Handing hits to `redact_regions` is covered in
   - `invisible_reason` (string or null): why the reader cannot see it, or `null` when they can.
     `outside_visible_area`: the text lies outside the part of the page a viewer shows.
     `clipped`: the page cuts it off. `no_visible_ink`: nothing shows where it is drawn: white on
-    white, transparent, or covered. See *Text the reader cannot see* below.
+    white, dark on dark, transparent, or covered. See *Text the reader cannot see* below.
   - `partly_shown` (boolean): `true` when part of the match shows and the rest does not. The match
     crosses the edge of the part of the page a viewer shows, the page cuts part of it off, or part
     of it is drawn with no visible ink. Only with `invisible: true`.

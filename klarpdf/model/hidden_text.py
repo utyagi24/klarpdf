@@ -54,7 +54,7 @@ HiddenReason = Literal["outside_visible_area", "clipped", "no_visible_ink"]
 OUTSIDE: HiddenReason = "outside_visible_area"
 #: The text is inside that part, but the page cuts it off.
 CLIPPED: HiddenReason = "clipped"
-#: The text is drawn, but nothing shows: white on white, transparent, or covered.
+#: The text is drawn, but nothing shows: white on white, dark on dark, transparent, or covered.
 NO_INK: HiddenReason = "no_visible_ink"
 
 class Hidden(NamedTuple):

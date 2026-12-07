@@ -338,7 +338,7 @@ def test_a_match_partly_drawn_in_white_is_not_said_to_have_never_shown(tmp_path,
     assert reply["invisible_matches"] == 1
     (warning,) = reply["warnings"]
     assert "1 of the redacted occurrence(s) were **partly shown**" in warning
-    assert "Part of each could not be seen: 1 white on white, transparent, or painted over." in warning
+    assert "Part of each could not be seen: 1 white on white, dark on dark, transparent, or painted over." in warning
     assert "**invisible**" not in warning
 
 
@@ -350,7 +350,7 @@ def test_redacting_text_under_a_box_says_it_could_not_be_seen(tmp_path, out):
     assert "Whitecovered" not in _text(out, 0)
     assert reply["invisible_matches"] == 1
     (warning,) = reply["warnings"]
-    assert "Why they could not be seen: 1 white on white, transparent, or painted over." in warning
+    assert "Why they could not be seen: 1 white on white, dark on dark, transparent, or painted over." in warning
 
 
 def test_a_search_hit_beyond_the_whole_page_can_go_to_redact_regions(tmp_path, out):

@@ -734,12 +734,18 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
-- **What to call dark text on a dark ground** (noticed 2026-12-06, while building M201). Since M201,
-  `search` finds it as it finds white text on the white page, with the same reason,
-  `no_visible_ink`. The words for that reason name only the white case: the app's find bar says
-  `not shown: white on white or covered`, and `redact_text`'s warning says "white on white,
-  transparent, or painted over". **Open question:** keep these words, or change them to name dark
-  text on a dark ground too?
+- **What the app calls dark text on a dark ground** (noticed 2026-12-06, while building M201).
+  Since M201, `search` finds it as it finds white text on the white page, with the same reason,
+  `no_visible_ink`. The owner chose to name it in `redact_text`'s warning (2026-12-07), and M201
+  does: "white on white, dark on dark, transparent, or painted over". The app's find bar still says
+  `not shown: white on white or covered`. **Open question:** name it there too?
+
+- **`redact_text`'s warning names one word per page** (the owner's black-box test TC-051, note 1,
+  2026-12-06). When several words removed from a page could not be seen, the warning counts them
+  all, but its "Where" part shows only the first word on each page. `redact_text` for "Underbox",
+  "Darkondark" and "Whiteonwhite" on one page says 3 were invisible, and lists only `page 1:
+  'Underbox'`. It has done so since M95, and no record says why. **Open question:** list every
+  word, or keep the warning short?
 
 - **TC-050's two notes** (noticed 2026-12-06, while building M201). The owner's black-box test
   TC-050 (2026-12-04) retested PR #530 before it merged and found TC-049's N2 and N4 fixed. Its two
