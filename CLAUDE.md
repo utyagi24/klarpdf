@@ -288,6 +288,15 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   they read beyond the words a viewer shows: Poppler 24.02 on WSL reads the whole media box and
   cut-off text, and the `pdftotext` on GitHub's Windows image reads only the visible area. So a
   redaction holds Poppler to the words a viewer shows.
+- **Text boxes are measured on the unturned page, and the page's drawing on the page as
+  displayed** (M201, [#547](https://github.com/utyagi24/klarpdf/issues/547)). `get_text`,
+  `search_for` and every text box read as if `/Rotate` were 0. `page.get_pixmap(clip=…)`, a display
+  list and `fz_run_page` work on the page as displayed. So on a turned page, a text box used as a
+  clip looks at another part of the page: M95's check for white-on-white text called visible text
+  hidden there. Turn the box first: `fitz.Rect(box) * page.rotation_matrix`. `get_bboxlog()`,
+  `get_drawings()` and `get_cdrawings()` give unturned boxes by setting the page's rotation to 0 and
+  back, which changes the open document. The app searches the open document, so M201 runs the
+  drawing log itself (`PageText._log_near`).
 - **mypy cannot see PyMuPDF's `PDF_` constants, so `klarpdf/` reads them from one file.** PyMuPDF
   copies names such as `PDF_ANNOT_HIGHLIGHT` in with a loop when it is imported, so they exist
   when the code runs and are missing from its types. In `klarpdf/`, import them from

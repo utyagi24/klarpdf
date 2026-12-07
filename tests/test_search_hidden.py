@@ -17,7 +17,7 @@ from klarpdf.model.hidden_text import CLIPPED, OUTSIDE, Hidden, all_text
 from klarpdf.model.page_edits import Redaction
 from main_window import MainWindow
 from store.settings import Settings
-from tests.conftest import write_hidden_text_pdf
+from tests.conftest import covered_doc, write_hidden_text_pdf
 from ui.redact_matches_dialog import RedactMatchesDialog
 
 
@@ -168,3 +168,37 @@ def test_a_pending_redaction_outside_the_page_paints_nothing_off_it(win, monkeyp
     black = [item for item in win.view.scene().items()
              if isinstance(item, QGraphicsRectItem) and item.brush().color() == Qt.GlobalColor.black]
     assert all(page.contains(item.sceneBoundingRect().adjusted(1, 1, -1, -1)) for item in black)
+
+
+# ---- text drawn so that nothing shows (M201) -------------------------------------------------
+
+
+@pytest.fixture
+def covered_win(app, tmp_path):
+    """The shapes of the owner's `f11_covered.pdf` and `f14_half_ink.pdf`: see `covered_doc`."""
+    path = str(tmp_path / "covered.pdf")
+    covered_doc().save(path)
+    w = MainWindow(app, path, app.settings)
+    yield w
+    w.undo_stack.setClean()
+    w.close()
+
+
+def test_the_find_bar_says_text_under_a_box_is_not_shown(covered_win, qapp):
+    """#533: the app's find bar gave no "not shown" label for text under a box."""
+    covered_win.find_bar.show_bar()
+    covered_win.find_bar._edit.setText("Whitecovered")
+    qapp.processEvents()
+    assert covered_win.find_bar._label.text() == "1 of 1 · not shown: white on white or covered"
+
+
+def test_the_find_bar_says_a_match_partly_drawn_in_white_is_partly_shown(covered_win, qapp):
+    """#536: the bar said `not shown: white on white or covered` for "Visibleword Whiteword"."""
+    covered_win.find_bar.show_bar()
+    covered_win.find_bar._word_box.setChecked(True)
+    covered_win.find_bar._edit.setText("Visibleword Whiteword")
+    covered_win.find_bar._list_btn.setChecked(True)
+    qapp.processEvents()
+    assert covered_win.find_bar._label.text() == "1 of 1 · partly shown: white on white or covered"
+    (row,) = [covered_win.search_results.item(i) for i in range(covered_win.search_results.count())]
+    assert "nothing shows where part of it is drawn" in row.toolTip()
