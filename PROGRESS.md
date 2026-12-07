@@ -738,8 +738,8 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
-- **Passwords and limits: three things for later** (the owner, 2026-12-06, while deciding M202).
-  M202 keeps room for the first two. **Open question:** whether and when to build each.
+- **Passwords and limits: five things for later** (the owner, 2026-12-06, while deciding M202).
+  M202 keeps room for the first two. **Open question:** whether and when to do each.
   - A box to type an owner password, apart from the opening password: "We should design/implement
     such that in future we are able to allow to let user enter owner password optionally,
     independent of opening password."
@@ -747,6 +747,13 @@ raising a question again.
     chose to provide full granularity of the the limits."
   - A bridge tool to set or remove the opening password and the limits. The owner chose "Not now,
     app only" for M202.
+  - AES-GCM (ISO/TS 32003:2023) for new locks, once PyMuPDF and the common readers support it.
+    It also detects an altered file. PyMuPDF 1.27.2.3 cannot write or read it, and iText's
+    documentation says Acrobat and many other readers cannot open it. M202's new locks are
+    AES-256, revision 6.
+  - Whether a save should replace an old RC4 or AES-128 lock with AES-256. M202 keeps the lock a
+    file arrived with, by the owner's first decision. Replacing it would cost the original owner
+    password.
 - **`get_tables` and `get_heading_candidates` read only the text a page shows** (noticed
   2026-12-04, while building M200). They use PyMuPDF's ordinary reading, so a cut-off word in a
   cell or a heading would read as the page shows it. On page 64 of the Alphabet 10-K in the test
