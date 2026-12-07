@@ -68,7 +68,9 @@ _REASON_SENTENCES: dict[HiddenReason, tuple[str, str]] = {
     CLIPPED: ("The file holds this text, but the page cuts it off.",
               "The file holds this text, but the page cuts part of it off."),
     NO_INK: ("The file holds this text, but nothing shows where it is drawn: white on white, "
-             "transparent, or covered.",) * 2,
+             "transparent, or covered.",
+             "The file holds this text, but nothing shows where part of it is drawn: white on white, "
+             "transparent, or covered."),
 }
 
 

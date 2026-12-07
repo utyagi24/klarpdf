@@ -258,8 +258,8 @@ number — then `redact_text` for the ones that matter. Several values to remove
 as `queries: [...]`, each verified separately: chaining a call per value would leave an
 intermediate file per step, each a partly-redacted copy still holding the values not yet reached. The reply says which engines verified the
 removal, names anything that still matches the query literally, and tells you when a match was
-**invisible** on the page, and why: white on white, outside the part of the page a viewer shows, or
-cut off. Such text is live to copy-paste and absent from every render, so it is where a
+**invisible** on the page, and why: white on white or covered by a box, outside the part of the page
+a viewer shows, or cut off. Such text is live to copy-paste and absent from every render, so it is where a
 machine-generated document hides identifiers. Preview before you delete: with
 `whole_words` off, "Smith" also matches inside "Smithsonian".
 

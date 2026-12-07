@@ -97,6 +97,10 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-05 · M201 · What search and get_info say about text that is covered or hidden · Done
+
+Done: [M201](docs/milestones/M201.md).
+
 ### 2026-12-04 · M200 · Find, read and redact text the page does not show · Done
 
 Done: [M200](docs/milestones/M200.md).
@@ -729,6 +733,27 @@ Questions that still wait for a decision. None of them blocks work. A reproducib
 a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
+
+- **What the app calls dark text on a dark ground** (noticed 2026-12-06, while building M201).
+  Since M201, `search` finds it as it finds white text on the white page, with the same reason,
+  `no_visible_ink`. The owner chose to name it in `redact_text`'s warning (2026-12-07), and M201
+  does: "white on white, dark on dark, transparent, or painted over". The app's find bar still says
+  `not shown: white on white or covered`. **Open question:** name it there too?
+
+- **`redact_text`'s warning names one word per page** (the owner's black-box test TC-051, note 1,
+  2026-12-06). When several words removed from a page could not be seen, the warning counts them
+  all, but its "Where" part shows only the first word on each page. `redact_text` for "Underbox",
+  "Darkondark" and "Whiteonwhite" on one page says 3 were invisible, and lists only `page 1:
+  'Underbox'`. It has done so since M95, and no record says why. **Open question:** list every
+  word, or keep the warning short?
+
+- **TC-050's two notes** (noticed 2026-12-06, while building M201). The owner's black-box test
+  TC-050 (2026-12-04) retested PR #530 before it merged and found TC-049's N2 and N4 fixed. Its two
+  notes are in no issue and no follow-up. Both are marked cosmetic.
+  N1: removing text just beyond an edge of the visible area leaves a thin black strip inside it,
+  and `redact_text`'s warning says such text leaves no mark. N2: at the left and right edges, a
+  letter with no ink inside the visible area is called `clipped`, where `outside_visible_area`
+  would be right. **Open question:** file them as issues, or leave them?
 
 - **`get_tables` and `get_heading_candidates` read only the text a page shows** (noticed
   2026-12-04, while building M200). They use PyMuPDF's ordinary reading, so a cut-off word in a

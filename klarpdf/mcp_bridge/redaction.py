@@ -1393,7 +1393,7 @@ def _partial_word_report(partial: dict[tuple[str, str], _Partial], *, whole_word
 _REASON_WORDS: dict[HiddenReason, str] = {
     OUTSIDE: "outside the part of the page a viewer shows",
     CLIPPED: "cut off on the page",
-    NO_INK: "white on white, transparent, or painted over",
+    NO_INK: "white on white, dark on dark, transparent, or painted over",
 }
 
 

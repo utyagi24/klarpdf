@@ -21,7 +21,7 @@ from klarpdf.model.hidden_text import (
     shown_area,
 )
 from klarpdf.model.page_text import PageText
-from tests.conftest import clipped_doc, cropped_doc
+from tests.conftest import clipped_doc, covered_doc, cropped_doc
 
 
 def _reopened(doc: fitz.Document) -> fitz.Document:
@@ -157,10 +157,110 @@ def test_a_match_partly_inside_a_crop_not_yet_saved_says_so():
         "Shown": [Hidden(OUTSIDE, partly=True)], "alpha": [Hidden(OUTSIDE, partly=False)]}
 
 
-def test_white_on_white_is_never_partly_shown():
+def test_a_wholly_white_match_is_wholly_hidden():
     doc = fitz.open()
     doc.new_page().insert_text((72, 140), "Pale words", fontsize=11, color=(1, 1, 1))
     assert _hidden(_reopened(doc)[0], ["Pale"]) == {"Pale": [Hidden(NO_INK, partly=False)]}
+
+
+# ---- text drawn so that nothing shows, letter by letter (M201) ----------------------------------
+
+_COVERED = ["Shown", "Whitecovered", "Greycovered", "Imagecovered", "Halfwhite",
+            "Visibleword Whiteword", "Onbanner", "Onground", "Onblack"]
+
+
+def _occurrences(page: fitz.Page, terms: list[str]) -> dict[str, list]:
+    """Each term's matches, grouped into occurrences as ``search`` groups them."""
+    matches = PageMatches(page, terms)
+    text = PageText(page, hidden=True)
+    return {term: [matches.hidden(group, text) for group in text.group_matches(boxes, term)]
+            for term, boxes in matches.found}
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+def test_text_under_a_box_or_a_picture_is_not_shown(rotation):
+    """#533: black text under a white box, a grey box or a picture was called shown, because only
+    pale text was ever drawn. A box over half a word leaves the other half showing.
+
+    At every rotation (#547): the text's boxes are measured on the unturned page and the drawing
+    is of the page as displayed, so on a turned page the check looked at another part of it, and
+    called "Onbanner", white on a black box, not shown.
+
+    Dark text on a dark ground is found as white text on the white page is (the owner,
+    2026-12-06): "Onblack" is black on a black box drawn before it. "Onground", black on a white box
+    drawn before it, shows."""
+    assert _occurrences(covered_doc(rotation)[0], _COVERED) == {
+        "Shown": [None],
+        "Whitecovered": [Hidden(NO_INK, partly=False)],
+        "Greycovered": [Hidden(NO_INK, partly=False)],
+        "Imagecovered": [Hidden(NO_INK, partly=False)],
+        "Halfwhite": [Hidden(NO_INK, partly=True)],   # "Half" shows
+        "Visibleword Whiteword": [Hidden(NO_INK, partly=True)],
+        "Onbanner": [None],
+        "Onground": [None],
+        "Onblack": [Hidden(NO_INK, partly=False)],
+    }
+
+
+def test_a_word_part_black_and_part_white_is_partly_shown():
+    """#536 on one box. "Visibleword Whiteword" comes back as two boxes, one a word, and the first
+    version called the match wholly hidden because one box was. A word drawn in two colours is one
+    box, and the box as a whole drew as more than one colour, so it was called shown."""
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "Black", fontsize=12)
+    page.insert_text((72 + fitz.get_text_length("Black", fontsize=12), 100), "white", fontsize=12,
+                     color=(1, 1, 1))
+    page = _reopened(doc)[0]
+    ((_term, boxes),) = PageMatches(page, ["Blackwhite"]).found
+    assert len(boxes) == 1
+    assert _occurrences(page, ["Blackwhite"]) == {"Blackwhite": [Hidden(NO_INK, partly=True)]}
+
+
+def test_plain_text_on_the_page_is_not_drawn(monkeypatch):
+    """Drawing every letter of every match made `search` two to two and a half times slower on
+    large files. Dark text on the bare page, with nothing drawn under or over it, shows, so its page
+    is never drawn."""
+    drawn = []
+    monkeypatch.setattr(fitz.Page, "get_displaylist", lambda self, *a, **k: drawn.append(self) or None)
+    page = covered_doc()[0]
+    assert _occurrences(page, ["Shown"]) == {"Shown": [None]}
+    assert drawn == []
+
+
+def test_a_word_almost_wholly_above_the_page_is_outside_it():
+    """At the top of page 86 of the SpaceX prospectus, "the" has 0.06 pt of ink inside the page, on
+    a white box the size of the page. The ordinary reading keeps it, and its drawing shows nothing
+    but slivers. The reason is the edge, not its ink."""
+    doc = fitz.open()
+    page = doc.new_page()
+    page.draw_rect(page.rect, color=None, fill=(1, 1, 1))
+    page.insert_text((72, 0.06), "the", fontsize=12)
+    page = _reopened(doc)[0]
+    assert page.get_text().split() == ["the"]
+    assert _hidden(page, ["the"]) == {"the": [Hidden(OUTSIDE, partly=True)]}
+
+
+def test_small_print_is_drawn_large_enough_to_see_its_ink():
+    """On a statement in the test corpus, an "e" of 5 pt text covered three pixels at 72 dpi, all
+    one grey, and a page that showed it was said to hide it. Its font's letter boxes hug the ink,
+    as the ink box stands in for here. At 288 dpi the letter's own pixels show its ink and ground."""
+    doc = fitz.open()
+    doc.new_page().insert_text((72.125, 100), "e", fontsize=5)
+    page = _reopened(doc)[0]
+    text = PageText(page, hidden=True)
+    (char,) = text.chars_under((0, 0, 600, 800))
+    assert text._letters_shown([(*text.ink_of(char), char[4])]) == [True]
+
+
+def test_a_letter_with_no_width_is_neither_shown_nor_hidden():
+    """A box with no width holds no pixels. On a page of the test corpus, an "f" like that made a
+    match that showed nothing look partly shown."""
+    page = covered_doc()[0]
+    text = PageText(page, hidden=True)
+    letters = [char for char in text.chars_under(page.search_for("Whitecovered")[0])]
+    x0, y0, _x1, y1, _c = letters[0]
+    assert text._letters_shown([*letters, (x0, y0, x0, y1, "f")]) == [False] * len(letters) + [None]
 
 
 def _below_the_edge() -> fitz.Document:

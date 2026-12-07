@@ -29,7 +29,7 @@ character's ordinary box, which reaches above and below its ink, so text just be
 area was called cut off (TC-049 N2).
 
 A third kind of hidden text is drawn and not cut off, but nothing shows where it is: white on
-white, transparent, or covered (M95, :meth:`~klarpdf.model.page_text.PageText.is_invisible`).
+white, transparent, or covered (M95, M201, :meth:`~klarpdf.model.page_text.PageText.unseen`).
 :meth:`PageMatches.hidden` gives that reason too, so a caller has one place to ask why a match
 cannot be seen. It also says whether part of a match shows.
 """
@@ -44,7 +44,7 @@ import pymupdf as fitz
 from klarpdf.model.page_text import boxes_touch, read_page
 
 if TYPE_CHECKING:  # named in annotations only
-    from klarpdf.model.page_text import PageText
+    from klarpdf.model.page_text import Char, PageText
     from klarpdf.model.tuples import Box
 
 #: Why a match or a line of text cannot be seen. See the module's docstring.
@@ -54,7 +54,7 @@ HiddenReason = Literal["outside_visible_area", "clipped", "no_visible_ink"]
 OUTSIDE: HiddenReason = "outside_visible_area"
 #: The text is inside that part, but the page cuts it off.
 CLIPPED: HiddenReason = "clipped"
-#: The text is drawn, but nothing shows: white on white, transparent, or covered.
+#: The text is drawn, but nothing shows: white on white, dark on dark, transparent, or covered.
 NO_INK: HiddenReason = "no_visible_ink"
 
 class Hidden(NamedTuple):
@@ -63,7 +63,8 @@ class Hidden(NamedTuple):
     #: Why the reader cannot see it, or all of it.
     reason: HiddenReason
     #: Part of the match shows and the rest does not: it crosses the edge of the part of the page a
-    #: viewer shows, or the page cuts part of it off. Never with :data:`NO_INK` (TC-048 N1).
+    #: viewer shows, the page cuts part of it off (TC-048 N1), or part of it is drawn with no visible
+    #: ink (#536).
     partly: bool
 
 
@@ -160,9 +161,20 @@ class PageMatches:
             return Hidden(reason, self._partly_shown(boxes, text, frame))
         if frame is not None and any(text.has_char_outside(box, frame) for box in boxes):
             return Hidden(OUTSIDE, self._partly_shown(boxes, text, frame))
-        if any(text.is_invisible(box) for box in boxes):
-            return Hidden(NO_INK, partly=False)
-        return None
+        unseen: list[Char] = []
+        shown = False
+        for box in boxes:
+            box_unseen, box_shown = text.unseen(box)
+            unseen += box_unseen
+            shown = shown or box_shown
+        if not unseen:
+            return None
+        # A letter the ordinary reading keeps can lie almost wholly beyond the edge of the part
+        # shown: at the top of page 86 of the SpaceX prospectus, an "h" has 0.0009 pt of ink inside
+        # it. Where such a letter shows nothing, the edge is why.
+        area = shown_area(self._page)
+        outside = any(not _within(text.ink_of(char), area) for char in unseen)
+        return Hidden(OUTSIDE if outside else NO_INK, partly=shown)
 
     def _partly_shown(self, boxes: tuple[Box, ...], text: PageText, frame: Box | None) -> bool:
         """Does any character of a hidden match show? (TC-048 N1)
@@ -181,6 +193,11 @@ class PageMatches:
             and (frame is None or boxes_touch(text.ink_of(c), frame))
             for c in chars
         )
+
+
+def _within(box: Box, area: Box) -> bool:
+    """Is all of ``box`` inside ``area``?"""
+    return area[0] <= box[0] and area[1] <= box[1] and box[2] <= area[2] and box[3] <= area[3]
 
 
 def _letters(text: str) -> int:
