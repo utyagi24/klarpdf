@@ -97,6 +97,14 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-06 · M202 · Keep a file's passwords and limits, and set them separately · Not started
+
+Every save and export keeps the original file's passwords and limits, unless the reader asked to
+change them. In the Password Protection window, the opening password and the limits are added,
+changed or removed separately, and limits need no password. The app and the bridge still do not
+obey the limits. Fixes #534, #538, #539, #540, #541, #542, #543, #544 and #545. Design and the
+owner's decisions: [M202](docs/milestones/M202.md).
+
 ### 2026-12-04 · M200 · Find, read and redact text the page does not show · Done
 
 Done: [M200](docs/milestones/M200.md).
@@ -730,6 +738,15 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Passwords and limits: three things for later** (the owner, 2026-12-06, while deciding M202).
+  M202 keeps room for the first two. **Open question:** whether and when to build each.
+  - A box to type an owner password, apart from the opening password: "We should design/implement
+    such that in future we are able to allow to let user enter owner password optionally,
+    independent of opening password."
+  - All eight limits in the Password Protection window, not three groups: "Also in future we may
+    chose to provide full granularity of the the limits."
+  - A bridge tool to set or remove the opening password and the limits. The owner chose "Not now,
+    app only" for M202.
 - **`get_tables` and `get_heading_candidates` read only the text a page shows** (noticed
   2026-12-04, while building M200). They use PyMuPDF's ordinary reading, so a cut-off word in a
   cell or a heading would read as the page shows it. On page 64 of the Alphabet 10-K in the test
