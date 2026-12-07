@@ -26,11 +26,15 @@ if TYPE_CHECKING:  # named in annotations only
 
     from klarpdf.model.page_edits import Mark, PageEdit
     from klarpdf.model.tuples import Box
+    from klarpdf.model.virtual_document import SourceLock
     from main_window import MainWindow
 
     #: One copied page: ``(source_id, source document, source_page_index, rotation_override,
-    #: annotations, crop_override)``, the page and its own edits (see :attr:`PdfApp.page_clipboard`).
-    PageClip = tuple[str, fitz.Document, int, int | None, tuple[PageEdit, ...], Box | None]
+    #: annotations, crop_override, lock)``, the page, its own edits and its file's lock (M202; see
+    #: :attr:`PdfApp.page_clipboard`).
+    PageClip = tuple[
+        str, fitz.Document, int, int | None, tuple[PageEdit, ...], Box | None, SourceLock
+    ]
 
 _HANDOFF_TIMEOUT_MS = 400
 
@@ -130,8 +134,9 @@ class PdfApp(QApplication):
         self._windows: dict[str, MainWindow] = {}
         # Page clipboard for cross-window cut/copy/paste (PLAN.md): each entry is
         # (source_id, source fitz.Document, source_page_index, rotation_override, annotations,
-        # crop_override) — the page plus its per-page edits. Holding the source doc lets the
-        # paste target register it and splice the PageRef losslessly.
+        # crop_override, lock) — the page plus its per-page edits and its file's lock (M202).
+        # Holding the source doc lets the paste target register it and splice the PageRef
+        # losslessly.
         self.page_clipboard: list[PageClip] = []
         # Object clipboard (M59; a **list** since M59.12): the copied free-placed marks (frozen
         # descriptor value objects — TextBox / InkStroke / Line / Shape), pasteable into any window

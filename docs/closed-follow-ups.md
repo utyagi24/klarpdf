@@ -6,6 +6,11 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **Should `merge` take passwords?** — no (owner, 2026-12-07): "on second thoughts I think we
+  should not support password protected files to merge using bridge. User needs to bring files
+  which could open password free." Raised while building M202.1, when `merge`'s advice to make an
+  unlocked copy with `extract_pages` stopped working. Its error now says to remove the password in
+  the app first. The owner's other decisions of the same day are in `docs/milestones/M202.md`.
 - **TC-049 N1: a match partly drawn in white is reported as wholly hidden** — became
   [#536](https://github.com/utyagi24/klarpdf/issues/536) (owner, 2026-12-04).
 - **TC-049 N3: clearing the find box with Whole words or Match case ticked raises an error** —

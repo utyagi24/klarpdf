@@ -208,3 +208,187 @@ def test_a_removed_password_stays_removed(tmp_path):
     with fitz.open(out) as doc:
         assert not doc.needs_pass
         assert doc.page_count == 3
+
+
+# ---- pages from several files (M202, the owner's decisions of 2026-12-07) ----------------------
+
+#: Printing allowed, copying not. And copying allowed, printing not. Together: neither.
+NO_COPY = int(fitz.PDF_PERM_PRINT | fitz.PDF_PERM_ACCESSIBILITY)
+NO_PRINT = int(fitz.PDF_PERM_COPY | fitz.PDF_PERM_ACCESSIBILITY)
+
+
+def _p(flags: int) -> str:
+    """How ``/P`` reads for permission ``flags``: the reserved bits set (ISO 32000-1, Table 22)."""
+    return str(-4096 | 0xC0 | flags)
+
+
+def _plain(tmp_path, name="plain.pdf") -> str:
+    path = str(tmp_path / name)
+    doc = fitz.open()
+    doc.new_page().insert_text((72, 100), "Plain page", fontsize=12)
+    doc.save(path)
+    doc.close()
+    return path
+
+
+def _merge(first, others, out, provider=None):
+    """What the bridge's `merge` and the app's Insert Pages do: pages of `others` after `first`'s."""
+    vdoc = VirtualDocument.from_path(first, password_provider=provider)
+    for other in others:
+        source = vdoc.open_source(other)
+        vdoc.append_pages(vdoc.source_pages(source))
+    PyMuPDFEngine().materialize(vdoc, out)
+    return vdoc
+
+
+def test_a_merge_keeps_the_lock_of_the_file_that_has_every_limit(tmp_path):
+    """The owner: "the limits on merged file should be a superset of the limits on the files being
+    merged." When one file's limits are all of them, its lock is kept, owner password included,
+    wherever the file is in the list."""
+    limited = write_locked_pdf(str(tmp_path / "limited.pdf"), method=AES256, opening=None,
+                               owner="ownerpw")
+    out = str(tmp_path / "out.pdf")
+    _merge(_plain(tmp_path), [limited], out)
+    assert lock_entries(out) == lock_entries(limited)
+    with fitz.open(out) as doc:
+        assert not doc.needs_pass
+        assert doc.authenticate("ownerpw") & 4
+
+
+def test_a_merge_has_every_limit_of_its_files(tmp_path):
+    """One file forbids copying and the other forbids printing: the merged file forbids both. No
+    file's lock has both limits, so the save writes a new one, AES-256 revision 6, that opens
+    without a password. Its owner password is new and random: a lock with new limits needs one."""
+    no_copy = write_locked_pdf(str(tmp_path / "no_copy.pdf"), method=AES256, opening=None,
+                               owner="ownerpw", limits=NO_COPY)
+    no_print = write_locked_pdf(str(tmp_path / "no_print.pdf"), method=RC4, opening=None,
+                                owner="ownerpw", limits=NO_PRINT)
+    out = str(tmp_path / "out.pdf")
+    vdoc = _merge(no_copy, [no_print], out)
+    assert vdoc.permissions == int(_p(fitz.PDF_PERM_ACCESSIBILITY))
+    entries = lock_entries(out)
+    assert entries["P"] == _p(fitz.PDF_PERM_ACCESSIBILITY)
+    assert (entries["V"], entries["R"]) == ("5", "6")
+    with fitz.open(out) as doc:
+        assert not doc.needs_pass
+        assert not doc.permissions & (fitz.PDF_PERM_COPY | fitz.PDF_PERM_PRINT)
+        assert doc.page_count == 6
+
+
+def test_a_merge_of_files_with_no_limits_has_no_lock(tmp_path):
+    out = str(tmp_path / "out.pdf")
+    _merge(_plain(tmp_path), [_plain(tmp_path, "second.pdf")], out)
+    assert lock_entries(out) == {}
+
+
+def test_pages_with_limits_into_a_file_with_a_password(tmp_path):
+    """The file's opening password stays the one the saved file needs, and the added pages' limits
+    are added to it. The owner password is new: a new lock cannot keep the old one (M202.2 can,
+    for an AES-256 file)."""
+    locked = write_locked_pdf(str(tmp_path / "locked.pdf"), method=AES256, opening="openpw",
+                              owner="ownerpw", limits=NO_PRINT)
+    limited = write_locked_pdf(str(tmp_path / "limited.pdf"), method=AES256, opening=None,
+                               owner="other", limits=NO_COPY)
+    out = str(tmp_path / "out.pdf")
+    _merge(locked, [limited], out, provider=_provider("openpw"))
+    assert lock_entries(out)["P"] == _p(fitz.PDF_PERM_ACCESSIBILITY)
+    with fitz.open(out) as doc:
+        assert doc.needs_pass
+        assert doc.authenticate("openpw") & 2
+        assert not doc.permissions & (fitz.PDF_PERM_COPY | fitz.PDF_PERM_PRINT)
+
+
+def test_pages_from_another_window_bring_their_lock(tmp_path):
+    """A page copied from another window is registered with its file's lock (`SourceLock`), so a
+    save keeps its limits and its owner password, as for a file inserted from disk."""
+    limited = write_locked_pdf(str(tmp_path / "limited.pdf"), method=AES256, opening=None,
+                               owner="ownerpw")
+    other = VirtualDocument.from_path(limited)
+    ref = other.ordered[0]
+    vdoc = VirtualDocument.from_path(_plain(tmp_path))
+    vdoc.register_source(ref.source_id, other.sources[ref.source_id],
+                         other.source_lock(ref.source_id))
+    vdoc.insert_pages(1, [ref])
+    out = str(tmp_path / "out.pdf")
+    PyMuPDFEngine().materialize(vdoc, out)
+    assert lock_entries(out) == lock_entries(limited)
+
+
+def test_a_staged_change_of_lock_wins_over_the_added_limits(tmp_path):
+    """The reader's choice in the Password Protection window is what the save writes."""
+    limited = write_locked_pdf(str(tmp_path / "limited.pdf"), method=AES256, opening=None,
+                               owner="ownerpw")
+    vdoc = VirtualDocument.from_path(_plain(tmp_path))
+    vdoc.append_pages(vdoc.source_pages(vdoc.open_source(limited)))
+    assert vdoc.permissions == int(_p(LOCK_LIMITS))
+    vdoc.set_encryption("newpw", -1)
+    assert vdoc.permissions == -1
+    out = str(tmp_path / "out.pdf")
+    PyMuPDFEngine().materialize(vdoc, out)
+    with fitz.open(out) as doc:
+        assert doc.authenticate("newpw")
+        assert doc.permissions & fitz.PDF_PERM_COPY
+
+
+def test_pages_from_a_file_with_a_password_need_a_file_with_one(tmp_path):
+    """The owner, 2026-12-07: "Merging a password protected file into a passwordless file should
+    not be allowed. User need to open the password protected file and merge the passwordless file
+    into it." A password staged in the Password Protection window counts."""
+    from klarpdf.model.virtual_document import SourceLock
+
+    protected = SourceLock(needs_password=True)
+    plain = VirtualDocument.from_path(_plain(tmp_path))
+    refusal = plain.refusal_for_pages_from(protected, "secret.pdf", whole_file=True)
+    assert refusal is not None
+    assert "open “secret.pdf” and add this file's pages to it" in refusal
+    assert plain.refusal_for_pages_from(SourceLock(limits=NO_COPY), "limited.pdf",
+                                        whole_file=True) is None
+    plain.set_encryption("newpw")
+    assert plain.refusal_for_pages_from(protected, "secret.pdf", whole_file=True) is None
+
+    locked = write_locked_pdf(str(tmp_path / "locked.pdf"), method=AES256, opening="openpw",
+                              owner="ownerpw")
+    with_password = VirtualDocument.from_path(locked, password_provider=_provider("openpw"))
+    assert with_password.refusal_for_pages_from(protected, "secret.pdf", whole_file=True) is None
+
+
+def test_single_pages_from_a_file_with_a_password_come_in(tmp_path):
+    """The owner, 2026-12-07: "dragging individual pages from a password protected file into a
+    passwsord free file should still be supported". The saved file opens without a password, as
+    the file they went into does, and has the limits of the file they came from."""
+    protected = write_locked_pdf(str(tmp_path / "protected.pdf"), method=AES256,
+                                 opening="openpw", owner="ownerpw", limits=NO_COPY)
+    source = VirtualDocument.from_path(protected, password_provider=_provider("openpw"))
+    ref = source.ordered[1]
+    lock = source.source_lock(ref.source_id)
+    plain = VirtualDocument.from_path(_plain(tmp_path))
+    assert plain.refusal_for_pages_from(lock, "protected.pdf", whole_file=False) is None
+    plain.register_source(ref.source_id, source.sources[ref.source_id], lock)
+    plain.insert_pages(1, [ref])
+    out = str(tmp_path / "out.pdf")
+    PyMuPDFEngine().materialize(plain, out)
+    with fitz.open(out) as doc:
+        assert not doc.needs_pass, "the saved file needs the other file's password"
+        assert "Uniqueword2" in doc[1].get_text()
+        assert not doc.permissions & fitz.PDF_PERM_COPY
+        assert doc.permissions & fitz.PDF_PERM_PRINT
+        assert not doc.authenticate("ownerpw"), "the other file's owner password came too"
+
+
+def test_new_limits_need_the_opening_password(tmp_path):
+    """Opened with its owner password, a file's opening password is not known, and new limits
+    need a new lock with it. So pages that add limits are refused there; pages that add none are
+    not."""
+    from klarpdf.model.virtual_document import SourceLock
+
+    locked = write_locked_pdf(str(tmp_path / "locked.pdf"), method=RC4, opening="openpw",
+                              owner="ownerpw", limits=NO_PRINT)
+    as_owner = VirtualDocument.from_path(locked, password_provider=_provider("ownerpw"))
+    for whole_file in (True, False):
+        refusal = as_owner.refusal_for_pages_from(SourceLock(limits=NO_COPY), "limited.pdf",
+                                                  whole_file=whole_file)
+        assert refusal is not None and "opened with its owner password" in refusal
+    assert as_owner.refusal_for_pages_from(SourceLock(), "plain.pdf", whole_file=True) is None
+    as_opener = VirtualDocument.from_path(locked, password_provider=_provider("openpw"))
+    assert as_opener.refusal_for_pages_from(SourceLock(limits=NO_COPY), "limited.pdf",
+                                            whole_file=True) is None

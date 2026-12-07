@@ -99,16 +99,43 @@ def test_split_keeps_the_lock_in_every_part(tmp_path, kind):
         _assert_lock_kept(path, part["out"], opening, owner)
 
 
-def test_merge_keeps_the_first_files_lock(tmp_path, a_pdf):
-    """A first file that opens freely but has an owner password and limits gives the output the
-    same, as every other write does (M202)."""
+@pytest.mark.parametrize("limited_first", [True, False], ids=["limited-first", "limited-second"])
+def test_merge_keeps_the_lock_of_the_file_with_every_limit(tmp_path, a_pdf, limited_first):
+    """The owner, 2026-12-07: "the limits on merged file should be a superset of the limits on the
+    files being merged." A file that opens freely but has an owner password and limits gives the
+    output the same, wherever it is in the list."""
     path = write_locked_pdf(str(tmp_path / "locked.pdf"), method=AES256, opening=None,
                             owner="ownerpw")
     out = str(tmp_path / "merged.pdf")
-    payload("merge", paths=[path, a_pdf], out=out)
+    payload("merge", paths=[path, a_pdf] if limited_first else [a_pdf, path], out=out)
     _assert_lock_kept(path, out, None, "ownerpw")
     with fitz.open(out) as doc:
         assert doc.page_count == 6
+
+
+def test_merge_has_every_limit_of_its_files(tmp_path):
+    """One file forbids copying and the other printing: the merged file forbids both, and opens
+    without a password. No file's lock has both, so it is a new lock, AES-256 revision 6."""
+    no_copy = write_locked_pdf(str(tmp_path / "no_copy.pdf"), method=AES256, opening=None,
+                               owner="ownerpw",
+                               limits=int(fitz.PDF_PERM_PRINT | fitz.PDF_PERM_ACCESSIBILITY))
+    no_print = write_locked_pdf(str(tmp_path / "no_print.pdf"), method=RC4, opening=None,
+                                owner="ownerpw",
+                                limits=int(fitz.PDF_PERM_COPY | fitz.PDF_PERM_ACCESSIBILITY))
+    out = str(tmp_path / "merged.pdf")
+    payload("merge", paths=[no_copy, no_print], out=out)
+    entries = lock_entries(out)
+    assert (entries["V"], entries["R"]) == ("5", "6")
+    with fitz.open(out) as doc:
+        assert not doc.needs_pass
+        assert not doc.permissions & (fitz.PDF_PERM_COPY | fitz.PDF_PERM_PRINT)
+        assert doc.page_count == 6
+
+
+def test_merge_of_files_with_no_limits_has_no_lock(tmp_path, a_pdf, b_pdf):
+    out = str(tmp_path / "merged.pdf")
+    payload("merge", paths=[a_pdf, b_pdf], out=out)
+    assert lock_entries(out) == {}
 
 
 @needs_poppler

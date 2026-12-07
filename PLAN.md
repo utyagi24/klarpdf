@@ -143,8 +143,9 @@ unlocked it, so both passwords and the limits come through unchanged. It has no 
 document someone else's lock. So a save that keeps the lock starts from the origin's own file,
 unlocked, and not from the decrypted source in memory: the unchanged page set edits a copy of it,
 and the rebuild grafts into a copy of it with every page removed and the catalog cut back to
-`/Type` and `/Pages`. Only a change the reader asks for in the Password Protection window writes a
-new lock. Before M202 a document that needed a password was re-encrypted from the recorded
+`/Type` and `/Pages`. Pages from other files bring their limits: the saved file has every limit
+any of its files has, and keeps a lock that has them all when one does. Otherwise, and when the
+reader changes the lock in the Password Protection window, the save writes a new lock. Before M202 a document that needed a password was re-encrypted from the recorded
 password, which lost its owner password, and a rebuild or three of the exports wrote no lock at
 all.
 

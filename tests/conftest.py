@@ -334,9 +334,10 @@ LOCK_LIMITS = int(fitz.PDF_PERM_PRINT | fitz.PDF_PERM_ACCESSIBILITY)
 
 
 def write_locked_pdf(
-    path: str, *, method: int, opening: str | None, owner: str, pages: int = 3
+    path: str, *, method: int, opening: str | None, owner: str, pages: int = 3,
+    limits: int = LOCK_LIMITS,
 ) -> str:
-    """A locked PDF with :data:`LOCK_LIMITS` (M202). ``opening=None`` makes one that opens freely.
+    """A locked PDF with ``limits`` (M202). ``opening=None`` makes one that opens freely.
 
     Page ``n`` reads ``Page n Uniqueword<n>`` and carries a note ``Secretnote<n>``, a text field
     ``field<n>`` holding ``Secretvalue<n>``, and a bookmark ``Chapter <n>``, so a test can tell
@@ -354,7 +355,7 @@ def write_locked_pdf(
         widget.field_value = f"Secretvalue{n}"
         page.add_widget(widget)
     doc.set_toc([[1, f"Chapter {n}", n] for n in range(1, pages + 1)])
-    keywords: dict[str, object] = {"encryption": method, "owner_pw": owner, "permissions": LOCK_LIMITS}
+    keywords: dict[str, object] = {"encryption": method, "owner_pw": owner, "permissions": limits}
     if opening is not None:
         keywords["user_pw"] = opening
     doc.save(path, **keywords)

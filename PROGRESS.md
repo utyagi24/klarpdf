@@ -743,14 +743,6 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
-- **Should `merge` take passwords?** (noticed 2026-12-07, while building M202.1). `merge` refuses a
-  file that needs a password, and its error used to say to make an unlocked copy with
-  `extract_pages`. Since M202.1 that copy keeps the lock, and no bridge tool removes a password, so
-  the error now says to remove the password in the app's File ▸ Password Protection… window first.
-  An agent cannot do that alone. `merge` could take a password for each file instead, and its
-  output would keep the first file's lock. **Open question:** add passwords to `merge`, or keep
-  sending the reader to the app?
-
 - **Passwords and limits: five things for later** (the owner, 2026-12-06, while deciding M202).
   M202 keeps room for the first two. **Open question:** whether and when to do each.
   - A box to type an owner password, apart from the opening password: "We should design/implement

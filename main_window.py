@@ -87,7 +87,14 @@ from klarpdf.model.page_edits import (
     translate_mark,
     with_new_ids,
 )
-from klarpdf.model.virtual_document import IMAGE_EXTENSIONS, PageRef, VirtualDocument
+from klarpdf.model.virtual_document import (
+    IMAGE_EXTENSIONS,
+    PageRef,
+    PasswordRequired,
+    SourceLock,
+    VirtualDocument,
+    file_needs_password,
+)
 from klarpdf.util.atomic import atomic_replace
 from klarpdf.util.paths import normalize_path
 from organize.thumbnail_panel import ThumbnailPanel
@@ -1650,11 +1657,17 @@ class MainWindow(QMainWindow):
         src = self._app.window_for_key(source_key) if source_key else None
         if src is None or src is self:
             return
+        rows = [i for i in rows if 0 <= i < src.vdoc.page_count]
+        locks = {src.vdoc.ordered[i].source_id: src.vdoc.source_lock(src.vdoc.ordered[i].source_id)
+                 for i in rows}
+        if not self._takes_pages_locked_with(locks, whole_file=False):
+            return
         refs = []
         for i in rows:
             if 0 <= i < src.vdoc.page_count:
                 ref = src.vdoc.ordered[i]
-                self.vdoc.register_source(ref.source_id, src.vdoc.sources[ref.source_id])
+                self.vdoc.register_source(ref.source_id, src.vdoc.sources[ref.source_id],
+                                          locks[ref.source_id])
                 # Carry the page's unsaved per-page edits with it (annotations, redactions,
                 # rotation, crop) — what's on the page travels to the destination. A carried
                 # redaction is the safe default: otherwise a redacted page could be dragged out and
@@ -2635,7 +2648,7 @@ class MainWindow(QMainWindow):
             # clipboard so a paste into another document keeps what's on the page.
             clipboard.append((ref.source_id, self.vdoc.sources[ref.source_id],
                               ref.source_page_index, ref.rotation_override, ref.annotations,
-                              ref.crop_override))
+                              ref.crop_override, self.vdoc.source_lock(ref.source_id)))
         if clipboard:
             self._app.page_clipboard = clipboard
 
@@ -2651,19 +2664,65 @@ class MainWindow(QMainWindow):
         if not payloads:
             return
         before = self._insertion_index() if before_index is None else before_index
+        if not self._takes_pages_locked_with({clip[0]: clip[6] for clip in payloads},
+                                             whole_file=False):
+            return
         refs = []
-        for source_id, doc, page_index, rotation, annots, crop in payloads:
-            self.vdoc.register_source(source_id, doc)
+        for source_id, doc, page_index, rotation, annots, crop, lock in payloads:
+            self.vdoc.register_source(source_id, doc, lock)
             refs.append(PageRef(source_id, page_index, rotation, annots, crop))
         # A copied page's marks get new IDs; a cut page's keep theirs, as a move should (M112).
         refs = self.vdoc.pages_with_new_ids(refs)
         self.undo_stack.push(InsertCommand(self.vdoc, before, refs, text="Paste pages"))
 
+    def _takes_pages_locked_with(self, locks: dict[str, SourceLock], *, whole_file: bool) -> bool:
+        """Can pages from sources locked with ``locks`` come into this document? Says why not (M202).
+
+        ``whole_file`` for Insert Pages from PDF and a dropped file, and not for pages pasted or
+        dragged from another window. Asked before any of them is added, so a paste or a drag adds
+        all of its pages or none. The rules are the model's:
+        :meth:`VirtualDocument.refusal_for_pages_from`.
+        """
+        for source_id, lock in locks.items():
+            refusal = self.vdoc.refusal_for_pages_from(
+                lock, os.path.basename(source_id), whole_file=whole_file
+            )
+            if refusal is not None:
+                QMessageBox.warning(self, "Add pages", refusal)
+                return False
+        return True
+
+    def _source_for_insert(self, path: str) -> str | None:
+        """Open the PDF at ``path`` for its pages, or ``None`` when they cannot come in (M202).
+
+        A file that needs a password is refused before its password is asked for when this
+        document will open without one. Into a document with a password, its password is asked for
+        as at open, and a cancelled prompt adds nothing. Then its limits are checked
+        (:meth:`_takes_pages_locked_with`). A refused file stays registered and unused, which a
+        save ignores: only sources that give the document a page count.
+        """
+        if file_needs_password(path):
+            if not self._takes_pages_locked_with({path: SourceLock(needs_password=True)},
+                                                 whole_file=True):
+                return None
+            try:
+                source_id = self.vdoc.open_source(path, _ask_pdf_password)
+            except PasswordRequired:
+                return None
+        else:
+            source_id = self.vdoc.open_source(path)
+        if not self._takes_pages_locked_with({path: self.vdoc.source_lock(source_id)},
+                                             whole_file=True):
+            return None
+        return source_id
+
     def _insert_from_file(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Insert Pages from PDF", "", "PDF files (*.pdf)")
         if not path:
             return
-        source_id = self.vdoc.open_source(path)
+        source_id = self._source_for_insert(path)
+        if source_id is None:
+            return
         # The pages bring our marks with them (#493). The file may be a copy of this one, so its
         # marks may arrive with IDs already here (M112).
         refs = self.vdoc.pages_with_new_ids(self.vdoc.source_pages(source_id))
@@ -2721,7 +2780,11 @@ class MainWindow(QMainWindow):
                 if os.path.splitext(path)[1].lower() in IMAGE_EXTENSIONS:
                     source_id = self.vdoc.open_image_source(path)  # raster image → 1-page PDF source
                 else:
-                    source_id = self.vdoc.open_source(path)  # raises on a non-PDF / unreadable file
+                    # Raises on a non-PDF / unreadable file; None for a refused or locked file.
+                    found = self._source_for_insert(path)
+                    if found is None:
+                        continue
+                    source_id = found
             except Exception as exc:  # noqa: BLE001 — report the bad file and go on with the rest
                 QMessageBox.warning(self, "Insert file", f"Could not open {os.path.basename(path)}:\n{exc}")
                 continue
