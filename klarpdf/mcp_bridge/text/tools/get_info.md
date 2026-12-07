@@ -13,6 +13,8 @@ question that changes everything else — a document with no text layer is a sca
 and `extract_text` will come back empty and `render_page` is the only way in.
 
 `has_text_layer` is sampled over the first 20 pages, so `false` means "no text that far in".
+Text a viewer does not show counts: `search` finds it, and `extract_text` lists it in
+`hidden_text`.
 
 `page_sizes` gives the **displayed** dimensions, and each entry carries the page
 `rotation`. Read it before computing a box by hand: `clip` and `redact_regions` take
@@ -48,10 +50,10 @@ they are about to act against one.
 - `permissions` (object of booleans, sometimes): what the file allows, such as `copy`, `modify` and
   `assemble`, each `true` or `false`. They are advisory: nothing but the password enforces them.
   Only when the file opened.
-- `has_text_layer` (boolean, sometimes): `true` when one of the first 20 pages has text. `false`
-  means a scan, or no text that far in. Only when the file opened.
-- `first_page_with_text` (integer or null, sometimes): the first page with text, numbered from 1, or
-  `null` when the first 20 pages have none. Only when the file opened.
+- `has_text_layer` (boolean, sometimes): `true` when one of the first 20 pages has text, whether a
+  viewer shows it or not. `false` means a scan, or no text that far in. Only when the file opened.
+- `first_page_with_text` (integer or null, sometimes): the first page with text, shown or not,
+  numbered from 1, or `null` when the first 20 pages have none. Only when the file opened.
 - `has_outline` (boolean, sometimes): `true` when the document has bookmarks. Only when the file
   opened.
 - `title` (string or null, sometimes): the title in the document's properties, or `null`. Only when

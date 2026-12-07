@@ -27,6 +27,7 @@ that has already been subtly wrong once.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
 from typing import TypeVar
 
@@ -40,12 +41,14 @@ _SNIPPET_WORDS = 4   # context words kept either side of a match in a snippet
 Char = tuple[float, float, float, float, str]
 #: One span's paint, from ``get_text("dict")``: its box, its packed ``0xRRGGBB`` colour, its alpha.
 Span = tuple[Box, int, int]
+#: One entry of the page's drawing log: its place in the drawing order, whether it is text, its box.
+_Drawn = tuple[int, bool, Box]
 
 _T = TypeVar("_T")
 #: One line of an index: its top, its bottom, and its entries.
 _Line = tuple[float, float, list[_T]]
 
-# ---- invisible text (M95) ----------------------------------------------------
+# ---- text that shows no ink (M95, M201) ------------------------------------------
 #
 # White-on-white text is the classic redaction hazard: live to `get_text`, copy-paste and every
 # downstream indexer, and absent from the render a human signs off on. A machine-generated bill
@@ -57,12 +60,28 @@ _Line = tuple[float, float, list[_T]]
 # a flag that fires on every table header of every bill is one a reader learns to ignore, which is
 # worse than no flag on the two that matter.
 #
-# So colour is only a **pre-filter**, and the answer comes from rendering the box and asking whether
-# anything was actually drawn there. Measured on that page: contrast 1 for the two invisible tags,
-# 163-215 for all 19 legible headers. The gap is not close, which is what makes the threshold safe.
-_LIGHT_LUMINANCE = 200    # a span this pale is only legible on a dark ground — worth rendering
-_TRANSPARENT_ALPHA = 8    # …as is one that is barely painted at all
-_INVISIBLE_CONTRAST = 12  # rendered luminance spread below this: nothing was drawn
+# So the answer comes from the page's drawing: where a letter is drawn, does the page show more than
+# one flat colour? Measured on that page: a spread of 1 for the two invisible tags, 163-215 for all
+# 19 legible headers. The gap is not close, which is what makes the threshold safe.
+#
+# M95 judged a match's box as a whole, and drew it only when its text was pale or see-through. Both
+# missed text a reader cannot see (M201). Black text under a white box, a grey box or a picture is
+# not pale, so it was never drawn (#533). And a match half black and half white drew as more than one
+# colour, so it was called shown, or wholly hidden when its two halves had a box each (#536). So each
+# letter of a match is judged by the drawing where it sits.
+#
+# Drawing every letter of every match made `search` two to two and a half times slower on large
+# files. Most letters need no drawing: dark ink on the page, with nothing drawn over it, shows. So a
+# match is drawn only when something could hide it: paint that cannot disturb a white page, or a
+# picture or shape drawn after its text, over it (`PageText._could_hide`).
+_INVISIBLE_CONTRAST = 12  # a spread below this in every colour, where a letter is drawn: nothing shows
+#: How much larger than the page's own size the page is drawn to judge a letter: 288 dpi. At 72 dpi
+#: the "e" of 5 pt text covered three pixels too alike to count as ink, on a page that shows it.
+_INK_ZOOM = 4
+#: The drawing log's names for text. Text drawn over text is not counted as a cover (M201).
+_TEXT_KINDS = frozenset({"fill-text", "stroke-text", "ignore-text"})
+#: The height of each band of the drawing log's index, in points.
+_LOG_BAND = 48.0
 
 
 # ---- reading everything (M200) ------------------------------------------------
@@ -93,9 +112,36 @@ def read_page(page: fitz.Page, flags: int, *, everything: bool = True) -> fitz.T
     return page.get_textpage(clip=_everywhere(), flags=flags & ~_DROPS_HIDDEN)
 
 
-def _luminance(color: int) -> float:
-    """Perceived brightness of a packed ``0xRRGGBB``, 0 (black) to 255 (white)."""
-    return ((color >> 16 & 0xFF) * 299 + (color >> 8 & 0xFF) * 587 + (color & 0xFF) * 114) / 1000
+def _bands(y0: float, y1: float, height: float) -> range:
+    """The bands of :meth:`PageText._log_near`'s index that the heights ``y0`` to ``y1`` meet, on a
+    page ``height`` tall. Only the page's own bands: the letters it judges are on the page, and a
+    shape can have a box with no end."""
+    top = math.floor(min(max(y0, 0.0), height) / _LOG_BAND)
+    return range(top, max(top, math.floor(min(max(y1, 0.0), height) / _LOG_BAND)) + 1)
+
+
+def _varies(samples: bytes, stride: int, x0: int, y0: int, x1: int, y1: int) -> bool:
+    """Does any one colour vary by :data:`_INVISIBLE_CONTRAST` or more across the pixels ``x0`` to
+    ``x1``, ``y0`` to ``y1`` of an RGB drawing with ``stride`` bytes a row? (M201)
+
+    Each colour on its own, so red text on a grey of the same brightness still shows. The middle row
+    first: it crosses most letters' ink, so a letter that shows is usually settled by one row.
+    """
+    low, high = [255, 255, 255], [0, 0, 0]
+    rows = list(range(y0, y1))
+    middle = len(rows) // 2
+    for y in rows[middle:] + rows[:middle]:
+        row = samples[y * stride + x0 * 3:y * stride + x1 * 3]
+        for c in range(3):
+            part = row[c::3]
+            least, most = min(part), max(part)
+            if least < low[c]:
+                low[c] = least
+            if most > high[c]:
+                high[c] = most
+            if high[c] - low[c] >= _INVISIBLE_CONTRAST:
+                return True
+    return False
 
 
 def boxes_touch(a: Box, b: Box) -> bool:
@@ -177,6 +223,9 @@ class PageText:
                        for ws in self._by_key.values()]
         self._chars: list[_Line[Char]] | None = None
         self._spans: list[_Line[Span]] | None = None
+        self._log: dict[int, list[_Drawn]] | None = None
+        self._turn: tuple[float, float, float, float, float, float] | None = None
+        self._under: dict[tuple[float, ...], list[list[Char]]] = {}
         self._drawing: fitz.DisplayList | None = None
         self._inks: dict[tuple[str, tuple[float, ...]], Box] | None = None
 
@@ -300,67 +349,158 @@ class PageText:
         overhang = [ch for cx, ch in centres if (cx > edge if right else cx < edge)]
         return not any(_is_word_char(ch) for ch in overhang)
 
-    def is_invisible(self, box: Box) -> bool:
-        """Is the text under ``box`` present in the file but absent from the page as drawn?
+    def unseen(self, box: Box) -> tuple[list[Char], bool]:
+        """The characters under ``box`` the page does not show, and whether any other character under
+        it shows (M201).
 
         The question a redaction caller cannot otherwise ask. White-on-white text reads back from
         ``get_text`` and from any indexer, and shows up in neither ``render_page`` nor the eye of
         the person approving the redaction — so it is exactly where sensitive values hide, and
         TC-003 found an account number sitting there twice.
 
-        **Rendered, not inferred**, for the reason recorded at :data:`_LIGHT_LUMINANCE`: on the page
-        that prompted this, 19 of 21 white spans were legible headers on dark banners. Colour picks
-        the candidates cheaply; the pixels decide. A box whose rendered clip has essentially no
-        luminance spread had nothing drawn in it.
+        **Drawn, not inferred**, for the reason recorded at :data:`_INVISIBLE_CONTRAST`. A character
+        shows when the page's drawing, where the character is, holds more than one flat colour.
+        Text in the colour of the ground, text with no paint at all, and text under an opaque box or
+        picture drawn over it all draw as one flat colour (#533). Each character is judged alone, so
+        a match that is part black and part white is partly shown (#536).
 
-        Catching more than it was built for, and none of it by accident: text painted in the
-        background colour whatever that colour is, text with zero alpha, and text covered by an
-        opaque image drawn over it all render to the same flat patch. What it does **not** catch is
-        dark text on an equally dark ground — the pre-filter is for pale text, because a page's
-        ground is nearly always the pale one. ``False`` therefore means "not invisible in the way
-        this can see", which is why it reads as a flag and never as a guarantee.
+        Two kinds of hidden text it does **not** catch. Text under a cover that is itself more than
+        one colour, such as a photograph: the cover shows where the letter is. And dark text on a
+        dark ground drawn under it: only text whose own paint could vanish on a white page, or that
+        has something drawn over it, is drawn (:meth:`_could_hide`). So an empty list means "not
+        hidden in the way this can see", which is why it reads as a flag and never as a guarantee.
 
-        Always ``False`` for a words-only :class:`PageText`: there is no page to render.
+        Spaces are left out: they have no ink. A words-only :class:`PageText` has no page to draw,
+        and claims nothing.
         """
-        if self._page is None:
-            return False
-        spans = self._spans_under(box)
-        if not spans:
-            return False
-        if not any(_luminance(color) >= _LIGHT_LUMINANCE or alpha <= _TRANSPARENT_ALPHA
-                   for _bbox, color, alpha in spans):
-            return False        # ordinary ink on an ordinary ground; no render needed
-        return self._rendered_contrast(box) < _INVISIBLE_CONTRAST
+        if self._page is None or not self._could_hide(box):
+            return [], True
+        letters = [char for char in self._chars_under(box) if not char[4].isspace()]
+        verdicts = self._letters_shown(letters)
+        unseen = [char for char, shows in zip(letters, verdicts, strict=True) if shows is False]
+        return unseen, True in verdicts
 
-    def _rendered_contrast(self, box: Box) -> float:
-        """Spread between the lightest and darkest pixel of ``box`` as the page actually draws it.
+    def _could_hide(self, box: Box) -> bool:
+        """Could anything keep a character under ``box`` from showing? (M201)
 
-        Rendered at 72 dpi — the glyphs only have to disturb the ground, not be readable.
+        Its own paint, when it cannot change a white page by :data:`_INVISIBLE_CONTRAST` in some
+        colour: pale, see-through, or not painted at all. Or a picture or a shape drawn after the
+        text, over it: a cover. Anything else is dark paint on the page, with nothing drawn over it,
+        and shows.
 
-        **From the page's drawing, kept** (M200). ``page.get_pixmap`` reads the whole page on every
-        call, clip or not (``CLAUDE.md`` gotchas), and a document with a hidden copy of its text
-        sends every match here: on the 400-page SpaceX prospectus a search for "the" took 91 s
-        against 9 s, nearly all of it reading. From a kept drawing a box costs 0.03 ms instead of
-        2.7 ms, and the pictures are identical: 240 of 240 boxes, at two rotations.
+        Every PDF draws on a white page, so the first rule follows from the drawing's own: it needs
+        no other number. A picture or shape drawn before the text is its ground, and is not counted:
+        the SpaceX prospectus draws a white box the size of the page under every page's text, and
+        counting it made every match on its 320 pages a case to draw.
         """
-        if self._page is None:  # built from words alone: nothing to draw, so nothing to claim
-            return float("inf")
+        floor = _INVISIBLE_CONTRAST * 255
+        if any(alpha * (255 - min(color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF)) < floor
+               for _bbox, color, alpha in self._spans_under(box)):
+            return True
+        return self._covered(box)
+
+    def _covered(self, box: Box) -> bool:
+        """Is a picture or a shape drawn over ``box``, after its text? (M201)
+
+        The drawing log has every piece of text, picture and shape the page draws, in order, with
+        its box. The text under ``box`` is the earliest text the log has there. When the log has no
+        text there, the answer is yes: the drawing decides.
+        """
+        x0, y0, x1, y1 = self._turned(box)   # the log is of the page as displayed
+        near = [(order, is_text) for order, is_text, (a0, b0, a1, b1) in self._log_near(y0, y1)
+                if a0 < x1 and x0 < a1 and b0 < y1 and y0 < b1]
+        texts = [order for order, is_text in near if is_text]
+        if not texts:
+            return True
+        first = min(texts)
+        return any(not is_text and order > first for order, is_text in near)
+
+    def _log_near(self, y0: float, y1: float) -> list[_Drawn]:
+        """The drawing log's entries in the bands that the heights ``y0`` to ``y1`` meet (M201).
+
+        Read on first use, from one run of the page through PyMuPDF's drawing log: the same one
+        ``page.get_bboxlog()`` gives. That method turns the page to no rotation and back to read it,
+        which changes the open document, and the app's find bar searches the open document. Run
+        here, the log is of the page as displayed, which is where :meth:`_covered` looks.
+        """
+        assert self._page is not None
+        height = self._page.rect.height
+        if self._log is None:
+            self._log = {}
+            entries: list[tuple[str, tuple[float, float, float, float]]] = []
+            device = fitz.JM_new_bbox_device(entries, False)
+            fitz.mupdf.fz_run_page(self._page.this, device, fitz.mupdf.FzMatrix(), fitz.mupdf.FzCookie())
+            fitz.mupdf.fz_close_device(device)
+            for order, (kind, (a0, b0, a1, b1)) in enumerate(entries):
+                drawn: _Drawn = (order, kind in _TEXT_KINDS, (a0, b0, a1, b1))
+                for band in _bands(b0, b1, height):
+                    self._log.setdefault(band, []).append(drawn)
+        bands = _bands(y0, y1, height)
+        if len(bands) == 1:
+            return self._log.get(bands[0], [])
+        found: dict[int, _Drawn] = {}
+        for band in bands:
+            for drawn in self._log.get(band, []):
+                found[drawn[0]] = drawn
+        return list(found.values())
+
+    def _turned(self, box: Box | Char, zoom: float = 1.0) -> Box:
+        """``box``, measured on the unturned page, as a box of the page as displayed, ``zoom`` times
+        its size (M201). The page's drawing and its log are of the page as displayed.
+
+        Plain numbers rather than ``fitz.Rect``: a search can ask this a million times, and building
+        PyMuPDF's rects took a third of its time.
+        """
+        assert self._page is not None
+        if self._turn is None:
+            m = self._page.rotation_matrix
+            self._turn = (m.a, m.b, m.c, m.d, m.e, m.f)
+        a, b, c, d, e, f = self._turn
+        x0, y0, x1, y1 = box[:4]
+        # A quarter turn takes a box's corners to corners, so two opposite ones give the new box.
+        px, py, qx, qy = a * x0 + c * y0 + e, b * x0 + d * y0 + f, a * x1 + c * y1 + e, b * x1 + d * y1 + f
+        return (min(px, qx) * zoom, min(py, qy) * zoom, max(px, qx) * zoom, max(py, qy) * zoom)
+
+    def _letters_shown(self, letters: list[Char]) -> list[bool | None]:
+        """Whether the page's drawing holds more than one flat colour where each of ``letters`` is.
+
+        One drawing serves them all: the page at :data:`_INK_ZOOM`, over the smallest box that
+        holds them. Each letter is judged on the pixels wholly inside its own box, so a neighbour's
+        ink at the edge does not count for it, and only on the part inside the page. A letter with
+        no such pixels is ``None``: neither shown nor hidden. On a page of the test corpus, an "f"
+        with a box of no width made a match nothing showed of look partly shown.
+        """
+        assert self._page is not None
+        # The text's boxes are measured on the unturned page, and the drawing is of the page as
+        # displayed. Before M201 the box went in unturned, so on a turned page the check looked
+        # at another part of the page.
+        areas = []
+        for char in letters:
+            x0, y0, x1, y1 = self._turned(char, _INK_ZOOM)
+            areas.append((math.ceil(x0), math.ceil(y0), math.floor(x1), math.floor(y1)))
+        drawn = [area for area in areas if area[0] < area[2] and area[1] < area[3]]
+        if not drawn:
+            return [None] * len(letters)
         try:
             if self._drawing is None:
                 self._drawing = self._page.get_displaylist()
+            # The clip is in the page's units. A quarter of a whole number is exact, so the drawing
+            # covers exactly the pixels asked for, less any part outside the page.
             pixmap = self._drawing.get_pixmap(
-                matrix=fitz.Identity, colorspace=fitz.csRGB, alpha=False, clip=fitz.Rect(*box)
+                matrix=fitz.Matrix(_INK_ZOOM, _INK_ZOOM), colorspace=fitz.csRGB, alpha=False,
+                clip=fitz.Rect(min(a[0] for a in drawn) / _INK_ZOOM, min(a[1] for a in drawn) / _INK_ZOOM,
+                               max(a[2] for a in drawn) / _INK_ZOOM, max(a[3] for a in drawn) / _INK_ZOOM),
             )
-        except Exception:  # noqa: BLE001 — an unrenderable box is not a claim that it is invisible
-            return float("inf")
-        if not pixmap.width or not pixmap.height:
-            return float("inf")
-        samples, stride = pixmap.samples, pixmap.n
-        levels = [
-            (samples[i] * 299 + samples[i + 1] * 587 + samples[i + 2] * 114) / 1000
-            for i in range(0, len(samples) - stride + 1, stride)
-        ]
-        return max(levels) - min(levels) if levels else float("inf")
+        except Exception:  # noqa: BLE001 — a box that cannot be drawn is no claim that nothing shows
+            return [None] * len(letters)
+        samples, stride = pixmap.samples, pixmap.stride
+        left, top, right, bottom = pixmap.x, pixmap.y, pixmap.x + pixmap.width, pixmap.y + pixmap.height
+        shown: list[bool | None] = []
+        for a0, b0, a1, b1 in areas:
+            x0, y0, x1, y1 = max(a0, left), max(b0, top), min(a1, right), min(b1, bottom)
+            shown.append(None if x0 >= x1 or y0 >= y1
+                         else _varies(samples, stride, x0 - left, y0 - top, x1 - left, y1 - top))
+        return shown
 
     def _spans_under(self, box: Box) -> list[Span]:
         """``(bbox, colour, alpha)`` for the spans ``box`` touches. Lazy, and a cheaper extraction
@@ -466,12 +606,21 @@ class PageText:
         The grouping is the whole point: a box tall enough to cover two lines covers the end of one
         and the start of the next, and those are not adjacent text. Flattening them first is what
         made :meth:`text_under` report ``'TYAGI1703'`` for a mailing block (M97 / TC-005).
+
+        Kept for each box (M201). A search asks it twice for every match: to group the match, and
+        to judge whether its letters show. The test is :func:`_centre_inside`, written out, because
+        it runs for every character of every line a box meets.
         """
-        found: list[list[Char]] = []
-        for _ly0, _ly1, chars in self._band(self._char_lines(), box):
-            inside = [c for c in chars if _centre_inside(c, box)]
-            if inside:
-                found.append(inside)
+        key = tuple(box[:4])
+        found = self._under.get(key)
+        if found is None:
+            x0, y0, x1, y1 = key
+            found = []
+            for _ly0, _ly1, chars in self._band(self._char_lines(), box):
+                inside = [c for c in chars if x0 <= (c[0] + c[2]) / 2 <= x1 and y0 <= (c[1] + c[3]) / 2 <= y1]
+                if inside:
+                    found.append(inside)
+            self._under[key] = found
         return found
 
     def _chars_under(self, box: Box) -> list[Char]:

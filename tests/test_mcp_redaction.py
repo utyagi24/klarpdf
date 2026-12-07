@@ -21,7 +21,7 @@ import pytest
 from klarpdf.mcp_bridge import queries, redaction
 from klarpdf.mcp_bridge.redaction import RedactionLeak
 from klarpdf.model.hidden_text import all_text
-from tests.conftest import write_hidden_text_pdf
+from tests.conftest import covered_doc, write_hidden_text_pdf
 
 SECRET = "SECRETDATA"
 PUBLIC = "PUBLICINFO"
@@ -327,6 +327,30 @@ def test_a_partly_shown_match_is_not_said_to_have_never_shown(tmp_path, out):
     (warning,) = [warning for warning in reply["warnings"] if "partly shown" in warning]
     assert "a render shows the change" in warning
     assert "never showed" not in warning
+
+
+def test_a_match_partly_drawn_in_white_is_not_said_to_have_never_shown(tmp_path, out):
+    """#536. "Visibleword" is black and "Whiteword" white. The warning said the match never showed
+    in a render, and "Visibleword" was gone from the page after."""
+    path = str(tmp_path / "covered.pdf")
+    covered_doc().save(path)
+    reply = redaction.redact_text(path, "Visibleword Whiteword", out, whole_words=True)
+    assert reply["invisible_matches"] == 1
+    (warning,) = reply["warnings"]
+    assert "1 of the redacted occurrence(s) were **partly shown**" in warning
+    assert "Part of each could not be seen: 1 white on white, transparent, or painted over." in warning
+    assert "**invisible**" not in warning
+
+
+def test_redacting_text_under_a_box_says_it_could_not_be_seen(tmp_path, out):
+    """#533. The usual shape of a redaction done wrong: a box over text still in the file."""
+    path = str(tmp_path / "covered.pdf")
+    covered_doc().save(path)
+    reply = redaction.redact_text(path, "Whitecovered", out)
+    assert "Whitecovered" not in _text(out, 0)
+    assert reply["invisible_matches"] == 1
+    (warning,) = reply["warnings"]
+    assert "Why they could not be seen: 1 white on white, transparent, or painted over." in warning
 
 
 def test_a_search_hit_beyond_the_whole_page_can_go_to_redact_regions(tmp_path, out):

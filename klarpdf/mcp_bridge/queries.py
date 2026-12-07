@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 import pymupdf as fitz
 
 from klarpdf.model.destinations import content_point, page_index_map, read_destination
-from klarpdf.model.hidden_text import PageMatches, hidden_lines, shown_area
+from klarpdf.model.hidden_text import PageMatches, all_text, hidden_lines, shown_area
 from klarpdf.model.links_remap import internal_link_target
 from klarpdf.model.page_text import PageText
 from klarpdf.model.pymupdf_constants import (
@@ -287,9 +287,16 @@ def _first_page_with_text(vdoc: VirtualDocument) -> int | None:
     Sampled, not exhaustive — see :data:`_TEXT_LAYER_SAMPLE_PAGES`. A ``None`` from a long document
     therefore means "no text in the first 20 pages", which is the honest claim and the one that
     matters: it is the difference between a searchable PDF and a scan that would need OCR.
+
+    **Text a viewer does not show counts** (M201, #535): outside the visible area, or cut off on
+    the page. ``search`` finds it and ``extract_text`` lists it since M200. Before, a file whose only
+    text lay outside the visible area was reported as a scan, so a caller who trusted this would not
+    look, and would render a page that shows nothing. Of the 565 files in the owner's test folder that
+    open without a password, only the copies of TC-048's ``f13_only_hidden.pdf`` get a different
+    answer (2026-12-06).
     """
     for index0 in range(min(vdoc.page_count, _TEXT_LAYER_SAMPLE_PAGES)):
-        if _page_of(vdoc, index0).get_text("text").strip():
+        if all_text(_page_of(vdoc, index0)).strip():
             return index0 + 1
     return None
 
@@ -713,7 +720,7 @@ def search(
     ``invisible_reason`` says why (M200): ``outside_visible_area``, ``clipped`` or
     ``no_visible_ink``. The first two are text PyMuPDF's ordinary reading leaves out and other
     programs read, so ``search`` found neither before M200 (TC-045, #526). See
-    :mod:`klarpdf.model.hidden_text`, and :meth:`~model.page_text.PageText.is_invisible` for what
+    :mod:`klarpdf.model.hidden_text`, and :meth:`~model.page_text.PageText.unseen` for what
     the third can and cannot see. ``partly_shown`` says that part of the match shows (TC-048 N1).
     """
     terms = [query] if whole_words else query.split()

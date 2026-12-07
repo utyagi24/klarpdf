@@ -523,6 +523,42 @@ def clipped_doc() -> fitz.Document:
     return fitz.open("pdf", doc.tobytes())
 
 
+def covered_doc(rotation: int = 0) -> fitz.Document:
+    """A page of text drawn so that a reader sees none or part of it, beside text that shows (M201,
+    #533, #536). The shapes of the owner's TC-048 and TC-049 test files ``f11_covered.pdf`` and
+    ``f14_half_ink.pdf``, and two controls:
+
+    * "Shown words", in black.
+    * "Whitecovered", "Greycovered" and "Imagecovered": black, each under a white box, a grey box
+      or a picture drawn after it. None of them shows.
+    * "Halfwhite": black, with a white box drawn over its second half. "Half" shows.
+    * "Visibleword Whiteword": one black word and one white word on a line. The first shows.
+    * "Onbanner": white, on a black box drawn before it. It shows (#547 on a turned page).
+    * "Onground": black, on a white box drawn before it, as some files draw a white box the size
+      of the page under its text. It shows.
+    """
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((72, 100), "Shown words", fontsize=12)
+    for y, word, fill in ((150, "Whitecovered", (1, 1, 1)), (200, "Greycovered", (0.6, 0.6, 0.6))):
+        page.insert_text((72, y), word, fontsize=12)
+        page.draw_rect(fitz.Rect(70, y - 15, 200, y + 5), color=fill, fill=fill)
+    page.insert_text((72, 250), "Imagecovered", fontsize=12)
+    picture = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 20, 4), False)
+    picture.set_rect(picture.irect, (200, 120, 40))
+    page.insert_image(fitz.Rect(70, 235, 200, 255), pixmap=picture, keep_proportion=False)
+    page.insert_text((72, 300), "Halfwhite", fontsize=12)
+    page.draw_rect(fitz.Rect(97, 285, 140, 305), color=(1, 1, 1), fill=(1, 1, 1))
+    page.insert_text((72, 350), "Visibleword", fontsize=12)
+    page.insert_text((150, 350), "Whiteword", fontsize=12, color=(1, 1, 1))
+    page.draw_rect(fitz.Rect(70, 385, 200, 405), color=(0, 0, 0), fill=(0, 0, 0))
+    page.insert_text((72, 400), "Onbanner", fontsize=12, color=(1, 1, 1))
+    page.draw_rect(fitz.Rect(70, 435, 200, 455), color=(1, 1, 1), fill=(1, 1, 1))
+    page.insert_text((72, 450), "Onground", fontsize=12)
+    doc.xref_set_key(page.xref, "Rotate", str(rotation))
+    return fitz.open("pdf", doc.tobytes())
+
+
 def write_hidden_text_pdf(path: str) -> str:
     """Two pages that hold text they do not show (M200): :func:`cropped_doc`, then
     :func:`clipped_doc`."""

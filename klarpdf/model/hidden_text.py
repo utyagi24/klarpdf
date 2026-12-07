@@ -29,7 +29,7 @@ character's ordinary box, which reaches above and below its ink, so text just be
 area was called cut off (TC-049 N2).
 
 A third kind of hidden text is drawn and not cut off, but nothing shows where it is: white on
-white, transparent, or covered (M95, :meth:`~klarpdf.model.page_text.PageText.is_invisible`).
+white, transparent, or covered (M95, M201, :meth:`~klarpdf.model.page_text.PageText.unseen`).
 :meth:`PageMatches.hidden` gives that reason too, so a caller has one place to ask why a match
 cannot be seen. It also says whether part of a match shows.
 """
@@ -63,7 +63,8 @@ class Hidden(NamedTuple):
     #: Why the reader cannot see it, or all of it.
     reason: HiddenReason
     #: Part of the match shows and the rest does not: it crosses the edge of the part of the page a
-    #: viewer shows, or the page cuts part of it off. Never with :data:`NO_INK` (TC-048 N1).
+    #: viewer shows, the page cuts part of it off (TC-048 N1), or part of it is drawn with no visible
+    #: ink (#536).
     partly: bool
 
 
@@ -160,9 +161,12 @@ class PageMatches:
             return Hidden(reason, self._partly_shown(boxes, text, frame))
         if frame is not None and any(text.has_char_outside(box, frame) for box in boxes):
             return Hidden(OUTSIDE, self._partly_shown(boxes, text, frame))
-        if any(text.is_invisible(box) for box in boxes):
-            return Hidden(NO_INK, partly=False)
-        return None
+        unseen, shown = False, False
+        for box in boxes:
+            box_unseen, box_shown = text.unseen(box)
+            unseen = unseen or bool(box_unseen)
+            shown = shown or box_shown
+        return Hidden(NO_INK, partly=shown) if unseen else None
 
     def _partly_shown(self, boxes: tuple[Box, ...], text: PageText, frame: Box | None) -> bool:
         """Does any character of a hidden match show? (TC-048 N1)

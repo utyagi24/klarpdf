@@ -17,7 +17,7 @@ import pytest
 
 from klarpdf.mcp_bridge import queries
 from klarpdf.model.virtual_document import PasswordRequired
-from tests.conftest import A_TEXT, write_hidden_text_pdf
+from tests.conftest import A_TEXT, covered_doc, cropped_doc, write_hidden_text_pdf
 
 
 @pytest.fixture
@@ -275,6 +275,36 @@ def test_white_on_white_says_why(tmp_path):
     doc.close()
     (hit,) = queries.search(path, "Pale")
     assert (hit["invisible"], hit["invisible_reason"]) == (True, "no_visible_ink")
+
+
+def test_text_under_a_box_or_a_picture_is_not_shown(tmp_path):
+    """#533 and #536, the shapes of the owner's `f11_covered.pdf` and `f14_half_ink.pdf`. A box
+    over text that stays in the file is the usual shape of a redaction done wrong."""
+    path = str(tmp_path / "covered.pdf")
+    covered_doc().save(path)
+    found = {hit["snippet"]: (hit["invisible"], hit["invisible_reason"], hit["partly_shown"])
+             for word in ("Shown", "Whitecovered", "Greycovered", "Imagecovered", "Halfwhite", "Onground")
+             for hit in queries.search(path, word)}
+    assert found == {
+        "Shown words": (False, None, False),
+        "Whitecovered": (True, "no_visible_ink", False),
+        "Greycovered": (True, "no_visible_ink", False),
+        "Imagecovered": (True, "no_visible_ink", False),
+        "Halfwhite": (True, "no_visible_ink", True),   # "Half" shows
+        "Onground": (False, None, False),
+    }
+    (hit,) = queries.search(path, "Visibleword Whiteword", whole_words=True)
+    assert (hit["invisible"], hit["invisible_reason"], hit["partly_shown"]) == (True, "no_visible_ink", True)
+
+
+def test_info_counts_text_a_viewer_does_not_show(tmp_path):
+    """#535. A file whose only text lies outside the part of the page a viewer shows was reported
+    with no text layer, as a scan. `search` finds the text and `extract_text` lists it."""
+    path = str(tmp_path / "only_hidden.pdf")
+    cropped_doc("[400 0 612 100]").save(path)   # none of the page's four lines is inside
+    assert queries.extract_text(path)["pages"][0]["text"].strip() == ""
+    info = queries.document_info(path)
+    assert (info["has_text_layer"], info["first_page_with_text"]) == (True, 1)
 
 
 def test_extract_text_keeps_hidden_text_apart(hidden_pdf):
