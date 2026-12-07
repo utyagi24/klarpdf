@@ -283,7 +283,8 @@ def test_text_under_a_box_or_a_picture_is_not_shown(tmp_path):
     path = str(tmp_path / "covered.pdf")
     covered_doc().save(path)
     found = {hit["snippet"]: (hit["invisible"], hit["invisible_reason"], hit["partly_shown"])
-             for word in ("Shown", "Whitecovered", "Greycovered", "Imagecovered", "Halfwhite", "Onground")
+             for word in ("Shown", "Whitecovered", "Greycovered", "Imagecovered", "Halfwhite", "Onground",
+                          "Onblack")
              for hit in queries.search(path, word)}
     assert found == {
         "Shown words": (False, None, False),
@@ -292,6 +293,7 @@ def test_text_under_a_box_or_a_picture_is_not_shown(tmp_path):
         "Imagecovered": (True, "no_visible_ink", False),
         "Halfwhite": (True, "no_visible_ink", True),   # "Half" shows
         "Onground": (False, None, False),
+        "Onblack": (True, "no_visible_ink", False),   # dark on dark, as white on white (2026-12-06)
     }
     (hit,) = queries.search(path, "Visibleword Whiteword", whole_words=True)
     assert (hit["invisible"], hit["invisible_reason"], hit["partly_shown"]) == (True, "no_visible_ink", True)

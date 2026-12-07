@@ -734,16 +734,12 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
-- **Catch dark text on a dark ground?** (noticed 2026-12-06, while building M201). Since M201,
-  `search` judges each letter of a match by what the page draws where it is. It draws a match only
-  when its paint could vanish on a white page, or when a picture or shape is drawn over it. So it
-  does not catch dark text on a dark ground drawn under it: black text on the black part of a
-  photo, on page 163 of the SpaceX prospectus in the test corpus, is called shown. Catching it means
-  drawing every match that has anything drawn under it. That file draws a white box the size of
-  the page under each page's text, so every match on its 320 pages would be drawn. Measured: its
-  `search` for "the" would take 5.2 s instead of 3.8 s (3.2 s before M201), and three other large
-  files about the same as with M201 (`docs/milestones/M201.md`). **Open question:** is catching it
-  worth that time?
+- **What to call dark text on a dark ground** (noticed 2026-12-06, while building M201). Since M201,
+  `search` finds it as it finds white text on the white page, with the same reason,
+  `no_visible_ink`. The words for that reason name only the white case: the app's find bar says
+  `not shown: white on white or covered`, and `redact_text`'s warning says "white on white,
+  transparent, or painted over". **Open question:** keep these words, or change them to name dark
+  text on a dark ground too?
 
 - **TC-050's two notes** (noticed 2026-12-06, while building M201). The owner's black-box test
   TC-050 (2026-12-04) retested PR #530 before it merged and found TC-049's N2 and N4 fixed. Its two

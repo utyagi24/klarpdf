@@ -44,7 +44,7 @@ import pymupdf as fitz
 from klarpdf.model.page_text import boxes_touch, read_page
 
 if TYPE_CHECKING:  # named in annotations only
-    from klarpdf.model.page_text import PageText
+    from klarpdf.model.page_text import Char, PageText
     from klarpdf.model.tuples import Box
 
 #: Why a match or a line of text cannot be seen. See the module's docstring.
@@ -161,12 +161,20 @@ class PageMatches:
             return Hidden(reason, self._partly_shown(boxes, text, frame))
         if frame is not None and any(text.has_char_outside(box, frame) for box in boxes):
             return Hidden(OUTSIDE, self._partly_shown(boxes, text, frame))
-        unseen, shown = False, False
+        unseen: list[Char] = []
+        shown = False
         for box in boxes:
             box_unseen, box_shown = text.unseen(box)
-            unseen = unseen or bool(box_unseen)
+            unseen += box_unseen
             shown = shown or box_shown
-        return Hidden(NO_INK, partly=shown) if unseen else None
+        if not unseen:
+            return None
+        # A letter the ordinary reading keeps can lie almost wholly beyond the edge of the part
+        # shown: at the top of page 86 of the SpaceX prospectus, an "h" has 0.0009 pt of ink inside
+        # it. Where such a letter shows nothing, the edge is why.
+        area = shown_area(self._page)
+        outside = any(not _within(text.ink_of(char), area) for char in unseen)
+        return Hidden(OUTSIDE if outside else NO_INK, partly=shown)
 
     def _partly_shown(self, boxes: tuple[Box, ...], text: PageText, frame: Box | None) -> bool:
         """Does any character of a hidden match show? (TC-048 N1)
@@ -185,6 +193,11 @@ class PageMatches:
             and (frame is None or boxes_touch(text.ink_of(c), frame))
             for c in chars
         )
+
+
+def _within(box: Box, area: Box) -> bool:
+    """Is all of ``box`` inside ``area``?"""
+    return area[0] <= box[0] and area[1] <= box[1] and box[2] <= area[2] and box[3] <= area[3]
 
 
 def _letters(text: str) -> int:

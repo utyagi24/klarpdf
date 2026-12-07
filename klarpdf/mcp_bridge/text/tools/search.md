@@ -92,10 +92,10 @@ another PDF library. So `search` finds it, and says why it cannot be seen:
   its words is the usual case: the page shows `sh equivalents` and the file holds
   `Cash equivalents`. A search for `Cash` there has `partly_shown: true`, because `sh` shows.
 - `no_visible_ink`: the text is drawn, but nothing shows where it is: white on white, transparent,
-  or under a box or picture drawn over it. Each letter is judged by what the page draws where it
-  is, so a match part black and part white, or half under a box, has `partly_shown: true`. Two
-  kinds it cannot see: text under a cover of more than one colour, such as a photograph, where the
-  cover shows; and dark text on a dark ground drawn under it.
+  under a box or picture drawn over it, or dark on a dark ground. Each letter is judged by what the
+  page draws where it is, so a match part black and part white, or half under a box, has
+  `partly_shown: true`. It cannot see text under a cover of more than one colour, such as a
+  photograph: the cover shows where the text is.
 
 `extract_text` keeps the first two apart from a page's `text`, in `hidden_text`.
 

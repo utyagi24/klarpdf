@@ -536,6 +536,8 @@ def covered_doc(rotation: int = 0) -> fitz.Document:
     * "Onbanner": white, on a black box drawn before it. It shows (#547 on a turned page).
     * "Onground": black, on a white box drawn before it, as some files draw a white box the size
       of the page under its text. It shows.
+    * "Onblack": black, on a black box drawn before it. None of it shows: dark on dark is found as
+      white on white is (the owner, 2026-12-06).
     """
     doc = fitz.open()
     page = doc.new_page(width=612, height=792)
@@ -555,6 +557,8 @@ def covered_doc(rotation: int = 0) -> fitz.Document:
     page.insert_text((72, 400), "Onbanner", fontsize=12, color=(1, 1, 1))
     page.draw_rect(fitz.Rect(70, 435, 200, 455), color=(1, 1, 1), fill=(1, 1, 1))
     page.insert_text((72, 450), "Onground", fontsize=12)
+    page.draw_rect(fitz.Rect(70, 485, 200, 505), color=(0, 0, 0), fill=(0, 0, 0))
+    page.insert_text((72, 500), "Onblack", fontsize=12)
     doc.xref_set_key(page.xref, "Rotate", str(rotation))
     return fitz.open("pdf", doc.tobytes())
 

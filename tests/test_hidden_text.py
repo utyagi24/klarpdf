@@ -166,7 +166,7 @@ def test_a_wholly_white_match_is_wholly_hidden():
 # ---- text drawn so that nothing shows, letter by letter (M201) ----------------------------------
 
 _COVERED = ["Shown", "Whitecovered", "Greycovered", "Imagecovered", "Halfwhite",
-            "Visibleword Whiteword", "Onbanner", "Onground"]
+            "Visibleword Whiteword", "Onbanner", "Onground", "Onblack"]
 
 
 def _occurrences(page: fitz.Page, terms: list[str]) -> dict[str, list]:
@@ -184,8 +184,11 @@ def test_text_under_a_box_or_a_picture_is_not_shown(rotation):
 
     At every rotation (#547): the text's boxes are measured on the unturned page and the drawing
     is of the page as displayed, so on a turned page the check looked at another part of it, and
-    called "Onbanner", white on a black box, not shown. A box drawn under the text is its ground,
-    not a cover: "Onground" shows."""
+    called "Onbanner", white on a black box, not shown.
+
+    Dark text on a dark ground is found as white text on the white page is (the owner,
+    2026-12-06): "Onblack" is black on a black box drawn before it. "Onground", black on a white box
+    drawn before it, shows."""
     assert _occurrences(covered_doc(rotation)[0], _COVERED) == {
         "Shown": [None],
         "Whitecovered": [Hidden(NO_INK, partly=False)],
@@ -195,6 +198,7 @@ def test_text_under_a_box_or_a_picture_is_not_shown(rotation):
         "Visibleword Whiteword": [Hidden(NO_INK, partly=True)],
         "Onbanner": [None],
         "Onground": [None],
+        "Onblack": [Hidden(NO_INK, partly=False)],
     }
 
 
@@ -215,12 +219,26 @@ def test_a_word_part_black_and_part_white_is_partly_shown():
 
 def test_plain_text_on_the_page_is_not_drawn(monkeypatch):
     """Drawing every letter of every match made `search` two to two and a half times slower on
-    large files. Dark text with nothing drawn over it shows, so its page is never drawn."""
+    large files. Dark text on the bare page, with nothing drawn under or over it, shows, so its page
+    is never drawn."""
     drawn = []
     monkeypatch.setattr(fitz.Page, "get_displaylist", lambda self, *a, **k: drawn.append(self) or None)
     page = covered_doc()[0]
-    assert _occurrences(page, ["Shown", "Onground"]) == {"Shown": [None], "Onground": [None]}
+    assert _occurrences(page, ["Shown"]) == {"Shown": [None]}
     assert drawn == []
+
+
+def test_a_word_almost_wholly_above_the_page_is_outside_it():
+    """At the top of page 86 of the SpaceX prospectus, "the" has 0.06 pt of ink inside the page, on
+    a white box the size of the page. The ordinary reading keeps it, and its drawing shows nothing
+    but slivers. The reason is the edge, not its ink."""
+    doc = fitz.open()
+    page = doc.new_page()
+    page.draw_rect(page.rect, color=None, fill=(1, 1, 1))
+    page.insert_text((72, 0.06), "the", fontsize=12)
+    page = _reopened(doc)[0]
+    assert page.get_text().split() == ["the"]
+    assert _hidden(page, ["the"]) == {"the": [Hidden(OUTSIDE, partly=True)]}
 
 
 def test_small_print_is_drawn_large_enough_to_see_its_ink():

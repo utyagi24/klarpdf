@@ -41,8 +41,6 @@ _SNIPPET_WORDS = 4   # context words kept either side of a match in a snippet
 Char = tuple[float, float, float, float, str]
 #: One span's paint, from ``get_text("dict")``: its box, its packed ``0xRRGGBB`` colour, its alpha.
 Span = tuple[Box, int, int]
-#: One entry of the page's drawing log: its place in the drawing order, whether it is text, its box.
-_Drawn = tuple[int, bool, Box]
 
 _T = TypeVar("_T")
 #: One line of an index: its top, its bottom, and its entries.
@@ -71,14 +69,15 @@ _Line = tuple[float, float, list[_T]]
 # letter of a match is judged by the drawing where it sits.
 #
 # Drawing every letter of every match made `search` two to two and a half times slower on large
-# files. Most letters need no drawing: dark ink on the page, with nothing drawn over it, shows. So a
-# match is drawn only when something could hide it: paint that cannot disturb a white page, or a
-# picture or shape drawn after its text, over it (`PageText._could_hide`).
+# files. Most letters need no drawing: ink that stands out from white, on the bare page, shows. So a
+# match is drawn only when its paint could vanish against what is under it: against the bare page
+# when its paint is close to white, or against a picture or shape under or over it, whose colour
+# only the drawing knows (`PageText._could_hide`).
 _INVISIBLE_CONTRAST = 12  # a spread below this in every colour, where a letter is drawn: nothing shows
 #: How much larger than the page's own size the page is drawn to judge a letter: 288 dpi. At 72 dpi
 #: the "e" of 5 pt text covered three pixels too alike to count as ink, on a page that shows it.
 _INK_ZOOM = 4
-#: The drawing log's names for text. Text drawn over text is not counted as a cover (M201).
+#: The drawing log's names for text. Text drawn under or over text is not counted (M201).
 _TEXT_KINDS = frozenset({"fill-text", "stroke-text", "ignore-text"})
 #: The height of each band of the drawing log's index, in points.
 _LOG_BAND = 48.0
@@ -223,7 +222,7 @@ class PageText:
                        for ws in self._by_key.values()]
         self._chars: list[_Line[Char]] | None = None
         self._spans: list[_Line[Span]] | None = None
-        self._log: dict[int, list[_Drawn]] | None = None
+        self._log: dict[int, list[Box]] | None = None
         self._turn: tuple[float, float, float, float, float, float] | None = None
         self._under: dict[tuple[float, ...], list[list[Char]]] = {}
         self._drawing: fitz.DisplayList | None = None
@@ -364,11 +363,10 @@ class PageText:
         picture drawn over it all draw as one flat colour (#533). Each character is judged alone, so
         a match that is part black and part white is partly shown (#536).
 
-        Two kinds of hidden text it does **not** catch. Text under a cover that is itself more than
-        one colour, such as a photograph: the cover shows where the letter is. And dark text on a
-        dark ground drawn under it: only text whose own paint could vanish on a white page, or that
-        has something drawn over it, is drawn (:meth:`_could_hide`). So an empty list means "not
-        hidden in the way this can see", which is why it reads as a flag and never as a guarantee.
+        What it does **not** catch is text under a cover that is itself more than one colour, such
+        as a photograph: the cover shows where the letter is. So an empty list means "not hidden in
+        the way this can see", which is why it reads as a flag and never as a guarantee. Only a
+        match whose paint could vanish against what is under it is drawn (:meth:`_could_hide`).
 
         Spaces are left out: they have no ink. A words-only :class:`PageText` has no page to draw,
         and claims nothing.
@@ -381,47 +379,33 @@ class PageText:
         return unseen, True in verdicts
 
     def _could_hide(self, box: Box) -> bool:
-        """Could anything keep a character under ``box`` from showing? (M201)
+        """Could the paint of a character under ``box`` vanish against what is under it? (M201)
 
-        Its own paint, when it cannot change a white page by :data:`_INVISIBLE_CONTRAST` in some
-        colour: pale, see-through, or not painted at all. Or a picture or a shape drawn after the
-        text, over it: a cover. Anything else is dark paint on the page, with nothing drawn over it,
-        and shows.
+        What is under a letter is the page, white, or a picture or a shape drawn there. So a letter
+        is drawn when its paint could not change white by :data:`_INVISIBLE_CONTRAST` in some
+        colour: pale, see-through, or not painted at all. And it is drawn when a picture or a shape
+        lies under it or over it: only the drawing knows that colour. White text on the page and
+        dark text on a dark box are found the same way (the owner, 2026-12-06). Anything else is
+        paint that stands out from white, on the bare page, and shows.
 
         Every PDF draws on a white page, so the first rule follows from the drawing's own: it needs
-        no other number. A picture or shape drawn before the text is its ground, and is not counted:
-        the SpaceX prospectus draws a white box the size of the page under every page's text, and
-        counting it made every match on its 320 pages a case to draw.
+        no other number.
         """
         floor = _INVISIBLE_CONTRAST * 255
         if any(alpha * (255 - min(color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF)) < floor
                for _bbox, color, alpha in self._spans_under(box)):
             return True
-        return self._covered(box)
-
-    def _covered(self, box: Box) -> bool:
-        """Is a picture or a shape drawn over ``box``, after its text? (M201)
-
-        The drawing log has every piece of text, picture and shape the page draws, in order, with
-        its box. The text under ``box`` is the earliest text the log has there. When the log has no
-        text there, the answer is yes: the drawing decides.
-        """
         x0, y0, x1, y1 = self._turned(box)   # the log is of the page as displayed
-        near = [(order, is_text) for order, is_text, (a0, b0, a1, b1) in self._log_near(y0, y1)
-                if a0 < x1 and x0 < a1 and b0 < y1 and y0 < b1]
-        texts = [order for order, is_text in near if is_text]
-        if not texts:
-            return True
-        first = min(texts)
-        return any(not is_text and order > first for order, is_text in near)
+        return any(a0 < x1 and x0 < a1 and b0 < y1 and y0 < b1 for a0, b0, a1, b1 in self._log_near(y0, y1))
 
-    def _log_near(self, y0: float, y1: float) -> list[_Drawn]:
-        """The drawing log's entries in the bands that the heights ``y0`` to ``y1`` meet (M201).
+    def _log_near(self, y0: float, y1: float) -> list[Box]:
+        """The boxes of the pictures and shapes the page draws, in the bands that the heights ``y0``
+        to ``y1`` meet (M201). Text is left out.
 
         Read on first use, from one run of the page through PyMuPDF's drawing log: the same one
         ``page.get_bboxlog()`` gives. That method turns the page to no rotation and back to read it,
         which changes the open document, and the app's find bar searches the open document. Run
-        here, the log is of the page as displayed, which is where :meth:`_covered` looks.
+        here, the log is of the page as displayed, which is where :meth:`_could_hide` looks.
         """
         assert self._page is not None
         height = self._page.rect.height
@@ -431,18 +415,14 @@ class PageText:
             device = fitz.JM_new_bbox_device(entries, False)
             fitz.mupdf.fz_run_page(self._page.this, device, fitz.mupdf.FzMatrix(), fitz.mupdf.FzCookie())
             fitz.mupdf.fz_close_device(device)
-            for order, (kind, (a0, b0, a1, b1)) in enumerate(entries):
-                drawn: _Drawn = (order, kind in _TEXT_KINDS, (a0, b0, a1, b1))
-                for band in _bands(b0, b1, height):
-                    self._log.setdefault(band, []).append(drawn)
+            for kind, (a0, b0, a1, b1) in entries:
+                if kind not in _TEXT_KINDS:
+                    for band in _bands(b0, b1, height):
+                        self._log.setdefault(band, []).append((a0, b0, a1, b1))
         bands = _bands(y0, y1, height)
         if len(bands) == 1:
             return self._log.get(bands[0], [])
-        found: dict[int, _Drawn] = {}
-        for band in bands:
-            for drawn in self._log.get(band, []):
-                found[drawn[0]] = drawn
-        return list(found.values())
+        return [drawn for band in bands for drawn in self._log.get(band, [])]
 
     def _turned(self, box: Box | Char, zoom: float = 1.0) -> Box:
         """``box``, measured on the unturned page, as a box of the page as displayed, ``zoom`` times
