@@ -121,27 +121,46 @@ def _poppler_text(path: str, page1: int, password: str | None = None) -> str | N
     """Page ``page1`` (1-based) as Poppler sees it, or ``None`` if Poppler is not installed.
 
     Scoped to the single page with ``-f``/``-l``: the same string surviving on a *different*,
-    deliberately unredacted page must not mask a real leak on this one. ``-upw`` is passed for an
-    encrypted document — without it Poppler cannot read the file, and a check that silently cannot
-    run is worse than no check.
+    deliberately unredacted page must not mask a real leak on this one. The password is passed for
+    a file that needs one — without it Poppler cannot read the file, and a check that silently
+    cannot run is worse than no check. See :func:`_poppler_password` for how.
     """
     if shutil.which(_PDFTOTEXT) is None:
         return None
-    command = [_PDFTOTEXT, "-f", str(page1), "-l", str(page1)]
-    if password:
-        command += ["-upw", password]
+    command = [_PDFTOTEXT, "-f", str(page1), "-l", str(page1), *_poppler_password(path, password)]
     result = subprocess.run(
         [*command, path, "-"], capture_output=True, text=True, check=True
     )
     return result.stdout
 
 
+def _poppler_password(path: str, password: str | None) -> list[str]:
+    """The ``pdftotext`` arguments that unlock ``path`` with ``password``, or none (M202, #538).
+
+    Poppler takes each password under its own name: ``-upw`` for the opening password and ``-opw``
+    for the owner password. A password under the wrong name, or any password for a file that opens
+    without one, stops ``pdftotext`` with *Incorrect password*. Every tool here accepts either
+    password, so this asks PyMuPDF which one it was: ``authenticate`` answers 2 for the opening
+    password, 4 for the owner password and 6 for one password that is both.
+    """
+    if not password:
+        return []
+    doc = fitz.open(path)
+    try:
+        if not doc.needs_pass:
+            return []
+        unlocked = doc.authenticate(password)
+    finally:
+        doc.close()
+    return ["-opw", password] if unlocked & 4 else ["-upw", password]
+
+
 def _open_verified(path: str, password: str | None) -> fitz.Document:
     """Open a written output for reading back, authenticating if we re-encrypted it.
 
-    A redacted copy of an encrypted document is **still encrypted** (M54 carries the password
-    through), so verification has to unlock it — otherwise the check cannot read the file at all,
-    which is the one outcome that must never be mistaken for "nothing found".
+    A redacted copy of an encrypted document is **still encrypted** (M202 keeps the lock it had),
+    so verification has to unlock it — otherwise the check cannot read the file at all, which is
+    the one outcome that must never be mistaken for "nothing found".
     """
     doc = fitz.open(path)
     if doc.needs_pass:

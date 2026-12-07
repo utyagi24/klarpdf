@@ -192,25 +192,17 @@ def _apply_crop(page: fitz.Page, rect: Box) -> None:
 
 
 def _encryption_args(vdoc: VirtualDocument) -> SaveKeywords:
-    """The ``Document.save`` keywords that carry the document's encryption (M54); ``{}`` when it
-    saves unencrypted.
+    """The ``Document.save`` keywords for a **new** lock, the one the reader staged in the Password
+    Protection window (M54); ``{}`` when it saves unencrypted.
 
-    AES-256 only — the one real-cryptography tier. With no restriction flags the owner password
-    equals the user password (one password, one secret). With flags set, the owner password is a
-    fresh random secret held nowhere: PDF permissions bind only readers authenticated as *user*,
-    so a shared owner/user password would authenticate every reader as owner and silently void
-    the flags. Losing that owner secret costs nothing — we re-encrypt from the decrypted
-    in-memory sources on every save, never by re-authenticating as owner.
+    Asked only when the reader changed the lock: otherwise the save keeps the lock the file has
+    (:func:`_lock_keywords`, M202).
 
-    **Two kinds of encrypted document, and M54 only covered one.** A document that *needs* a
-    password to open is decrypted at open and its password recorded, which is the branch below. A
-    document that opens freely but restricts what you may do with it — an owner password only, the
-    common shape for a published form — was never decrypted and has no password to record, so this
-    returned ``{}`` and the save produced a file with no encryption and every permission granted.
-    Nobody was told (TC-002, 2026-08-13). That case is now carried by keeping the encryption the
-    output copy already has, which only the unchanged-page-set route can do — see
-    :func:`_keep_encryption`. A rebuild genuinely cannot: it is a new document, and reproducing the
-    original's encryption would need the owner password, which we do not have and must not need.
+    AES-256 only, revision 6 (``Standard V5 R6 256-bit AES``), the method of PDF 2.0. With no
+    restriction flags the owner password equals the user password (one password, one secret).
+    With flags set, the owner password is a fresh random secret held nowhere: PDF permissions bind
+    only readers authenticated as *user*, so a shared owner/user password would authenticate every
+    reader as owner and silently void the flags.
     """
     if vdoc.password is None:
         return {}
@@ -228,22 +220,51 @@ def _encryption_args(vdoc: VirtualDocument) -> SaveKeywords:
     }
 
 
-def _keep_encryption(vdoc: VirtualDocument) -> SaveKeywords:
-    """``{"encryption": PDF_ENCRYPT_KEEP}`` when the output should retain the encryption it has.
+def _lock_keywords(vdoc: VirtualDocument) -> SaveKeywords:
+    """The ``Document.save`` keywords for the lock: the file's own, or the one the reader staged.
 
-    Only meaningful on the unchanged-page-set route, where the output *is* a copy of the origin and
-    therefore still carries its encryption dictionary. It applies exactly when the origin was
-    encrypted but never decrypted — i.e. it opened without a password. A document the user opened
-    with a password, or whose password they have since removed, was decrypted at open and no longer
-    reports encryption here, so a removed password stays removed.
-
-    What is kept is the key, and the key of an RC4 or AES-128 file is bound to its ``/ID``. When
-    the file has none, MuPDF writes a new one and the output opens for nobody; ``open_source`` pins
-    the identifier the key was made from before any copy is taken (M161).
+    ``{"encryption": PDF_ENCRYPT_KEEP}`` when the save keeps the origin's lock
+    (:meth:`~model.virtual_document.VirtualDocument.keeps_origin_lock`, M202). The document being
+    saved was then built inside a copy of the origin's own file (:meth:`PyMuPDFEngine._build_output`),
+    so ``KEEP`` writes it with the same passwords and limits. Otherwise the new lock from
+    :func:`_encryption_args`, or ``{}`` for a file with no lock.
     """
-    if vdoc.password is None and vdoc.origin_carries_encryption():
+    if vdoc.keeps_origin_lock():
         return {"encryption": PDF_ENCRYPT_KEEP}
-    return {}
+    return _encryption_args(vdoc)
+
+
+def _empty_locked_origin(vdoc: VirtualDocument) -> fitz.Document:
+    """A copy of the origin's file with no pages and a bare catalog, still in its lock (M202).
+
+    The start of a save that changes the page set and keeps the lock, in place of
+    ``fitz.open()``. Everything after it is the graft it always was. MuPDF can write a document
+    back with the lock it was opened with (``PDF_ENCRYPT_KEEP``), and has no way to give a new
+    document someone else's lock. So the new document is built inside the old one, emptied.
+
+    The catalog is cut back to what a new document has, ``/Type`` and ``/Pages``, and the trailer
+    loses ``/Info``, so the output holds what a graft into ``fitz.open()`` holds and nothing of the
+    old file but its lock. The old outline, form, names, structure tree and metadata would
+    otherwise keep the removed pages' objects alive: measured, a deleted page's form value stayed
+    in the file while the old ``/AcroForm`` did. The graft's cleanup (:data:`GARBAGE_GRAFT`) then
+    drops every object nothing refers to. Measured on AES-256, AES-128 and RC4 files: a removed
+    page's text, note, form value and bookmark title are in no object of the output, and both
+    passwords and the limits are unchanged.
+    """
+    from klarpdf.model.pdf_keys import delete_key
+
+    doc = vdoc.locked_origin_copy()
+    try:
+        doc.delete_pages(0, doc.page_count - 1)
+        catalog = doc.pdf_catalog()
+        for key in doc.xref_get_keys(catalog):
+            if key not in ("Type", "Pages"):
+                delete_key(doc, catalog, key)
+        delete_key(doc, -1, "Info")
+    except Exception:
+        doc.close()
+        raise
+    return doc
 
 
 def _contiguous_runs(ordered: Iterable[PageRef]) -> list[tuple[str, int, int]]:
@@ -313,8 +334,16 @@ class PyMuPDFEngine:
         writes 2,231 B more than the same content unencrypted, so a baseline measured without it
         understates the starting size exactly the way the missing ``use_objstms`` did.
         """
-        keep = _keep_encryption(vdoc) if vdoc.page_set_unchanged() else {}
-        return {**self.save_options(vdoc), **(_encryption_args(vdoc) or keep)}
+        return {**self.save_options(vdoc), **self.lock_keywords(vdoc)}
+
+    def lock_keywords(self, vdoc: VirtualDocument) -> SaveKeywords:
+        """The ``Document.save`` keywords for the lock alone (M202).
+
+        Public for the exports that write with their own option set, Flattened PDF and Reduced
+        Size, so they keep the lock a Save keeps (#539, #540). Use it only on a document built by
+        :meth:`render_output`, which builds inside the origin's lock when the save keeps it.
+        """
+        return _lock_keywords(vdoc)
 
     def appends(self, vdoc: VirtualDocument) -> bool:
         """Can this save be written by **appending** to the file the document was opened from?
@@ -333,12 +362,11 @@ class PyMuPDFEngine:
         * :meth:`~model.virtual_document.VirtualDocument.origin_needed_repair` — MuPDF will not
           append to a file whose cross-reference table it had to rebuild.
 
-        Plus the encryption question, asked as *"would this save write different encryption?"*
-        rather than as a fact about the document: ``_encryption_args`` is non-empty exactly when
-        the save must (re-)encrypt from a password the model holds, and MuPDF refuses an
-        incremental write that changes encryption. An owner-password document is unaffected — it
-        keeps the encryption its own bytes carry, which is what :func:`_keep_encryption` already
-        asks a plain save to do and what ``PDF_ENCRYPT_KEEP`` does here.
+        The encryption needs no condition of its own. MuPDF refuses an incremental write that
+        changes encryption, and a staged change of lock already makes ``edits_are_additive``
+        answer False. An owner-password document keeps the encryption its own bytes carry, which
+        is what ``PDF_ENCRYPT_KEEP`` does here and what every save that keeps the lock does
+        (:func:`_lock_keywords`, M202).
 
         **Nothing falls back.** Every one of these is decidable before the write, and the four ways
         MuPDF can refuse an incremental save — collection, an encryption change, a stream-opened
@@ -352,7 +380,6 @@ class PyMuPDFEngine:
             vdoc.edits_are_additive()
             and vdoc.origin_bytes() is not None
             and not vdoc.origin_needed_repair()
-            and not _encryption_args(vdoc)
         )
 
     def save_size(self, vdoc: VirtualDocument, built: fitz.Document) -> int:
@@ -382,9 +409,9 @@ class PyMuPDFEngine:
     def materialize(self, vdoc: VirtualDocument, out_path: str) -> None:
         """Write ``vdoc``'s current state to ``out_path``.
 
-        ``_encryption_args`` wins when the user has set a password; otherwise an unchanged page set
-        keeps whatever encryption its copy of the origin already carries. A rebuild has nothing to
-        keep, so it saves as it always did.
+        The lock is the origin's own, unless the reader changed it (:func:`_lock_keywords`, M202).
+        Every route keeps it: the copy of the origin and the rebuild are both made inside the
+        origin's file, and the append writes onto it.
 
         The write keywords come from :meth:`save_keywords` — see :func:`write_options` for what
         they are and :data:`GARBAGE_COPY` / :data:`GARBAGE_GRAFT` for why the cleanup level is
@@ -497,6 +524,12 @@ class PyMuPDFEngine:
         This costs output size: nothing is being thrown away any more. The same form saved 379
         objects rather than 97, and the 97-object version was smaller than its own input precisely
         because of what was missing from it.
+
+        **The lock is kept on both routes** (M202). It is the one thing at the document level the
+        graft can keep: when the save keeps the origin's lock, the copy is
+        :meth:`~model.virtual_document.VirtualDocument.locked_origin_copy` and the graft is built
+        inside an emptied copy of the same file (:func:`_empty_locked_origin`), then both are
+        written with ``PDF_ENCRYPT_KEEP``.
         """
         if vdoc.page_set_unchanged():
             return self._edit_origin_copy(vdoc)
@@ -521,7 +554,9 @@ class PyMuPDFEngine:
         origin = vdoc.origin_source_id
         if origin is None:  # `page_set_unchanged` answers False then, so this route is not taken
             raise ValueError("a save that edits a copy of the origin needs an origin")
-        out = vdoc.fresh_source(origin)
+        # The origin's own file when the save keeps its lock (M202): the source in memory is
+        # decrypted when the file needed a password, and could only be written with a new lock.
+        out = vdoc.locked_origin_copy() if vdoc.keeps_origin_lock() else vdoc.fresh_source(origin)
         try:
             self._apply_page_edits(out, vdoc)
             if vdoc.outline_override is not None:
@@ -658,8 +693,12 @@ class PyMuPDFEngine:
         apply_form_values(out, vdoc.form_values)
 
     def _graft_output(self, vdoc: VirtualDocument) -> fitz.Document:
-        """The structural route: assemble a new document out of the ordered pages."""
-        out = fitz.open()
+        """The structural route: assemble a new document out of the ordered pages.
+
+        Inside an emptied copy of the origin's file when the save keeps its lock (M202, #534,
+        #541, #542), and in ``fitz.open()`` otherwise.
+        """
+        out = _empty_locked_origin(vdoc) if vdoc.keeps_origin_lock() else fitz.open()
         # Fresh per-source copies: reusing a live source across insert_pdf calls (or across save
         # attempts) drops its widgets after the first graft, which would strip form fields from the
         # output. One fresh copy per source, reused across that source's runs, with final= freeing

@@ -32,9 +32,12 @@ import pymupdf as fitz
 def delete_key(doc: fitz.Document, xref: int, key: str) -> None:
     """Remove ``key`` from the dictionary at ``xref``. A key that is not there is no error.
 
+    ``xref`` -1 is the trailer, as it is for ``Document.xref_get_key`` (M202).
+
     The change is made to the object the document holds, so every way of saving writes it: a full
     save, an incremental one and ``tobytes``.
     """
     mupdf = fitz.mupdf
     pdf = mupdf.pdf_document_from_fz_document(doc.this)
-    mupdf.pdf_dict_dels(mupdf.pdf_load_object(pdf, xref), key)
+    target = mupdf.pdf_trailer(pdf) if xref == -1 else mupdf.pdf_load_object(pdf, xref)
+    mupdf.pdf_dict_dels(target, key)

@@ -328,6 +328,62 @@ def write_idless_pdf(path: str, texts: list[str], encryption: int | None = None)
     return path
 
 
+#: The limits :func:`write_locked_pdf` writes: printing and screen readers allowed, copying and
+#: changes not. ``/P`` reads -3388.
+LOCK_LIMITS = int(fitz.PDF_PERM_PRINT | fitz.PDF_PERM_ACCESSIBILITY)
+
+
+def write_locked_pdf(
+    path: str, *, method: int, opening: str | None, owner: str, pages: int = 3
+) -> str:
+    """A locked PDF with :data:`LOCK_LIMITS` (M202). ``opening=None`` makes one that opens freely.
+
+    Page ``n`` reads ``Page n Uniqueword<n>`` and carries a note ``Secretnote<n>``, a text field
+    ``field<n>`` holding ``Secretvalue<n>``, and a bookmark ``Chapter <n>``, so a test can tell
+    which pages, and which of their objects, a copy holds.
+    """
+    doc = fitz.open()
+    for n in range(1, pages + 1):
+        page = doc.new_page()
+        page.insert_text((72, 100), f"Page {n} Uniqueword{n}", fontsize=12)
+        page.add_text_annot((72, 300), f"Secretnote{n}")
+        widget = fitz.Widget()
+        widget.field_name = f"field{n}"
+        widget.field_type = fitz.PDF_WIDGET_TYPE_TEXT
+        widget.rect = fitz.Rect(72, 400, 300, 420)
+        widget.field_value = f"Secretvalue{n}"
+        page.add_widget(widget)
+    doc.set_toc([[1, f"Chapter {n}", n] for n in range(1, pages + 1)])
+    keywords: dict[str, object] = {"encryption": method, "owner_pw": owner, "permissions": LOCK_LIMITS}
+    if opening is not None:
+        keywords["user_pw"] = opening
+    doc.save(path, **keywords)
+    doc.close()
+    return path
+
+
+def lock_entries(path: str) -> dict[str, str]:
+    """The entries of ``path``'s encryption dictionary that hold its lock (M202).
+
+    ``O`` and ``U`` check the two passwords, ``OE`` and ``UE`` hold the key under each of them
+    (AES-256 only), ``P`` and ``Perms`` hold the limits, and ``V``, ``R`` and ``Length`` name the
+    method. Two files with the same entries open with the same passwords and the same limits. An
+    RC4 or AES-128 key is also made from the first element of ``/ID``, so that is returned too.
+    ``{}`` for a file with no lock.
+    """
+    with fitz.open(path) as doc:
+        if doc.xref_get_key(-1, "Encrypt")[0] == "null":
+            return {}
+        entries = {
+            key: doc.xref_get_key(-1, f"Encrypt/{key}")[1]
+            for key in ("O", "U", "OE", "UE", "P", "Perms", "V", "R", "Length")
+        }
+        trailer_id = doc.xref_get_key(-1, "ID")[1]
+        first = re.match(r"\[\s*(<[^>]*>|\((?:\\.|[^\\)])*\))", trailer_id)
+        entries["ID0"] = first.group(1) if first else trailer_id
+        return entries
+
+
 #: The one line of text :func:`write_gapped_xref_pdf` draws.
 GAPPED_XREF_TEXT = "Minimum to open - $25.00"
 

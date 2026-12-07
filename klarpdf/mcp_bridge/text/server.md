@@ -66,15 +66,16 @@ The write tools never touch the document you give them. Each one takes an explic
 writes a new file, and refuses if `out` is the input or an existing file (pass `overwrite: true` if
 replacing one is intended).
 
-What survives a write depends on whether the **page set** changed. A tool that leaves every page in
-place — `fill_form`, `flatten`, `set_outline`, the redactions — edits a copy of the original, so
-everything the document holds comes through, including its accessibility structure tree and its
-encryption. A tool
-that moves pages — `reorder`, `delete_pages`, `extract_pages`, `split`, `merge` — builds a new
-document: the text layer, annotations and form fields come with the pages and the bookmarks and
-internal links are re-pointed, but the structure tree, `/Perms`, the `/Names` tree and encryption do
-not survive the move. Say so if that matters for the file in hand — a tagged form reordered is no
-longer tagged.
+Every write keeps the file's passwords and limits, whichever password opened it.
+
+What else survives a write depends on whether the **page set** changed. A tool that leaves every
+page in place — `fill_form`, `flatten`, `set_outline`, the redactions — edits a copy of the
+original, so everything the document holds comes through, including its accessibility structure
+tree. A tool that moves pages — `reorder`, `delete_pages`, `extract_pages`, `split`, `merge` —
+builds a new document: the text layer, annotations and form fields come with the pages and the
+bookmarks and internal links are re-pointed, but the structure tree, `/Perms` and the `/Names` tree
+do not survive the move. Say so if that matters for the file in hand — a tagged form reordered is
+no longer tagged.
 
 `redact_text` and `redact_regions` DELETE content and verify the result before reporting success.
 Preview with `search` first and show the user what matched.

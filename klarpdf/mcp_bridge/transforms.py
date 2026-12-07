@@ -11,7 +11,9 @@ That shared engine is also what bounds the word **lossless** here, and the bound
 because the tool docs used to overstate it (TC-002 ISSUE 2). Content — text layer, annotations,
 form fields, bookmarks, internal links — always survives. Everything a PDF keeps at the *document*
 level, the structure tree included, survives only when the page set is unchanged, because moving
-pages means grafting a new document and pages do not carry it. PLAN.md §Key design idea, M93.
+pages means grafting a new document and pages do not carry it. PLAN.md §Key design idea, M93. The
+lock is the exception: every write keeps the file's passwords and limits, whichever password opened
+it, because the new document is built inside the old file (M202).
 
 **The safety model (PLAN.md §Safety model — agent-driven means untrusted caller):**
 
@@ -252,7 +254,8 @@ def split(
 
     Each part keeps the content of its pages: text layer, form fields, annotations, and the
     bookmarks whose targets landed in that part. A split is a page-set change, so the parts do not
-    inherit the document-level structure of the original — see this module's docstring.
+    inherit the document-level structure of the original — see this module's docstring. Each part
+    keeps the original's lock (M202, #542).
     """
     from klarpdf.util.page_range import parse_page_range
 
@@ -325,7 +328,8 @@ def extract_pages(
     Runs `model/export.py:export_selected_pages` (M51 — the app's Export ▸ Selected Pages as PDF),
     so it is the same object-level extract the GUI does: text layer, form fields and annotations
     carried, rotation/crop applied, and the origin bookmarks **and internal links remapped to the
-    extracted page numbers** rather than left dangling.
+    extracted page numbers** rather than left dangling. The extract keeps the original's lock
+    (M202, #542).
     """
     from klarpdf.model.export import export_selected_pages
 
@@ -351,20 +355,26 @@ def _locked_for_merge(locked: list[str]) -> ValueError:
     The server's own message for a locked file says to call again with `password`, and `merge`
     has none. So this one names what the caller can do instead. It names every locked file, so
     the caller does not learn of the second only after unlocking the first (TC-045, N5).
+
+    Until M202 it said to make an unlocked copy with `extract_pages`. Since M202 that copy keeps
+    the file's lock (#542), and no bridge tool removes a password (the owner, 2026-12-06), so it
+    names the app's Password Protection window.
     """
     names = list(dict.fromkeys(locked))   # a file listed twice is named once
+    how = (
+        "In KlarPDF's app, open it, choose File ▸ Password Protection…, remove the password, and "
+        "save a copy under a new name."
+    )
     if len(names) == 1:
         return ValueError(
-            f"{names[0]} needs a password to open, and merge takes no password. Make an unlocked "
-            "copy first: `extract_pages` with that file's `password` and all of its pages writes "
-            "one. Merge the copy, and delete it afterwards, because it is not protected. Nothing "
-            "was written."
+            f"{names[0]} needs a password to open, and merge takes no password. Make a copy "
+            f"without the password first. {how} Merge the copy, and delete it afterwards, "
+            "because it is not protected. Nothing was written."
         )
     return ValueError(
         f"{', '.join(names[:-1])} and {names[-1]} need a password to open, and merge takes no "
-        "password. Make an unlocked copy of each first: `extract_pages` with that file's "
-        "`password` and all of its pages writes one. Merge the copies, and delete them afterwards, "
-        "because they are not protected. Nothing was written."
+        f"password. Make a copy of each without its password first. {how} Merge the copies, and "
+        "delete them afterwards, because they are not protected. Nothing was written."
     )
 
 
@@ -374,6 +384,10 @@ def merge(paths: list[str], out: str, *, overwrite: bool = False) -> MergeReply:
     Lossless in the way that matters on a merge: colliding AcroForm field names are **renamed rather
     than dropped**, so two documents that both have a field called `name` come out with two working
     fields — the shared engine's dedup, not a re-implementation.
+
+    The output keeps the first file's lock, if it has one (M202): a first file that opens freely
+    but has an owner password and limits gives the output the same. The other files' locks are
+    not carried, as their outlines are not.
     """
     if len(paths) < 2:
         raise ValueError("merge needs at least two documents")

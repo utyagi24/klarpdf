@@ -97,13 +97,14 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
-### 2026-12-06 · M202 · Keep a file's passwords and limits, and set them separately · Not started
+### 2026-12-06 · M202 · Keep a file's passwords and limits, and set them separately · In progress
 
 Every save and export keeps the original file's passwords and limits, unless the reader asked to
 change them. In the Password Protection window, the opening password and the limits are added,
 changed or removed separately, and limits need no password. The app and the bridge still do not
 obey the limits. Fixes #534, #538, #539, #540, #541, #542, #543, #544 and #545. Design and the
-owner's decisions: [M202](docs/milestones/M202.md).
+owner's decisions: [M202](docs/milestones/M202.md). Built in two parts: M202.1 keeps the lock on
+every save and export, and M202.2 changes the Password Protection window.
 
 ### 2026-12-05 · M201 · What search and get_info say about text that is covered or hidden · Done
 
@@ -741,6 +742,14 @@ Questions that still wait for a decision. None of them blocks work. A reproducib
 a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
+
+- **Should `merge` take passwords?** (noticed 2026-12-07, while building M202.1). `merge` refuses a
+  file that needs a password, and its error used to say to make an unlocked copy with
+  `extract_pages`. Since M202.1 that copy keeps the lock, and no bridge tool removes a password, so
+  the error now says to remove the password in the app's File ▸ Password Protection… window first.
+  An agent cannot do that alone. `merge` could take a password for each file instead, and its
+  output would keep the first file's lock. **Open question:** add passwords to `merge`, or keep
+  sending the reader to the app?
 
 - **Passwords and limits: five things for later** (the owner, 2026-12-06, while deciding M202).
   M202 keeps room for the first two. **Open question:** whether and when to do each.
