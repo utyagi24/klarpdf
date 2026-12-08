@@ -11,7 +11,8 @@ that both have a field called `name` leaves you with two working fields.
 
 `merge` takes no password. A file that needs one to open is refused, and the error says how
 to make a copy without the password to merge instead. The output keeps the first file's owner
-password and limits, if it has them. The other files' limits are not kept.
+password and limits, if it has them. The other files' limits are not kept, and the reply's
+`warnings` names each file whose limits were dropped.
 
 # Parameters
 
@@ -28,3 +29,6 @@ password and limits, if it has them. The other files' limits are not kept.
 - `bytes` (integer): the size of the new PDF, in bytes.
 - `sources` (array of strings): the full paths of the input PDFs, in order.
 - `source_unchanged` (boolean): always `true`: no input file was changed.
+- `warnings` (array of strings, sometimes): there when a file after the first limits printing,
+  copying or changes in a way the first file does not. The merged file keeps only the first file's
+  limits. Relay them to the user.

@@ -109,6 +109,24 @@ def test_merge_ignores_the_other_files_locks(tmp_path, a_pdf):
     assert lock_entries(out) == {}
 
 
+def test_merge_warns_when_a_later_files_limits_are_not_kept(tmp_path, a_pdf):
+    """The owner, 2026-12-07: merge, and warn. A later file that opens freely but limits copying
+    and changes loses those limits in the merged file, and the reply names it and them."""
+    limited = write_locked_pdf(str(tmp_path / "limited.pdf"), method=AES256, opening=None,
+                               owner="ownerpw")
+    out = str(tmp_path / "merged.pdf")
+    reply = payload("merge", paths=[a_pdf, limited, limited], out=out)
+    assert len(reply["warnings"]) == 1, "a file named twice is warned about once"
+    warning = reply["warnings"][0]
+    assert warning.startswith(f"{limited} does not allow modify, copy, annotate, fill_forms, ")
+    assert "print," not in warning and "accessibility" not in warning
+
+    # The first file has the same limits, or a later file has none: nothing is dropped.
+    same = write_locked_pdf(str(tmp_path / "same.pdf"), method=RC4, opening=None, owner="other")
+    out2 = str(tmp_path / "merged2.pdf")
+    assert "warnings" not in payload("merge", paths=[limited, a_pdf, same], out=out2)
+
+
 def test_merge_keeps_the_first_files_lock_over_the_others(tmp_path):
     first = write_locked_pdf(str(tmp_path / "first.pdf"), method=AES256, opening=None,
                              owner="ownerpw")

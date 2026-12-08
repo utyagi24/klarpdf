@@ -706,6 +706,21 @@ class VirtualDocument:
         pin_file_id(doc)
         return doc
 
+    def source_needs_password(self, source_id: str) -> bool:
+        """Did ``source_id``'s file need a password to open? (M202)
+
+        Asked when its pages go into another document: a save keeps that document's lock, so they
+        lose the password if it opens without one, and the app says so.
+        """
+        return source_id in self._source_passwords
+
+    def source_limits(self, source_id: str) -> int:
+        """``source_id``'s permission flags as read when it was opened (-1 = none) (M202).
+
+        A file opened with its owner password reads as having none (#544, #550).
+        """
+        return self._source_restrictions.get(source_id, -1)
+
     def source_encryption(self, source_id: str) -> str | None:
         """The encryption the source **file** carries, e.g. ``'Standard V4 R4 128-bit AES'``.
 

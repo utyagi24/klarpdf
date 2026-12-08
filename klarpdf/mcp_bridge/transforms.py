@@ -379,6 +379,32 @@ def _locked_for_merge(locked: list[str]) -> ValueError:
     )
 
 
+def _limits_not_kept(vdoc: VirtualDocument, first: str, later: dict[str, str]) -> list[str]:
+    """A warning for each file after the first whose limits the merged file does not keep (M202).
+
+    The merged file keeps the first file's lock, so a later file's limits that the first does not
+    have are dropped. Such a file opens without a password and has an owner password: a file that
+    needs a password is refused. The owner asked for the warning (2026-12-07). The limits are named
+    as ``get_info`` names its ``permissions``.
+    """
+    from klarpdf.mcp_bridge.queries import PERMISSION_BITS
+
+    origin = vdoc.origin_source_id
+    first_limits = -1 if origin is None else vdoc.source_limits(origin)
+    warnings: list[str] = []
+    for source_id, path in later.items():
+        limits = vdoc.source_limits(source_id)
+        dropped = [name for name, bit in PERMISSION_BITS.items()
+                   if first_limits & bit and not limits & bit]
+        if dropped:
+            warnings.append(
+                f"{path} does not allow {', '.join(dropped)}. The merged file has the limits of "
+                f"the first file, {first}, which allows them, so these limits are not kept. Tell "
+                "the user before the merged file is shared."
+            )
+    return warnings
+
+
 def merge(paths: list[str], out: str, *, overwrite: bool = False) -> MergeReply:
     """Concatenate ``paths`` into one PDF, in the order given.
 
@@ -399,6 +425,7 @@ def merge(paths: list[str], out: str, *, overwrite: bool = False) -> MergeReply:
     # A locked first file leaves the next one to start the document; the call is refused anyway.
     vdoc: VirtualDocument | None = None
     locked: list[str] = []
+    later: dict[str, str] = {}      # source id -> path, for every file after the first
     try:
         for source in paths:
             try:
@@ -409,6 +436,8 @@ def merge(paths: list[str], out: str, *, overwrite: bool = False) -> MergeReply:
             except PasswordRequired:
                 locked.append(source)
                 continue
+            if source_id != vdoc.origin_source_id:
+                later.setdefault(source_id, source)
             # The pages bring our marks with them (#493). The same file twice, or a copy of one,
             # brings marks whose IDs are already in the output; those get new ones, so an ID names
             # one mark (M112).
@@ -416,13 +445,17 @@ def merge(paths: list[str], out: str, *, overwrite: bool = False) -> MergeReply:
         if locked or vdoc is None:
             raise _locked_for_merge(locked)
         _write(vdoc, target)
-        return {
+        reply: MergeReply = {
             "out": target,
             "pages": vdoc.page_count,
             "bytes": os.path.getsize(target),
             "sources": [os.path.abspath(p) for p in paths],
             "source_unchanged": True,
         }
+        warnings = _limits_not_kept(vdoc, paths[0], later)
+        if warnings:
+            reply["warnings"] = warnings
+        return reply
     finally:
         if vdoc is not None:
             vdoc.close()

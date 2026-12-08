@@ -6,6 +6,10 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **Say when pages lose their file's protection?** — yes (owner, 2026-12-07: "Yes to both"),
+  built in M202.1. The app says so when pages from a file that needs a password go into one that
+  does not, and `merge`'s reply warns when a later file's limits are not kept. Raised by the
+  owner's black-box test TC-052, note 1. `docs/milestones/M202.md` §Pages from other files.
 - **Should `merge` take passwords?** — no (owner, 2026-12-07): "on second thoughts I think we
   should not support password protected files to merge using bridge. User needs to bring files
   which could open password free." Raised while building M202.1, when `merge`'s advice to make an

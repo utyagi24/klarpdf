@@ -102,9 +102,10 @@ everything not yet done:
 Every save and export keeps the original file's passwords and limits, unless the reader asked to
 change them. In the Password Protection window, the opening password and the limits are added,
 changed or removed separately, and limits need no password. The app and the bridge still do not
-obey the limits. Fixes #534, #538, #539, #540, #541, #542, #543, #544 and #545. Design and the
-owner's decisions: [M202](docs/milestones/M202.md). Built in two parts: M202.1 keeps the lock on
-every save and export, and M202.2 changes the Password Protection window.
+obey the limits. Fixes #534, #538, #539, #540, #541, #542, #543, #544, #545 and #550. Design and
+the owner's decisions: [M202](docs/milestones/M202.md). Built in two parts: M202.1 keeps the lock
+on every save and export, and M202.2 changes the Password Protection window and reads the limits
+written in a file whichever password opened it.
 
 ### 2026-12-05 · M201 · What search and get_info say about text that is covered or hidden · Done
 
@@ -742,14 +743,6 @@ Questions that still wait for a decision. None of them blocks work. A reproducib
 a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
-
-- **Say when pages lose their file's protection?** (the owner's black-box test TC-052, note 1,
-  2026-12-07). Since M202.1 a saved file keeps the lock of the file the pages went into, by the
-  owner's decision of 2026-12-07. So pages inserted, dropped, pasted or dragged from a file that
-  needs a password into one that does not are saved without a password and without limits, and
-  `merge` drops the limits of every file after the first. `merge.md` says so, and nothing says so
-  at the time: not the app, and not `merge`'s reply. **Open question:** should the app say so
-  when the pages are added, and `merge`'s reply carry a warning?
 
 - **Passwords and limits: five things for later** (the owner, 2026-12-06, while deciding M202).
   M202 keeps room for the first two. **Open question:** whether and when to do each.

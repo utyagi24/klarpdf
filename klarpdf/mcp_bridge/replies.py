@@ -368,6 +368,7 @@ class MergeReply(TypedDict):
     bytes: int
     sources: list[str]
     source_unchanged: bool
+    warnings: NotRequired[list[str]]
 
 
 class ExportImagesReply(TypedDict):
