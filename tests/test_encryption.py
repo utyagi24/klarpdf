@@ -546,20 +546,50 @@ def test_a_half_ticked_box_ticks_and_then_turns_on_and_off(qapp, tmp_path):
     assert box.checkState() == ON
 
 
-def test_a_limit_no_box_covers_is_named_and_kept(qapp, tmp_path):
-    """TC-053, P1: screen readers have no box (M54). When the file denies them, the window says
-    that limit stays, and ticking every box keeps only it."""
-    no_readers = int(fitz.PDF_PERM_PRINT)
-    path = write_locked_pdf(str(tmp_path / "k8.pdf"), method=fitz.PDF_ENCRYPT_AES_256,
-                            opening=None, owner="ownerpw", limits=no_readers)
-    dialog = PasswordDialog(_open(path, None))
-    assert "screen readers" in _notes(dialog)
+def _no_screen_readers(tmp_path, opening):
+    """Like the tester's K7 and K8: printing allowed, screen readers denied."""
+    return write_locked_pdf(str(tmp_path / "k8.pdf"), method=fitz.PDF_ENCRYPT_AES_256,
+                            opening=opening, owner="ownerpw", limits=int(fitz.PDF_PERM_PRINT))
+
+
+def test_ticking_every_box_also_allows_screen_readers(qapp, tmp_path):
+    """TC-053, P1: no box covers screen readers (M54), so a file that denied them kept a lock
+    after every box was ticked. New limits now always allow them (the owner, 2026-12-08)."""
+    v = _open(_no_screen_readers(tmp_path, None), None)
+    dialog = PasswordDialog(v)
+    assert "screen readers" not in _notes(dialog)
     for box in dialog._flags:
         box.setCheckState(ON)
     dialog._validate_and_accept()
-    limits = dialog.staged().limits
-    assert not limits & fitz.PDF_PERM_ACCESSIBILITY
-    assert limits_value(limits | fitz.PDF_PERM_ACCESSIBILITY) == -1
+    assert dialog.staged().limits == -1
+    QUndoStack().push(SetEncryptionCommand(v, dialog.staged()))
+    assert lock_entries(_materialized(v, tmp_path)) == {}
+
+
+def test_a_file_left_unchanged_keeps_its_screen_reader_limit(qapp, tmp_path):
+    """Allowing them is part of writing new limits. OK with no box changed writes nothing new."""
+    path = _no_screen_readers(tmp_path, "openpw")
+    v = _open(path, "openpw")
+    dialog = PasswordDialog(v)
+    dialog._validate_and_accept()
+    assert dialog.staged() is None
+    assert lock_entries(_materialized(v, tmp_path)) == lock_entries(path)
+
+
+def test_a_new_password_allows_screen_readers(qapp, tmp_path):
+    """A new password writes a new lock, so its limits allow screen readers too."""
+    v = _open(_no_screen_readers(tmp_path, "openpw"), "openpw")
+    dialog = PasswordDialog(v)
+    dialog._set.setChecked(True)
+    dialog._current.setText("openpw")
+    dialog._new.setText("newpw")
+    dialog._confirm.setText("newpw")
+    dialog._validate_and_accept()
+    QUndoStack().push(SetEncryptionCommand(v, dialog.staged()))
+    out = _materialized(v, tmp_path)
+    written = int(lock_entries(out)["P"])
+    assert written & fitz.PDF_PERM_ACCESSIBILITY and written & fitz.PDF_PERM_PRINT
+    assert not written & fitz.PDF_PERM_COPY
 
 
 def test_no_note_for_a_file_without_such_limits(qapp, a_pdf):

@@ -264,6 +264,36 @@ def test_an_extract_takes_the_new_limits(tmp_path):
     _assert_opens(out, opening, NEW_LIMITS)
 
 
+@pytest.mark.parametrize("change", ["limits", "password"])
+def test_new_limits_allow_screen_readers(tmp_path, change):
+    """The owner, 2026-12-08: limits KlarPDF writes always allow screen readers. The standard no
+    longer lets a file deny them, and M54 never offered to. A save that keeps the file's lock
+    unchanged keeps its own setting (``tests/test_lock_kept.py``)."""
+    path = write_locked_pdf(str(tmp_path / "locked.pdf"), method=AES256, opening="openpw",
+                            owner="ownerpw", limits=int(fitz.PDF_PERM_PRINT))
+    vdoc = VirtualDocument.from_path(path, password_provider=_provider("openpw"))
+    assert not vdoc.permissions & fitz.PDF_PERM_ACCESSIBILITY
+    if change == "limits":
+        vdoc.set_limits(int(fitz.PDF_PERM_PRINT | fitz.PDF_PERM_COPY))
+    else:
+        vdoc.set_opening_password("newpw")
+    out = str(tmp_path / "out.pdf")
+    PyMuPDFEngine().materialize(vdoc, out)
+    written = int(lock_entries(out)["P"])
+    assert written & fitz.PDF_PERM_ACCESSIBILITY, "new limits deny screen readers"
+    assert written & fitz.PDF_PERM_PRINT
+
+
+def test_an_unchanged_lock_keeps_its_screen_reader_limit(tmp_path):
+    path = write_locked_pdf(str(tmp_path / "locked.pdf"), method=AES256, opening="openpw",
+                            owner="ownerpw", limits=int(fitz.PDF_PERM_PRINT))
+    vdoc = VirtualDocument.from_path(path, password_provider=_provider("openpw"))
+    vdoc.rotate_pages([0], 90)
+    out = str(tmp_path / "out.pdf")
+    PyMuPDFEngine().materialize(vdoc, out)
+    assert lock_entries(out) == lock_entries(path)
+
+
 # ---- the opening password ------------------------------------------------------------------------
 
 

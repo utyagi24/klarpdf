@@ -45,7 +45,8 @@ if TYPE_CHECKING:  # named in annotations only
     from klarpdf.model.virtual_document import VirtualDocument
 
 # The limits a box stands for. Screen readers (accessibility) get no box: restricting them hurts
-# real people and stops no determined copier. A limit no box covers stays as the file has it.
+# real people and stops no determined copier (M54). New limits always allow them (the model's
+# `set_limits`), and a document left unchanged keeps its own setting.
 FLAG_GROUPS = (
     ("Allow printing", int(PDF_PERM_PRINT | PDF_PERM_PRINT_HQ)),
     ("Allow copying text and images", int(PDF_PERM_COPY)),
@@ -67,10 +68,6 @@ _LIMITS_NOTE = (
 _PART_NOTE = (
     "A half-ticked box means the document allows only part of it. Tick it to allow all of it, or "
     "untick it to allow none of it."
-)
-_SCREEN_READER_NOTE = (
-    "This document also asks apps not to let screen readers read it. No box here changes that, so "
-    "the saved file keeps that limit."
 )
 
 
@@ -145,8 +142,6 @@ class PasswordDialog(QDialog):
         notes = [_LIMITS_NOTE]
         if Qt.CheckState.PartiallyChecked in self._initial:
             notes.append(_PART_NOTE)
-        if self._original != -1 and not self._original & PDF_PERM_ACCESSIBILITY:
-            notes.append(_SCREEN_READER_NOTE)
         for text in notes:
             note = QLabel(text)
             note.setWordWrap(True)
@@ -188,10 +183,10 @@ class PasswordDialog(QDialog):
         That box showed ticked, though, so ticking every box left those limits in place: a
         document allowing printing but not at high quality kept its lock however the boxes were
         set (TC-053, P1). Such a box now shows half-ticked, and a ticked box always means all of it.
-        The window accepted unchanged still changes nothing. Limits no box covers stay as the
-        document has them, and the window says so.
+        Screen readers, which no box covers, are allowed in any limits the window writes (the
+        owner, 2026-12-08).
         """
-        bits = self._original & ~_COVERED
+        bits = (self._original & ~_COVERED) | PDF_PERM_ACCESSIBILITY
         for box, initial, (_label, group) in zip(self._flags, self._initial, FLAG_GROUPS, strict=True):
             state = box.checkState()
             if state == initial:
@@ -204,8 +199,8 @@ class PasswordDialog(QDialog):
         """OK: validate in place (the dialog stays open on an error) and stage the change."""
         limits = self._limits()
         if self._keep.isChecked():
-            same = limits == limits_value(self._original)
-            self._staged = None if same else LockChange(limits)
+            untouched = [box.checkState() for box in self._flags] == self._initial
+            self._staged = None if untouched else LockChange(limits)
             self.accept()
             return
         if self._current is not None and not self._vdoc.is_password(self._current.text()):

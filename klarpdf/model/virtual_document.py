@@ -29,7 +29,11 @@ from klarpdf.model.pdf_lock import (
 from klarpdf.model.pdf_lock import (
     opening_password as find_opening_password,
 )
-from klarpdf.model.pymupdf_constants import PDF_ENCRYPT_KEEP, PDF_ENCRYPT_NONE
+from klarpdf.model.pymupdf_constants import (
+    PDF_ENCRYPT_KEEP,
+    PDF_ENCRYPT_NONE,
+    PDF_PERM_ACCESSIBILITY,
+)
 from klarpdf.model.tuples import Box
 from klarpdf.util.paths import normalize_path
 
@@ -1262,16 +1266,25 @@ class VirtualDocument:
         """Set or change the opening password the next save writes, or remove it (``None``).
 
         The limits stay as they are (M202.2): a file whose opening password is removed keeps its
-        limits and opens freely.
+        limits and opens freely. The save writes them into a new lock, so screen readers are
+        allowed, as :meth:`set_limits` says.
         """
         self._password_staged = True
         self._new_password = password
+        self._permissions = limits_value(self._permissions | PDF_PERM_ACCESSIBILITY)
         self.dirty = True
 
     def set_limits(self, limits: int) -> None:
         """Set the limits the next save writes (-1 = none). No password is needed (M202.2): a
-        file that opens freely can get limits, or lose them, and still open freely."""
-        self._permissions = limits_value(limits)
+        file that opens freely can get limits, or lose them, and still open freely.
+
+        Screen readers are always allowed in limits KlarPDF writes (the owner, 2026-12-08). M54
+        offered no way to deny them: it "hurts real people and stops no determined copier". And
+        the standard no longer lets a file deny them: qpdf's documentation says "conforming
+        readers are to treat this bit as if it is set regardless of its value". A file whose lock
+        the save keeps unchanged keeps its own setting.
+        """
+        self._permissions = limits_value(limits | PDF_PERM_ACCESSIBILITY)
         self.dirty = True
 
     # ---- form field values (document-level; applied at materialise) -------------
