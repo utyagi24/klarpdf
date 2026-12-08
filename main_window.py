@@ -2680,21 +2680,31 @@ class MainWindow(QMainWindow):
         2026-12-07). So their password and their limits are gone from the saved file, and the
         owner asked for the reader to be told when it happens (TC-052, note 1). Said after the
         pages are added: the reader can undo, or set a password before saving.
+
+        What the saved file will have is this document's lock, so the message names this
+        document's limits when it has some. It said "without limits" for every target until the
+        owner's test TC-052 (P1) saved pages into a file that opens freely and has limits, and the
+        saved file kept them. A password set in the Password Protection window does not bring
+        back the other file's limits (TC-052, note A), so the message names the limits as well.
         """
         names = [f"“{os.path.basename(name)}”" for name in dict.fromkeys(files)]
         if not names or self.vdoc.password is not None:
             return
         if len(names) == 1:
-            which, those = f"The pages from {names[0]} are", "That file needs"
+            which, those, their = f"The pages from {names[0]} are", "That file needs", "that file's"
         else:
             listed = ", ".join(names[:-1]) + f" and {names[-1]}"
-            which, those = f"The pages from {listed} are", "Those files need"
+            which, those, their = f"The pages from {listed} are", "Those files need", "those files'"
+        if self.vdoc.permissions == -1:
+            limits = "without limits on printing, copying or changes"
+        else:
+            limits = f"with this file's limits on printing, copying or changes, not {their}"
         QMessageBox.information(
             self,
             "Pages added",
             f"{which} added. {those} a password to open, and this file does not, so it will save "
-            "them without a password and without limits on printing, copying or changes. To "
-            "protect them, set a password in File ▸ Password Protection… before you save.",
+            f"them without a password and {limits}. To protect them, set a password and the "
+            "limits you want in File ▸ Password Protection… before you save.",
         )
 
     def _insert_from_file(self) -> None:

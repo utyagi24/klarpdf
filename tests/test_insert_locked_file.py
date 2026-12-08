@@ -129,6 +129,27 @@ def test_inserted_pages_keep_the_lock_of_the_file_they_go_into(app, other, monke
     assert lock_entries(out) == lock_entries(target)
 
 
+def test_the_message_names_the_limits_of_the_file_they_go_into(
+    app, other, monkeypatch, told, tmp_path
+):
+    """TC-052, P1: into a file that opens freely and has limits, the message said the pages would
+    be saved "without limits", and the saved file had this file's limits."""
+    _answer(monkeypatch, "otherpw")
+    target = write_locked_pdf(str(tmp_path / "target.pdf"), method=fitz.PDF_ENCRYPT_AES_256,
+                              opening=None, owner="o", pages=1)
+    win = MainWindow(app, target, app.settings)
+    _pick(monkeypatch, other)
+    win._insert_from_file()
+    assert len(told) == 1
+    assert "without a password and with this file's limits on printing, copying or changes, " \
+           "not that file's" in told[0]
+    assert "without limits" not in told[0]
+    assert "set a password and the limits you want" in told[0]
+    out = str(tmp_path / "out.pdf")
+    assert win._write_to(out) is True
+    assert lock_entries(out) == lock_entries(target)
+
+
 def test_no_message_when_the_file_they_go_into_has_a_password(
     app, other, monkeypatch, told, tmp_path
 ):
