@@ -744,13 +744,6 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
-- **Should the app say when pages lose their file's limits?** (the owner's black-box test TC-052,
-  note B, 2026-12-07). Since M202.1 the app says so when pages from a file that needs a password
-  go into a file that opens without one, and `merge` warns when a later file's limits are not
-  kept. Pages from a file that opens freely but has limits get no message in the app: inserted
-  into a file with no limits, they are saved with none. So `merge` warns about what the app does
-  silently. **Open question:** should the app say so for limits too?
-
 - **Passwords and limits: five things for later** (the owner, 2026-12-06, while deciding M202).
   M202 keeps room for the first two. **Open question:** whether and when to do each.
   - A box to type an owner password, apart from the opening password: "We should design/implement

@@ -6,6 +6,11 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **Should the app say when pages lose their file's limits?** — no (owner, 2026-12-07): "We dont
+  need to show warning in the app when pages lose only their limits." Raised by the owner's
+  black-box test TC-052, note B: the app says nothing when pages from a file that opens freely but
+  has limits are saved without them, while `merge` warns about the same thing. The app's message
+  stays for pages that lose a password. `docs/milestones/M202.md` §Pages from other files.
 - **Say when pages lose their file's protection?** — yes (owner, 2026-12-07: "Yes to both"),
   built in M202.1. The app says so when pages from a file that needs a password go into one that
   does not, and `merge`'s reply warns when a later file's limits are not kept. Raised by the
