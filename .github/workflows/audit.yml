@@ -67,9 +67,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pip-audit -r requirements-build-win.txt --no-deps --desc
 
-      # The MCP bridge's own lock (M42). It brings `cryptography` and `starlette` into the repo —
+      # The MCP bridge's own lock (M42). It brought `cryptography` and `starlette` into the repo —
       # both far more CVE-active than pypdf, which is what went red here in 2026-08 — so this is the
-      # step most likely to fire next. The `pull_request` globs above already cover it.
+      # step most likely to fire next. The `pull_request` globs above already cover it. Since M202.2
+      # the ship lock carries `cryptography` too, and the step above audits it there.
       #
       # SCOPE CAVEAT: this audits the pip/pipx install path ONLY. The .mcpb Desktop Extension
       # resolves its own dependencies at install time via `uv` (server.type = "uv"), so what a

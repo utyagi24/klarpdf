@@ -25,7 +25,9 @@ click==8.4.2
 colorama==0.4.6
     # via -r requirements-dev.in
 cryptography==50.0.0
-    # via pyjwt
+    # via
+    #   -r requirements-core.in
+    #   pyjwt
 h11==0.16.0
     # via
     #   httpcore2

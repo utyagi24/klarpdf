@@ -26,6 +26,9 @@ the wheels, so target machines need no Python and no network.
 | **PySide6-Essentials** | Qt6 GUI (QtCore/QtGui/QtWidgets/QtSvg) + `QtNetwork` IPC + `QtPrintSupport` printing | LGPL-3.0 | `>=6.7` | `6.11.1` |
 | **PyMuPDF** (`fitz`) | render pages/thumbnails + lossless object-level page editing | AGPL-3.0 (or Artifex commercial) | `>=1.25.5` | `1.27.2.3` |
 | _shiboken6_ (transitive) | PySide6 C++/Python binding runtime | LGPL-3.0 | — | `6.11.1` |
+| **cryptography** | AES, to write new limits into an AES-256 file's lock and keep both passwords (M202.2). The core's, declared in `requirements-core.in` with PyMuPDF; it links OpenSSL | Apache-2.0 or BSD-3-Clause | `==50.0.0` | `50.0.0` |
+| _cffi_ (transitive) | C interface runtime for cryptography | MIT-0 | — | `2.1.1` |
+| _pycparser_ (transitive) | C parser for cffi | BSD-3-Clause | — | `3.0` |
 
 > **Why Essentials, not the full `PySide6` meta:** the app imports only QtCore/QtGui/QtWidgets/
 > QtSvg/QtNetwork/QtPrintSupport — all in Essentials (`QtSvg` renders the M10 toolbar icons,

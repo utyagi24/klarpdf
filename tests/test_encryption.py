@@ -14,12 +14,13 @@ import pytest
 from PySide6.QtGui import QUndoStack
 
 from app import PdfApp
-from edit_commands import SetEncryptionCommand
+from edit_commands import LockChange, SetEncryptionCommand
 from klarpdf.model.edit_engine import PyMuPDFEngine
+from klarpdf.model.pdf_lock import limits_value
 from klarpdf.model.virtual_document import VirtualDocument
 from main_window import MainWindow
 from store.settings import Settings
-from tests.conftest import A_TEXT
+from tests.conftest import A_TEXT, LOCK_LIMITS, lock_entries, write_locked_pdf
 from ui.encrypt_dialog import PasswordDialog
 
 
@@ -34,7 +35,7 @@ def _materialized(vdoc, tmp_path, name="out.pdf") -> str:
 
 def test_set_password_round_trips_on_both_open_paths(a_pdf, tmp_path):
     v = VirtualDocument.from_path(a_pdf)
-    v.set_encryption("pw-A")
+    v.set_opening_password("pw-A")
     out = _materialized(v, tmp_path)
 
     # Open path 1: the independent PyMuPDF reopen (the cross-engine check).
@@ -58,7 +59,7 @@ def test_set_password_keeps_edits_metadata_and_outline(a_pdf, tmp_path):
     values = v.effective_metadata()
     values["title"] = "Locked Title"
     v.set_metadata_override(values)
-    v.set_encryption("pw-B")
+    v.set_opening_password("pw-B")
     out = _materialized(v, tmp_path)
     doc = fitz.open(out)
     try:
@@ -75,10 +76,10 @@ def test_set_password_keeps_edits_metadata_and_outline(a_pdf, tmp_path):
 
 def test_change_password_invalidates_the_old_one(a_pdf, tmp_path):
     v = VirtualDocument.from_path(a_pdf)
-    v.set_encryption("old-pw")
+    v.set_opening_password("old-pw")
     first = _materialized(v, tmp_path, "first.pdf")
     reopened = VirtualDocument.from_path(first, password_provider=lambda p, r: "old-pw")
-    reopened.set_encryption("new-pw")             # Change
+    reopened.set_opening_password("new-pw")       # Change
     second = _materialized(reopened, tmp_path, "second.pdf")
     doc = fitz.open(second)
     try:
@@ -90,9 +91,9 @@ def test_change_password_invalidates_the_old_one(a_pdf, tmp_path):
 
 def test_remove_password_saves_unencrypted(a_pdf, tmp_path):
     v = VirtualDocument.from_path(a_pdf)
-    v.set_encryption("pw-C", permissions=fitz.PDF_PERM_ACCESSIBILITY)
-    v.set_encryption(None)                        # Remove
-    assert v.permissions == -1                    # flags die with the password
+    v.set_opening_password("pw-C")
+    v.set_opening_password(None)                  # Remove
+    assert v.permissions == -1                    # no limits were set, so no lock is left
     out = _materialized(v, tmp_path)
     with fitz.open(out) as doc:
         assert not doc.needs_pass
@@ -104,7 +105,8 @@ def test_remove_password_saves_unencrypted(a_pdf, tmp_path):
 def test_restriction_flags_are_written_and_read_back(a_pdf, tmp_path):
     v = VirtualDocument.from_path(a_pdf)
     no_print = fitz.PDF_PERM_ACCESSIBILITY | fitz.PDF_PERM_COPY
-    v.set_encryption("pw-D", permissions=no_print)
+    v.set_opening_password("pw-D")
+    v.set_limits(no_print)
     out = _materialized(v, tmp_path)
     doc = fitz.open(out)
     try:
@@ -119,7 +121,7 @@ def test_restriction_flags_are_written_and_read_back(a_pdf, tmp_path):
 
 def test_no_restrictions_means_full_permissions(a_pdf, tmp_path):
     v = VirtualDocument.from_path(a_pdf)
-    v.set_encryption("pw-E")                      # default: everything allowed
+    v.set_opening_password("pw-E")                # no limits set: everything allowed
     out = _materialized(v, tmp_path)
     doc = fitz.open(out)
     try:
@@ -220,14 +222,20 @@ def test_a_reload_keeps_the_restrictions_of_an_owner_password_document(tmp_path)
 def test_encryption_rides_the_undo_stack(a_pdf):
     v = VirtualDocument.from_path(a_pdf)
     stack = QUndoStack()
-    stack.push(SetEncryptionCommand(v, "pw-1"))
+    stack.push(SetEncryptionCommand(v, LockChange(-1, password="pw-1")))
     assert stack.undoText() == "Set password" and v.password == "pw-1" and v.dirty
-    stack.push(SetEncryptionCommand(v, "pw-2"))
+    stack.push(SetEncryptionCommand(v, LockChange(-1, password="pw-2")))
     assert stack.undoText() == "Change password"
-    stack.push(SetEncryptionCommand(v, None))
+    stack.push(SetEncryptionCommand(v, LockChange(int(fitz.PDF_PERM_PRINT))))
+    assert stack.undoText() == "Change limits" and v.password == "pw-2"
+    assert not v.permissions & fitz.PDF_PERM_COPY
+    stack.push(SetEncryptionCommand(v, LockChange(v.permissions, remove_password=True)))
     assert stack.undoText() == "Remove password" and v.password is None
+    assert not v.permissions & fitz.PDF_PERM_COPY  # the limits stay (M202.2)
     stack.undo()
     assert v.password == "pw-2"
+    stack.undo()
+    assert v.permissions == -1
     stack.undo()
     stack.undo()
     assert v.password is None                     # back to the unprotected origin
@@ -251,6 +259,7 @@ def app(qapp, tmp_path):
 def test_set_mode_requires_matching_passwords_twice(qapp, a_pdf):
     v = VirtualDocument.from_path(a_pdf)
     dialog = PasswordDialog(v)
+    dialog._set.setChecked(True)                  # Add a password
     dialog._new.setText("abc")
     dialog._confirm.setText("abd")
     dialog._validate_and_accept()
@@ -258,22 +267,25 @@ def test_set_mode_requires_matching_passwords_twice(qapp, a_pdf):
     assert "do not match" in dialog._error.text()
     dialog._confirm.setText("abc")
     dialog._validate_and_accept()
-    assert dialog.staged() == ("abc", -1)
+    assert dialog.staged() == LockChange(-1, password="abc")
 
 
 def test_set_mode_rejects_an_empty_password(qapp, a_pdf):
     dialog = PasswordDialog(VirtualDocument.from_path(a_pdf))
+    dialog._set.setChecked(True)
     dialog._validate_and_accept()
     assert dialog.staged() is None and "Enter a password" in dialog._error.text()
 
 
 def test_flags_uncheck_stages_restricted_permissions(qapp, a_pdf):
     dialog = PasswordDialog(VirtualDocument.from_path(a_pdf))
+    dialog._set.setChecked(True)
     dialog._new.setText("pw")
     dialog._confirm.setText("pw")
     dialog._flags[0].setChecked(False)            # disallow printing
     dialog._validate_and_accept()
-    password, permissions = dialog.staged()
+    staged = dialog.staged()
+    password, permissions = staged.password, staged.limits
     assert password == "pw"
     assert not permissions & fitz.PDF_PERM_PRINT
     assert permissions & fitz.PDF_PERM_COPY and permissions & fitz.PDF_PERM_ACCESSIBILITY
@@ -281,7 +293,7 @@ def test_flags_uncheck_stages_restricted_permissions(qapp, a_pdf):
 
 def test_remove_requires_the_current_password(qapp, a_pdf):
     v = VirtualDocument.from_path(a_pdf)
-    v.set_encryption("right-pw")
+    v.set_opening_password("right-pw")
     dialog = PasswordDialog(v)
     dialog._remove.setChecked(True)
     dialog._current.setText("wrong-pw")
@@ -290,18 +302,22 @@ def test_remove_requires_the_current_password(qapp, a_pdf):
     assert "not correct" in dialog._error.text()
     dialog._current.setText("right-pw")
     dialog._validate_and_accept()
-    assert dialog.staged() == (None, -1)
+    assert dialog.staged() == LockChange(-1, remove_password=True)
 
 
 def test_change_requires_the_current_password_too(qapp, a_pdf):
     v = VirtualDocument.from_path(a_pdf)
-    v.set_encryption("right-pw")
+    v.set_opening_password("right-pw")
     dialog = PasswordDialog(v)
-    dialog._current.setText("right-pw")
+    dialog._set.setChecked(True)                  # Change the password
+    dialog._current.setText("wrong-pw")
     dialog._new.setText("next")
     dialog._confirm.setText("next")
     dialog._validate_and_accept()
-    assert dialog.staged() == ("next", -1)
+    assert dialog.staged() is None and "not correct" in dialog._error.text()
+    dialog._current.setText("right-pw")
+    dialog._validate_and_accept()
+    assert dialog.staged() == LockChange(-1, password="next")
 
 
 # ---- the menu wiring + the full GUI save loop --------------------------------
@@ -312,7 +328,7 @@ def test_password_action_pushes_one_undoable_command(app, a_pdf, monkeypatch):
     import ui.encrypt_dialog as ed
 
     monkeypatch.setattr(ed.PasswordDialog, "exec", lambda self: 1)
-    monkeypatch.setattr(ed.PasswordDialog, "staged", lambda self: ("ui-pw", -1))
+    monkeypatch.setattr(ed.PasswordDialog, "staged", lambda self: LockChange(-1, password="ui-pw"))
     win._password_protection()
     assert win.vdoc.password == "ui-pw"
     assert not win.undo_stack.isClean()
@@ -324,8 +340,7 @@ def test_gui_save_writes_encrypted_and_reopens_via_prompt(app, a_pdf, monkeypatc
     import main_window as mw
 
     win = MainWindow(app, a_pdf, app.settings)
-    win.vdoc.set_encryption("gui-pw")
-    win.undo_stack.push(SetEncryptionCommand(win.vdoc, "gui-pw"))
+    win.undo_stack.push(SetEncryptionCommand(win.vdoc, LockChange(-1, password="gui-pw")))
     assert win.save()                             # in-place save carries the encryption
     with fitz.open(a_pdf) as doc:
         assert doc.needs_pass                     # the on-disk file is protected now
@@ -353,10 +368,11 @@ def test_an_untouched_flag_group_keeps_the_documents_own_bits(qapp, tmp_path):
 
     v = VirtualDocument.from_path(path)
     dialog = PasswordDialog(v)
+    dialog._set.setChecked(True)
     dialog._new.setText("pw")
     dialog._confirm.setText("pw")
     dialog._validate_and_accept()
-    _password, permissions = dialog.staged()
+    permissions = dialog.staged().limits
     for denied in (fitz.PDF_PERM_MODIFY, fitz.PDF_PERM_COPY, fitz.PDF_PERM_ASSEMBLE):
         assert not permissions & denied, "accepting the dialog unchanged lifted a restriction"
     for allowed in (fitz.PDF_PERM_ANNOTATE, fitz.PDF_PERM_FORM, fitz.PDF_PERM_PRINT):
@@ -373,10 +389,114 @@ def test_unticking_a_group_still_denies_all_of_it(qapp, tmp_path):
 
     v = VirtualDocument.from_path(path)
     dialog = PasswordDialog(v)
+    dialog._set.setChecked(True)
     dialog._new.setText("pw")
     dialog._confirm.setText("pw")
     dialog._flags[1].setChecked(False)          # "Allow copying text and images" — off
     dialog._validate_and_accept()
-    _password, permissions = dialog.staged()
+    permissions = dialog.staged().limits
     assert not permissions & fitz.PDF_PERM_COPY
     assert permissions & fitz.PDF_PERM_PRINT and permissions & fitz.PDF_PERM_MODIFY
+
+
+# ---- M202.2: the password to open and the limits, each on its own (#544, #545) -----------------
+
+
+def _open(path, password):
+    return VirtualDocument.from_path(
+        path, password_provider=(lambda _p, retry: None if retry else password) if password else None
+    )
+
+
+def _k1(tmp_path, opening="openpw", owner="ownerpw"):
+    """The issue's K1: AES-256, printing and screen readers only."""
+    return write_locked_pdf(str(tmp_path / "k1.pdf"), method=fitz.PDF_ENCRYPT_AES_256,
+                            opening=opening, owner=owner)
+
+
+@pytest.mark.parametrize(
+    "opening, owner, opened_with",
+    [("openpw", "ownerpw", "openpw"), ("openpw", "ownerpw", "ownerpw"),
+     ("samepw", "samepw", "samepw"), (None, "ownerpw", None)],
+)
+def test_the_boxes_show_the_limits_written_in_the_file(qapp, tmp_path, opening, owner, opened_with):
+    """#544: opened with the owner password, every box was ticked. The boxes now show the file's
+    limits whichever password opened it, and the window accepted as shown changes nothing."""
+    dialog = PasswordDialog(_open(_k1(tmp_path, opening, owner), opened_with))
+    assert [box.isChecked() for box in dialog._flags] == [True, False, False]
+    dialog._validate_and_accept()
+    assert dialog.staged() is None
+
+
+def test_a_password_changed_with_the_boxes_left_keeps_the_limits(app, tmp_path, monkeypatch):
+    """#544's steps, through the app: open K1 with the owner password, change the password and
+    leave the boxes, save. The copy kept no limits."""
+    import main_window as mw
+
+    path = _k1(tmp_path)
+    monkeypatch.setattr(mw, "_ask_pdf_password", lambda _path, retry: None if retry else "ownerpw")
+    win = MainWindow(app, path, app.settings)
+    dialog = PasswordDialog(win.vdoc)
+    dialog._set.setChecked(True)
+    dialog._current.setText("ownerpw")
+    dialog._new.setText("newpw")
+    dialog._confirm.setText("newpw")
+    dialog._validate_and_accept()
+    win.undo_stack.push(SetEncryptionCommand(win.vdoc, dialog.staged()))
+    out = str(tmp_path / "copy.pdf")
+    assert win._write_to(out)
+    with fitz.open(out) as doc:
+        assert doc.authenticate("newpw") == 2
+        assert limits_value(int(doc.xref_get_key(-1, "Encrypt/P")[1])) == limits_value(LOCK_LIMITS)
+
+
+def test_limits_need_no_password(qapp, tmp_path):
+    """#545: a file that opens freely can get limits, or lose them, with no password. The window
+    offers no current password to type, and the change it stages has no password."""
+    dialog = PasswordDialog(_open(_k1(tmp_path, opening=None), None))
+    assert dialog._current is None and dialog._remove is None
+    assert dialog._keep.text() == "No password" and dialog._set.text() == "Add a password"
+    dialog._flags[1].setChecked(True)                 # allow copying
+    dialog._validate_and_accept()
+    staged = dialog.staged()
+    assert staged.password is None and not staged.remove_password
+    assert staged.limits == limits_value(LOCK_LIMITS | fitz.PDF_PERM_COPY)
+
+
+def test_limits_on_a_file_with_a_password_need_no_current_password(qapp, tmp_path):
+    """The owner, 2026-12-06: passwords and limits change "independent of each other"."""
+    dialog = PasswordDialog(_open(_k1(tmp_path), "openpw"))
+    assert not dialog._current.isEnabled()
+    dialog._flags[0].setChecked(False)                # no printing either
+    dialog._validate_and_accept()
+    staged = dialog.staged()
+    assert staged.password is None and not staged.remove_password
+    assert not staged.limits & fitz.PDF_PERM_PRINT
+
+
+def test_removing_the_password_keeps_the_limits_the_boxes_show(app, tmp_path):
+    """#545: Remove password used to remove the limits too."""
+    v = _open(_k1(tmp_path), "openpw")
+    dialog = PasswordDialog(v)
+    dialog._remove.setChecked(True)
+    dialog._current.setText("ownerpw")                # either password counts as the current one
+    dialog._validate_and_accept()
+    assert dialog.staged() == LockChange(limits_value(LOCK_LIMITS), remove_password=True)
+    stack = QUndoStack()
+    stack.push(SetEncryptionCommand(v, dialog.staged()))
+    out = _materialized(v, tmp_path)
+    with fitz.open(out) as doc:
+        assert not doc.needs_pass
+    assert lock_entries(out)["P"] == str(limits_value(LOCK_LIMITS))
+
+
+def test_a_new_password_without_limits_has_one_password_for_both(qapp, tmp_path, a_pdf):
+    """With no limits, the new lock's owner password is the password to open (M54): one secret."""
+    dialog = PasswordDialog(VirtualDocument.from_path(a_pdf))
+    assert dialog._keep.isChecked() and not dialog._new.isEnabled()
+    dialog._set.setChecked(True)
+    assert dialog._new.isEnabled() and dialog._confirm.isEnabled()
+    dialog._new.setText("pw")
+    dialog._confirm.setText("pw")
+    dialog._validate_and_accept()
+    assert dialog.staged() == LockChange(-1, password="pw")

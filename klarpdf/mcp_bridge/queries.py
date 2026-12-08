@@ -277,7 +277,9 @@ def document_info(path: str, password: str | None = None) -> InfoReply:
 
 def _permissions(flags: int) -> dict[str, bool]:
     """The document's advisory permissions, named. Advisory: honoured by most viewers, enforced by
-    nothing but the password, so this reports what the document *asks* for."""
+    nothing but the password, so this reports what the document *asks* for. ``flags`` are the
+    limits written in the file, whichever password opened it; given the owner password, this
+    reported every permission as ``true`` (#550, M202.2)."""
     return {name: bool(flags & bit) for name, bit in PERMISSION_BITS.items()}
 
 

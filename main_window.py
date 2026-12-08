@@ -1543,11 +1543,11 @@ class MainWindow(QMainWindow):
             self.undo_stack.push(SetMetadataCommand(self.vdoc, override))
 
     def _password_protection(self) -> None:
-        """File ▸ Password Protection… (M54): one save-path capability, four verbs — Set / Change
-        / Remove the AES-256 password (+ advisory restriction flags), then carry-through on every
-        following save. The dialog owns the type-twice + unrecoverable warning and requires the
-        current password for Change/Remove; whatever it stages becomes one undoable command (the
-        password is only ever written into the encrypted output itself)."""
+        """File ▸ Password Protection… (M54, M202.2): add, change or remove the opening password,
+        and set the limits, each on its own. The dialog owns the type-twice + unrecoverable warning
+        and requires the current password to change or remove it; whatever it stages becomes one
+        undoable command (the password is only ever written into the saved file itself). A window
+        accepted with nothing changed stages nothing, so the save keeps the file's lock."""
         from ui.encrypt_dialog import PasswordDialog
 
         dialog = PasswordDialog(self.vdoc, self)
@@ -1555,8 +1555,7 @@ class MainWindow(QMainWindow):
             return
         staged = dialog.staged()
         if staged is not None:
-            password, permissions = staged
-            self.undo_stack.push(SetEncryptionCommand(self.vdoc, password, permissions))
+            self.undo_stack.push(SetEncryptionCommand(self.vdoc, staged))
 
     def _goto_page_dialog(self) -> None:
         """View ▸ Go to Page… (Ctrl+G, M45): jump straight to an absolute page number."""

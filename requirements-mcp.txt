@@ -21,7 +21,9 @@ cffi==2.1.1
 click==8.4.2
     # via uvicorn
 cryptography==50.0.0
-    # via pyjwt
+    # via
+    #   -r requirements-core.in
+    #   pyjwt
 h11==0.16.0
     # via
     #   httpcore2

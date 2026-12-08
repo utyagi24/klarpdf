@@ -20,18 +20,16 @@ from typing import TYPE_CHECKING
 import pymupdf as fitz
 
 from klarpdf.model.destinations import RAW_TAIL_KEY, read_outline_destinations, xyz_tail
-from klarpdf.model.pymupdf_constants import (
-    PDF_ENCRYPT_KEEP,
-    PDF_ENCRYPT_NONE,
-    PDF_PERM_ACCESSIBILITY,
-    PDF_PERM_ANNOTATE,
-    PDF_PERM_ASSEMBLE,
-    PDF_PERM_COPY,
-    PDF_PERM_FORM,
-    PDF_PERM_MODIFY,
-    PDF_PERM_PRINT,
-    PDF_PERM_PRINT_HQ,
+from klarpdf.model.pdf_lock import (
+    limits_change_in_place,
+    limits_value,
+    write_limits,
+    written_limits,
 )
+from klarpdf.model.pdf_lock import (
+    opening_password as find_opening_password,
+)
+from klarpdf.model.pymupdf_constants import PDF_ENCRYPT_KEEP, PDF_ENCRYPT_NONE
 from klarpdf.model.tuples import Box
 from klarpdf.util.paths import normalize_path
 
@@ -41,11 +39,11 @@ if TYPE_CHECKING:  # named in annotations only: these modules import this one
     from klarpdf.model.toc_remap import TocEntry
 
 # A snapshot is the full mutable state captured for undo: the pages in order, the form values,
-# the metadata override, the encryption choice (password, permissions, whether one was made) and
-# the dirty flag. PageRefs are frozen, so a shallow tuple copy is a safe, cheap point-in-time
-# snapshot.
+# the metadata override, the lock change (whether the opening password was changed, the new one,
+# the limits) and the dirty flag. PageRefs are frozen, so a shallow tuple copy is a safe, cheap
+# point-in-time snapshot.
 State = tuple[
-    tuple["PageRef", ...], dict[str, object], dict[str, str] | None, tuple[str | None, int, bool], bool
+    tuple["PageRef", ...], dict[str, object], dict[str, str] | None, tuple[bool, str | None, int], bool
 ]
 
 # Raster image formats we import as a one-page PDF page (M35). PyMuPDF opens each as a 1-page
@@ -71,7 +69,8 @@ def _authenticate_and_decrypt(
 ) -> tuple[fitz.Document, str, str, int]:
     """Authenticate an encrypted ``doc`` (prompting via ``password_provider``), then return a fresh
     **decrypted** in-memory copy plus the password that worked (M32; M54 records the password) and
-    the two facts the decrypt is about to erase: the algorithm label and the permission flags.
+    the two facts the decrypt is about to erase: the algorithm label and the limits written in the
+    file.
 
     ``password_provider(path, retry)`` returns a password string, or ``None`` to cancel. The model
     loops on a wrong password (re-calling with ``retry=True``) until it succeeds or the user
@@ -84,13 +83,13 @@ def _authenticate_and_decrypt(
     and the decrypt ``tobytes`` passes no ``garbage``/``deflate`` — garbage-collecting an AES doc
     mid-decrypt corrupts its content streams; the materialise save cleans the decrypted output later.
 
-    **Both facts are read between the authenticate and the decrypt, and that window is the whole
-    reason they are read here at all.** Before authenticating, ``metadata`` is ``None`` and
-    ``permissions`` is 0 — the document has not been unlocked. After the ``tobytes``, the copy is a
-    plain unencrypted PDF that grants everything. Read a moment too early or too late and a file
-    that forbids copying and modification reports the opposite; that was M94's defect, a
-    user-password document round-tripping through Save to *fully permitted* (measured: -1052 in,
-    -4 out) while M93 had already fixed the owner-password case that never gets decrypted here.
+    **Both facts are read before the decrypt.** After the ``tobytes``, the copy is a plain
+    unencrypted PDF that grants everything. Read too late and a file that forbids copying and
+    modification reports the opposite; that was M94's defect, a user-password document
+    round-tripping through Save to *fully permitted* (measured: -1052 in, -4 out). The limits are
+    read from the file's ``/P`` (:func:`~model.pdf_lock.written_limits`), not from
+    ``Document.permissions``, which answers for the password: after the owner password it is -4,
+    everything allowed, and the file read as having no limits (#544, #550).
     """
     if password_provider is None:
         doc.close()
@@ -105,31 +104,10 @@ def _authenticate_and_decrypt(
             break
         retry = True
     encryption = (doc.metadata or {}).get("encryption") or ""
-    restrictions = _restrictions_of(doc)
+    restrictions = written_limits(doc)
     decrypted = doc.tobytes(encryption=PDF_ENCRYPT_NONE)
     doc.close()
     return fitz.open(stream=decrypted, filetype="pdf"), password, encryption, restrictions
-
-
-_ALL_PERMISSIONS = (
-    PDF_PERM_PRINT | PDF_PERM_MODIFY | PDF_PERM_COPY | PDF_PERM_ANNOTATE
-    | PDF_PERM_FORM | PDF_PERM_ACCESSIBILITY | PDF_PERM_ASSEMBLE
-    | PDF_PERM_PRINT_HQ
-)
-
-
-def _restrictions_of(doc: fitz.Document) -> int:
-    """A document's advisory permission flags, normalised to the model's ``-1 = unrestricted``.
-
-    PyMuPDF answers ``-4`` for a document that restricts nothing — the raw ``/P`` value with only
-    the two reserved low bits clear — while this model has always used ``-1`` as its
-    "everything allowed" sentinel, and :func:`~model.edit_engine._encryption_args` keys on it to
-    decide whether the owner password may equal the user password. Passing ``-4`` straight through
-    would quietly retire that rule for every ordinary document, so anything granting the full set
-    normalises back to ``-1`` and only a genuinely restricted file keeps its exact bits.
-    """
-    permissions = doc.permissions
-    return -1 if permissions & _ALL_PERMISSIONS == _ALL_PERMISSIONS else permissions
 
 
 def pin_file_id(doc: fitz.Document) -> None:
@@ -248,18 +226,16 @@ class VirtualDocument:
         # snapshot. A GUI outline editor has to either re-point it on every page edit or drop it;
         # `PROGRESS.md` §Open follow-ups carries the item.
         self._outline_override: list[TocEntry] | None = None
-        # Document encryption (M54) — a save-path capability: the password a Save applies
-        # (AES-256), or None to save unencrypted, plus the advisory permission flags (-1 = all
-        # allowed). Held in memory only, never persisted anywhere but the encrypted output
-        # itself. Seeded by from_path for an encrypted original (carry-through — supersedes
-        # M32's save-unencrypted deferral); _source_passwords records what opened each source.
-        self._password: str | None = None
+        # The lock the next save writes (M54, M202.2): the opening password and the limits, each
+        # changed on its own in the Password Protection window. `_password_staged` says the reader
+        # set, changed or removed the opening password, and `_new_password` is the new one, or
+        # None for removed. Unstaged, the save keeps the opening password the file has. Held in
+        # memory only, never written anywhere but the saved file. `_permissions` are the limits
+        # the save writes (-1 = none), seeded from the file; the limits are changed when they
+        # differ from the file's. _source_passwords records what opened each source.
+        self._password_staged: bool = False
+        self._new_password: str | None = None
         self._permissions: int = -1
-        # Has the user made an explicit encryption decision this session? It is the difference
-        # between "no password set" and "password deliberately removed", which are the same
-        # ``_password is None`` but must save differently: the first keeps whatever protection the
-        # document arrived with, the second is a request to drop it.
-        self._encryption_staged: bool = False
         self._source_passwords: dict[str, str] = {}
         # What each source file said about its own protection *on disk*, captured at open (M94).
         # Separate from the two fields above because they answer different questions: those are
@@ -309,9 +285,8 @@ class VirtualDocument:
         vd._origin_dests = read_outline_destinations(vd.sources[source_id], len(vd._origin_toc))
         vd._capture_origin_metadata(source_id)
         # Carry-through (M54): a document opened with a password saves back with that password
-        # unless the user changes/removes it. None for an unencrypted original.
-        vd._password = vd._source_passwords.get(source_id)
-        # …and so do its **restrictions**. Left at the -1 default, "allow everything" was the
+        # unless the user changes/removes it (`password`, from `_source_passwords`), and so do its
+        # **restrictions**. Left at the -1 default, "allow everything" was the
         # answer to a question nobody had asked: the password dialog pre-ticks its boxes from
         # `vdoc.permissions` (`ui/encrypt_dialog.py`), so every box arrived ticked whatever the
         # document actually said, and setting a password on a restricted file silently granted
@@ -421,7 +396,7 @@ class VirtualDocument:
                 # owner-password document opens freely and still restricts copying, and this copy
                 # is still the encrypted one, so both facts read straight off it.
                 encryption = (doc.metadata or {}).get("encryption") or ""
-                restrictions = _restrictions_of(doc)
+                restrictions = written_limits(doc)
                 # …and it keeps that encryption through every copy made of it, so its key has to
                 # survive a write. The pin reaches `fresh_source` and so every route but the
                 # append, which reopens the file's own bytes and pins its own copy.
@@ -558,7 +533,7 @@ class VirtualDocument:
 
         if not self.page_set_unchanged():
             return False
-        if self._metadata_override is not None or self._form_values or self._encryption_staged:
+        if self._metadata_override is not None or self._form_values or self.lock_changed():
             return False
         if self._outline_override is not None and self._origin_toc:
             return False
@@ -660,13 +635,28 @@ class VirtualDocument:
             return False
         return bool(self.sources[origin].is_repaired)
 
+    def _origin_limits(self) -> int:
+        """The limits written in the origin's file (-1 = none)."""
+        origin = self.origin_source_id
+        return -1 if origin is None else self._source_restrictions.get(origin, -1)
+
+    def lock_changed(self) -> bool:
+        """Has the reader changed the opening password or the limits? (M202.2)
+
+        Changed means set in the Password Protection window and different from the file's. A
+        password set, changed or removed counts even when it is the same one.
+        """
+        return self._password_staged or self._permissions != self._origin_limits()
+
     def keeps_origin_lock(self) -> bool:
-        """Does the next save write the origin's lock exactly as the file has it? (M202)
+        """Does the next save write inside the origin's lock, keeping both passwords? (M202)
 
         A lock is the file's encryption: its passwords and its limits. True for a locked origin of
         either kind, one that needs a password to open and one that opens freely but has an owner
-        password, unless the reader has staged a change in the Password Protection window. Then
-        the save writes what they asked for instead (M54).
+        password, unless the reader has changed it in the Password Protection window. Then the
+        save writes a new lock (M54), with one exception (M202.2): new limits alone go into an
+        AES-256 lock, which keeps both passwords (:func:`~model.pdf_lock.write_limits`). A file
+        that opens freely and is left with no limits gets no lock at all.
 
         Such a save is written inside a copy of the origin's own file (:meth:`locked_origin_copy`)
         with ``PDF_ENCRYPT_KEEP``. That is the only way to keep a password KlarPDF was not given:
@@ -676,10 +666,21 @@ class VirtualDocument:
         one password for both, the limits (#543). A save that changed the page set, and three of
         the exports, wrote no lock at all (#539, #540, #541, #542).
         """
-        if self._encryption_staged:
-            return False        # the user has said what they want; do not second-guess it
         origin = self.origin_source_id
-        return origin is not None and bool(self._source_encryption.get(origin))
+        if origin is None or not self._source_encryption.get(origin) or self._password_staged:
+            return False
+        if self._permissions == self._origin_limits():
+            return True
+        if self._permissions == -1 and origin not in self._source_passwords:
+            return False        # no password and no limits left: nothing to lock
+        data = self._source_bytes.get(origin)
+        if data is None:
+            return False
+        doc = fitz.open(stream=data, filetype="pdf")
+        try:
+            return limits_change_in_place(doc)
+        finally:
+            doc.close()
 
     def locked_origin_copy(self) -> fitz.Document:
         """A copy of the origin's own file, unlocked with the password that opened it (M202).
@@ -693,7 +694,8 @@ class VirtualDocument:
         AES-128 and RC4, opened with either password.
 
         The key of an RC4 or AES-128 file is made from its ``/ID``, so the copy is pinned the way
-        every source is (M161).
+        every source is (M161). New limits the reader set are written into the copy's lock
+        (M202.2): :meth:`keeps_origin_lock` answers True for them only on an AES-256 file.
         """
         origin = self.origin_source_id
         data = None if origin is None else self._source_bytes.get(origin)
@@ -704,7 +706,29 @@ class VirtualDocument:
             doc.close()
             raise ValueError("the password that opened this document no longer opens its file")
         pin_file_id(doc)
+        if self._permissions != self._origin_limits():
+            try:
+                write_limits(doc, self._source_passwords.get(origin, ""), self._permissions)
+            except Exception:
+                doc.close()
+                raise
         return doc
+
+    def opening_password(self) -> str | None:
+        """The opening password a new lock gets: the one set in the Password Protection window,
+        else the file's own; ``None`` when the saved file opens without one (M202.2).
+
+        Asked only when the save writes a new lock (``model/edit_engine.py``). A file opened with
+        its owner password has its opening password found from it, on an RC4 or AES-128 file
+        (:func:`~model.pdf_lock.opening_password`).
+        """
+        if self._password_staged:
+            return self._new_password
+        origin = self.origin_source_id
+        data = None if origin is None else self._source_bytes.get(origin)
+        if origin is None or data is None or origin not in self._source_passwords:
+            return None
+        return find_opening_password(data, self._source_passwords[origin])
 
     def source_needs_password(self, source_id: str) -> bool:
         """Did ``source_id``'s file need a password to open? (M202)
@@ -715,10 +739,8 @@ class VirtualDocument:
         return source_id in self._source_passwords
 
     def source_limits(self, source_id: str) -> int:
-        """``source_id``'s permission flags as read when it was opened (-1 = none) (M202).
-
-        A file opened with its owner password reads as having none (#544, #550).
-        """
+        """The limits written in ``source_id``'s file, whichever password opened it (-1 = none)
+        (M202, M202.2)."""
         return self._source_restrictions.get(source_id, -1)
 
     def source_encryption(self, source_id: str) -> str | None:
@@ -894,8 +916,8 @@ class VirtualDocument:
         sub._source_passwords = dict(self._source_passwords)
         sub._source_encryption = dict(self._source_encryption)
         sub._source_restrictions = dict(self._source_restrictions)
-        sub._password, sub._permissions = self._password, self._permissions
-        sub._encryption_staged = self._encryption_staged
+        sub._password_staged, sub._new_password = self._password_staged, self._new_password
+        sub._permissions = self._permissions
         return sub
 
     def page_visible_size(self, index: int) -> tuple[float, float]:
@@ -927,7 +949,7 @@ class VirtualDocument:
             tuple(self.ordered),
             dict(self._form_values),
             None if override is None else dict(override),
-            (self._password, self._permissions, self._encryption_staged),
+            (self._password_staged, self._new_password, self._permissions),
             self.dirty,
         )
 
@@ -936,7 +958,7 @@ class VirtualDocument:
         self.ordered = list(ordered)
         self._form_values = dict(form_values)
         self._metadata_override = None if metadata_override is None else dict(metadata_override)
-        self._password, self._permissions, self._encryption_staged = encryption
+        self._password_staged, self._new_password, self._permissions = encryption
         self.dirty = dirty
 
     # ---- list edits (each marks the document dirty) -----------------------------
@@ -1195,28 +1217,61 @@ class VirtualDocument:
 
     @property
     def password(self) -> str | None:
-        """The password a Save applies (AES-256), or ``None`` to save unencrypted. In memory
-        only — never persisted anywhere but the encrypted output itself."""
-        return self._password
+        """A password that opens the file the next save writes, as the reader knows it: the one
+        set in the Password Protection window, else the one the file was opened with. ``None``
+        when it opens without one. In memory only, never written anywhere but the saved file.
+
+        A file opened with its owner password answers with that one, which opens it too.
+        """
+        if self._password_staged:
+            return self._new_password
+        origin = self.origin_source_id
+        return None if origin is None else self._source_passwords.get(origin)
+
+    def is_password(self, text: str) -> bool:
+        """Does ``text`` open the file the next save writes? (M202.2)
+
+        The Password Protection window asks for the current password before it changes or removes
+        it. Either of the file's passwords counts, not only the one it was opened with.
+        """
+        if self.password is None:
+            return False
+        if self._password_staged or text == self.password:
+            return text == self.password
+        origin = self.origin_source_id
+        data = None if origin is None else self._source_bytes.get(origin)
+        if data is None:
+            return False
+        doc = fitz.open(stream=data, filetype="pdf")
+        try:
+            return bool(doc.authenticate(text))
+        finally:
+            doc.close()
 
     @property
     def permissions(self) -> int:
-        """The advisory permission flags a Save writes (-1 = everything allowed). Advisory:
-        honored by most viewers, not cryptographically enforced — only the password is.
+        """The limits the next save writes (-1 = none). Advisory: most viewers respect them, and
+        nothing enforces them. KlarPDF does not apply them.
 
-        Seeded from the origin at open, so a document that arrived restricted stays restricted
-        unless the user says otherwise. PyMuPDF reports these in the same encoding ``save`` takes,
-        so the value round-trips exactly (verified: -1052 in, -1052 out)."""
+        Seeded from the limits written in the file, whichever password opened it (M202.2), so a
+        document that arrived with limits keeps them unless the reader changes them. Held in the
+        form ``/P`` takes (:func:`~model.pdf_lock.limits_value`)."""
         return self._permissions
 
-    def set_encryption(self, password: str | None, permissions: int = -1) -> None:
-        """Set / change / remove the password the next Save applies (+ advisory flags).
+    def set_opening_password(self, password: str | None) -> None:
+        """Set or change the opening password the next save writes, or remove it (``None``).
 
-        Removing the password (``None``) resets the flags too: PDF permission bits live inside
-        the encryption dictionary, so restrictions without a password don't exist."""
-        self._password = password
-        self._permissions = -1 if password is None else int(permissions)
-        self._encryption_staged = True
+        The limits stay as they are (M202.2): a file whose opening password is removed keeps its
+        limits and opens freely.
+        """
+        self._password_staged = True
+        self._new_password = password
+        self.dirty = True
+
+    def set_limits(self, limits: int) -> None:
+        """Set the limits the next save writes (-1 = none). No password is needed (M202.2): a
+        file that opens freely can get limits, or lose them, and still open freely."""
+        self._permissions = limits_value(limits)
         self.dirty = True
 
     # ---- form field values (document-level; applied at materialise) -------------
@@ -1410,6 +1465,11 @@ class VirtualDocument:
         ``sources`` dict is **dropped, not closed**: some entries may be shared with other windows
         (cross-window paste registers another window's source), and closing those would corrupt them.
         """
+        # The passwords to try first, read before the sources they come from are dropped: the one
+        # the reader set (a redaction commit wrote it) and the one the file was opened with.
+        origin = self.origin_source_id
+        opened_with = None if origin is None else self._source_passwords.get(origin)
+        known = iter(dict.fromkeys(p for p in (self.password, opened_with) if p is not None))
         self.sources = {}
         self._source_has_ours = {}  # new file's bytes → recompute whether our marks are baked in
         self._source_foreign_ids = {}
@@ -1427,16 +1487,20 @@ class VirtualDocument:
             # silently first — a redaction commit / Revert on an encrypted document must not
             # re-prompt for a password we know. Fall back to the stored provider (an external
             # program may have re-encrypted the file with a different password).
-            if not retry and self._password is not None:
-                return self._password
+            candidate = next(known, None)
+            if candidate is not None:
+                return candidate
             if self._password_provider is not None:
                 return self._password_provider(path_, retry)
             return None
 
         source_id = self.open_source(path, known_then_prompt)
-        # Re-baseline the carry-through from what actually opened the file: the fallback may
-        # have collected a different password, and a now-unencrypted file clears it.
-        self._password = self._source_passwords.get(source_id)
+        # Re-baseline the lock from the reloaded file: its passwords and limits are now the
+        # baseline, and a change staged in the Password Protection window is either in that file
+        # (a redaction commit saved it) or dropped with every other edit (Revert). `password`
+        # then answers with what actually opened it: the fallback may have collected a different
+        # password, and a now-unencrypted file clears it.
+        self._password_staged, self._new_password = False, None
         # …and re-baseline the restrictions from the reloaded file too. Zeroing them whenever no
         # password came back was right for the case it was written for (a file that is simply no
         # longer encrypted) and wrong for the other one: an owner-password document opens without

@@ -277,7 +277,8 @@ flowchart LR
 ```
 
 **1. Dependency pinning & integrity (versions never drift).**
-- `requirements.in` lists the few top-level libs (PySide6, PyMuPDF; pypdf until M156). `pip-compile
+- `requirements.in` lists the few top-level libs (PySide6, and through `requirements-core.in`
+  PyMuPDF and, since M202.2, `cryptography`; pypdf until M156). `pip-compile
   --generate-hashes` (from **pip-tools**, itself pinned) produces `requirements-win.txt` with **exact
   `==` versions for the full transitive tree plus a `--hash=sha256:` for every wheel**.
 - All installs use `pip install --require-hashes --no-index --find-links vendor/wheels` — pip
@@ -1149,6 +1150,13 @@ bugs cannot happen.
   size, same hashed offline lock, same clean-machine install test. Bundling was rejected on a measured
   footprint plus an audience mismatch (the installer serves Windows users replacing Preview; the
   bridge serves developers running agentic clients).
+- **`cryptography` is the core's since M202.2, so the installer carries it.** The core writes new
+  limits into an AES-256 file with the file's key, which keeps both of its passwords
+  (`klarpdf/model/pdf_lock.py`). That needs AES, and PyMuPDF offers none that works from Python
+  (`docs/milestones/M202.md`). The owner accepted the cost on 2026-12-06. It is declared once, in
+  `requirements-core.in` next to PyMuPDF, so the app and the bridge pin the same version; `cffi`
+  and `pycparser` come with it, and its wheel links OpenSSL. The MCP SDK itself stays out of the
+  installer (`tests/test_mcp_packaging.py`).
 - The `mcp` SDK goes in a **separate optional lock** (`requirements-mcp.in` → `requirements-mcp.txt`),
   same `pip-compile` discipline, **not** in the GUI ship lock. Budget for it honestly: `mcp` 2.0.0
   carries **14 direct runtime deps** and the HTTP server stack is non-optional even for stdio-only use

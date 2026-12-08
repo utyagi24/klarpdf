@@ -184,7 +184,7 @@ def test_a_new_lock_is_aes_256_revision_6(tmp_path):
     path = write_locked_pdf(str(tmp_path / "rc4.pdf"), method=RC4, opening="openpw",
                             owner="ownerpw")
     vdoc = VirtualDocument.from_path(path, password_provider=_provider("openpw"))
-    vdoc.set_encryption("newpw", vdoc.permissions)
+    vdoc.set_opening_password("newpw")
     out = str(tmp_path / "out.pdf")
     PyMuPDFEngine().materialize(vdoc, out)
     with fitz.open(out) as doc:
@@ -195,12 +195,15 @@ def test_a_new_lock_is_aes_256_revision_6(tmp_path):
 
 
 def test_a_removed_password_stays_removed(tmp_path):
-    """Keeping the lock is what happens when the reader asked for nothing. Remove Password in the
-    Password Protection window still writes a copy with no lock, on the rebuild too."""
+    """Keeping the lock is what happens when the reader asked for nothing. Removing the password
+    and the limits in the Password Protection window still writes a copy with no lock, on the
+    rebuild too. Removing the password alone keeps the limits (M202.2): see
+    ``tests/test_lock_changed.py``."""
     path = write_locked_pdf(str(tmp_path / "locked.pdf"), method=AES256, opening="openpw",
                             owner="ownerpw")
     vdoc = VirtualDocument.from_path(path, password_provider=_provider("openpw"))
-    vdoc.set_encryption(None)
+    vdoc.set_opening_password(None)
+    vdoc.set_limits(-1)
     vdoc.move_pages([2], 0)
     out = str(tmp_path / "out.pdf")
     PyMuPDFEngine().materialize(vdoc, out)

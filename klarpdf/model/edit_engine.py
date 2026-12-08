@@ -192,32 +192,39 @@ def _apply_crop(page: fitz.Page, rect: Box) -> None:
 
 
 def _encryption_args(vdoc: VirtualDocument) -> SaveKeywords:
-    """The ``Document.save`` keywords for a **new** lock, the one the reader staged in the Password
-    Protection window (M54); ``{}`` when it saves unencrypted.
+    """The ``Document.save`` keywords for a **new** lock, after the reader changed it in the
+    Password Protection window (M54, M202.2); ``{}`` when the saved file has no lock.
 
-    Asked only when the reader changed the lock: otherwise the save keeps the lock the file has
-    (:func:`_lock_keywords`, M202).
+    Asked only when the save does not keep the file's lock (:func:`_lock_keywords`, M202).
+
+    The opening password and the limits are separate (M202.2). The opening password is the new
+    one, or the file's own when the reader changed only the limits
+    (:meth:`~model.virtual_document.VirtualDocument.opening_password`). A file with no opening
+    password and no limits gets no lock. One with limits and no opening password opens freely.
 
     AES-256 only, revision 6 (``Standard V5 R6 256-bit AES``), the method of PDF 2.0. With no
-    restriction flags the owner password equals the user password (one password, one secret).
-    With flags set, the owner password is a fresh random secret held nowhere: PDF permissions bind
-    only readers authenticated as *user*, so a shared owner/user password would authenticate every
-    reader as owner and silently void the flags.
+    limits the owner password equals the opening password (one password, one secret). With
+    limits, the owner password is a fresh random secret held nowhere: limits bind only readers who
+    opened the file with the opening password, so a shared owner password would void them.
     """
-    if vdoc.password is None:
+    opening = vdoc.opening_password()
+    limits = vdoc.permissions
+    if opening is None and limits == -1:
         return {}
-    if vdoc.permissions == -1:
-        owner_pw = vdoc.password
+    if limits == -1 and opening is not None:
+        owner_pw = opening
     else:
         import secrets
 
         owner_pw = secrets.token_urlsafe(30)  # 40 chars — MuPDF's password length ceiling
-    return {
+    keywords: SaveKeywords = {
         "encryption": PDF_ENCRYPT_AES_256,
-        "user_pw": vdoc.password,
         "owner_pw": owner_pw,
-        "permissions": vdoc.permissions,
+        "permissions": limits,
     }
+    if opening is not None:
+        keywords["user_pw"] = opening
+    return keywords
 
 
 def _lock_keywords(vdoc: VirtualDocument) -> SaveKeywords:
@@ -226,8 +233,9 @@ def _lock_keywords(vdoc: VirtualDocument) -> SaveKeywords:
     ``{"encryption": PDF_ENCRYPT_KEEP}`` when the save keeps the origin's lock
     (:meth:`~model.virtual_document.VirtualDocument.keeps_origin_lock`, M202). The document being
     saved was then built inside a copy of the origin's own file (:meth:`PyMuPDFEngine._build_output`),
-    so ``KEEP`` writes it with the same passwords and limits. Otherwise the new lock from
-    :func:`_encryption_args`, or ``{}`` for a file with no lock.
+    so ``KEEP`` writes it with the same passwords, and the same limits or the new ones the reader
+    set (M202.2). Otherwise the new lock from :func:`_encryption_args`, or ``{}`` for a file with
+    no lock.
     """
     if vdoc.keeps_origin_lock():
         return {"encryption": PDF_ENCRYPT_KEEP}

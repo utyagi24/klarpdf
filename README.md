@@ -112,7 +112,7 @@ Source / Donate… — which is handed to your own browser.
 
 **Files, security & Windows**
 - **Properties** — edit or strip metadata (both stores cleared, not just the visible one).
-- **Password-protect** with **AES-256** — set, change, or remove. A document that already restricts printing, copying or editing keeps those restrictions unless you change them.
+- **Password-protect** with **AES-256** — add, change or remove the password to open, and set the limits on printing, copying and editing, each on its own. Limits need no password, and removing the password keeps them. The window shows the limits written in the file, whichever password opened it, and new limits on an AES-256 file keep both of its passwords.
 - **File safety** — Revert to Saved, a warning when another program changes the open file, an overwrite guard, and a Save / Discard / Cancel prompt on close.
 - **A native Windows citizen** — registers in the `.pdf` **Open With** list; **single instance, one window per document**; per-user install (no admin) or a single-file portable exe.
 

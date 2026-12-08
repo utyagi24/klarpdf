@@ -258,6 +258,13 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   builds the shape: `write_idless_pdf` in `tests/conftest.py`. `pin_file_id` is the fix (M161,
   [#422](https://github.com/utyagi24/klarpdf/issues/422)), and any new path that opens an
   encrypted file and writes it with `KEEP` needs it too.
+- **`Document.permissions` answers for the password, not the file** (M202.2, #544, #550). After the
+  owner password it reads -4, everything allowed, so a file opened with it read as having no
+  limits. It is not steady either: on a document whose objects were read before it was unlocked,
+  it gave the file's limits. Read the limits from `/P` with `written_limits`
+  (`klarpdf/model/pdf_lock.py`). To write into the encryption dictionary, find it first: pypdf and
+  many other programs write it as an object of its own, and `xref_set_key(-1, "Encrypt/P", …)`
+  then writes a placeholder over the value, and the file no longer opens.
 - **An incremental save is refused for exactly four reasons** (PyMuPDF 1.27.2.3, M116): any
   `garbage` level; a stream-opened document or a save to another path; a repaired file
   (`doc.is_repaired`); and a change of encryption. The default `PDF_ENCRYPT_NONE` counts as a

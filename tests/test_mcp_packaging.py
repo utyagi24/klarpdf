@@ -103,9 +103,13 @@ def test_every_line_in_the_mcp_lock_is_an_exact_pin():
 
 def test_the_gui_ship_lock_does_not_carry_the_mcp_sdk():
     """The headline promise of "separate optional component": the installer's audit surface, size
-    and offline lock are untouched by any of this."""
+    and offline lock are untouched by any of this.
+
+    ``cryptography`` was on this list until M202.2. The core now uses it to write new limits into
+    an AES-256 file (the owner, 2026-12-06), so it is the core's, declared in
+    ``requirements-core.in`` like PyMuPDF. ``pyjwt``, which only the SDK brings, takes its place."""
     ship = (ROOT / "requirements-win.txt").read_text(encoding="utf-8").lower()
-    for package in ("mcp==", "mcp-types", "starlette", "uvicorn", "pydantic", "cryptography"):
+    for package in ("mcp==", "mcp-types", "starlette", "uvicorn", "pydantic", "pyjwt"):
         assert package not in ship, f"{package} leaked into the shipped Windows lock"
 
 
