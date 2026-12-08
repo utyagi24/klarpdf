@@ -126,6 +126,45 @@ def test_the_limits_are_read_from_the_file_whichever_password_opened_it(tmp_path
     assert vdoc.source_limits(vdoc.origin_source_id) == vdoc.permissions
 
 
+# ---- the AES-256 password hash ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "password, salt, user_key",
+    [("", "0d9ad723f52d16a8", ""), ("988361abade87299562a", "be43c78df21122a1", "")],
+)
+def test_the_password_hash_ends_on_the_round_the_standard_names(password, salt, user_key):
+    """Two inputs on which the hash, counting rounds from 0, ran one round too many. That was
+    about 4% of passwords and salts, so CI failed at random on the files' random salts. pypdf's
+    hash, like qpdf's, is the reference here."""
+    from pypdf._encryption import AlgV5
+
+    from klarpdf.model.pdf_lock import _hash
+
+    args = (bytes.fromhex(password), bytes.fromhex(salt), bytes.fromhex(user_key))
+    assert _hash(6, *args) == AlgV5.calculate_hash(6, *args)
+
+
+@pytest.mark.parametrize("revision", [5, 6])
+def test_the_password_hash_matches_pypdfs(revision):
+    """Many passwords, salts and user keys, the same every run, so a difference is not left to
+    chance. With rounds counted from 0, 9 of these 300 differed at revision 6."""
+    import random
+
+    from pypdf._encryption import AlgV5
+
+    from klarpdf.model.pdf_lock import _hash
+
+    rng = random.Random(202)
+    for n in range(300):
+        password = rng.randbytes(rng.randint(0, 20))
+        salt = rng.randbytes(8)
+        user_key = rng.randbytes(48) if n % 2 else b""
+        assert _hash(revision, password, salt, user_key) == AlgV5.calculate_hash(
+            revision, password, salt, user_key
+        ), (password.hex(), salt.hex(), user_key.hex())
+
+
 # ---- new limits ----------------------------------------------------------------------------------
 
 

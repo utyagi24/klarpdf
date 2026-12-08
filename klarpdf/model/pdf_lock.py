@@ -168,15 +168,18 @@ def _hash(revision: int, password: bytes, salt: bytes, user_key: bytes) -> bytes
     digest = hashlib.sha256(password + salt + user_key).digest()
     if revision == 5:
         return digest
+    # Rounds are counted from 1, as qpdf and pypdf count them. Counted from 0 with the same test,
+    # the hash ended one round late whenever the last byte equalled the bound: about 4% of
+    # passwords and salts, which failed CI's runs at random (M202.2).
     round_number = 0
     while True:
+        round_number += 1
         block = (password + digest + user_key) * 64
         encrypted = _aes_cbc(digest[:16], digest[16:32], block)
         choose = (hashlib.sha256, hashlib.sha384, hashlib.sha512)[sum(encrypted[:16]) % 3]
         digest = choose(encrypted).digest()
-        if round_number >= 63 and encrypted[-1] <= round_number - 32:
+        if round_number >= 64 and encrypted[-1] <= round_number - 32:
             return digest[:32]
-        round_number += 1
 
 
 def _password_bytes(password: str) -> list[bytes]:
