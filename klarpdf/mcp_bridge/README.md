@@ -493,7 +493,7 @@ error, never a silent clamp. Every tool takes an optional `password` — see
   form fields, annotations and bookmarks always survive, and bookmarks and links are re-pointed at
   pages' new positions rather than left dangling, still landing on the same spot on their page. But a tool that *moves* pages (`reorder`, `delete_pages`,
   `extract_pages`, `split`, `merge`) builds a new document, and the accessibility structure tree,
-  `/Perms` and the `/Names` tree do not survive that — they are document-level, and copying pages
+  the Reader Extensions signature (the catalog's `/Perms`) and the `/Names` tree do not survive that — they are document-level, and copying pages
   does not copy them. A tool that leaves every page in place (`fill_form`, `flatten`,
   `set_outline`, the redactions) edits a copy of the original instead and keeps all of it. See
   PLAN.md §Key design idea for the table.

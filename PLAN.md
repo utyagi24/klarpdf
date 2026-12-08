@@ -127,7 +127,7 @@ document no longer gets one.
 
 The guarantee is therefore precise rather than absolute:
 
-| | text layer, annotations, form fields, bookmarks, internal links | encryption (passwords and limits) | structure tree, `/MarkInfo`, `/Perms`, `/Names` |
+| | text layer, annotations, form fields, bookmarks, internal links | encryption (passwords and limits) | structure tree, `/MarkInfo`, Reader Extensions `/Perms`, `/Names` |
 |---|---|---|---|
 | **unchanged page set** | preserved | preserved | **preserved** |
 | **reorder / delete / merge** | preserved (outline + links rebuilt) | preserved (M202) | **lost** |

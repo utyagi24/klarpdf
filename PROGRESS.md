@@ -743,6 +743,14 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Say when pages lose their file's protection?** (the owner's black-box test TC-052, note 1,
+  2026-12-07). Since M202.1 a saved file keeps the lock of the file the pages went into, by the
+  owner's decision of 2026-12-07. So pages inserted, dropped, pasted or dragged from a file that
+  needs a password into one that does not are saved without a password and without limits, and
+  `merge` drops the limits of every file after the first. `merge.md` says so, and nothing says so
+  at the time: not the app, and not `merge`'s reply. **Open question:** should the app say so
+  when the pages are added, and `merge`'s reply carry a warning?
+
 - **Passwords and limits: five things for later** (the owner, 2026-12-06, while deciding M202).
   M202 keeps room for the first two. **Open question:** whether and when to do each.
   - A box to type an owner password, apart from the opening password: "We should design/implement
