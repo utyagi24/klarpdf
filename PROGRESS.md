@@ -97,13 +97,15 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
-### 2026-12-06 · M202 · Keep a file's passwords and limits, and set them separately · Not started
+### 2026-12-06 · M202 · Keep a file's passwords and limits, and set them separately · In progress
 
 Every save and export keeps the original file's passwords and limits, unless the reader asked to
 change them. In the Password Protection window, the opening password and the limits are added,
 changed or removed separately, and limits need no password. The app and the bridge still do not
-obey the limits. Fixes #534, #538, #539, #540, #541, #542, #543, #544 and #545. Design and the
-owner's decisions: [M202](docs/milestones/M202.md).
+obey the limits. Fixes #534, #538, #539, #540, #541, #542, #543, #544, #545 and #550. Design and
+the owner's decisions: [M202](docs/milestones/M202.md). Built in two parts: M202.1 keeps the lock
+on every save and export, and M202.2 changes the Password Protection window and reads the limits
+written in a file whichever password opened it.
 
 ### 2026-12-05 · M201 · What search and get_info say about text that is covered or hidden · Done
 

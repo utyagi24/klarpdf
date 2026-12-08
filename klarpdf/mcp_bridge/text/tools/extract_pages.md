@@ -12,8 +12,8 @@ taking one piece out of it, and it lets you name the output.
 
 The text layer, form fields and annotations come with the pages, and bookmarks and internal
 links are re-pointed at the extracted page numbers instead of dangling. What does not come
-is what a PDF keeps at the document level: an extract of a tagged document is not tagged,
-and an extract of an encrypted one is not encrypted.
+is what a PDF keeps at the document level: an extract of a tagged document is not tagged.
+The extract keeps the file's passwords and limits.
 
 # Parameters
 

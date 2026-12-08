@@ -67,7 +67,7 @@ _TEXT_LAYER_SAMPLE_PAGES = 20
 # The advisory permission bits, named — a bitfield is not an answer an agent can act on. The model
 # normalises "restricts nothing" to -1, which has every bit set, so an unrestricted document falls
 # out as all-true here with no special case.
-_PERMISSION_BITS = {
+PERMISSION_BITS = {
     "print": PDF_PERM_PRINT,
     "modify": PDF_PERM_MODIFY,
     "copy": PDF_PERM_COPY,
@@ -278,7 +278,7 @@ def document_info(path: str, password: str | None = None) -> InfoReply:
 def _permissions(flags: int) -> dict[str, bool]:
     """The document's advisory permissions, named. Advisory: honoured by most viewers, enforced by
     nothing but the password, so this reports what the document *asks* for."""
-    return {name: bool(flags & bit) for name, bit in _PERMISSION_BITS.items()}
+    return {name: bool(flags & bit) for name, bit in PERMISSION_BITS.items()}
 
 
 def _first_page_with_text(vdoc: VirtualDocument) -> int | None:

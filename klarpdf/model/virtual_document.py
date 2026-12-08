@@ -477,11 +477,11 @@ class VirtualDocument:
 
         ``PDF_ENCRYPT_KEEP`` because ``tobytes()`` defaults to writing the copy **unencrypted**.
         That did not matter while the copy was only ever a donor for ``insert_pdf``, but the copy is
-        now also the *starting point* of an unchanged-page-set save (see
-        :meth:`~model.edit_engine.PyMuPDFEngine._build_output`), and a decrypted starting point can
-        only ever produce a decrypted output. Measured on an owner-password form: without the flag
-        the copy came back ``permissions=-4``, encryption ``None``; with it, ``-1052`` and
-        AES-128, matching the source.
+        also the *starting point* of an unchanged-page-set save when the reader has changed the
+        lock (see :meth:`~model.edit_engine.PyMuPDFEngine._build_output`). Measured on an
+        owner-password form: without the flag the copy came back ``permissions=-4``, encryption
+        ``None``; with it, ``-1052`` and AES-128, matching the source. A save that keeps the lock
+        starts from :meth:`locked_origin_copy` instead (M202).
         """
         return fitz.open(
             stream=self.sources[source_id].tobytes(encryption=PDF_ENCRYPT_KEEP),
@@ -635,12 +635,12 @@ class VirtualDocument:
 
         ``None`` for a document that needed a **password** to open, and that is the load-bearing
         case rather than a formality. Such a source is stored *decrypted* (M32), so the file's
-        bytes and the model's source are two different documents; and a save re-encrypts from the
-        decrypted copy (M54), which an append cannot do — MuPDF refuses an incremental write that
-        changes encryption at all. Both facts point the same way, so the honest contract for this
+        bytes and the model's source are two different documents, and the honest contract for this
         method is "the file the origin source is a view of", which for that document does not
         exist. An owner-password document is the opposite case and works: it opens without a
-        password, is never decrypted, and its encryption rides through untouched.
+        password, is never decrypted, and its encryption rides through untouched. (A full save of
+        either kind writes from the file's bytes too, to keep its lock: see
+        :meth:`locked_origin_copy`.)
         """
         origin = self.origin_source_id
         if origin is None or origin in self._source_passwords:
@@ -660,32 +660,73 @@ class VirtualDocument:
             return False
         return bool(self.sources[origin].is_repaired)
 
-    def origin_carries_encryption(self) -> bool:
-        """Is the origin source still an encrypted document in memory?
+    def keeps_origin_lock(self) -> bool:
+        """Does the next save write the origin's lock exactly as the file has it? (M202)
 
-        The discriminator for whether a save should preserve encryption it was never given a
-        password for. A document that *needed* a password was decrypted at open and its password
-        recorded (M54), so it no longer reports encryption here and is re-encrypted from
-        ``password`` instead — and a password the user has since removed stays removed. A document
-        that opened freely but restricts permissions (an owner password only) was never decrypted,
-        still reports its encryption, and is the case M54 does not cover.
+        A lock is the file's encryption: its passwords and its limits. True for a locked origin of
+        either kind, one that needs a password to open and one that opens freely but has an owner
+        password, unless the reader has staged a change in the Password Protection window. Then
+        the save writes what they asked for instead (M54).
+
+        Such a save is written inside a copy of the origin's own file (:meth:`locked_origin_copy`)
+        with ``PDF_ENCRYPT_KEEP``. That is the only way to keep a password KlarPDF was not given:
+        a file opened with its opening password keeps its owner password, and one opened with no
+        password keeps the owner password it has. Before M202 a save rebuilt the lock from the
+        password that opened the file, which lost the owner password (#534) and, on a file with
+        one password for both, the limits (#543). A save that changed the page set, and three of
+        the exports, wrote no lock at all (#539, #540, #541, #542).
         """
         if self._encryption_staged:
             return False        # the user has said what they want; do not second-guess it
         origin = self.origin_source_id
-        if origin is None or origin not in self.sources:
-            return False
-        metadata = self.sources[origin].metadata or {}  # PyMuPDF sets it to None until a file is open
-        return bool(metadata.get("encryption"))
+        return origin is not None and bool(self._source_encryption.get(origin))
+
+    def locked_origin_copy(self) -> fitz.Document:
+        """A copy of the origin's own file, unlocked with the password that opened it (M202).
+
+        The document a save that keeps the lock writes from: :meth:`keeps_origin_lock`. It is
+        made from the bytes the file was opened from, not from the source in memory, because a
+        source that needed a password is held decrypted (M32), and a decrypted copy cannot be
+        written back with its old lock. MuPDF can write an unlocked document back with the lock it
+        was opened with (``PDF_ENCRYPT_KEEP``), and needs no password to do it but the one that
+        unlocked it. Both passwords and the limits come through unchanged, measured on AES-256,
+        AES-128 and RC4, opened with either password.
+
+        The key of an RC4 or AES-128 file is made from its ``/ID``, so the copy is pinned the way
+        every source is (M161).
+        """
+        origin = self.origin_source_id
+        data = None if origin is None else self._source_bytes.get(origin)
+        if origin is None or data is None:
+            raise ValueError("only a document opened from a file has a lock to keep")
+        doc = fitz.open(stream=data, filetype="pdf")
+        if doc.needs_pass and not doc.authenticate(self._source_passwords.get(origin, "")):
+            doc.close()
+            raise ValueError("the password that opened this document no longer opens its file")
+        pin_file_id(doc)
+        return doc
+
+    def source_needs_password(self, source_id: str) -> bool:
+        """Did ``source_id``'s file need a password to open? (M202)
+
+        Asked when its pages go into another document: a save keeps that document's lock, so they
+        lose the password if it opens without one, and the app says so.
+        """
+        return source_id in self._source_passwords
+
+    def source_limits(self, source_id: str) -> int:
+        """``source_id``'s permission flags as read when it was opened (-1 = none) (M202).
+
+        A file opened with its owner password reads as having none (#544, #550).
+        """
+        return self._source_restrictions.get(source_id, -1)
 
     def source_encryption(self, source_id: str) -> str | None:
         """The encryption the source **file** carries, e.g. ``'Standard V4 R4 128-bit AES'``.
 
-        ``None`` for an unprotected file. Distinct from :meth:`origin_carries_encryption`, which
-        asks a save-path question ("is the copy in memory still encrypted?") and is therefore
-        False for a user-password document — decrypted at open, saved back from ``password``. This
-        one answers what the file on disk was, for both kinds of protection, which is what a
-        *reader* is asking. Captured at open; see :meth:`open_source`.
+        ``None`` for an unprotected file. It answers what the file on disk was, for both kinds of
+        protection, which is what a *reader* is asking. The source in memory cannot say: a source
+        that needed a password is held decrypted. Captured at open; see :meth:`open_source`.
         """
         return self._source_encryption.get(source_id) or None
 
@@ -845,6 +886,16 @@ class VirtualDocument:
         # document's page numbers, and an extract renumbers every one of them. Carrying it would
         # point each entry at whatever page happened to land at that index. The subset keeps the
         # origin outline instead, which `remapped_toc` re-points correctly because it knows how.
+        #
+        # The lock does ride along (M202, #540, #542): an extract keeps the origin's passwords and
+        # limits, or takes the change the reader staged, as a Save would. The marks each page
+        # arrived with stay behind, so an extract never appends (see `edits_are_additive`).
+        sub._source_bytes = dict(self._source_bytes)
+        sub._source_passwords = dict(self._source_passwords)
+        sub._source_encryption = dict(self._source_encryption)
+        sub._source_restrictions = dict(self._source_restrictions)
+        sub._password, sub._permissions = self._password, self._permissions
+        sub._encryption_staged = self._encryption_staged
         return sub
 
     def page_visible_size(self, index: int) -> tuple[float, float]:

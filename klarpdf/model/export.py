@@ -69,11 +69,19 @@ def export_flattened_pdf(vdoc: VirtualDocument, out_path: str) -> None:
     against 81,578, ``ssa-1-bk.pdf`` to 107,676 against 144,709 — which is the same argument that
     keeps it on the graft route. Before M111 this carried its own copy of the option literal and so
     never got M93's ``use_objstms``.
+
+    The copy keeps the document's lock, its passwords and limits, as a Save does (M202, #539). It
+    wrote no lock at all before, so a locked file's flattened copy opened for anyone.
     """
-    out = PyMuPDFEngine().render_output(vdoc)
+    engine = PyMuPDFEngine()
+    out = engine.render_output(vdoc)
     try:
         out.bake()  # annotations + form widgets → permanent page content (text layer preserved)
-        out.save(out_path, **write_options(GARBAGE_DEDUP, clean=CLEAN_REWRITTEN))
+        out.save(
+            out_path,
+            **write_options(GARBAGE_DEDUP, clean=CLEAN_REWRITTEN),
+            **engine.lock_keywords(vdoc),
+        )
     finally:
         out.close()
 
@@ -86,7 +94,8 @@ def export_selected_pages(vdoc: VirtualDocument, page_indices: Iterable[int], ou
     write for those pages: text layer / forms / annotations carried, rotation + crop + fills
     applied, a *pending* redaction applied destructively **in the extracted copy only** (the
     working document keeps it, still undoable — same side-artifact rule as the other exports),
-    and the origin bookmarks + internal links remapped to the extracted page numbers.
+    and the origin bookmarks + internal links remapped to the extracted page numbers. It keeps the
+    document's lock, its passwords and limits, as a Save does (M202, #540).
     """
     indices = sorted(set(page_indices))
     if not indices:
@@ -125,6 +134,7 @@ def export_reduced_pdf(
     streams, since re-encoding every image to JPEG at one quality can turn two different images
     into identical ones, which only level 4 merges. So it names
     :data:`~model.edit_engine.GARBAGE_DEDUP` deliberately rather than inheriting the Save's choice.
+    It keeps the Save's lock, though (M202, #540): the copy has the document's passwords and limits.
     """
     engine = PyMuPDFEngine()
     out = engine.render_output(vdoc)
@@ -137,7 +147,11 @@ def export_reduced_pdf(
             dpi_threshold=dpi + 1, dpi_target=dpi, quality=jpg_quality, lossy=True, lossless=True
         )
         out.subset_fonts()
-        out.save(out_path, **write_options(GARBAGE_DEDUP, clean=CLEAN_REWRITTEN))
+        out.save(
+            out_path,
+            **write_options(GARBAGE_DEDUP, clean=CLEAN_REWRITTEN),
+            **engine.lock_keywords(vdoc),
+        )
     finally:
         out.close()
     return before, os.path.getsize(out_path)

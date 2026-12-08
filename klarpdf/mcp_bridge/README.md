@@ -493,10 +493,14 @@ error, never a silent clamp. Every tool takes an optional `password` — see
   form fields, annotations and bookmarks always survive, and bookmarks and links are re-pointed at
   pages' new positions rather than left dangling, still landing on the same spot on their page. But a tool that *moves* pages (`reorder`, `delete_pages`,
   `extract_pages`, `split`, `merge`) builds a new document, and the accessibility structure tree,
-  `/Perms`, the `/Names` tree and encryption do not survive that — they are document-level, and
-  copying pages does not copy them. A tool that leaves every page in place (`fill_form`, `flatten`,
+  the Reader Extensions signature (the catalog's `/Perms`) and the `/Names` tree do not survive that — they are document-level, and copying pages
+  does not copy them. A tool that leaves every page in place (`fill_form`, `flatten`,
   `set_outline`, the redactions) edits a copy of the original instead and keeps all of it. See
   PLAN.md §Key design idea for the table.
+- **A locked file stays locked the way it was.** Every write keeps the file's passwords and limits,
+  whichever password opened it, the tools that move pages included. `merge` takes only files that
+  open without a password, and its output keeps the first file's lock. Its reply warns when a
+  later file's limits are not kept.
 - **A mistake is an error, not a quiet partial success.** An unknown form-field name, a `reorder`
   that is not a full permutation, a `delete_pages` that would empty the document, a `redact_text`
   that matches nothing — all fail loudly rather than writing something plausible.
@@ -746,6 +750,9 @@ That case is why the reply carries two fields worth reading rather than just a s
 Every tool takes an optional `password`. Call `get_info` first — it reports `needs_password: true`
 for a document that will not open without one, and reports the encryption and permissions of a
 document that opens but is restricted.
+
+Either of a file's passwords works: the one that opens it, or the owner password. Every write keeps
+the file's passwords and limits as they were.
 
 A missing or wrong password fails the call with a message naming the file and telling you to call
 again with `password`. The server never prompts: there is nobody behind an MCP call to answer a

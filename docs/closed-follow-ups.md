@@ -6,6 +6,20 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **Should the app say when pages lose their file's limits?** — no (owner, 2026-12-07): "We dont
+  need to show warning in the app when pages lose only their limits." Raised by the owner's
+  black-box test TC-052, note B: the app says nothing when pages from a file that opens freely but
+  has limits are saved without them, while `merge` warns about the same thing. The app's message
+  stays for pages that lose a password. `docs/milestones/M202.md` §Pages from other files.
+- **Say when pages lose their file's protection?** — yes (owner, 2026-12-07: "Yes to both"),
+  built in M202.1. The app says so when pages from a file that needs a password go into one that
+  does not, and `merge`'s reply warns when a later file's limits are not kept. Raised by the
+  owner's black-box test TC-052, note 1. `docs/milestones/M202.md` §Pages from other files.
+- **Should `merge` take passwords?** — no (owner, 2026-12-07): "on second thoughts I think we
+  should not support password protected files to merge using bridge. User needs to bring files
+  which could open password free." Raised while building M202.1, when `merge`'s advice to make an
+  unlocked copy with `extract_pages` stopped working. Its error now says to remove the password in
+  the app first. The owner's other decisions of the same day are in `docs/milestones/M202.md`.
 - **TC-049 N1: a match partly drawn in white is reported as wholly hidden** — became
   [#536](https://github.com/utyagi24/klarpdf/issues/536) (owner, 2026-12-04).
 - **TC-049 N3: clearing the find box with Whole words or Match case ticked raises an error** —

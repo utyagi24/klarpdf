@@ -87,7 +87,12 @@ from klarpdf.model.page_edits import (
     translate_mark,
     with_new_ids,
 )
-from klarpdf.model.virtual_document import IMAGE_EXTENSIONS, PageRef, VirtualDocument
+from klarpdf.model.virtual_document import (
+    IMAGE_EXTENSIONS,
+    PageRef,
+    PasswordRequired,
+    VirtualDocument,
+)
 from klarpdf.util.atomic import atomic_replace
 from klarpdf.util.paths import normalize_path
 from organize.thumbnail_panel import ThumbnailPanel
@@ -1651,10 +1656,13 @@ class MainWindow(QMainWindow):
         if src is None or src is self:
             return
         refs = []
+        protected: list[str] = []
         for i in rows:
             if 0 <= i < src.vdoc.page_count:
                 ref = src.vdoc.ordered[i]
                 self.vdoc.register_source(ref.source_id, src.vdoc.sources[ref.source_id])
+                if src.vdoc.source_needs_password(ref.source_id):
+                    protected.append(ref.source_id)
                 # Carry the page's unsaved per-page edits with it (annotations, redactions,
                 # rotation, crop) — what's on the page travels to the destination. A carried
                 # redaction is the safe default: otherwise a redacted page could be dragged out and
@@ -1665,6 +1673,7 @@ class MainWindow(QMainWindow):
                 )
         if refs:
             self.undo_stack.push(InsertCommand(self.vdoc, before_index, refs, text="Drag pages in"))
+            self._say_pages_lose_their_password(protected)
 
     def _rotate_pages(self, delta: int) -> None:
         """Rotate the selected pages — or the current page if none are selected — by ``delta``."""
@@ -2635,7 +2644,7 @@ class MainWindow(QMainWindow):
             # clipboard so a paste into another document keeps what's on the page.
             clipboard.append((ref.source_id, self.vdoc.sources[ref.source_id],
                               ref.source_page_index, ref.rotation_override, ref.annotations,
-                              ref.crop_override))
+                              ref.crop_override, self.vdoc.source_needs_password(ref.source_id)))
         if clipboard:
             self._app.page_clipboard = clipboard
 
@@ -2652,23 +2661,70 @@ class MainWindow(QMainWindow):
             return
         before = self._insertion_index() if before_index is None else before_index
         refs = []
-        for source_id, doc, page_index, rotation, annots, crop in payloads:
+        protected: list[str] = []
+        for source_id, doc, page_index, rotation, annots, crop, needs_password in payloads:
             self.vdoc.register_source(source_id, doc)
             refs.append(PageRef(source_id, page_index, rotation, annots, crop))
+            if needs_password:
+                protected.append(source_id)
         # A copied page's marks get new IDs; a cut page's keep theirs, as a move should (M112).
         refs = self.vdoc.pages_with_new_ids(refs)
         self.undo_stack.push(InsertCommand(self.vdoc, before, refs, text="Paste pages"))
+        self._say_pages_lose_their_password(protected)
+
+    def _say_pages_lose_their_password(self, files: Sequence[str]) -> None:
+        """Tell the reader that pages from ``files``, which need a password to open, will be saved
+        without one, when this document opens without one (M202).
+
+        A save keeps the lock of the document the pages go into, and ignores theirs (the owner,
+        2026-12-07). So their password and their limits are gone from the saved file, and the
+        owner asked for the reader to be told when it happens (TC-052, note 1). Said after the
+        pages are added: the reader can undo, or set a password before saving.
+
+        What the saved file will have is this document's lock, so the message names this
+        document's limits when it has some. It said "without limits" for every target until the
+        owner's test TC-052 (P1) saved pages into a file that opens freely and has limits, and the
+        saved file kept them. A password set in the Password Protection window does not bring
+        back the other file's limits (TC-052, note A), so the message names the limits as well.
+        """
+        names = [f"“{os.path.basename(name)}”" for name in dict.fromkeys(files)]
+        if not names or self.vdoc.password is not None:
+            return
+        if len(names) == 1:
+            which, those, their = f"The pages from {names[0]} are", "That file needs", "that file's"
+        else:
+            listed = ", ".join(names[:-1]) + f" and {names[-1]}"
+            which, those, their = f"The pages from {listed} are", "Those files need", "those files'"
+        if self.vdoc.permissions == -1:
+            limits = "without limits on printing, copying or changes"
+        else:
+            limits = f"with this file's limits on printing, copying or changes, not {their}"
+        QMessageBox.information(
+            self,
+            "Pages added",
+            f"{which} added. {those} a password to open, and this file does not, so it will save "
+            f"them without a password and {limits}. To protect them, set a password and the "
+            "limits you want in File ▸ Password Protection… before you save.",
+        )
 
     def _insert_from_file(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Insert Pages from PDF", "", "PDF files (*.pdf)")
         if not path:
             return
-        source_id = self.vdoc.open_source(path)
+        # A file that needs a password is asked for it, as at open, and a cancelled prompt adds
+        # nothing (the owner, 2026-12-07). Before M202 this raised here and added nothing. The
+        # saved file keeps this document's lock; the inserted file's lock is ignored.
+        try:
+            source_id = self.vdoc.open_source(path, _ask_pdf_password)
+        except PasswordRequired:
+            return
         # The pages bring our marks with them (#493). The file may be a copy of this one, so its
         # marks may arrive with IDs already here (M112).
         refs = self.vdoc.pages_with_new_ids(self.vdoc.source_pages(source_id))
         self.undo_stack.push(InsertCommand(self.vdoc, self._insertion_index(), refs,
                                            text="Insert pages from file"))
+        if self.vdoc.source_needs_password(source_id):
+            self._say_pages_lose_their_password([path])
 
     def _insert_blank_page(self) -> None:
         """Edit ▸ Insert Blank Page (M51): one empty page after the selection — or after the
@@ -2716,20 +2772,28 @@ class MainWindow(QMainWindow):
         """PDF(s) and/or image(s) dragged from Explorer onto the Pages panel — insert at the drop
         slot. An image (M35) is converted to a one-page PDF source; a PDF opens as-is."""
         refs: list[PageRef] = []
+        protected: list[str] = []
         for path in paths:
             try:
                 if os.path.splitext(path)[1].lower() in IMAGE_EXTENSIONS:
                     source_id = self.vdoc.open_image_source(path)  # raster image → 1-page PDF source
                 else:
-                    source_id = self.vdoc.open_source(path)  # raises on a non-PDF / unreadable file
+                    # Raises on a non-PDF / unreadable file. A file that needs a password is asked
+                    # for it, as Insert Pages from PDF asks (M202).
+                    source_id = self.vdoc.open_source(path, _ask_pdf_password)
+            except PasswordRequired:
+                continue  # the prompt was cancelled: nothing to report
             except Exception as exc:  # noqa: BLE001 — report the bad file and go on with the rest
                 QMessageBox.warning(self, "Insert file", f"Could not open {os.path.basename(path)}:\n{exc}")
                 continue
             refs.extend(self.vdoc.source_pages(source_id))  # with our marks (#493)
+            if self.vdoc.source_needs_password(source_id):
+                protected.append(path)
         if refs:
             refs = self.vdoc.pages_with_new_ids(refs)   # as Insert Pages from PDF (M112)
             label = "Insert dropped file" if len(paths) == 1 else f"Insert {len(paths)} dropped files"
             self.undo_stack.push(InsertCommand(self.vdoc, before_index, refs, text=label))
+            self._say_pages_lose_their_password(protected)
 
     def _view_context_menu(self, scene_pt: QPointF) -> QMenu | None:
         """Build the view's right-click menu from the hit state under the cursor (M46): the verbs

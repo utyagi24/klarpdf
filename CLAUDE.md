@@ -238,7 +238,8 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   `doc.xref_get_key(doc.pdf_catalog(), "StructTreeRoot")`, `doc.permissions`,
   `doc.metadata["encryption"]`. Two of these can be repaired afterwards and were (the outline M33,
   the metadata stores M53); the structure tree cannot, which is why the save now avoids the graft
-  entirely when no page has moved.
+  entirely when no page has moved. The lock is kept since M202: a rebuild grafts into a copy of
+  the original file with every page removed, and saves it with `PDF_ENCRYPT_KEEP`.
 - **`insert_pdf` of one page twice shares its annotations.** When a save rebuilds the file and a
   source page appears twice (Duplicate Pages, a file merged with itself), both output pages point
   at the same annotation objects. Taking a mark out of one page's list is safe. Writing into the

@@ -127,22 +127,27 @@ document no longer gets one.
 
 The guarantee is therefore precise rather than absolute:
 
-| | text layer, annotations, form fields, bookmarks, internal links | structure tree, `/MarkInfo`, `/Perms`, `/Names`, encryption |
-|---|---|---|
-| **unchanged page set** | preserved | **preserved** |
-| **reorder / delete / merge** | preserved (outline + links rebuilt) | **lost** |
+| | text layer, annotations, form fields, bookmarks, internal links | encryption (passwords and limits) | structure tree, `/MarkInfo`, Reader Extensions `/Perms`, `/Names` |
+|---|---|---|---|
+| **unchanged page set** | preserved | preserved | **preserved** |
+| **reorder / delete / merge** | preserved (outline + links rebuilt) | preserved (M202) | **lost** |
 
 Preserving a structure tree across *moved* pages means rewriting it rather than copying it — a
 separate project, carried in `PROGRESS.md` §Open follow-ups. Until then the reordering route is
 lossless for **content** and not for **document structure**, and the docs say so rather than
 rounding up.
 
-Encryption has two cases and M54 only covered one: a document that *needs* a password is decrypted
-at open and re-encrypted from the recorded password, while one that opens freely but restricts what
-you may do with it (an owner password — the common shape for a published form) has no password to
-record and is carried by keeping the encryption the origin copy already holds. A rebuild cannot do
-this: reproducing the original's encryption would need the owner password, which we do not have and
-must not need.
+Encryption is kept on both routes (M202, `docs/milestones/M202.md`). MuPDF can write a document
+back with the lock it was opened with (`PDF_ENCRYPT_KEEP`), and needs only the password that
+unlocked it, so both passwords and the limits come through unchanged. It has no way to give a new
+document someone else's lock. So a save that keeps the lock starts from the origin's own file,
+unlocked, and not from the decrypted source in memory: the unchanged page set edits a copy of it,
+and the rebuild grafts into a copy of it with every page removed and the catalog cut back to
+`/Type` and `/Pages`. Pages inserted from another file take on the origin's lock, and their own
+file's lock is ignored. Only a change the reader asks for in the Password Protection window writes
+a new lock. Before M202 a document that needed a password was re-encrypted from the recorded
+password, which lost its owner password, and a rebuild or three of the exports wrote no lock at
+all.
 
 Keeping the origin means keeping more objects, so the save writes **object streams**
 (`use_objstms=1`, PDF 1.5) — which it never did, leaving every object a plain uncompressed

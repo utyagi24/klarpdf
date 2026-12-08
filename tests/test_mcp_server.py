@@ -266,7 +266,7 @@ def test_merge_does_not_ask_for_a_password_it_cannot_take(a_pdf, tmp_path):
         with pytest.raises(ToolError, match="merge takes no password") as caught:
             call("merge", paths=paths, out=out)
         assert "Call again with `password`" not in str(caught.value)
-        assert "`extract_pages` with that file's `password`" in str(caught.value)
+        assert "File ▸ Password Protection…" in str(caught.value)
     assert not os.path.exists(out)
 
 

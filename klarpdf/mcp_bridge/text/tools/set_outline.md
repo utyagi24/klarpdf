@@ -164,7 +164,8 @@ repaired to 2 and named.
 ## What the write costs, and what it keeps
 
 The page set does not change, so this is the preserving route — the accessibility structure tree,
-`/Perms`, the `/Names` tree, encryption and permissions all come through. A restricted published
+the Reader Extensions signature (`/Perms`), the `/Names` tree, encryption and permissions all come
+through. A restricted published
 manual comes back restricted, which is the point: the reason to add navigation to one is to hand
 back the same document with bookmarks.
 
