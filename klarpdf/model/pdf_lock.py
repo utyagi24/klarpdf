@@ -79,6 +79,15 @@ def limits_value(flags: int) -> int:
     """
     if flags & ALL_LIMITS == ALL_LIMITS:
         return -1
+    return _p_number(flags)
+
+
+def _p_number(flags: int) -> int:
+    """``flags`` as the number ``/P`` holds: unused bits set, the lowest two clear, signed.
+
+    No limits is -4 here. The model's -1 means the same, but it has the lowest two bits set, so it
+    is never written into a file.
+    """
     value = (flags | _UNUSED_BITS) & ~_LOWEST_TWO & 0xFFFFFFFF
     return value - (1 << 32) if value & 0x80000000 else value
 
@@ -218,7 +227,7 @@ def write_limits(doc: fitz.Document, password: str, limits: int) -> None:
     Only for a lock :func:`limits_change_in_place` accepts.
     """
     key = _file_key(doc, password)
-    value = limits_value(limits)
+    value = _p_number(limits)
     metadata = doc.xref_get_key(-1, "Encrypt/EncryptMetadata")[1] != "false"
     block = struct.pack("<i", value) + b"\xff" * 4 + (b"T" if metadata else b"F") + b"adb"
     second_copy = _aes_ecb(key, block + os.urandom(4))
@@ -244,16 +253,36 @@ def _rc4(key: bytes, data: bytes) -> bytes:
     return bytes(out)
 
 
-def _opening_from_owner(doc: fitz.Document, owner: str) -> str | None:
-    """The opening password inside an RC4 or AES-128 lock, from its owner password.
+def _key_lengths(doc: fitz.Document) -> list[int]:
+    """The key lengths, in bytes, an RC4 or AES-128 lock may use, the likeliest first.
+
+    ``/Length`` names it, in bits, but the standard makes it optional when the lock uses crypt
+    filters (revision 4, ISO 32000-1, Table 20), and an AES-128 key is then 16 bytes whatever it
+    says. Some programs write it in bytes; MuPDF reads a number below 40 as bytes, and so does
+    this. Each length is tried and the answer checked by opening the file
+    (:func:`opening_password`), so a wrong guess costs a try, not a wrong password (TC-053, P2).
+    """
+    if _revision(doc) == 2:
+        return [5]
+    lengths = []
+    stream_filter = doc.xref_get_key(-1, "Encrypt/StmF")[1].lstrip("/")
+    for key in ("Encrypt/Length", f"Encrypt/CF/{stream_filter}/Length"):
+        kind, value = doc.xref_get_key(-1, key)
+        if kind == "int":
+            bits = int(value) * 8 if int(value) < 40 else int(value)
+            lengths.append(bits // 8)
+    return list(dict.fromkeys([*lengths, 16, 5]))
+
+
+def _opening_from_owner(doc: fitz.Document, owner: str, length: int) -> str | None:
+    """The opening password inside an RC4 or AES-128 lock, from its owner password, for a key of
+    ``length`` bytes (:func:`_key_lengths`).
 
     ISO 32000-1, Algorithm 7: a key is made from the owner password as for ``O`` (Algorithm 3), and
     ``O`` is decrypted with it, once at revision 2 and twenty times at 3 and 4. What comes out is
     the opening password filled out with :data:`_PADDING`.
     """
     revision = _revision(doc)
-    kind, value = doc.xref_get_key(-1, "Encrypt/Length")
-    length = 5 if revision == 2 else (int(value) if kind == "int" else 40) // 8
     digest = hashlib.md5((owner.encode("latin-1", "replace") + _PADDING)[:32]).digest()
     if revision >= 3:
         for _ in range(50):
@@ -288,8 +317,10 @@ def opening_password(data: bytes, password: str | None) -> str | None:
         if unlocked & 2:
             return password
         if unlocked & 4 and _revision(doc) in (2, 3, 4):
-            found = _opening_from_owner(doc, password or "")
-            if found is not None:
+            for length in _key_lengths(doc):
+                found = _opening_from_owner(doc, password or "", length)
+                if found is None:
+                    continue
                 check = fitz.open(stream=data, filetype="pdf")
                 try:
                     if check.authenticate(found) & 2:

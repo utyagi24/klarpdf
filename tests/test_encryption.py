@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import pymupdf as fitz
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QUndoStack
+from PySide6.QtWidgets import QLabel
 
 from app import PdfApp
 from edit_commands import LockChange, SetEncryptionCommand
@@ -402,6 +404,13 @@ def test_unticking_a_group_still_denies_all_of_it(qapp, tmp_path):
 # ---- M202.2: the password to open and the limits, each on its own (#544, #545) -----------------
 
 
+ON, PART, OFF = Qt.CheckState.Checked, Qt.CheckState.PartiallyChecked, Qt.CheckState.Unchecked
+
+
+def _notes(dialog) -> str:
+    return " ".join(label.text() for label in dialog.findChildren(QLabel))
+
+
 def _open(path, password):
     return VirtualDocument.from_path(
         path, password_provider=(lambda _p, retry: None if retry else password) if password else None
@@ -421,9 +430,10 @@ def _k1(tmp_path, opening="openpw", owner="ownerpw"):
 )
 def test_the_boxes_show_the_limits_written_in_the_file(qapp, tmp_path, opening, owner, opened_with):
     """#544: opened with the owner password, every box was ticked. The boxes now show the file's
-    limits whichever password opened it, and the window accepted as shown changes nothing."""
+    limits whichever password opened it, and the window accepted as shown changes nothing. K1
+    allows printing but not at high quality, so its printing box shows half-ticked (TC-053, P1)."""
     dialog = PasswordDialog(_open(_k1(tmp_path, opening, owner), opened_with))
-    assert [box.isChecked() for box in dialog._flags] == [True, False, False]
+    assert [box.checkState() for box in dialog._flags] == [PART, OFF, OFF]
     dialog._validate_and_accept()
     assert dialog.staged() is None
 
@@ -500,3 +510,68 @@ def test_a_new_password_without_limits_has_one_password_for_both(qapp, tmp_path,
     dialog._confirm.setText("pw")
     dialog._validate_and_accept()
     assert dialog.staged() == LockChange(-1, password="pw")
+
+
+@pytest.mark.parametrize("opening", [None, "openpw"])
+def test_ticking_every_box_removes_every_limit_the_boxes_cover(qapp, tmp_path, opening):
+    """TC-053, P1: K1 and K3 allow printing but not at high quality. Their printing box showed
+    ticked, so ticking every box left high-quality printing denied, and a file that opens freely
+    kept a lock the reader had asked to remove."""
+    v = _open(_k1(tmp_path, opening=opening), opening)
+    dialog = PasswordDialog(v)
+    assert "allows only part of it" in _notes(dialog)
+    for box in dialog._flags:
+        box.setCheckState(ON)
+    dialog._validate_and_accept()
+    assert dialog.staged().limits == -1
+    QUndoStack().push(SetEncryptionCommand(v, dialog.staged()))
+    out = _materialized(v, tmp_path)
+    if opening is None:
+        assert lock_entries(out) == {}, "nothing is left to lock"
+    else:
+        assert lock_entries(out)["P"] == "-4"
+    again = PasswordDialog(v)
+    assert [box.checkState() for box in again._flags] == [ON, ON, ON]
+
+
+def test_a_half_ticked_box_ticks_and_then_turns_on_and_off(qapp, tmp_path):
+    """A click on a half-ticked box ticks it; it never goes back to half-ticked."""
+    dialog = PasswordDialog(_open(_k1(tmp_path), "openpw"))
+    box = dialog._flags[0]
+    box.click()
+    assert box.checkState() == ON
+    box.click()
+    assert box.checkState() == OFF
+    box.click()
+    assert box.checkState() == ON
+
+
+def test_a_limit_no_box_covers_is_named_and_kept(qapp, tmp_path):
+    """TC-053, P1: screen readers have no box (M54). When the file denies them, the window says
+    that limit stays, and ticking every box keeps only it."""
+    no_readers = int(fitz.PDF_PERM_PRINT)
+    path = write_locked_pdf(str(tmp_path / "k8.pdf"), method=fitz.PDF_ENCRYPT_AES_256,
+                            opening=None, owner="ownerpw", limits=no_readers)
+    dialog = PasswordDialog(_open(path, None))
+    assert "screen readers" in _notes(dialog)
+    for box in dialog._flags:
+        box.setCheckState(ON)
+    dialog._validate_and_accept()
+    limits = dialog.staged().limits
+    assert not limits & fitz.PDF_PERM_ACCESSIBILITY
+    assert limits_value(limits | fitz.PDF_PERM_ACCESSIBILITY) == -1
+
+
+def test_no_note_for_a_file_without_such_limits(qapp, a_pdf):
+    notes = _notes(PasswordDialog(VirtualDocument.from_path(a_pdf)))
+    assert "allows only part of it" not in notes and "screen readers" not in notes
+
+
+def test_the_undo_entry_names_both_changes(qapp, tmp_path):
+    """TC-053, note 3: a new password and new limits in one OK read as "Change password"."""
+    v = _open(_k1(tmp_path), "openpw")
+    stack = QUndoStack()
+    stack.push(SetEncryptionCommand(v, LockChange(-1, password="newpw")))
+    assert stack.undoText() == "Change password and change limits"
+    stack.push(SetEncryptionCommand(v, LockChange(-1, password="other")))
+    assert stack.undoText() == "Change password"

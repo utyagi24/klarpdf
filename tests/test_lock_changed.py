@@ -20,6 +20,7 @@ The bridge's side is ``tests/test_mcp_lock_kept.py``, and the window's ``tests/t
 from __future__ import annotations
 
 import logging
+import pathlib
 
 import pymupdf as fitz
 import pytest
@@ -221,6 +222,7 @@ def test_limits_removed_from_a_file_with_a_password_keep_both_passwords(tmp_path
     out = str(tmp_path / "out.pdf")
     PyMuPDFEngine().materialize(vdoc, out)
     assert lock_entries(out)["O"] == lock_entries(path)["O"]
+    assert lock_entries(out)["P"] == "-4", "/P has its lowest two bits set"
     _assert_opens(out, opening, -1)
     with fitz.open(out) as doc:
         assert doc.authenticate(owner) & 4
@@ -303,6 +305,28 @@ def test_an_owner_password_the_lock_cannot_hold_is_reported(tmp_path):
     vdoc.set_limits(NEW_LIMITS)
     with pytest.raises(ValueError, match="Open the file with its password to open"):
         PyMuPDFEngine().materialize(vdoc, str(tmp_path / "out.pdf"))
+
+
+def test_an_aes_128_lock_without_a_key_length_keeps_its_password_to_open(tmp_path):
+    """TC-053, P2: the standard makes ``/Length`` optional in an AES-128 lock, whose key is 128
+    bits. Read as 40 bits when it was missing, the password to open came out wrong and the save
+    stopped. Each length is now tried, and the answer checked by opening the file."""
+    import re
+
+    path = write_locked_pdf(str(tmp_path / "a128.pdf"), method=AES128, opening="openpw",
+                            owner="ownerpw")
+    data = pathlib.Path(path).read_bytes()
+    found = re.compile(rb"/Length\s*128").search(data, data.rindex(b"/Filter/Standard"))
+    pathlib.Path(path).write_bytes(
+        data[: found.start()] + b" " * (found.end() - found.start()) + data[found.end():]
+    )
+    with fitz.open(path) as doc:
+        assert doc.xref_get_key(-1, "Encrypt/Length")[0] == "null"
+    vdoc = VirtualDocument.from_path(path, password_provider=_provider("ownerpw"))
+    vdoc.set_limits(NEW_LIMITS)
+    out = str(tmp_path / "out.pdf")
+    PyMuPDFEngine().materialize(vdoc, out)
+    _assert_opens(out, "openpw", NEW_LIMITS)
 
 
 @pytest.mark.parametrize("given, accepted", [("openpw", True), ("ownerpw", True), ("other", False)])

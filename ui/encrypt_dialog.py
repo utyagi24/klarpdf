@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -30,6 +31,7 @@ from PySide6.QtWidgets import (
 from edit_commands import LockChange
 from klarpdf.model.pdf_lock import limits_value
 from klarpdf.model.pymupdf_constants import (
+    PDF_PERM_ACCESSIBILITY,
     PDF_PERM_ANNOTATE,
     PDF_PERM_ASSEMBLE,
     PDF_PERM_COPY,
@@ -61,6 +63,14 @@ _LOSS_WARNING = (
 _LIMITS_NOTE = (
     "Most PDF apps respect these limits, but nothing enforces them, and KlarPDF ignores them. A "
     "document can have limits without a password to open."
+)
+_PART_NOTE = (
+    "A half-ticked box means the document allows only part of it. Tick it to allow all of it, or "
+    "untick it to allow none of it."
+)
+_SCREEN_READER_NOTE = (
+    "This document also asks apps not to let screen readers read it. No box here changes that, so "
+    "the saved file keeps that limit."
 )
 
 
@@ -119,13 +129,28 @@ class PasswordDialog(QDialog):
         self._flags: list[QCheckBox] = []
         for label, bits in FLAG_GROUPS:
             box = QCheckBox(label)
-            box.setChecked(self._original == -1 or bool(self._original & bits))
+            allowed = self._original & bits
+            if allowed == bits:
+                box.setCheckState(Qt.CheckState.Checked)
+            elif allowed:
+                # Part of the box is allowed (TC-053, P1). It shows half-ticked. A click ticks it, and
+                # from then on it is on or off like the others.
+                box.setCheckState(Qt.CheckState.PartiallyChecked)
+                box.clicked.connect(lambda _checked, box=box: box.setTristate(False))
+            else:
+                box.setCheckState(Qt.CheckState.Unchecked)
             self._flags.append(box)
             form.addRow(box)
-        self._initial = [box.isChecked() for box in self._flags]
-        note = QLabel(_LIMITS_NOTE)
-        note.setWordWrap(True)
-        form.addRow(note)
+        self._initial = [box.checkState() for box in self._flags]
+        notes = [_LIMITS_NOTE]
+        if Qt.CheckState.PartiallyChecked in self._initial:
+            notes.append(_PART_NOTE)
+        if self._original != -1 and not self._original & PDF_PERM_ACCESSIBILITY:
+            notes.append(_SCREEN_READER_NOTE)
+        for text in notes:
+            note = QLabel(text)
+            note.setWordWrap(True)
+            form.addRow(note)
 
         self._error = QLabel("")
         self._error.setWordWrap(True)
@@ -155,22 +180,24 @@ class PasswordDialog(QDialog):
         """The limits to write: the reader's choices, with **untouched boxes left as the document
         had them**.
 
-        A box stands for several PDF limits, and the two directions are not symmetric: the box is
-        ticked when *any* of them is allowed, but ticking it allows *all* of them. So a document
-        allowing annotation and form filling while denying modification and assembly — one real
-        form did exactly that — arrived with the box ticked and left with two limits silently
-        lifted, from a dialog nobody had touched (M93, owner-reported).
+        A box stands for several PDF limits. A document allowing annotation and form filling while
+        denying modification and assembly — one real form did exactly that — arrived with the box
+        ticked and left with two limits silently lifted, from a dialog nobody had touched (M93,
+        owner-reported). So an untouched box passes the document's own limits through.
 
-        Passing a box's original limits through unless the box actually *changed* fixes that, and
-        so does keeping the limits no box covers. The window accepted unchanged then changes
-        nothing, and toggling a box still means exactly what it says.
+        That box showed ticked, though, so ticking every box left those limits in place: a
+        document allowing printing but not at high quality kept its lock however the boxes were
+        set (TC-053, P1). Such a box now shows half-ticked, and a ticked box always means all of it.
+        The window accepted unchanged still changes nothing. Limits no box covers stay as the
+        document has them, and the window says so.
         """
         bits = self._original & ~_COVERED
         for box, initial, (_label, group) in zip(self._flags, self._initial, FLAG_GROUPS, strict=True):
-            if box.isChecked() == initial:
+            state = box.checkState()
+            if state == initial:
                 bits |= self._original & group      # untouched → whatever the document said
-            elif box.isChecked():
-                bits |= group                       # newly allowed → the whole group
+            elif state == Qt.CheckState.Checked:
+                bits |= group                       # ticked → the whole group
         return limits_value(bits)
 
     def _validate_and_accept(self) -> None:

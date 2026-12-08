@@ -179,6 +179,8 @@ class SetEncryptionCommand(_SnapshotCommand):
             label = "Set password"
         else:
             label = "Change password"
+        if label != "Change limits" and change.limits != vdoc.permissions:
+            label += " and change limits"      # both in one OK (TC-053, note 3)
         super().__init__(vdoc, label)
         self._change = change
 
