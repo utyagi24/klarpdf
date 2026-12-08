@@ -192,58 +192,50 @@ def _apply_crop(page: fitz.Page, rect: Box) -> None:
 
 
 def _encryption_args(vdoc: VirtualDocument) -> SaveKeywords:
-    """The ``Document.save`` keywords for a **new** lock; ``{}`` when the save writes none.
+    """The ``Document.save`` keywords for a **new** lock, the one the reader staged in the Password
+    Protection window (M54); ``{}`` when it saves unencrypted.
 
-    Asked only when no file's lock can be kept as it is (:func:`_lock_keywords`, M202). Two cases:
-
-    * The reader staged a change in the Password Protection window (M54): their password, or
-      none, and their limits.
-    * Pages from other files brought limits the kept lock does not have (M202). The owner,
-      2026-12-07: "the limits on merged file should be a superset of the limits on the files being
-      merged." The new lock has every limit
-      (:meth:`~model.virtual_document.VirtualDocument.permissions`) and the origin's opening
-      password, or none for an origin that opens freely.
+    Asked only when the reader changed the lock: otherwise the save keeps the lock the file has
+    (:func:`_lock_keywords`, M202).
 
     AES-256 only, revision 6 (``Standard V5 R6 256-bit AES``), the method of PDF 2.0. With no
     restriction flags the owner password equals the user password (one password, one secret).
     With flags set, the owner password is a fresh random secret held nowhere: PDF permissions bind
     only readers authenticated as *user*, so a shared owner/user password would authenticate every
-    reader as owner and silently void the flags. An empty user password makes a file that opens
-    freely and has the limits.
+    reader as owner and silently void the flags.
     """
-    password, limits = vdoc.password, vdoc.permissions
-    if password is None and limits == -1:
+    if vdoc.password is None:
         return {}
-    if limits == -1 and password is not None:
-        owner_pw = password
+    if vdoc.permissions == -1:
+        owner_pw = vdoc.password
     else:
         import secrets
 
         owner_pw = secrets.token_urlsafe(30)  # 40 chars — MuPDF's password length ceiling
     return {
         "encryption": PDF_ENCRYPT_AES_256,
-        "user_pw": password or "",
+        "user_pw": vdoc.password,
         "owner_pw": owner_pw,
-        "permissions": limits,
+        "permissions": vdoc.permissions,
     }
 
 
 def _lock_keywords(vdoc: VirtualDocument) -> SaveKeywords:
-    """The ``Document.save`` keywords for the lock: a file's own, or a new one.
+    """The ``Document.save`` keywords for the lock: the file's own, or the one the reader staged.
 
-    ``{"encryption": PDF_ENCRYPT_KEEP}`` when the save keeps a file's lock as it is
-    (:meth:`~model.virtual_document.VirtualDocument.lock_donor`, M202). The document being saved
-    was then built inside a copy of that file (:meth:`PyMuPDFEngine._build_output`), so ``KEEP``
-    writes it with the same passwords and limits. Otherwise the new lock from
-    :func:`_encryption_args`, or ``{}`` for none.
+    ``{"encryption": PDF_ENCRYPT_KEEP}`` when the save keeps the origin's lock
+    (:meth:`~model.virtual_document.VirtualDocument.keeps_origin_lock`, M202). The document being
+    saved was then built inside a copy of the origin's own file (:meth:`PyMuPDFEngine._build_output`),
+    so ``KEEP`` writes it with the same passwords and limits. Otherwise the new lock from
+    :func:`_encryption_args`, or ``{}`` for a file with no lock.
     """
-    if vdoc.lock_donor() is not None:
+    if vdoc.keeps_origin_lock():
         return {"encryption": PDF_ENCRYPT_KEEP}
     return _encryption_args(vdoc)
 
 
-def _empty_locked_copy(vdoc: VirtualDocument, source_id: str) -> fitz.Document:
-    """A copy of ``source_id``'s file with no pages and a bare catalog, still in its lock (M202).
+def _empty_locked_origin(vdoc: VirtualDocument) -> fitz.Document:
+    """A copy of the origin's file with no pages and a bare catalog, still in its lock (M202).
 
     The start of a save that changes the page set and keeps the lock, in place of
     ``fitz.open()``. Everything after it is the graft it always was. MuPDF can write a document
@@ -261,7 +253,7 @@ def _empty_locked_copy(vdoc: VirtualDocument, source_id: str) -> fitz.Document:
     """
     from klarpdf.model.pdf_keys import delete_key
 
-    doc = vdoc.locked_source_copy(source_id)
+    doc = vdoc.locked_origin_copy()
     try:
         doc.delete_pages(0, doc.page_count - 1)
         catalog = doc.pdf_catalog()
@@ -349,7 +341,7 @@ class PyMuPDFEngine:
 
         Public for the exports that write with their own option set, Flattened PDF and Reduced
         Size, so they keep the lock a Save keeps (#539, #540). Use it only on a document built by
-        :meth:`render_output`, which builds inside the kept file's lock when the save keeps one.
+        :meth:`render_output`, which builds inside the origin's lock when the save keeps it.
         """
         return _lock_keywords(vdoc)
 
@@ -417,9 +409,9 @@ class PyMuPDFEngine:
     def materialize(self, vdoc: VirtualDocument, out_path: str) -> None:
         """Write ``vdoc``'s current state to ``out_path``.
 
-        The lock is the origin's own, unless the reader changed it or pages from other files brought
-        more limits (:func:`_lock_keywords`, M202). Every route keeps a lock it can: the copy of the
-        origin and the rebuild are both made inside the kept file, and the append writes onto it.
+        The lock is the origin's own, unless the reader changed it (:func:`_lock_keywords`, M202).
+        Every route keeps it: the copy of the origin and the rebuild are both made inside the
+        origin's file, and the append writes onto it.
 
         The write keywords come from :meth:`save_keywords` — see :func:`write_options` for what
         they are and :data:`GARBAGE_COPY` / :data:`GARBAGE_GRAFT` for why the cleanup level is
@@ -534,11 +526,10 @@ class PyMuPDFEngine:
         because of what was missing from it.
 
         **The lock is kept on both routes** (M202). It is the one thing at the document level the
-        graft can keep: when the save keeps a file's lock
-        (:meth:`~model.virtual_document.VirtualDocument.lock_donor`), the copy is
-        :meth:`~model.virtual_document.VirtualDocument.locked_source_copy` and the graft is built
-        inside an emptied copy of that file (:func:`_empty_locked_copy`), then both are written
-        with ``PDF_ENCRYPT_KEEP``.
+        graft can keep: when the save keeps the origin's lock, the copy is
+        :meth:`~model.virtual_document.VirtualDocument.locked_origin_copy` and the graft is built
+        inside an emptied copy of the same file (:func:`_empty_locked_origin`), then both are
+        written with ``PDF_ENCRYPT_KEEP``.
         """
         if vdoc.page_set_unchanged():
             return self._edit_origin_copy(vdoc)
@@ -565,10 +556,7 @@ class PyMuPDFEngine:
             raise ValueError("a save that edits a copy of the origin needs an origin")
         # The origin's own file when the save keeps its lock (M202): the source in memory is
         # decrypted when the file needed a password, and could only be written with a new lock.
-        # The page set is unchanged, so only the origin's pages are here and only it can be the
-        # donor.
-        donor = vdoc.lock_donor()
-        out = vdoc.locked_source_copy(origin) if donor == origin else vdoc.fresh_source(origin)
+        out = vdoc.locked_origin_copy() if vdoc.keeps_origin_lock() else vdoc.fresh_source(origin)
         try:
             self._apply_page_edits(out, vdoc)
             if vdoc.outline_override is not None:
@@ -707,11 +695,10 @@ class PyMuPDFEngine:
     def _graft_output(self, vdoc: VirtualDocument) -> fitz.Document:
         """The structural route: assemble a new document out of the ordered pages.
 
-        Inside an emptied copy of the file whose lock the save keeps (M202, #534, #541, #542), and
-        in ``fitz.open()`` otherwise.
+        Inside an emptied copy of the origin's file when the save keeps its lock (M202, #534,
+        #541, #542), and in ``fitz.open()`` otherwise.
         """
-        donor = vdoc.lock_donor()
-        out = fitz.open() if donor is None else _empty_locked_copy(vdoc, donor)
+        out = _empty_locked_origin(vdoc) if vdoc.keeps_origin_lock() else fitz.open()
         # Fresh per-source copies: reusing a live source across insert_pdf calls (or across save
         # attempts) drops its widgets after the first graft, which would strip form fields from the
         # output. One fresh copy per source, reused across that source's runs, with final= freeing

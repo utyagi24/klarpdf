@@ -358,8 +358,8 @@ def _locked_for_merge(locked: list[str]) -> ValueError:
 
     Until M202 it said to make an unlocked copy with `extract_pages`. Since M202 that copy keeps
     the file's lock (#542), and no bridge tool removes a password (the owner, 2026-12-06), so it
-    names the app's Password Protection window. `merge` takes no password by the owner's decision
-    (2026-12-07): "User needs to bring files which could open password free."
+    names the app's Password Protection window. `merge` takes no password, by the owner's decision
+    of 2026-12-07: "User needs to bring files which could open password free."
     """
     names = list(dict.fromkeys(locked))   # a file listed twice is named once
     how = (
@@ -386,11 +386,11 @@ def merge(paths: list[str], out: str, *, overwrite: bool = False) -> MergeReply:
     than dropped**, so two documents that both have a field called `name` come out with two working
     fields — the shared engine's dedup, not a re-implementation.
 
-    The output opens without a password: a file that needs one is refused (the owner, 2026-12-07:
-    "User needs to bring files which could open password free."). It has every limit any of the
-    files has, and keeps the lock, owner password included, of the first file whose limits are all
-    of them; with none, a new lock that opens freely (M202,
-    :meth:`~model.virtual_document.VirtualDocument.lock_donor`).
+    The output keeps the first file's lock, if it has one (M202): a first file that opens freely
+    but has an owner password and limits gives the output the same. The other files' locks are
+    ignored, as the app ignores the lock of a file whose pages it inserts (the owner, 2026-12-07:
+    "opening password, owner passowrd and limits of file A should take precedence and be
+    preserved and all three from the file B be ignored").
     """
     if len(paths) < 2:
         raise ValueError("merge needs at least two documents")

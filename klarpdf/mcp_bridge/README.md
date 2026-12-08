@@ -499,7 +499,7 @@ error, never a silent clamp. Every tool takes an optional `password` — see
   PLAN.md §Key design idea for the table.
 - **A locked file stays locked the way it was.** Every write keeps the file's passwords and limits,
   whichever password opened it, the tools that move pages included. `merge` takes only files that
-  open without a password, and its output has every limit any of them has.
+  open without a password, and its output keeps the first file's lock.
 - **A mistake is an error, not a quiet partial success.** An unknown form-field name, a `reorder`
   that is not a full permutation, a `delete_pages` that would empty the document, a `redact_text`
   that matches nothing — all fail loudly rather than writing something plausible.

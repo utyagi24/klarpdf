@@ -10,9 +10,8 @@ Form fields with colliding names are renamed rather than dropped, so merging two
 that both have a field called `name` leaves you with two working fields.
 
 `merge` takes no password. A file that needs one to open is refused, and the error says how
-to make a copy without the password to merge instead. The output opens without a password. It has
-every limit on printing, copying or changes that any of the files has, and keeps the owner
-password of a file whose limits are all of them.
+to make a copy without the password to merge instead. The output keeps the first file's owner
+password and limits, if it has them. The other files' limits are not kept.
 
 # Parameters
 

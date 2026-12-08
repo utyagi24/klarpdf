@@ -65,43 +65,10 @@ class PasswordRequired(Exception):
 #: ``retry`` is True when the password just given was wrong.
 PasswordProvider = Callable[[str, bool], str | None]
 
-#: What ``Document.authenticate`` answers for the opening password. It answers 4 for the owner
-#: password, and 6 for one password that is both.
-OPENING_PASSWORD = 2
-
-
-@dataclass(frozen=True, slots=True)
-class SourceLock:
-    """A source file's lock as it was when the file was opened, so it can travel with its pages
-    into another document (M202).
-
-    A lock is a file's encryption: its passwords and its limits. Pages copied from one window into
-    another bring this along, so the second document can refuse pages from a file that needs a
-    password (:meth:`VirtualDocument.refusal_for_pages_from`) and keep their limits.
-
-    ``needs_password`` says whether the file needs a password to open. ``password`` is the one that
-    opened it, and ``opened_with`` what ``authenticate`` answered for it. ``limits`` are the file's
-    permission flags (-1 = none). ``encryption`` names the method, ``""`` for no lock, and ``data``
-    is the file's bytes, so a save can keep this lock (:meth:`VirtualDocument.locked_source_copy`).
-    """
-
-    needs_password: bool = False
-    limits: int = -1
-    encryption: str = ""
-    password: str | None = None
-    opened_with: int = 0
-    data: bytes | None = None
-
-
-def file_needs_password(path: str) -> bool:
-    """Does the PDF at ``path`` need a password to open? Asked before asking for one (M202)."""
-    with fitz.open(stream=Path(path).read_bytes(), filetype="pdf") as doc:
-        return bool(doc.needs_pass)
-
 
 def _authenticate_and_decrypt(
     doc: fitz.Document, path: str, password_provider: PasswordProvider | None
-) -> tuple[fitz.Document, str, int, str, int]:
+) -> tuple[fitz.Document, str, str, int]:
     """Authenticate an encrypted ``doc`` (prompting via ``password_provider``), then return a fresh
     **decrypted** in-memory copy plus the password that worked (M32; M54 records the password) and
     the two facts the decrypt is about to erase: the algorithm label and the permission flags.
@@ -134,15 +101,14 @@ def _authenticate_and_decrypt(
         if password is None:  # user cancelled the prompt
             doc.close()
             raise PasswordRequired(path)
-        opened_with = doc.authenticate(password)
-        if opened_with:
+        if doc.authenticate(password):
             break
         retry = True
     encryption = (doc.metadata or {}).get("encryption") or ""
     restrictions = _restrictions_of(doc)
     decrypted = doc.tobytes(encryption=PDF_ENCRYPT_NONE)
     doc.close()
-    return fitz.open(stream=decrypted, filetype="pdf"), password, opened_with, encryption, restrictions
+    return fitz.open(stream=decrypted, filetype="pdf"), password, encryption, restrictions
 
 
 _ALL_PERMISSIONS = (
@@ -302,9 +268,6 @@ class VirtualDocument:
         # without them a user-password document reports, and saves as, fully permitted.
         self._source_encryption: dict[str, str] = {}    # source id -> algorithm label, "" = none
         self._source_restrictions: dict[str, int] = {}  # source id -> flags (-1 = all allowed)
-        # What `authenticate` answered for the password that opened each source that needed one
-        # (M202): 2 for the opening password, 4 for the owner password, 6 for both.
-        self._source_opened_with: dict[str, int] = {}
         # Cache: does a registered source carry baked KlarPDF annotations? Keyed by source id;
         # source bytes are immutable, so this never changes for a given source (cleared only when
         # sources are reset in reload_from_file). Lets the viewer / thumbnails keep the fast
@@ -449,11 +412,10 @@ class VirtualDocument:
             self._source_bytes[source_id] = data
             doc = fitz.open(stream=data, filetype="pdf")
             if doc.needs_pass:
-                doc, password, opened_with, encryption, restrictions = _authenticate_and_decrypt(
+                doc, password, encryption, restrictions = _authenticate_and_decrypt(
                     doc, path, password_provider
                 )
                 self._source_passwords[source_id] = password
-                self._source_opened_with[source_id] = opened_with
             else:
                 # Opened without a password — but that does not mean unprotected. An
                 # owner-password document opens freely and still restricts copying, and this copy
@@ -502,27 +464,9 @@ class VirtualDocument:
             self.sources[source_id] = fitz.open(stream=pdf_bytes, filetype="pdf")
         return source_id
 
-    def register_source(
-        self, source_id: str, doc: fitz.Document, lock: SourceLock | None = None
-    ) -> None:
-        """Register an already-open source document (e.g. shared from another window).
-
-        ``lock`` is the source's lock in the window it came from (:meth:`source_lock`), so a save
-        here keeps its limits, and can keep its owner password (M202). The source in memory
-        cannot say: a source that needed a password is held decrypted.
-        """
-        if source_id in self.sources:
-            return
-        self.sources[source_id] = doc
-        if lock is None:
-            return
-        self._source_restrictions[source_id] = lock.limits
-        self._source_encryption[source_id] = lock.encryption
-        if lock.password is not None:
-            self._source_passwords[source_id] = lock.password
-            self._source_opened_with[source_id] = lock.opened_with
-        if lock.data is not None:
-            self._source_bytes[source_id] = lock.data
+    def register_source(self, source_id: str, doc: fitz.Document) -> None:
+        """Register an already-open source document (e.g. shared from another window)."""
+        self.sources.setdefault(source_id, doc)
 
     def fresh_source(self, source_id: str) -> fitz.Document:
         """A fresh, independent in-memory copy of a registered source.
@@ -537,7 +481,7 @@ class VirtualDocument:
         lock (see :meth:`~model.edit_engine.PyMuPDFEngine._build_output`). Measured on an
         owner-password form: without the flag the copy came back ``permissions=-4``, encryption
         ``None``; with it, ``-1052`` and AES-128, matching the source. A save that keeps the lock
-        starts from :meth:`locked_source_copy` instead (M202).
+        starts from :meth:`locked_origin_copy` instead (M202).
         """
         return fitz.open(
             stream=self.sources[source_id].tobytes(encryption=PDF_ENCRYPT_KEEP),
@@ -696,7 +640,7 @@ class VirtualDocument:
         exist. An owner-password document is the opposite case and works: it opens without a
         password, is never decrypted, and its encryption rides through untouched. (A full save of
         either kind writes from the file's bytes too, to keep its lock: see
-        :meth:`locked_source_copy`.)
+        :meth:`locked_origin_copy`.)
         """
         origin = self.origin_source_id
         if origin is None or origin in self._source_passwords:
@@ -716,149 +660,51 @@ class VirtualDocument:
             return False
         return bool(self.sources[origin].is_repaired)
 
-    def _lock_sources(self) -> list[str]:
-        """The sources whose locks count for the next save: the origin, then every other source
-        that gives the document a page, in the order their first page appears (M202)."""
-        found: list[str] = [] if self.origin_source_id is None else [self.origin_source_id]
-        for ref in self.ordered:
-            if ref.source_id not in found:
-                found.append(ref.source_id)
-        return found
+    def keeps_origin_lock(self) -> bool:
+        """Does the next save write the origin's lock exactly as the file has it? (M202)
 
-    def _combined_limits(self) -> int:
-        """Every limit any of :meth:`_lock_sources` has, as one set of permission flags (M202).
+        A lock is the file's encryption: its passwords and its limits. True for a locked origin of
+        either kind, one that needs a password to open and one that opens freely but has an owner
+        password, unless the reader has staged a change in the Password Protection window. Then
+        the save writes what they asked for instead (M54).
 
-        The owner, 2026-12-07: "the limits on merged file should be a superset of the limits on the
-        files being merged." A permission survives only if every file grants it, so the flags are
-        and-ed. A blank page or an image has no lock and grants everything.
-        """
-        combined = -1
-        for source_id in self._lock_sources():
-            combined &= self._source_restrictions.get(source_id, -1)
-        return -1 if combined & _ALL_PERMISSIONS == _ALL_PERMISSIONS else combined
-
-    def lock_donor(self) -> str | None:
-        """The source whose lock the next save writes exactly as its file has it, or ``None``
-        when the save writes a new lock or none (M202).
-
-        A lock is a file's encryption: its passwords and its limits. Keeping one is the only way to
-        keep a password KlarPDF was not given: a file opened with its opening password keeps its
-        owner password, and one opened with no password keeps the owner password it has. Such a
-        save is written inside a copy of the donor's own file (:meth:`locked_source_copy`) with
-        ``PDF_ENCRYPT_KEEP``. Before M202 a save rebuilt the lock from the password that opened the
-        file, which lost the owner password (#534) and, on a file with one password for both, the
-        limits (#543). A save that changed the page set, and three of the exports, wrote no lock at
-        all (#539, #540, #541, #542).
-
-        ``None`` when the reader staged a change in the Password Protection window: the save writes
-        what they asked for (M54). Otherwise the donor is chosen so the saved file has every limit
-        any of its files has (:meth:`_combined_limits`):
-
-        * An origin that needs a password is the donor when its limits are all of them. Its
-          password is the one the saved file needs, so no other file's lock can stand in for it.
-          With more limits from other files the save writes a new lock, with the origin's opening
-          password (:meth:`refusal_for_pages_from` refuses the pages when that password is not
-          known).
-        * Otherwise, with no limits anywhere, the origin's lock if it has one.
-        * Otherwise the first of :meth:`_lock_sources` whose lock has exactly those limits, so
-          the saved file keeps that file's owner password. With none, the save writes a new lock
-          that opens without a password and has the limits (``_encryption_args``).
+        Such a save is written inside a copy of the origin's own file (:meth:`locked_origin_copy`)
+        with ``PDF_ENCRYPT_KEEP``. That is the only way to keep a password KlarPDF was not given:
+        a file opened with its opening password keeps its owner password, and one opened with no
+        password keeps the owner password it has. Before M202 a save rebuilt the lock from the
+        password that opened the file, which lost the owner password (#534) and, on a file with
+        one password for both, the limits (#543). A save that changed the page set, and three of
+        the exports, wrote no lock at all (#539, #540, #541, #542).
         """
         if self._encryption_staged:
-            return None         # the user has said what they want; do not second-guess it
+            return False        # the user has said what they want; do not second-guess it
         origin = self.origin_source_id
-        if origin is None:
-            return None
-        combined = self._combined_limits()
-        if origin in self._source_passwords:
-            return origin if self._source_restrictions.get(origin, -1) == combined else None
-        if combined == -1:
-            return origin if self._source_encryption.get(origin) else None
-        for source_id in self._lock_sources():
-            if (self._source_encryption.get(source_id)
-                    and source_id in self._source_bytes
-                    and source_id not in self._source_passwords
-                    and self._source_restrictions.get(source_id, -1) == combined):
-                return source_id
-        return None
+        return origin is not None and bool(self._source_encryption.get(origin))
 
-    def locked_source_copy(self, source_id: str) -> fitz.Document:
-        """A copy of a source's own file, unlocked with the password that opened it (M202).
+    def locked_origin_copy(self) -> fitz.Document:
+        """A copy of the origin's own file, unlocked with the password that opened it (M202).
 
-        The document a save that keeps a lock writes from: :meth:`lock_donor`. It is made from the
-        bytes the file was opened from, not from the source in memory, because a source that
-        needed a password is held decrypted (M32), and a decrypted copy cannot be written back with
-        its old lock. MuPDF can write an unlocked document back with the lock it was opened with
-        (``PDF_ENCRYPT_KEEP``), and needs no password to do it but the one that unlocked it. Both
-        passwords and the limits come through unchanged, measured on AES-256, AES-128 and RC4,
-        opened with either password.
+        The document a save that keeps the lock writes from: :meth:`keeps_origin_lock`. It is
+        made from the bytes the file was opened from, not from the source in memory, because a
+        source that needed a password is held decrypted (M32), and a decrypted copy cannot be
+        written back with its old lock. MuPDF can write an unlocked document back with the lock it
+        was opened with (``PDF_ENCRYPT_KEEP``), and needs no password to do it but the one that
+        unlocked it. Both passwords and the limits come through unchanged, measured on AES-256,
+        AES-128 and RC4, opened with either password.
 
         The key of an RC4 or AES-128 file is made from its ``/ID``, so the copy is pinned the way
         every source is (M161).
         """
-        data = self._source_bytes.get(source_id)
-        if data is None:
+        origin = self.origin_source_id
+        data = None if origin is None else self._source_bytes.get(origin)
+        if origin is None or data is None:
             raise ValueError("only a document opened from a file has a lock to keep")
         doc = fitz.open(stream=data, filetype="pdf")
-        if doc.needs_pass and not doc.authenticate(self._source_passwords.get(source_id, "")):
+        if doc.needs_pass and not doc.authenticate(self._source_passwords.get(origin, "")):
             doc.close()
             raise ValueError("the password that opened this document no longer opens its file")
         pin_file_id(doc)
         return doc
-
-    def source_lock(self, source_id: str) -> SourceLock:
-        """``source_id``'s lock, to travel with its pages into another document (M202)."""
-        return SourceLock(
-            needs_password=source_id in self._source_passwords,
-            limits=self._source_restrictions.get(source_id, -1),
-            encryption=self._source_encryption.get(source_id, ""),
-            password=self._source_passwords.get(source_id),
-            opened_with=self._source_opened_with.get(source_id, 0),
-            data=self._source_bytes.get(source_id),
-        )
-
-    def refusal_for_pages_from(
-        self, lock: SourceLock, name: str, *, whole_file: bool
-    ) -> str | None:
-        """Why pages from a file locked with ``lock`` cannot be added here, or ``None`` (M202).
-
-        For the app, which adds pages from another file or another window. Two refusals:
-
-        * **A whole file that needs a password, into one that opens without one** (``whole_file``:
-          Insert Pages from PDF, or a file dropped on the Pages panel). The owner, 2026-12-07:
-          "Merging a password protected file into a passwordless file should not be allowed. User
-          need to open the password protected file and merge the passwordless file into it." And
-          the same day: "dragging individual pages from a password protected file into a passwsord
-          free file should still be supported". So pages dragged or pasted from another window come
-          in, and the saved file opens without a password and keeps their file's limits. A
-          password set in the Password Protection window counts: the saved file will need it.
-        * **New limits, into a file opened with its owner password.** The saved file must have
-          every limit (:meth:`_combined_limits`), which needs a new lock with the file's opening
-          password, and KlarPDF was not given it. Not asked once the reader has staged a change
-          of lock: the save then writes their password and their limits.
-        """
-        will_need_password = self._password is not None
-        if whole_file and lock.needs_password and not will_need_password:
-            return (
-                f"“{name}” needs a password to open, and this file does not. KlarPDF does not add "
-                "a whole password-protected file to a file without a password. To combine them, "
-                f"open “{name}” and add this file's pages to it. You can still copy or drag single "
-                "pages from its window into this one."
-            )
-        origin = self.origin_source_id
-        if self._encryption_staged or origin is None or origin not in self._source_passwords:
-            return None
-        if self._source_opened_with.get(origin, 0) & OPENING_PASSWORD:
-            return None
-        combined = self._combined_limits()
-        if (combined & lock.limits) == combined:
-            return None
-        return (
-            f"“{name}” limits printing, copying or changes in ways this file does not. The saved "
-            "file must keep those limits too, and to write them KlarPDF needs the password that "
-            "opens this file. This file was opened with its owner password. Open it with the "
-            "password that opens it, then add the pages."
-        )
 
     def source_encryption(self, source_id: str) -> str | None:
         """The encryption the source **file** carries, e.g. ``'Standard V4 R4 128-bit AES'``.
@@ -1033,7 +879,6 @@ class VirtualDocument:
         sub._source_passwords = dict(self._source_passwords)
         sub._source_encryption = dict(self._source_encryption)
         sub._source_restrictions = dict(self._source_restrictions)
-        sub._source_opened_with = dict(self._source_opened_with)
         sub._password, sub._permissions = self._password, self._permissions
         sub._encryption_staged = self._encryption_staged
         return sub
@@ -1346,12 +1191,8 @@ class VirtualDocument:
 
         Seeded from the origin at open, so a document that arrived restricted stays restricted
         unless the user says otherwise. PyMuPDF reports these in the same encoding ``save`` takes,
-        so the value round-trips exactly (verified: -1052 in, -1052 out).
-
-        Pages from other files bring their limits (M202): until the reader stages a change in the
-        Password Protection window, this is every limit any of the document's files has
-        (:meth:`_combined_limits`). A staged change is what the reader chose, and wins."""
-        return self._permissions if self._encryption_staged else self._combined_limits()
+        so the value round-trips exactly (verified: -1052 in, -1052 out)."""
+        return self._permissions
 
     def set_encryption(self, password: str | None, permissions: int = -1) -> None:
         """Set / change / remove the password the next Save applies (+ advisory flags).
@@ -1560,7 +1401,6 @@ class VirtualDocument:
         self._source_passwords = {}
         self._source_encryption = {}
         self._source_restrictions = {}
-        self._source_opened_with = {}
         # …and the saved file is the new baseline for an appending save (M116): its bytes are what
         # a further edit would append to, and the marks it carries are what those pages now
         # "arrived" with. Re-seeded by open_source / _seed_ordered below.
