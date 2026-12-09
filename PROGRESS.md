@@ -97,15 +97,9 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
-### 2026-12-06 · M202 · Keep a file's passwords and limits, and set them separately · In progress
+### 2026-12-06 · M202 · Keep a file's passwords and limits, and set them separately · Done
 
-Every save and export keeps the original file's passwords and limits, unless the reader asked to
-change them. In the Password Protection window, the opening password and the limits are added,
-changed or removed separately, and limits need no password. The app and the bridge still do not
-obey the limits. Fixes #534, #538, #539, #540, #541, #542, #543, #544, #545 and #550. Design and
-the owner's decisions: [M202](docs/milestones/M202.md). Built in two parts: M202.1 keeps the lock
-on every save and export, and M202.2 changes the Password Protection window and reads the limits
-written in a file whichever password opened it.
+Done: [M202](docs/milestones/M202.md), in two parts, M202.1 and M202.2.
 
 ### 2026-12-05 · M201 · What search and get_info say about text that is covered or hidden · Done
 
@@ -760,6 +754,18 @@ raising a question again.
   - Whether a save should replace an old RC4 or AES-128 lock with AES-256. M202 keeps the lock a
     file arrived with, by the owner's first decision. Replacing it would cost the original owner
     password.
+
+- **The Password Protection window does not say when a change replaces the owner password**
+  (noticed 2026-12-08, while building M202.2). A new password to open always gets a new owner
+  password, and so do new limits on an RC4 or AES-128 file. KlarPDF does not know the new one, so
+  nobody does. **Open question:** should the window say so when the file has an owner password?
+
+- **New limits on an old RC4 or AES-128 file opened with an owner password outside Latin-1**
+  (noticed 2026-12-08, while building M202.2). The save finds the password to open from the owner
+  password. PDF keeps that password in its own single-byte encoding, and KlarPDF reads it as
+  Latin-1, so a character such as `€` gives the wrong answer. The save then stops and says to open
+  the file with its password to open (`tests/test_lock_changed.py`). **Open question:** add PDF's
+  encoding table (about 40 characters) so it works?
 
 - **What the app calls dark text on a dark ground** (noticed 2026-12-06, while building M201).
   Since M201, `search` finds it as it finds white text on the white page, with the same reason,

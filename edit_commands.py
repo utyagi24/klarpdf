@@ -15,6 +15,7 @@ documented limitation: undoing the paste in A does not restore the page in B.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from PySide6.QtGui import QUndoCommand
@@ -150,23 +151,45 @@ class SetMetadataCommand(_SnapshotCommand):
         self._vdoc.set_metadata_override(self._override)
 
 
-class SetEncryptionCommand(_SnapshotCommand):
-    """Set / change / remove the password the next Save applies (M54). Snapshot-based like every
-    edit: nothing is written until materialise, so undoing a pending password change is safe —
-    the password lives only in memory either way."""
+@dataclass(frozen=True, slots=True)
+class LockChange:
+    """What the reader asked for in the Password Protection window (M202.2).
 
-    def __init__(self, vdoc: VirtualDocument, password: str | None, permissions: int = -1) -> None:
-        if password is None:
+    The opening password and the limits change separately. ``password`` is a new opening password,
+    and ``None`` keeps the one the document has; ``remove_password`` takes it off. ``limits`` are
+    the limits the next save writes (-1 = none).
+    """
+
+    limits: int
+    password: str | None = None
+    remove_password: bool = False
+
+
+class SetEncryptionCommand(_SnapshotCommand):
+    """Change the opening password, the limits, or both, for the next save (M54, M202.2).
+    Snapshot-based like every edit: nothing is written until materialise, so undoing a pending
+    change is safe — the password lives only in memory either way."""
+
+    def __init__(self, vdoc: VirtualDocument, change: LockChange) -> None:
+        if change.remove_password:
             label = "Remove password"
+        elif change.password is None:
+            label = "Change limits"
         elif vdoc.password is None:
             label = "Set password"
         else:
             label = "Change password"
+        if label != "Change limits" and change.limits != vdoc.permissions:
+            label += " and change limits"      # both in one OK (TC-053, note 3)
         super().__init__(vdoc, label)
-        self._password, self._permissions = password, permissions
+        self._change = change
 
     def _apply(self) -> None:
-        self._vdoc.set_encryption(self._password, self._permissions)
+        if self._change.remove_password:
+            self._vdoc.set_opening_password(None)
+        elif self._change.password is not None:
+            self._vdoc.set_opening_password(self._change.password)
+        self._vdoc.set_limits(self._change.limits)
 
 
 class SetFieldValueCommand(_SnapshotCommand):

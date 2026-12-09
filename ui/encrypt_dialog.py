@@ -1,18 +1,22 @@
-"""Password Protection dialog (PLAN.md §GUI feature roadmap, M54).
+"""Password Protection dialog (PLAN.md §GUI feature roadmap, M54; M202.2).
 
-One save-path capability, four verbs. For an unprotected document the dialog is **Set
-Password**: type twice + the unrecoverable-if-lost warning + the advisory restriction flags with
-honest wording ("honored by most viewers; not cryptographically enforced" — only the password
-is). For a protected document it offers **Change** (current + new twice) and **Remove** (current
-password required — the Done-when). The dialog only validates and *stages*; the caller turns
-:meth:`staged` into one undoable command, and the carry-through happens at save. Passwords stay
-in widget memory only. Lazy-imported by ``main_window``.
+Two parts, each changed on its own (M202.2, #545). **Password to open**: a document that opens
+freely can get one; a document that has one can keep it, change it or remove it, and changing or
+removing it asks for the current one. **Limits**: three boxes, which need no password, so a
+document that opens freely can get limits or lose them and still open freely. The boxes show the
+limits written in the file, whichever password opened it (#544).
+
+The dialog only validates and *stages*: :meth:`PasswordDialog.staged` is a
+:class:`~edit_commands.LockChange`, or ``None`` when nothing changed, and the caller turns it into
+one undoable command. The save writes it. Passwords stay in widget memory only. Lazy-imported by
+``main_window``.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -24,6 +28,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from edit_commands import LockChange
+from klarpdf.model.pdf_lock import limits_value
 from klarpdf.model.pymupdf_constants import (
     PDF_PERM_ACCESSIBILITY,
     PDF_PERM_ANNOTATE,
@@ -38,78 +44,108 @@ from klarpdf.model.pymupdf_constants import (
 if TYPE_CHECKING:  # named in annotations only
     from klarpdf.model.virtual_document import VirtualDocument
 
-# The advisory flag groups. Accessibility extraction stays always-allowed (never a checkbox —
-# restricting screen readers hurts real people and stops no determined copier).
-_BASE = PDF_PERM_ACCESSIBILITY
+# The limits a box stands for. Screen readers (accessibility) get no box: restricting them hurts
+# real people and stops no determined copier (M54). New limits always allow them (the model's
+# `set_limits`), and a document left unchanged keeps its own setting.
 FLAG_GROUPS = (
-    ("Allow printing", PDF_PERM_PRINT | PDF_PERM_PRINT_HQ),
-    ("Allow copying text and images", PDF_PERM_COPY),
+    ("Allow printing", int(PDF_PERM_PRINT | PDF_PERM_PRINT_HQ)),
+    ("Allow copying text and images", int(PDF_PERM_COPY)),
     (
         "Allow editing and form filling",
-        PDF_PERM_MODIFY | PDF_PERM_ANNOTATE | PDF_PERM_FORM | PDF_PERM_ASSEMBLE,
+        int(PDF_PERM_MODIFY | PDF_PERM_ANNOTATE | PDF_PERM_FORM | PDF_PERM_ASSEMBLE),
     ),
 )
+_COVERED = FLAG_GROUPS[0][1] | FLAG_GROUPS[1][1] | FLAG_GROUPS[2][1]
 
 _LOSS_WARNING = (
-    "If you lose the password it cannot be recovered — the document becomes permanently "
-    "unreadable. KlarPDF never stores it."
+    "If you lose the password, the document cannot be opened again. KlarPDF does not keep a copy "
+    "of it."
 )
-_FLAGS_HONESTY = (
-    "Restrictions are honored by most viewers but are not cryptographically enforced; "
-    "only the password itself is."
+_LIMITS_NOTE = (
+    "Most PDF apps respect these limits, but nothing enforces them, and KlarPDF ignores them. A "
+    "document can have limits without a password to open."
 )
+_PART_NOTE = (
+    "A half-ticked box means the document allows only part of it. Tick it to allow all of it, or "
+    "untick it to allow none of it."
+)
+
+
+def _heading(text: str, space_above: int = 0) -> QLabel:
+    label = QLabel(text)
+    font = label.font()
+    font.setBold(True)
+    label.setFont(font)
+    label.setContentsMargins(0, space_above, 0, 0)
+    return label
 
 
 class PasswordDialog(QDialog):
-    """Set (unprotected document) or Change / Remove (protected) the save password."""
+    """Add, change or remove the password to open, and set the limits, each on its own."""
 
     def __init__(self, vdoc: VirtualDocument, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Password Protection")
-        self._current_password = vdoc.password  # memory-only; compared, never displayed
-        self._staged: tuple[str | None, int] | None = None
+        self._vdoc = vdoc
+        self._staged: LockChange | None = None
         form = QFormLayout(self)
 
-        protected = self._current_password is not None
-        self._remove = None
-        self._current = None
-        if protected:
-            form.addRow(QLabel("This document is protected with a password (AES-256)."))
-            self._current = QLineEdit()
+        protected = vdoc.password is not None
+        form.addRow(_heading("Password to open"))
+        form.addRow(QLabel(
+            "This document needs a password to open." if protected
+            else "This document opens without a password."
+        ))
+        self._keep = QRadioButton("Keep the password" if protected else "No password")
+        self._set = QRadioButton("Change the password" if protected else "Add a password")
+        self._remove = QRadioButton("Remove the password") if protected else None
+        self._keep.setChecked(True)
+        for button in (self._keep, self._set, self._remove):
+            if button is not None:
+                form.addRow(button)
+                button.toggled.connect(self._on_choice)
+
+        self._current = QLineEdit() if protected else None
+        if self._current is not None:
             self._current.setEchoMode(QLineEdit.EchoMode.Password)
             form.addRow("Current password:", self._current)
-            self._change = QRadioButton("Change password")
-            self._remove = QRadioButton("Remove password")
-            self._change.setChecked(True)
-            form.addRow(self._change)
-            form.addRow(self._remove)
-            # The new-password rows only mean anything for Change; greyed under Remove.
-            self._remove.toggled.connect(self._on_remove_toggled)
-
         self._new = QLineEdit()
         self._new.setEchoMode(QLineEdit.EchoMode.Password)
         self._confirm = QLineEdit()
         self._confirm.setEchoMode(QLineEdit.EchoMode.Password)
-        form.addRow("New password:" if protected else "Password:", self._new)
+        form.addRow("New password:", self._new)
         form.addRow("Confirm:", self._confirm)
+        warning = QLabel(_LOSS_WARNING)
+        warning.setWordWrap(True)
+        form.addRow(warning)
 
-        # What the document already restricts, and how each box started, so an untouched box can
-        # pass the document's own bits through rather than overwrite them — see _permissions().
+        # The limits the document has, and how each box started, so an untouched box passes the
+        # document's own limits through rather than overwriting them: see _limits().
+        form.addRow(_heading("Limits", space_above=10))
         self._original = vdoc.permissions
         self._flags: list[QCheckBox] = []
         for label, bits in FLAG_GROUPS:
             box = QCheckBox(label)
-            box.setChecked(vdoc.permissions == -1 or bool(vdoc.permissions & bits))
+            allowed = self._original & bits
+            if allowed == bits:
+                box.setCheckState(Qt.CheckState.Checked)
+            elif allowed:
+                # Part of the box is allowed (TC-053, P1). It shows half-ticked. A click ticks it, and
+                # from then on it is on or off like the others.
+                box.setCheckState(Qt.CheckState.PartiallyChecked)
+                box.clicked.connect(lambda _checked, box=box: box.setTristate(False))
+            else:
+                box.setCheckState(Qt.CheckState.Unchecked)
             self._flags.append(box)
             form.addRow(box)
-        self._initial = [box.isChecked() for box in self._flags]
-        flags_note = QLabel(_FLAGS_HONESTY)
-        flags_note.setWordWrap(True)
-        form.addRow(flags_note)
-
-        warning = QLabel(_LOSS_WARNING)
-        warning.setWordWrap(True)
-        form.addRow(warning)
+        self._initial = [box.checkState() for box in self._flags]
+        notes = [_LIMITS_NOTE]
+        if Qt.CheckState.PartiallyChecked in self._initial:
+            notes.append(_PART_NOTE)
+        for text in notes:
+            note = QLabel(text)
+            note.setWordWrap(True)
+            form.addRow(note)
 
         self._error = QLabel("")
         self._error.setWordWrap(True)
@@ -122,42 +158,56 @@ class PasswordDialog(QDialog):
         buttons.accepted.connect(self._validate_and_accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
+        self._on_choice()
 
-    def _on_remove_toggled(self, removing: bool) -> None:
-        for widget in (self._new, self._confirm, *self._flags):
-            widget.setEnabled(not removing)
+    def _removing(self) -> bool:
+        return self._remove is not None and self._remove.isChecked()
 
-    def _permissions(self) -> int:
-        """The flags to write: the user's choices, with **untouched groups left as the document
+    def _on_choice(self) -> None:
+        """Enable the boxes the chosen action uses: the current password to change or remove it,
+        and the new one twice to add or change it."""
+        if self._current is not None:
+            self._current.setEnabled(not self._keep.isChecked())
+        for field in (self._new, self._confirm):
+            field.setEnabled(self._set.isChecked())
+
+    def _limits(self) -> int:
+        """The limits to write: the reader's choices, with **untouched boxes left as the document
         had them**.
 
-        A group is several PDF permission bits behind one checkbox, and the two directions are not
-        symmetric: the box is ticked when *any* of its bits is set, but ticking it grants *all* of
-        them. So a document allowing annotation and form filling while denying modification and
-        assembly — one real form did exactly that — arrived with the box ticked and left with two
-        restrictions silently lifted, from a dialog nobody had touched (M93, owner-reported).
+        A box stands for several PDF limits. A document allowing annotation and form filling while
+        denying modification and assembly — one real form did exactly that — arrived with the box
+        ticked and left with two limits silently lifted, from a dialog nobody had touched (M93,
+        owner-reported). So an untouched box passes the document's own limits through.
 
-        Passing a group's original bits through unless its box actually *changed* fixes that
-        without pretending a coarse checkbox can express a fine-grained flag set: accepting the
-        dialog unchanged is now a no-op, and toggling a box still means exactly what it says.
+        That box showed ticked, though, so ticking every box left those limits in place: a
+        document allowing printing but not at high quality kept its lock however the boxes were
+        set (TC-053, P1). Such a box now shows half-ticked, and a ticked box always means all of it.
+        Screen readers, which no box covers, are allowed in any limits the window writes (the
+        owner, 2026-12-08).
         """
-        if all(box.isChecked() for box in self._flags) and self._original == -1:
-            return -1  # nothing restricted, nothing was → the everything-allowed encryption
-        bits = _BASE
+        bits = (self._original & ~_COVERED) | PDF_PERM_ACCESSIBILITY
         for box, initial, (_label, group) in zip(self._flags, self._initial, FLAG_GROUPS, strict=True):
-            if box.isChecked() == initial:
+            state = box.checkState()
+            if state == initial:
                 bits |= self._original & group      # untouched → whatever the document said
-            elif box.isChecked():
-                bits |= group                       # newly allowed → the whole group
-        return bits
+            elif state == Qt.CheckState.Checked:
+                bits |= group                       # ticked → the whole group
+        return limits_value(bits)
 
     def _validate_and_accept(self) -> None:
-        """OK: validate in place (the dialog stays open on an error) and stage the verb."""
-        if self._current is not None and self._current.text() != self._current_password:
+        """OK: validate in place (the dialog stays open on an error) and stage the change."""
+        limits = self._limits()
+        if self._keep.isChecked():
+            untouched = [box.checkState() for box in self._flags] == self._initial
+            self._staged = None if untouched else LockChange(limits)
+            self.accept()
+            return
+        if self._current is not None and not self._vdoc.is_password(self._current.text()):
             self._error.setText("The current password is not correct.")
             return
-        if self._remove is not None and self._remove.isChecked():
-            self._staged = (None, -1)
+        if self._removing():
+            self._staged = LockChange(limits, remove_password=True)
             self.accept()
             return
         if not self._new.text():
@@ -166,9 +216,9 @@ class PasswordDialog(QDialog):
         if self._new.text() != self._confirm.text():
             self._error.setText("The passwords do not match. Type the same password twice.")
             return
-        self._staged = (self._new.text(), self._permissions())
+        self._staged = LockChange(limits, password=self._new.text())
         self.accept()
 
-    def staged(self) -> tuple[str | None, int] | None:
-        """After an accepted exec: ``(password, permissions)`` — password ``None`` = remove."""
+    def staged(self) -> LockChange | None:
+        """After an accepted exec: the change, or ``None`` when nothing changed."""
         return self._staged

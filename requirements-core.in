@@ -19,3 +19,10 @@
 # `tests/test_mcp_packaging.py` fails if any two locks disagree, or if a library the app ships is
 # floored rather than pinned in the bridge's input.
 PyMuPDF==1.27.2.3
+
+# AES for the core's own work on a PDF's lock (M202.2). New limits on an AES-256 file are written
+# into its lock with the file's key, so both of its passwords keep working, and PyMuPDF has no call
+# for that (`klarpdf/model/pdf_lock.py`). The bridge already installed it, through the MCP SDK; the
+# app's installer gains it here. An exact pin for the reason PyMuPDF's is: both locks read this
+# line, so they cannot drift apart.
+cryptography==50.0.0

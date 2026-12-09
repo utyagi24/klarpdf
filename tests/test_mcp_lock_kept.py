@@ -205,3 +205,33 @@ def test_merge_names_the_app_for_a_file_that_needs_a_password(tmp_path, a_pdf):
     assert "File ▸ Password Protection…" in message
     assert "extract_pages" not in message
     assert not os.path.exists(out)
+
+
+# ---- the limits are read from the file (#550, M202.2) --------------------------------------------
+
+#: The kinds above, and a file with one password for both, which PyMuPDF reads as the owner's.
+LIMIT_KINDS = {**KINDS, "aes256-one-password-for-both": (AES256, "samepw", "samepw", "samepw")}
+
+
+@pytest.mark.parametrize("kind", LIMIT_KINDS)
+def test_get_info_reports_the_limits_written_in_the_file(tmp_path, kind):
+    """#550: given the owner password, ``get_info`` reported every permission as ``true``, because
+    it read what the password allows. ``permissions`` describes the file, as ``encrypted`` does.
+    The files allow printing and screen readers only (``LOCK_LIMITS``)."""
+    method, opening, owner, given = LIMIT_KINDS[kind]
+    path = write_locked_pdf(str(tmp_path / "locked.pdf"), method=method, opening=opening,
+                            owner=owner)
+    permissions = payload("get_info", path=path, password=given)["permissions"]
+    assert permissions == {
+        "print": True, "modify": False, "copy": False, "annotate": False, "fill_forms": False,
+        "accessibility": True, "assemble": False, "print_high_quality": False,
+    }
+
+
+def test_annotate_names_the_files_limit_whichever_password_it_was_given(tmp_path):
+    """The same read, through the other tool that reports the limits: ``annotate`` warns when the
+    file asks readers not to annotate it (M113.3). Given the owner password, it said nothing."""
+    path = write_locked_pdf(str(tmp_path / "locked.pdf"), method=AES256, opening="openpw",
+                            owner="ownerpw")
+    reply = TOOLS["annotate"](path, str(tmp_path / "out.pdf"), "ownerpw")
+    assert any("not to annotate" in warning for warning in reply.get("warnings", []))

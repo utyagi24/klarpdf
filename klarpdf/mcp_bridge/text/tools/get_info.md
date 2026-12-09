@@ -48,8 +48,8 @@ they are about to act against one.
 - `needs_password` (boolean): `true` when the file needs a password to open and the right one was
   not given. The reply then has only `path`, `size_bytes`, `encrypted` and this field.
 - `permissions` (object of booleans, sometimes): what the file allows, such as `copy`, `modify` and
-  `assemble`, each `true` or `false`. They are advisory: nothing but the password enforces them.
-  Only when the file opened.
+  `assemble`, each `true` or `false`, as the file says, whichever password was given. They are
+  advisory: nothing but the password enforces them. Only when the file opened.
 - `has_text_layer` (boolean, sometimes): `true` when one of the first 20 pages has text, whether a
   viewer shows it or not. `false` means a scan, or no text that far in. Only when the file opened.
 - `first_page_with_text` (integer or null, sometimes): the first page with text, shown or not,

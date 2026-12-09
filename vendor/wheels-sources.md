@@ -9,6 +9,21 @@ the target machine needs no Python and no network. Regenerate with `vendor/gen-s
 Every `sha256` below also appears in `requirements-win.txt`; `pip install --require-hashes` refuses
 any wheel whose hash does not match.
 
+## cffi 2.1.1
+- wheel: `cffi-2.1.1-cp312-cp312-win_amd64.whl`
+- sha256: `f53e442b08449d42821fa4a4fba000095af9f62742a500f978a9f557ec44339a`
+- source: https://files.pythonhosted.org/packages/d9/79/615cc094e2fb508cade7de88d3b4f6c4ec2bab695c97bce9153dc65aadf5/cffi-2.1.1-cp312-cp312-win_amd64.whl
+
+## cryptography 50.0.0
+- wheel: `cryptography-50.0.0-cp311-abi3-win_amd64.whl`
+- sha256: `bd1c592e4d5974f0d08d4888e432157adba757c66da0246918e43677fafa2d30`
+- source: https://files.pythonhosted.org/packages/32/2e/c9db68a0c4bfa28e310707527c0ee3a2bd254104d2e02e68f368e197aa4c/cryptography-50.0.0-cp311-abi3-win_amd64.whl
+
+## pycparser 3.0
+- wheel: `pycparser-3.0-py3-none-any.whl`
+- sha256: `b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992`
+- source: https://files.pythonhosted.org/packages/0c/c3/44f3fbbfa403ea2a7c779186dc20772604442dde72947e7d01069cbe98e3/pycparser-3.0-py3-none-any.whl
+
 ## PyMuPDF 1.27.2.3
 - wheel: `pymupdf-1.27.2.3-cp310-abi3-win_amd64.whl`
 - sha256: `d20f68ef15195e073071dbc4ae7455257c7889af7584e39df490c0a92728526e`

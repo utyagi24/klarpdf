@@ -369,18 +369,19 @@ def test_setting_a_password_keeps_the_existing_restrictions(restricted_pdf, tmp_
     """
     v = VirtualDocument.from_path(restricted_pdf)
     before = v.permissions
-    v.set_encryption("secret", v.permissions)      # what the dialog now stages unchanged
+    v.set_opening_password("secret")              # the limits are left as they are
     out = _materialize(v, tmp_path)
     with fitz.open(out) as doc:
         assert doc.authenticate("secret")
         assert doc.permissions == before != -4     # -4 would be "everything allowed"
 
 
-def test_removing_a_password_drops_the_restrictions_with_it(restricted_pdf, tmp_path):
-    """The other direction, unchanged: permission bits live inside the encryption dictionary, so
-    restrictions without a password are not a thing that exists."""
+def test_removing_the_limits_of_a_file_that_opens_freely_removes_its_lock(restricted_pdf, tmp_path):
+    """A file that opens freely and is left with no limits has nothing to lock, so it is saved
+    with no lock (M202.2). It used to be that removing the password removed the limits too; the
+    owner separated them on 2026-12-06 (``tests/test_lock_changed.py``)."""
     v = VirtualDocument.from_path(restricted_pdf)
-    v.set_encryption(None)
+    v.set_limits(-1)
     assert v.permissions == -1
     out = _materialize(v, tmp_path)
     with fitz.open(out) as doc:
