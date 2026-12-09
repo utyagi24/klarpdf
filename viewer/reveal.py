@@ -1,4 +1,4 @@
-"""Where a revealed thing should end up on screen — one policy, shared by every surface.
+"""Where a revealed thing should end up on screen.
 
 Qt's two "scroll it into view" calls, ``QGraphicsView.ensureVisible`` and
 ``QAbstractItemView.scrollTo`` with its default ``EnsureVisible`` hint, both scroll the **minimum**
@@ -16,9 +16,13 @@ The rule both surfaces now follow:
 * **Anything else → centre it**, which is what Preview and the browsers do, and what makes the
   result independent of window height, zoom, and the direction of travel.
 
-Kept in one module, GUI-free and headless-testable, because the two callers sit in different
-packages (``viewer/``, and ``organize/``, which imports it from here) and a copy each is how a
-routine that has already been subtly wrong once ends up subtly wrong twice.
+"Comfortably on screen" differs between the two (#555). The Pages sidebar asks for a band of clear
+space above and below a thumbnail (:func:`is_settled`). The page view asks only that a box be wholly
+on screen (``PdfView.ensure_box_visible``): at Fit Page the page's edges are the window's, so the
+band moved the page for every search match near the top or bottom of a page the reader saw whole.
+Both centre whatever they move, so neither parks a thing at an edge.
+
+GUI-free and headless-testable, so the sidebar's rule can be checked without a window.
 """
 
 from __future__ import annotations

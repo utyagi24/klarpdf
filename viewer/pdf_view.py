@@ -62,7 +62,6 @@ from klarpdf.model.virtual_document import VirtualDocument
 from viewer.pieces import TILE, Sizer, Tiles
 from viewer.pixmap_cache import pixmap_cache
 from viewer.resize_handles import cursor_for
-from viewer.reveal import is_settled
 from viewer.tools import ArmedTool, InteractionMode
 
 if TYPE_CHECKING:  # named in annotations only: each of these modules imports this one
@@ -939,17 +938,23 @@ class PdfView(QGraphicsView):
         Next). The taller the window, the worse it reads: on a maximised 1440p screen a hit lands in
         the bottom 5% of the page, which is nobody's idea of "revealed".
 
-        So the rule is the one Preview and the browsers use. A box already sitting comfortably in
-        view is **left alone** — stepping between two matches on the same screen must not shove the
-        page around — and anything else is **centred**, which makes the two directions symmetric and
+        So the rule is the one Preview and the browsers use. A box already **wholly in view** is
+        **left alone** — stepping between two matches on the same screen must not shove the page
+        around — and anything else is **centred**, which makes the two directions symmetric and
         stops the result depending on window height or zoom.
+
+        Wholly in view, not a band clear of the edges (#555). The band the Pages sidebar uses
+        (:func:`~viewer.reveal.is_settled`) moved the page at Fit Page for every match near the top
+        or bottom of a page the reader saw whole: the page's edges are the window's there. The
+        owner's choice (2026-12-09): the page moves only when the box is not wholly on screen. A
+        scroll still centres, so it never parks a box at an edge.
 
         Horizontal position is held unless the box is actually off to one side, since a document
         that fits the window sideways should not slide about while the reader pages through hits.
         """
         rect = self.scene_rect_for_box(page_index, box)
         visible = self.mapToScene(self.viewport().rect()).boundingRect()
-        settled = is_settled(rect.top(), rect.bottom(), visible.top(), visible.bottom())
+        settled = rect.top() >= visible.top() and rect.bottom() <= visible.bottom()
         off_to_the_side = rect.left() < visible.left() or rect.right() > visible.right()
         if settled and not off_to_the_side:
             return

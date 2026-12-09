@@ -169,3 +169,56 @@ def test_a_hit_on_the_first_page_is_still_fully_visible(app, spread_pdf):
     finally:
         win.undo_stack.setClean()
         win.close()
+
+
+@pytest.fixture
+def edges_pdf(tmp_path) -> str:
+    """Hits near the top and the bottom of each page: at Fit Page, the window's edges (#555)."""
+    path = str(tmp_path / "edges.pdf")
+    doc = fitz.open()
+    for i in range(3):
+        page = doc.new_page(width=612, height=792)
+        page.insert_text((72, 40), f"top {i} {NEEDLE}", fontsize=12)
+        page.insert_text((72, 70), f"near top {i} {NEEDLE}", fontsize=12)
+        page.insert_text((72, 770), f"bottom {i} {NEEDLE}", fontsize=12)
+    doc.save(path)
+    doc.close()
+    return path
+
+
+def test_at_fit_page_a_hit_wholly_in_view_does_not_move_the_page(app, edges_pdf):
+    """#555: at Fit Page, Next moved the page for a hit near the top or bottom of a page the reader
+    saw whole, because a hit had to be 15% of the window clear of its edges. The owner's choice
+    (2026-12-09): the page moves only for a hit not wholly on screen."""
+    win = _win(app, edges_pdf)
+    try:
+        win.view.fit_page()
+        app.processEvents()
+        bar = win.find_bar
+        bar.show_bar()
+        bar._edit.setText(NEEDLE)
+        app.processEvents()
+        scroll = win.view.verticalScrollBar()
+
+        def step(forward: bool = True) -> bool:
+            """Next or Previous; did the page move?"""
+            before = scroll.value()
+            bar.find_next() if forward else bar.find_prev()
+            app.processEvents()
+            assert _fully_visible(win)
+            return scroll.value() != before
+
+        assert win.view.search.position() == (0, 9)
+        assert not step()             # "near top" on page 1
+        assert not step()             # "bottom" of page 1, which is in view whole
+        assert step()                 # "top" of page 2 is not on screen: centred
+        assert abs(_placement(win)) < 0.25
+        win.view.goto_page(1)         # the reader shows page 2 whole
+        app.processEvents()
+        assert not step()             # "near top" on page 2
+        assert not step(forward=False)
+        assert not step()
+        assert not step()             # "bottom" of page 2
+    finally:
+        win.undo_stack.setClean()
+        win.close()
