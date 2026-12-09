@@ -62,7 +62,6 @@ from klarpdf.model.virtual_document import VirtualDocument
 from viewer.pieces import TILE, Sizer, Tiles
 from viewer.pixmap_cache import pixmap_cache
 from viewer.resize_handles import cursor_for
-from viewer.reveal import is_settled
 from viewer.tools import ArmedTool, InteractionMode
 
 if TYPE_CHECKING:  # named in annotations only: each of these modules imports this one
@@ -77,6 +76,13 @@ if TYPE_CHECKING:  # named in annotations only: each of these modules imports th
     from viewer.pixmap_cache import Owner
     from viewer.search import SearchController
     from viewer.text_selection import TextSelection
+
+
+def _page_order(pages: Sequence[PageRef]) -> list[tuple[str, int]]:
+    """Which page of which file is at each place. A mark added to a page leaves this as it is; a
+    page added, removed or moved does not."""
+    return [(ref.source_id, ref.source_page_index) for ref in pages]
+
 
 #: What identifies a page's picture in the store: the page, the device scale and the extra spin
 #: (:meth:`PdfView._pixmap_key`).
@@ -307,6 +313,9 @@ class PdfView(QGraphicsView):
         # two copies of one source page can differ. Value is (page, owning doc).
         self._foreign_docs: dict[int, tuple[fitz.Page, fitz.Document]] = {}
         self._pages: list[_Page] = []
+        # The pages as they were when the scene was last built, so a structural edit can find the
+        # page the reader was on (M203).
+        self._built: list[PageRef] = []
         # The scale the pages were laid out at. A zoom, or a screen with another DPI, changes
         # :attr:`scene_scale` before the scene is built again, and the old layout is read before that.
         self._layout_scale = self.scene_scale
@@ -700,6 +709,7 @@ class PdfView(QGraphicsView):
         # again once the scene is built, and that placement is remembered afresh (M151).
         self._sent, self._sent_anchor = {}, None
         self._pages.clear()
+        self._built = list(self._vdoc.ordered)
         self._page_tops.clear()
         self._painted.clear()   # scene.clear() destroyed the items, so nothing holds a pixmap
         self._stand_ins.clear()
@@ -939,17 +949,23 @@ class PdfView(QGraphicsView):
         Next). The taller the window, the worse it reads: on a maximised 1440p screen a hit lands in
         the bottom 5% of the page, which is nobody's idea of "revealed".
 
-        So the rule is the one Preview and the browsers use. A box already sitting comfortably in
-        view is **left alone** — stepping between two matches on the same screen must not shove the
-        page around — and anything else is **centred**, which makes the two directions symmetric and
+        So the rule is the one Preview and the browsers use. A box already **wholly in view** is
+        **left alone** — stepping between two matches on the same screen must not shove the page
+        around — and anything else is **centred**, which makes the two directions symmetric and
         stops the result depending on window height or zoom.
+
+        Wholly in view, not a band clear of the edges (#555). The band the Pages sidebar uses
+        (:func:`~viewer.reveal.is_settled`) moved the page at Fit Page for every match near the top
+        or bottom of a page the reader saw whole: the page's edges are the window's there. The
+        owner's choice (2026-12-09): the page moves only when the box is not wholly on screen. A
+        scroll still centres, so it never parks a box at an edge.
 
         Horizontal position is held unless the box is actually off to one side, since a document
         that fits the window sideways should not slide about while the reader pages through hits.
         """
         rect = self.scene_rect_for_box(page_index, box)
         visible = self.mapToScene(self.viewport().rect()).boundingRect()
-        settled = is_settled(rect.top(), rect.bottom(), visible.top(), visible.bottom())
+        settled = rect.top() >= visible.top() and rect.bottom() <= visible.bottom()
         off_to_the_side = rect.left() < visible.left() or rect.right() > visible.right()
         if settled and not off_to_the_side:
             return
@@ -3721,15 +3737,20 @@ class PdfView(QGraphicsView):
             self._wheel_mute_start = self._now_ms()
             self._wheel_mute_dir = 0
 
-    def reload(self) -> bool:
+    def reload(self, moved: Sequence[PageRef] = ()) -> bool:
         """Rebuild after the ordered list changed (edit). Page indices remap, so the pixmap
         cache (keyed by ordered index) is dropped to avoid showing stale pages; the render
         copies are dropped too so a changed field value / annotation re-renders, and the text
         selection's word cache is invalidated (same reasons — remapped indices, stripped marks).
 
+        ``moved`` names the pages the edit moved, when it was a move: the reader stays on their
+        page unless the edit moved that page itself (:meth:`_back_to_reading`).
+
         Returns ``True`` when the edit was **structural** (page count / order / geometry changed),
         ``False`` for a content-only edit — the same distinction the scroll-anchor logic below draws,
         exposed so a caller can tell whether page-index-keyed state (e.g. search hits) is still valid."""
+        # Read before anything changes.
+        reading, was_on, drawn = self._reading_place(), self._current, _page_order(self._built)
         self._cache.clear()
         # The store is empty, so a resize waiting to redraw has nothing to stretch: draw now
         # (M152.1). The display lists were read from the old pages (M152.2).
@@ -3747,13 +3768,17 @@ class PdfView(QGraphicsView):
         # would yank the reader away from the spot they just marked up, and the "current" page is
         # whichever fills most of the viewport (M85), which may not be the page they edited.
         # A **structural** edit (insert / delete / reorder / rotate / crop) remaps the layout, so
-        # there the current-page anchor is the only sensible place to land.
+        # the reader is put back on the page they were reading, at the same place on it
+        # (:meth:`_back_to_reading`).
         layout = self._layout_signature()
         offset = self.verticalScrollBar().value()
         sent = (self._sent, self._sent_anchor)
         with self._hold_render():
             self._build_scene()
-            structural = self._layout_signature() != layout
+            # The order too: moving a page among pages of its size changes no geometry, and the
+            # reader's place would then show another page (M203).
+            structural = (self._layout_signature() != layout
+                          or _page_order(self._built) != drawn)
             if not structural:
                 self.verticalScrollBar().setValue(offset)
                 # The same layout, so where the view was sent still holds (M151).
@@ -3765,8 +3790,42 @@ class PdfView(QGraphicsView):
                 for i in list(self._carried):
                     self._drop_carried(i)
                 self._draw_rate.clear()
-                self.goto_page(self._current)
+                self._back_to_reading(reading, moved, was_on)
         return structural
+
+    def _reading_place(self) -> tuple[PageRef, float] | None:
+        """The page the reader is on, as it was drawn, and how far down it the view's top edge
+        sits, as a fraction of the page's height. ``None`` before the first build."""
+        if not (0 <= self._current < min(len(self._pages), len(self._built))):
+            return None
+        page = self._pages[self._current]
+        down = (self._intended_origin().y() - page["y"]) / page["h"] if page["h"] else 0.0
+        return self._built[self._current], down
+
+    def _back_to_reading(self, reading: tuple[PageRef, float] | None, moved: Sequence[PageRef],
+                         was_on: int) -> None:
+        """After a structural edit, show the page the reader was on at the same place on it, when
+        it is still there and the edit did not move it (M203, TC-054 note 1). Deleting, adding or
+        moving a page before it used to show the page after it: the view kept the number, not the
+        page.
+
+        Otherwise, as before: the top of the page now at the reader's place in the order. That is
+        the owner's choice (2026-12-09) for a move of the reader's own page, and the only answer
+        for a page deleted, or replaced by a rotation or a crop. The page is found by identity:
+        an undo or a redo puts back the very pages it took away. The one nearest the old place
+        wins when a page appears twice.
+        """
+        if reading is not None:
+            page, down = reading
+            if not any(page is one for one in moved):
+                found = [i for i, ref in enumerate(self._vdoc.ordered) if ref is page]
+                if found:
+                    index = min(found, key=lambda i: abs(i - was_on))
+                    p = self._pages[index]
+                    self._scroll_to(None, p["y"] + down * p["h"], index)
+                    self._render_visible()
+                    return
+        self.goto_page(self._current)
 
     def _layout_signature(self) -> tuple[tuple[float, float, float, float], ...]:
         """The page geometry the scroll offset is meaningful against — unchanged by a content edit."""

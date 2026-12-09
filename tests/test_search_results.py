@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import pymupdf as fitz
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 
 from app import PdfApp
 from klarpdf.model.page_text import PageText
@@ -118,6 +120,21 @@ def test_list_all_populates_and_click_jumps(app, prose_pdf):
     assert viewport_scene.contains(win.view.scene_rect_for_box(page_index, box))
 
 
+def test_a_click_on_a_row_moves_the_find_bars_count(app, prose_pdf):
+    """#531: the page moved to the clicked match, and the count still named the one before."""
+    win = _win(app, prose_pdf)
+    win.find_bar.show_bar()
+    win.find_bar._edit.setText("needle")
+    win.find_bar._list_btn.setChecked(True)
+    win.find_bar.find_next()
+    assert win.find_bar._label.text() == "2 of 3"
+    panel = win.search_results
+    QTest.mouseClick(panel.viewport(), Qt.MouseButton.LeftButton,
+                     pos=panel.visualItemRect(panel.item(2)).center())
+    assert win.view.search.position() == (2, 3)
+    assert win.find_bar._label.text() == "3 of 3"
+
+
 def test_panel_follows_the_query_as_typed(app, prose_pdf):
     win = _win(app, prose_pdf)
     win.find_bar.show_bar()
@@ -186,11 +203,13 @@ def test_reopening_an_already_open_bar_keeps_the_position(app, prose_pdf):
     assert win.view.search.position() == (1, 3)
 
 
-def test_edit_clears_a_visible_panel(app, prose_pdf):
+def test_an_edit_brings_a_visible_panel_up_to_date(app, prose_pdf):
+    """Deleting a page moves the hits after it, so the bar searches again (#553): no row points at
+    a page that moved."""
     win = _win(app, prose_pdf)
     win.find_bar.show_bar()
     win.find_bar._edit.setText("needle")
     win.find_bar._list_btn.setChecked(True)
-    assert len(_rows(win)) == 3
-    win._delete_rows([1])  # any structural edit invalidates the hits
-    assert _rows(win) == []  # no stale rows pointing at remapped pages
+    assert [row[:4] for row in _rows(win)] == ["p. 1", "p. 3", "p. 3"]
+    win._delete_rows([1])   # page 2, which has no "needle"
+    assert [row[:4] for row in _rows(win)] == ["p. 1", "p. 2", "p. 2"]

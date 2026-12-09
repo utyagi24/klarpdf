@@ -69,7 +69,7 @@ Source / Donate… — which is handed to your own browser.
 - **An editable page counter** on the toolbar — `[ 10 ] of 320`; type a number to jump.
 - **View modes** — **Full Screen** (F11), **Slideshow**, and a **Two-Page** facing layout.
 - **Select & copy** the real text layer; **Night mode** inverts the page (file, print and export stay true-colour).
-- **Search** with highlighted hits, next/previous, **Match case** + **Whole words**, and **List All** — every match with its context line, click to jump. It also finds text the page does not show, and says why: outside the page, cut off, or white on white.
+- **Search** with highlighted hits, next/previous, **Match case** + **Whole words**, and **List All** — every match with its context line, click to jump. Tick **Hidden text** to also find text the page does not show, and each such match says why: outside the page, cut off, or white on white. Unticked, the count says how many it left out.
 - **Pages sidebar** with live thumbnails — a 320-page file opens in ~150 ms.
 - **Outline** and **Annotations** tabs appear only when the document has them — a live bookmark tree and a list of every mark, both click-to-jump. Plus **Go to Page** (Ctrl+G).
 - **Clickable links** — jump internal links, landing on the exact spot the link points at rather than the top of the page (bookmarks too); click a web link to open it in your browser (hover to see where it goes), or copy its address instead. **Right-click menus** everywhere fit whatever is under the cursor.

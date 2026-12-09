@@ -64,10 +64,14 @@ class MovePagesCommand(_SnapshotCommand):
     def __init__(self, vdoc: VirtualDocument, src_indices: Iterable[int], before_index: int) -> None:
         self._src = sorted(set(src_indices))
         self._before_index = before_index  # NB: _before is the base class's snapshot slot
+        # The pages it moves, so the view can tell the reader's page moving from pages moving
+        # around it (M203). Undo and redo move the same ones.
+        self.moved: tuple[PageRef, ...] = ()
         label = "Move page" if len(self._src) == 1 else f"Move {len(self._src)} pages"
         super().__init__(vdoc, label)
 
     def _apply(self) -> None:
+        self.moved = tuple(self._vdoc.ordered[i] for i in self._src)
         self._vdoc.move_pages(self._src, self._before_index)
 
 

@@ -319,3 +319,86 @@ def test_scrolling_away_from_a_stopped_view_uses_the_screen_again(qapp, make_vie
     vbar.setValue(round(p["y"]) - _PAGE_GAP)
     qapp.processEvents()
     assert view.current_page == 5
+
+
+# ---- a page edit keeps the page you are reading (M203, TC-054 note 1) --------------------------
+
+
+def _reading(view) -> tuple[object, float]:
+    """The page the reader is on, and how far down it the view's top edge sits, as a fraction."""
+    page = view._pages[view.current_page]
+    down = (view.mapToScene(QPoint(0, 0)).y() - page["y"]) / page["h"]
+    return view._vdoc.ordered[view.current_page], down
+
+
+def _part_way_down_page_six(qapp, make_view, letters) -> PdfView:
+    view = make_view(letters, 700, 900, 5)
+    bar = view.verticalScrollBar()
+    bar.setValue(bar.value() + 300)
+    qapp.processEvents()
+    assert view.current_page == 5
+    return view
+
+
+def test_deleting_an_earlier_page_keeps_the_reader_where_they_were(qapp, make_view, letters):
+    """It showed the page after it: the view kept the page's number, not the page."""
+    view = _part_way_down_page_six(qapp, make_view, letters)
+    page, down = _reading(view)
+    view._vdoc.delete_pages([1])
+    view.reload()
+    qapp.processEvents()
+    now, now_down = _reading(view)
+    assert now is page
+    assert now_down == pytest.approx(down, abs=0.002)
+
+
+def test_moving_an_earlier_page_keeps_the_reader_where_they_were(qapp, make_view, letters):
+    """Every page is the same size, so the move changes no geometry: only the order says so."""
+    view = _part_way_down_page_six(qapp, make_view, letters)
+    page, down = _reading(view)
+    moved = (view._vdoc.ordered[1],)
+    view._vdoc.move_pages([1], view._vdoc.page_count)
+    assert view.reload(moved)
+    qapp.processEvents()
+    now, now_down = _reading(view)
+    assert now is page
+    assert now_down == pytest.approx(down, abs=0.002)
+
+
+def test_adding_a_page_before_and_undoing_it_keep_the_reader_where_they_were(qapp, make_view,
+                                                                             letters):
+    view = _part_way_down_page_six(qapp, make_view, letters)
+    page, down = _reading(view)
+    before = view._vdoc.snapshot()
+    view._vdoc.insert_pages(0, [view._vdoc.ordered[3]])
+    view.reload()
+    qapp.processEvents()
+    assert _reading(view)[0] is page
+    view._vdoc.restore(before)   # what an undo does
+    view.reload()
+    qapp.processEvents()
+    now, now_down = _reading(view)
+    assert now is page and view.current_page == 5
+    assert now_down == pytest.approx(down, abs=0.002)
+
+
+def test_moving_the_page_in_view_shows_the_page_that_takes_its_place(qapp, make_view, letters):
+    """The owner's choice (2026-12-09): the view does not follow the page you moved."""
+    view = _part_way_down_page_six(qapp, make_view, letters)
+    page, _down = _reading(view)
+    after = view._vdoc.ordered[6]
+    view._vdoc.move_pages([5], view._vdoc.page_count)
+    view.reload((page,))
+    qapp.processEvents()
+    assert view.current_page == 5
+    assert _reading(view)[0] is after
+
+
+def test_deleting_the_page_in_view_shows_the_page_that_takes_its_place(qapp, make_view, letters):
+    view = _part_way_down_page_six(qapp, make_view, letters)
+    after = view._vdoc.ordered[6]
+    view._vdoc.delete_pages([5])
+    view.reload()
+    qapp.processEvents()
+    assert view.current_page == 5
+    assert _reading(view)[0] is after

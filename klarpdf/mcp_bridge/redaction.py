@@ -54,7 +54,15 @@ from klarpdf.mcp_bridge.queries import (
 )
 from klarpdf.mcp_bridge.replies import ANNOTATION_ENTRY_KEYS, SEARCH_HIT_KEYS
 from klarpdf.mcp_bridge.transforms import _resolve_out, _write
-from klarpdf.model.hidden_text import CLIPPED, NO_INK, OUTSIDE, HiddenReason, PageMatches, all_text
+from klarpdf.model.hidden_text import (
+    CLIPPED,
+    NO_INK,
+    OUTSIDE,
+    HiddenReason,
+    PageMatches,
+    all_text,
+    search_terms,
+)
 from klarpdf.model.page_edits import Redaction
 from klarpdf.model.page_text import PageText
 from klarpdf.model.virtual_document import VirtualDocument
@@ -1059,7 +1067,7 @@ def redact_text(
             # report its own `matches` — but the text is one piece and gets boxed once.
             added: set[tuple[tuple[float, ...], ...]] = set()
             for one in all_queries:
-                terms = [one] if whole_words else one.split()
+                terms = search_terms(one, whole_words)
                 on_page = PageMatches(page, terms)
                 if not on_page:
                     continue

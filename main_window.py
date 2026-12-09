@@ -291,7 +291,7 @@ class MainWindow(QMainWindow):
         self.find_bar = FindBar(self.view)  # hidden until Ctrl+F
         # Doc-wide search hit list (M47): a band under the find bar, hidden until List All.
         self.search_results = SearchResultsPanel(self.view)
-        self.find_bar.results_panel = self.search_results
+        self.find_bar.set_results_panel(self.search_results)
 
         # Central column: find bar (+ results list) above the view. (A QToolBar host collapses to
         # zero height while the bar is hidden and won't re-expand on show(), so use a real layout.)
@@ -351,6 +351,7 @@ class MainWindow(QMainWindow):
 
         # Any edit (push/undo/redo) refreshes the surfaces; clean state drives the title's *.
         # Bound methods (not lambdas) so Qt auto-disconnects when the window is destroyed.
+        self._undo_index = 0   # the history's position when _on_doc_changed last ran (M203)
         self.undo_stack.indexChanged.connect(self._on_doc_changed)
         self.undo_stack.cleanChanged.connect(self._on_clean_changed)
 
@@ -1573,19 +1574,30 @@ class MainWindow(QMainWindow):
         ``_on_doc_changed`` runs synchronously inside the push."""
         self._edited_page = index
 
-    def _on_doc_changed(self, _index: int) -> None:
+    def _pages_moved(self, index: int) -> tuple[PageRef, ...]:
+        """The pages the edit just done, undone or redone moved, when it was a move; none for any
+        other edit. The view keeps the reader on their page unless the edit moved that page itself
+        (M203). One step back or forward names the command; a jump of several, as clearing the
+        history makes, names none."""
+        last, self._undo_index = self._undo_index, index
+        if index == last + 1:
+            command = self.undo_stack.command(index - 1)
+        elif index == last - 1:
+            command = self.undo_stack.command(index)
+        else:
+            return ()
+        return command.moved if isinstance(command, MovePagesCommand) else ()
+
+    def _on_doc_changed(self, index: int) -> None:
         self._text_selection.clear()
-        # Reload first — it reports whether the edit was **structural**. A content-only edit
-        # (annotation, form fill) leaves the body text, and therefore every search hit (keyed by
-        # page index + box), exactly where it was, so the search survives and the results panel
-        # keeps its rows: a highlight must not blank the list. Only a structural edit
-        # (insert / delete / reorder / rotate / crop) remaps the indices, so only then is the
-        # search dropped. (reload's _build_scene has already repainted the kept hits.)
-        structural = self.view.reload()
-        if structural:
-            self._search.clear()
-            if self.search_results.isVisible():
-                self.search_results.refresh()  # stale page indices — no lingering rows
+        # A content-only edit (annotation, form fill) and a rotation leave every search hit (keyed
+        # by page index + its box on the unturned page) where it was, so the search survives and
+        # the results panel keeps its rows: a highlight must not blank the list, and reload's
+        # _build_scene has already repainted the kept hits, turned with their page. A page added,
+        # removed or moved, or a crop, changes the hits, so the find bar searches again, and the
+        # count follows (#553). The view stays on the page the reader was on (M203).
+        self.view.reload(self._pages_moved(index))
+        self.find_bar.refresh_after_edit()
         # The counter's *total* is pushed from here rather than signalled: there is no
         # `pageCountChanged`, and insert / delete / undo change the count without moving the current
         # page, so binding it to `currentPageChanged` would leave "of 320" on screen after deleting
@@ -3228,16 +3240,17 @@ class MainWindow(QMainWindow):
         history, then refresh every surface. Shared by the redaction commit (reload from the clean
         output) and Revert (reload from the on-disk original); afterwards the document is clean."""
         self.vdoc.reload_from_file(path)
+        # The text may differ on the same pages, so the search runs again (#553), once: in
+        # _on_doc_changed, when clearing the history runs it, or below when the history was empty.
+        self._search.file_reloaded()
         self.undo_stack.clear()        # empties history; an empty stack is clean → title * clears
         # After a reload-in-place, memory matches disk by definition — resync the watcher here, in
         # the one shared place. Revert previously skipped this: reverting while the file had also
         # changed on disk loaded the current bytes yet kept nagging "changed on disk".
         self._watcher.record_current()
         self._text_selection.clear()
-        self._search.clear()
-        if self.search_results.isVisible():
-            self.search_results.refresh()  # cleared with the search — no stale rows
         self.view.reload()
+        self.find_bar.refresh_after_edit()
         self.thumbs.populate()
         self._foreign_presence.clear()  # fresh bytes: the per-source-page foreign scan is stale
         self._mount_sidebar()  # the freshly-read file may have gained or lost outline / marks

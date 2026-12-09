@@ -18,6 +18,7 @@ from klarpdf.model.hidden_text import (
     PageMatches,
     all_text,
     hidden_lines,
+    search_terms,
     shown_area,
 )
 from klarpdf.model.page_text import PageText
@@ -284,3 +285,19 @@ def test_text_whose_ink_is_wholly_outside_is_outside_though_its_boxes_reach_in()
     assert top < 400   # the fixture is the shape it claims: the box reaches inside
     assert _reasons(page, ["wrapend"]) == {"wrapend": [OUTSIDE]}
     assert hidden_lines(page, page.get_text()) == [HiddenRun("wrapend here", OUTSIDE, "wrapend here")]
+
+
+# ---- the terms a search looks for (M203, #537) -----------------------------------------------
+
+
+def test_a_query_with_no_word_has_no_term_to_look_for():
+    """``page.search_for("")`` returns ``None``, so an empty phrase made every search fail (#537),
+    and a phrase of spaces found the gaps between words."""
+    for query in ("", "   "):
+        assert search_terms(query, whole_words=True) == []
+        assert search_terms(query, whole_words=False) == []
+
+
+def test_whole_words_looks_for_the_phrase_and_otherwise_for_each_word():
+    assert search_terms("electric heater", whole_words=True) == ["electric heater"]
+    assert search_terms(" electric  heater ", whole_words=False) == ["electric", "heater"]

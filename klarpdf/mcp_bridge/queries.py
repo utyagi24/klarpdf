@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 import pymupdf as fitz
 
 from klarpdf.model.destinations import content_point, page_index_map, read_destination
-from klarpdf.model.hidden_text import PageMatches, all_text, hidden_lines, shown_area
+from klarpdf.model.hidden_text import PageMatches, all_text, hidden_lines, search_terms, shown_area
 from klarpdf.model.links_remap import internal_link_target
 from klarpdf.model.page_text import PageText
 from klarpdf.model.pymupdf_constants import (
@@ -725,7 +725,7 @@ def search(
     :mod:`klarpdf.model.hidden_text`, and :meth:`~model.page_text.PageText.unseen` for what
     the third can and cannot see. ``partly_shown`` says that part of the match shows (TC-048 N1).
     """
-    terms = [query] if whole_words else query.split()
+    terms = search_terms(query, whole_words)   # an empty query has none (#537)
     hits: list[SearchHit] = []
     if not terms:
         return hits
