@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import pymupdf as fitz
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 
 from app import PdfApp
 from klarpdf.model.page_text import PageText
@@ -116,6 +118,21 @@ def test_list_all_populates_and_click_jumps(app, prose_pdf):
     # `intersects` assertion passes on a hit one pixel inside the edge, which is exactly how the
     # reveal came to park every Next-hit hard against the bottom of the window unnoticed.
     assert viewport_scene.contains(win.view.scene_rect_for_box(page_index, box))
+
+
+def test_a_click_on_a_row_moves_the_find_bars_count(app, prose_pdf):
+    """#531: the page moved to the clicked match, and the count still named the one before."""
+    win = _win(app, prose_pdf)
+    win.find_bar.show_bar()
+    win.find_bar._edit.setText("needle")
+    win.find_bar._list_btn.setChecked(True)
+    win.find_bar.find_next()
+    assert win.find_bar._label.text() == "2 of 3"
+    panel = win.search_results
+    QTest.mouseClick(panel.viewport(), Qt.MouseButton.LeftButton,
+                     pos=panel.visualItemRect(panel.item(2)).center())
+    assert win.view.search.position() == (2, 3)
+    assert win.find_bar._label.text() == "3 of 3"
 
 
 def test_panel_follows_the_query_as_typed(app, prose_pdf):

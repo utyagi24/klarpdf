@@ -180,6 +180,13 @@ def test_search_for_nothing_returns_nothing(a_pdf):
     assert queries.search(a_pdf, "   ") == []
 
 
+def test_search_for_nothing_as_whole_words_returns_nothing(a_pdf):
+    """#537: an empty query with ``whole_words`` failed with "'NoneType' object is not iterable",
+    and a query of spaces found the gaps between words."""
+    assert queries.search(a_pdf, "", whole_words=True) == []
+    assert queries.search(a_pdf, "   ", whole_words=True) == []
+
+
 def test_search_misses_are_empty_not_an_error(a_pdf):
     assert queries.search(a_pdf, "no-such-string-anywhere") == []
 

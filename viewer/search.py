@@ -15,9 +15,11 @@ module's docstring records why the obvious ``page.get_textbox`` is not used.
 
 **It finds text the page does not show, and says why** (M200, #526). A file can hold text outside
 the part of the page a viewer shows, text the page cuts off, and white-on-white text. Other programs
-read all three, so Find and Redact must find them, and the owner chose that the find bar does too.
-Each such hit says why it cannot be seen: in the bar's count, and on its row in the list. On any
-other hit, the bar's count says how many hits are hidden.
+read all three, so Find and Redact always finds them. The find bar finds them when its **Hidden
+text** box is ticked (M203, #532). Unticked, it leaves out every match the page does not show at
+all, and its count says how many it left out; a match that partly shows is still found. Each hidden
+hit says why it cannot be seen: in the bar's count, and on its row in the list. On any other hit,
+the bar's count says how many hits are hidden.
 :mod:`klarpdf.model.hidden_text` says how a hidden match is told from a shown one. A highlight is
 drawn only where it falls on the page, so a hit outside the page shows none.
 """
@@ -40,7 +42,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from klarpdf.model.hidden_text import CLIPPED, NO_INK, OUTSIDE, Hidden, HiddenReason, PageMatches
+from klarpdf.model.hidden_text import (
+    CLIPPED,
+    NO_INK,
+    OUTSIDE,
+    Hidden,
+    HiddenReason,
+    PageMatches,
+    search_terms,
+)
 from klarpdf.model.page_text import PageText
 from klarpdf.model.pymupdf_constants import PDF_ANNOT_FREE_TEXT
 
@@ -125,12 +135,13 @@ class SearchController:
         self._view = view
         self._hits: list[tuple[int, tuple[Box, ...], str]] = []   # (page_index, boxes, snippet)
         self._hidden: list[Hidden | None] = []   # why each hit cannot be seen, or None
+        self._left_out = 0   # hits the page does not show at all, left out of the list (M203)
         self._idx = -1
         self._items: list[QGraphicsRectItem] = []
         self._query = ""
 
     def search(self, query: str, case_sensitive: bool = False,
-               whole_word: bool = False) -> int:
+               whole_word: bool = False, include_hidden: bool = True) -> int:
         """Find all matches for ``query`` and select the first. Returns the hit count.
 
         ``whole_word`` decides **what the query is** as well as how it matches (M75.1). Off, the
@@ -143,12 +154,17 @@ class SearchController:
         The filters exist because MuPDF's ``search_for`` is always case-insensitive and always
         matches inside words; it is run once per term, and a multi-term result is re-ordered into
         reading order per page so next/prev still walks the page the way it is read.
+
+        ``include_hidden`` off leaves out every hit the page does not show at all, and counts them
+        in :meth:`left_out` (M203, #532). A hit that partly shows is kept: the reader can see it.
+        Find and Redact keeps them all, so that a redaction removes the hidden copies too.
         """
         self._query = query or ""
         self._hits = []
         self._hidden = []
+        self._left_out = 0
         self._idx = -1
-        terms = [self._query] if whole_word else self._query.split()
+        terms = search_terms(self._query, whole_word)   # an empty query has none (#537)
         if terms:
             for page_index in range(self._view._vdoc.page_count):
                 ref = self._view._vdoc.ordered[page_index]
@@ -176,9 +192,13 @@ class SearchController:
                         continue
                     if case_sensitive and not all(text.matches_case(b, term) for b in boxes):
                         continue
-                    self._hits.append((page_index, boxes, text.snippet_for(boxes)))
                     # A crop not yet saved shows less of the page than the file does (M48).
-                    self._hidden.append(matches.hidden(boxes, text, ref.crop_override))
+                    hidden = matches.hidden(boxes, text, ref.crop_override)
+                    if not include_hidden and hidden is not None and not hidden.partly:
+                        self._left_out += 1
+                        continue
+                    self._hits.append((page_index, boxes, text.snippet_for(boxes)))
+                    self._hidden.append(hidden)
             if self._hits:
                 self._idx = 0
         self.repaint()
@@ -208,6 +228,17 @@ class SearchController:
         return ", ".join(f"{count} {words}" for count, words in
                          ((wholly, "not shown"), (partly, "partly shown")) if count)
 
+    def left_out(self) -> int:
+        """How many hits the page does not show at all the last search left out (M203)."""
+        return self._left_out
+
+    def hidden_found(self) -> int:
+        """How many hits the page does not show at all the last search found, whether it listed
+        them or left them out (M203). The find bar's Hidden text box changes nothing without
+        them."""
+        listed = sum(hidden is not None and not hidden.partly for hidden in self._hidden)
+        return listed + self._left_out
+
     def position(self) -> tuple[int, int]:
         """``(current_index, total)`` — current is -1 when there are no hits."""
         return self._idx, len(self._hits)
@@ -235,6 +266,7 @@ class SearchController:
         self._query = ""
         self._hits = []
         self._hidden = []
+        self._left_out = 0
         self._idx = -1
         self._clear_items()
 
@@ -293,7 +325,12 @@ class SearchResultsPanel(QListWidget):
     search-&-redact: the snippet is what lets you untick the "Smithsonian" that a search for "Smith"
     turned up. Clicking a row still jumps to the hit, so a doubtful one can be inspected on the page
     before deciding — which is the point of reviewing on the real panel rather than in a bare list.
+
+    :attr:`hitChosen` fires after a click has made a row's hit current, so the find bar can redraw
+    its count (M203, #531).
     """
+
+    hitChosen = Signal()
 
     _INDEX_ROLE = Qt.ItemDataRole.UserRole  # row payload: the hit's index in the controller
 
@@ -354,6 +391,7 @@ class SearchResultsPanel(QListWidget):
 
     def _on_item_clicked(self, item: QListWidgetItem) -> None:
         search_of(self._view).goto(item.data(self._INDEX_ROLE))
+        self.hitChosen.emit()
 
 
 class FindBar(QWidget):
@@ -366,12 +404,17 @@ class FindBar(QWidget):
     panel all follow without retyping. **Whole words** also decides whether a multi-word query is a
     phrase or a list of words (see :meth:`SearchController.search`).
 
+    **Hidden text** (M203, #532) adds the hits the page does not show at all. It starts unticked,
+    and keeps its setting while the window is open, like the other two. It is greyed out, and
+    unticked, when the search found no such hits: the owner's choice (2026-12-09).
+
     Previous / Next / List All are disabled while the search has no hits — see
     :meth:`_sync_controls`.
 
-    ``results_panel`` (set by MainWindow) is the :class:`SearchResultsPanel` this bar drives: the
-    List All toggle shows/hides it, a re-typed query refreshes it while visible, and closing the
-    bar hides it with everything else.
+    ``results_panel`` (given by MainWindow through :meth:`set_results_panel`) is the
+    :class:`SearchResultsPanel` this bar drives: the List All toggle shows/hides it, a re-typed
+    query refreshes it while visible, a click on a row redraws the count, and closing the bar
+    hides it with everything else.
 
     :attr:`visibilityChanged` fires whenever the bar shows or hides, from *any* path — the ✕, Esc,
     a document change, the fullscreen chrome save/restore's direct ``setVisible`` — so the toolbar's
@@ -391,6 +434,10 @@ class FindBar(QWidget):
         self._word_box = QCheckBox("Whole words")
         self._word_box.setToolTip("On: match the whole phrase, and only as whole words\n"
                                   "Off: match any of the words, inside longer words too")
+        self._hidden_box = QCheckBox("Hidden text")
+        self._hidden_box.setToolTip("Also find text the file holds but the page does not show:\n"
+                                    "outside the page, cut off, white on white, or covered.\n"
+                                    "Text that partly shows is always found.")
         self._prev_btn = QPushButton("Previous")
         self._next_btn = QPushButton("Next")
         self._list_btn = QPushButton("List All")
@@ -405,6 +452,7 @@ class FindBar(QWidget):
         layout.addWidget(self._edit, 1)
         layout.addWidget(self._case_box)
         layout.addWidget(self._word_box)
+        layout.addWidget(self._hidden_box)
         layout.addWidget(self._label)
         layout.addWidget(self._prev_btn)
         layout.addWidget(self._next_btn)
@@ -419,12 +467,19 @@ class FindBar(QWidget):
         self._edit.returnPressed.connect(self._on_next)
         self._case_box.toggled.connect(self._on_options_changed)
         self._word_box.toggled.connect(self._on_options_changed)
+        self._hidden_box.toggled.connect(self._on_options_changed)
         self._prev_btn.clicked.connect(self._on_prev)
         self._next_btn.clicked.connect(self._on_next)
         self._list_btn.toggled.connect(self._on_list_toggled)
         close_btn.clicked.connect(self.hide_bar)
         self._sync_controls()   # nothing searched yet: the three hit verbs start dead
         self.hide()
+
+    def set_results_panel(self, panel: SearchResultsPanel) -> None:
+        """Drive ``panel`` as this bar's List All list, and redraw the count when a click on one of
+        its rows chooses a hit (#531)."""
+        self.results_panel = panel
+        panel.hitChosen.connect(self._update_label)
 
     def show_bar(self) -> None:
         self.show()
@@ -477,8 +532,16 @@ class FindBar(QWidget):
             self._run_query()
 
     def _run_query(self) -> None:
-        search_of(self._view).search(self._edit.text(), case_sensitive=self._case_box.isChecked(),
-                                 whole_word=self._word_box.isChecked())
+        search = search_of(self._view)
+        search.search(self._edit.text(), case_sensitive=self._case_box.isChecked(),
+                      whole_word=self._word_box.isChecked(),
+                      include_hidden=self._hidden_box.isChecked())
+        if not search.hidden_found() and self._hidden_box.isChecked():
+            # Greyed out, the box is unticked too: the owner's choice (2026-12-09). Without the
+            # signal, as the search it would run again has just run.
+            blocked = self._hidden_box.blockSignals(True)
+            self._hidden_box.setChecked(False)
+            self._hidden_box.blockSignals(blocked)
         if self.results_panel is not None and self._list_btn.isChecked():
             self.results_panel.refresh()  # a live panel follows the query as it is typed
         self._update_label()
@@ -509,10 +572,15 @@ class FindBar(QWidget):
         rather than clickable no-ops, which is the same rule as the outline tab that only exists
         when the document has one. The list panel goes with them: an empty band under the bar says
         nothing the "No results" label doesn't, and it returns (still listing) the moment the query
-        matches again."""
-        _idx, total = search_of(self._view).position()
+        matches again.
+
+        Hidden text is greyed out when the search found no hit the page hides, as ticking it would
+        change nothing (M203)."""
+        search = search_of(self._view)
+        _idx, total = search.position()
         for button in (self._prev_btn, self._next_btn, self._list_btn):
             button.setEnabled(total > 0)
+        self._hidden_box.setEnabled(search.hidden_found() > 0)
         if self.results_panel is not None:
             self.results_panel.setVisible(self._list_btn.isChecked() and total > 0)
 
@@ -524,18 +592,22 @@ class FindBar(QWidget):
                 self.results_panel.setCurrentRow(idx)
 
     def _update_label(self) -> None:
-        idx, total = search_of(self._view).position()
+        search = search_of(self._view)
+        idx, total = search.position()
+        notes = []
         if total:
             # Text the page does not show (M200). On a hidden hit, why; on any other, how many hits
             # are hidden, so the reader knows from the first hit, not only on reaching one. The
             # owner's choice (2026-12-04), after the first version said nothing until then.
-            search = search_of(self._view)
             hidden, summary = search.hidden(idx), search.hidden_summary()
-            note = (f" · {hidden_label(hidden)}" if hidden is not None
-                    else f" · {summary}" if summary else "")
-            self._label.setText(f"{idx + 1} of {total}{note}")
-        else:
-            self._label.setText("No results" if self._edit.text() else "")
+            if hidden is not None:
+                notes.append(hidden_label(hidden))
+            elif summary:
+                notes.append(summary)
+        if search.left_out():   # Hidden text unticked: say how many it left out (M203)
+            notes.append(f"{search.left_out()} hidden left out")
+        count = f"{idx + 1} of {total}" if total else "No results" if self._edit.text() else ""
+        self._label.setText(" · ".join([count, *notes]))
         self._sync_controls()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:

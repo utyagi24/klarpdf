@@ -291,7 +291,7 @@ class MainWindow(QMainWindow):
         self.find_bar = FindBar(self.view)  # hidden until Ctrl+F
         # Doc-wide search hit list (M47): a band under the find bar, hidden until List All.
         self.search_results = SearchResultsPanel(self.view)
-        self.find_bar.results_panel = self.search_results
+        self.find_bar.set_results_panel(self.search_results)
 
         # Central column: find bar (+ results list) above the view. (A QToolBar host collapses to
         # zero height while the bar is hidden and won't re-expand on show(), so use a real layout.)

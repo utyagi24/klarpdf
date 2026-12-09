@@ -109,6 +109,20 @@ def _boxes(rects: list[fitz.Rect]) -> list[Box]:
     return [(r.x0, r.y0, r.x1, r.y1) for r in rects]
 
 
+def search_terms(query: str, whole_words: bool) -> list[str]:
+    """The terms a search for ``query`` looks for, each found on its own by :class:`PageMatches`.
+
+    With ``whole_words``, the query is one term, a phrase. Without it, each word is a term. A query
+    with no word in it, empty or spaces alone, has no term either way (M203, #537).
+    ``page.search_for("")`` returns ``None`` rather than an empty list, so an empty phrase made the
+    search fail, and a phrase of spaces found the gaps between words.
+    """
+    words = query.split()
+    if not words:
+        return []
+    return [query] if whole_words else words
+
+
 class PageMatches:
     """Where each of ``terms`` occurs on ``page``, whether a viewer shows it or not.
 

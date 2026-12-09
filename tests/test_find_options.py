@@ -156,6 +156,23 @@ def test_multi_word_hits_come_in_reading_order(phrase_win):
     assert hits[2][1][0][0] < hits[3][1][0][0]   # …and on page 2
 
 
+def test_an_empty_box_with_both_options_ticked_shows_no_count(phrase_win):
+    """#537, the steps of the owner's TC-049 note N3. With Whole words ticked, an empty box made
+    the search fail, and the bar kept the last count and its highlights."""
+    bar = phrase_win.find_bar
+    bar.show_bar()
+    bar._word_box.setChecked(True)
+    bar._case_box.setChecked(True)
+    assert bar._label.text() == ""
+    bar._edit.setText("electric")
+    assert bar._label.text() == "1 of 2"
+    assert phrase_win.view.search._items
+    bar._edit.setText("")
+    assert bar._label.text() == ""
+    assert phrase_win.view.search.position() == (-1, 0)
+    assert phrase_win.view.search._items == []     # the old highlights go too
+
+
 def test_hit_verbs_are_dead_without_results(win):
     """Previous / Next / List All act on hits, so with none there is nothing to click."""
     bar = win.find_bar
