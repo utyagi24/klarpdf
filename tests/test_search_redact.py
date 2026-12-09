@@ -20,6 +20,9 @@ import subprocess
 
 import pymupdf as fitz
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QDialog
 
 from app import PdfApp
 from klarpdf.model.edit_engine import PyMuPDFEngine
@@ -139,6 +142,42 @@ def test_an_empty_query_marks_nothing(dialog):
     dialog.query.setText("")
     assert dialog.checked_hits() == []
     assert dialog.redact_button.isEnabled() is False
+
+
+# ---- the keyboard: Enter in the list shows a match (#556) ----------------------
+
+
+@pytest.mark.parametrize("key", [Qt.Key.Key_Return, Qt.Key.Key_Enter])
+def test_enter_in_the_list_shows_the_match_and_keeps_the_window_open(dialog, win, key):
+    """#556: Enter in the list of matches goes to the highlighted match. The window stays open,
+    and nothing is marked. Before, it pressed Mark for Redaction. The arrow keys move only the
+    highlight. Both are the owner's choice (2026-12-09)."""
+    dialog.show()
+    dialog.query.setText(TARGET)
+    rows = dialog.results
+    rows.setFocus()
+    for _ in range(4):
+        QTest.keyClick(rows, Qt.Key.Key_Down)
+    assert rows.currentRow() == 4                     # the one on page 2
+    assert win.view.search.position()[0] == 0
+    QTest.keyClick(rows, key)
+    assert win.view.search.position()[0] == 4         # a click's goto: it also shows the match
+    assert dialog.isVisible()
+    assert dialog.result() != QDialog.DialogCode.Accepted
+
+
+@pytest.mark.parametrize("focus", ["query", "case_sensitive"])
+def test_enter_anywhere_else_still_marks_the_matches(dialog, focus):
+    """Only the list keeps Enter (#556). In the search box and on a tick box, Enter still presses
+    Mark for Redaction and closes the window: the owner's choice (2026-12-09). On the button
+    itself, the button takes Enter before the window sees it."""
+    dialog.show()
+    dialog.query.setText(TARGET)
+    widget = getattr(dialog, focus)
+    widget.setFocus()
+    QTest.keyClick(widget, Qt.Key.Key_Return)
+    assert not dialog.isVisible()
+    assert dialog.result() == QDialog.DialogCode.Accepted
 
 
 # ---- reviewing: ticked by default, prunable -------------------------------------

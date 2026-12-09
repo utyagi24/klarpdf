@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import pymupdf as fitz
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QTabWidget
 
 from app import PdfApp
@@ -307,6 +309,27 @@ def test_click_on_a_text_markup_jumps_without_object_selection(win):
     panel._on_item_clicked(panel.item(0))
     assert win.view.current_page == 1
     assert win.view.annotations.selected_objects == []  # text-anchored: nothing to select
+
+
+@pytest.mark.parametrize("key", [Qt.Key.Key_Return, Qt.Key.Key_Enter])
+def test_the_arrow_keys_move_the_highlight_and_enter_goes_to_its_mark(win, key):
+    """#556's rule, in this tab too: the arrow keys move only the highlight, and Enter goes to the
+    highlighted row's mark, as a click does (owner, 2026-12-09)."""
+    win._add_annotation(0, Highlight((_word_box(win, 0),)))
+    win._add_annotation(2, Highlight((_word_box(win, 2),)))
+    _show_annotations(win)
+    panel = win.annotations_panel
+    win.pages_dock.widget().setCurrentWidget(panel)   # the reader opens the tab
+    panel.setFocus()
+    panel.setCurrentRow(0)
+    win.view.goto_page(0)
+    assert win.view.current_page == 0
+    QTest.keyClick(panel, Qt.Key.Key_Down)
+    assert panel.currentRow() == 1
+    assert win.view.current_page == 0
+    QTest.keyClick(panel, key)
+    assert win.view.current_page == 2
+    assert win.focusWidget() is panel
 
 
 def test_click_outlines_a_foreign_mark(qapp, foreign_pdf, tmp_path):
