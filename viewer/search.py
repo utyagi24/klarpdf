@@ -136,12 +136,14 @@ class SearchController:
         self._hits: list[tuple[int, tuple[Box, ...], str]] = []   # (page_index, boxes, snippet)
         self._hidden: list[Hidden | None] = []   # why each hit cannot be seen, or None
         self._left_out = 0   # hits the page does not show at all, left out of the list (M203)
+        self._pages: list[tuple[str, int, Box | None]] | None = []   # the pages it read (#553)
         self._idx = -1
         self._items: list[QGraphicsRectItem] = []
         self._query = ""
 
     def search(self, query: str, case_sensitive: bool = False,
-               whole_word: bool = False, include_hidden: bool = True) -> int:
+               whole_word: bool = False, include_hidden: bool = True,
+               current_from: int | None = None) -> int:
         """Find all matches for ``query`` and select the first. Returns the hit count.
 
         ``whole_word`` decides **what the query is** as well as how it matches (M75.1). Off, the
@@ -158,11 +160,16 @@ class SearchController:
         ``include_hidden`` off leaves out every hit the page does not show at all, and counts them
         in :meth:`left_out` (M203, #532). A hit that partly shows is kept: the reader can see it.
         Find and Redact keeps them all, so that a redaction removes the hidden copies too.
+
+        ``current_from``, a page index, makes the first hit on or after that page current and leaves
+        the view where it is: a search run again after an edit (#553). Without it, the first hit is
+        current and is brought into view.
         """
         self._query = query or ""
         self._hits = []
         self._hidden = []
         self._left_out = 0
+        self._pages = self._page_keys()
         self._idx = -1
         terms = search_terms(self._query, whole_word)   # an empty query has none (#537)
         if terms:
@@ -200,11 +207,33 @@ class SearchController:
                     self._hits.append((page_index, boxes, text.snippet_for(boxes)))
                     self._hidden.append(hidden)
             if self._hits:
-                self._idx = 0
+                self._idx = 0 if current_from is None else next(
+                    (i for i, (page_index, _boxes, _snippet) in enumerate(self._hits)
+                     if page_index >= current_from), 0)   # none after it: wrap, as Next does
         self.repaint()
-        if self._idx >= 0:
+        if self._idx >= 0 and current_from is None:
             self._reveal()
         return len(self._hits)
+
+    def _page_keys(self) -> list[tuple[str, int, Box | None]]:
+        """Each page as the file it comes from, its page in that file, and its crop."""
+        return [(ref.source_id, ref.source_page_index, ref.crop_override)
+                for ref in self._view._vdoc.ordered]
+
+    def pages_changed(self) -> bool:
+        """Do the pages differ from those the last search read? (#553)
+
+        A page added, removed or moved changes which page a hit is on, and a crop changes which
+        hits the page shows. A rotation changes neither: a hit is kept as its page and its box on
+        the unturned page, and the view turns the box when it draws it. So after a rotation the
+        hits stay, and the current one with them.
+        """
+        return bool(self._query) and self._pages != self._page_keys()
+
+    def file_reloaded(self) -> None:
+        """The file was read again, as Revert and a save with redactions do, so its text may
+        differ on the same pages. The next :meth:`pages_changed` says yes, once (#553)."""
+        self._pages = None
 
     def hits(self) -> list[tuple[int, tuple[Box, ...], str]]:
         """Every hit as ``(page_index, boxes, snippet)`` in document order (M47 results panel).
@@ -267,6 +296,7 @@ class SearchController:
         self._hits = []
         self._hidden = []
         self._left_out = 0
+        self._pages = []
         self._idx = -1
         self._clear_items()
 
@@ -512,6 +542,17 @@ class FindBar(QWidget):
         self._sync_results()
         self._update_label()
 
+    def refresh_after_edit(self) -> None:
+        """After an edit, run the bar's search again if the pages changed under it: a page added,
+        removed or moved, a crop, or the file read again (#553). The page stays where it is, and
+        the current hit is the first on or after the page the reader is on: the owner's choice
+        (2026-12-09). After a rotation or a mark, or with no search, nothing changes.
+        """
+        if not search_of(self._view).pages_changed():
+            return
+        self._pending.stop()
+        self._run_query(current_from=self._view.current_page)
+
     def flush_pending_search(self) -> None:
         """Run a debounced query now, if one is waiting."""
         if self._pending.isActive():
@@ -531,11 +572,11 @@ class FindBar(QWidget):
         else:
             self._run_query()
 
-    def _run_query(self) -> None:
+    def _run_query(self, current_from: int | None = None) -> None:
         search = search_of(self._view)
         search.search(self._edit.text(), case_sensitive=self._case_box.isChecked(),
                       whole_word=self._word_box.isChecked(),
-                      include_hidden=self._hidden_box.isChecked())
+                      include_hidden=self._hidden_box.isChecked(), current_from=current_from)
         if not search.hidden_found() and self._hidden_box.isChecked():
             # Greyed out, the box is unticked too: the owner's choice (2026-12-09). Without the
             # signal, as the search it would run again has just run.

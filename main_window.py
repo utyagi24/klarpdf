@@ -1575,17 +1575,14 @@ class MainWindow(QMainWindow):
 
     def _on_doc_changed(self, _index: int) -> None:
         self._text_selection.clear()
-        # Reload first — it reports whether the edit was **structural**. A content-only edit
-        # (annotation, form fill) leaves the body text, and therefore every search hit (keyed by
-        # page index + box), exactly where it was, so the search survives and the results panel
-        # keeps its rows: a highlight must not blank the list. Only a structural edit
-        # (insert / delete / reorder / rotate / crop) remaps the indices, so only then is the
-        # search dropped. (reload's _build_scene has already repainted the kept hits.)
-        structural = self.view.reload()
-        if structural:
-            self._search.clear()
-            if self.search_results.isVisible():
-                self.search_results.refresh()  # stale page indices — no lingering rows
+        # A content-only edit (annotation, form fill) and a rotation leave every search hit (keyed
+        # by page index + its box on the unturned page) where it was, so the search survives and
+        # the results panel keeps its rows: a highlight must not blank the list, and reload's
+        # _build_scene has already repainted the kept hits, turned with their page. A page added,
+        # removed or moved, or a crop, changes the hits, so the find bar searches again, and the
+        # count follows (#553).
+        self.view.reload()
+        self.find_bar.refresh_after_edit()
         # The counter's *total* is pushed from here rather than signalled: there is no
         # `pageCountChanged`, and insert / delete / undo change the count without moving the current
         # page, so binding it to `currentPageChanged` would leave "of 320" on screen after deleting
@@ -3228,16 +3225,17 @@ class MainWindow(QMainWindow):
         history, then refresh every surface. Shared by the redaction commit (reload from the clean
         output) and Revert (reload from the on-disk original); afterwards the document is clean."""
         self.vdoc.reload_from_file(path)
+        # The text may differ on the same pages, so the search runs again (#553), once: in
+        # _on_doc_changed, when clearing the history runs it, or below when the history was empty.
+        self._search.file_reloaded()
         self.undo_stack.clear()        # empties history; an empty stack is clean → title * clears
         # After a reload-in-place, memory matches disk by definition — resync the watcher here, in
         # the one shared place. Revert previously skipped this: reverting while the file had also
         # changed on disk loaded the current bytes yet kept nagging "changed on disk".
         self._watcher.record_current()
         self._text_selection.clear()
-        self._search.clear()
-        if self.search_results.isVisible():
-            self.search_results.refresh()  # cleared with the search — no stale rows
         self.view.reload()
+        self.find_bar.refresh_after_edit()
         self.thumbs.populate()
         self._foreign_presence.clear()  # fresh bytes: the per-source-page foreign scan is stale
         self._mount_sidebar()  # the freshly-read file may have gained or lost outline / marks

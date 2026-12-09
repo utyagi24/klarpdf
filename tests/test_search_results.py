@@ -203,11 +203,13 @@ def test_reopening_an_already_open_bar_keeps_the_position(app, prose_pdf):
     assert win.view.search.position() == (1, 3)
 
 
-def test_edit_clears_a_visible_panel(app, prose_pdf):
+def test_an_edit_brings_a_visible_panel_up_to_date(app, prose_pdf):
+    """Deleting a page moves the hits after it, so the bar searches again (#553): no row points at
+    a page that moved."""
     win = _win(app, prose_pdf)
     win.find_bar.show_bar()
     win.find_bar._edit.setText("needle")
     win.find_bar._list_btn.setChecked(True)
-    assert len(_rows(win)) == 3
-    win._delete_rows([1])  # any structural edit invalidates the hits
-    assert _rows(win) == []  # no stale rows pointing at remapped pages
+    assert [row[:4] for row in _rows(win)] == ["p. 1", "p. 3", "p. 3"]
+    win._delete_rows([1])   # page 2, which has no "needle"
+    assert [row[:4] for row in _rows(win)] == ["p. 1", "p. 2", "p. 2"]
