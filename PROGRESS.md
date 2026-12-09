@@ -742,6 +742,18 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **A typo unticks Hidden text** (the owner's retest TC-054, note 2, 2026-12-09). With the find
+  bar's Hidden text box ticked, a query that finds no hidden match greys the box out and unticks
+  it, by the owner's choice 6 in [M203](docs/milestones/M203.md). So a typo unticks it, and
+  correcting the typo leaves it unticked: the hidden matches are left out again, and the reader may
+  not notice. **Open question:** keep choice 6, or keep the tick while greyed out?
+
+- **Ticking a find option goes back to match 1** (TC-054, note 3, 2026-12-09). Ticking Match case,
+  Whole words or Hidden text searches again, makes match 1 current and moves the page there, even
+  when the match the reader was on is still found. Match case and Whole words have done this since
+  M75. **Open question:** should a change of option keep the reader's place, as an edit now does
+  (M203)?
+
 - **Passwords and limits: five things for later** (the owner, 2026-12-06, while deciding M202).
   M202 keeps room for the first two. **Open question:** whether and when to do each.
   - A box to type an owner password, apart from the opening password: "We should design/implement

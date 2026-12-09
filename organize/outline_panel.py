@@ -45,6 +45,7 @@ class OutlinePanel(QTreeWidget):
         self._current_page = 0  # last page reported by the view; re-highlighted after a rebuild
         # (page0, item) in outline order — set_current scans this instead of walking the tree.
         self._entries: list[tuple[int, QTreeWidgetItem]] = []
+        self._drawn_order: list[tuple[str, int]] = []   # the page order the tree was built for
 
         self.setHeaderHidden(True)
         self.setSelectionMode(QTreeWidget.SelectionMode.SingleSelection)
@@ -68,6 +69,7 @@ class OutlinePanel(QTreeWidget):
         self._syncing = True
         self.clear()
         self._entries = []
+        self._drawn_order = self._page_order()
         # remap_toc repairs levels (start at 1, never jump by more than +1), so a simple ancestor
         # stack rebuilds the nesting: stack[i] is the last item seen at level i+1.
         stack: list[QTreeWidgetItem] = []
@@ -116,6 +118,10 @@ class OutlinePanel(QTreeWidget):
             if self._path_of(item) in collapsed:
                 item.setExpanded(False)
 
+    def _page_order(self) -> list[tuple[str, int]]:
+        """Which page of which file is at each place: what the tree's page numbers depend on."""
+        return [(ref.source_id, ref.source_page_index) for ref in self._vdoc.ordered]
+
     @staticmethod
     def _path_of(item: QTreeWidgetItem) -> tuple[str, ...]:
         path = []
@@ -152,6 +158,12 @@ class OutlinePanel(QTreeWidget):
         before it (or an emptied outline) clears the highlight. A reorder can leave the remapped
         entries non-monotonic in page, hence nearest-by-page rather than last-in-reading-order."""
         self._current_page = page_index
+        if self._page_order() != self._drawn_order:
+            # An edit changed the pages, and the view follows the reader's page before the tree is
+            # rebuilt (M203). The page number is the new order's, the tree's entries the old's:
+            # highlighting one with the other unfolded a branch the reader had folded. populate,
+            # which runs next, highlights this page.
+            return
         best = None
         best_page = -1
         for page0, item in self._entries:

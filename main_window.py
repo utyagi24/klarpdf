@@ -351,6 +351,7 @@ class MainWindow(QMainWindow):
 
         # Any edit (push/undo/redo) refreshes the surfaces; clean state drives the title's *.
         # Bound methods (not lambdas) so Qt auto-disconnects when the window is destroyed.
+        self._undo_index = 0   # the history's position when _on_doc_changed last ran (M203)
         self.undo_stack.indexChanged.connect(self._on_doc_changed)
         self.undo_stack.cleanChanged.connect(self._on_clean_changed)
 
@@ -1573,15 +1574,29 @@ class MainWindow(QMainWindow):
         ``_on_doc_changed`` runs synchronously inside the push."""
         self._edited_page = index
 
-    def _on_doc_changed(self, _index: int) -> None:
+    def _pages_moved(self, index: int) -> tuple[PageRef, ...]:
+        """The pages the edit just done, undone or redone moved, when it was a move; none for any
+        other edit. The view keeps the reader on their page unless the edit moved that page itself
+        (M203). One step back or forward names the command; a jump of several, as clearing the
+        history makes, names none."""
+        last, self._undo_index = self._undo_index, index
+        if index == last + 1:
+            command = self.undo_stack.command(index - 1)
+        elif index == last - 1:
+            command = self.undo_stack.command(index)
+        else:
+            return ()
+        return command.moved if isinstance(command, MovePagesCommand) else ()
+
+    def _on_doc_changed(self, index: int) -> None:
         self._text_selection.clear()
         # A content-only edit (annotation, form fill) and a rotation leave every search hit (keyed
         # by page index + its box on the unturned page) where it was, so the search survives and
         # the results panel keeps its rows: a highlight must not blank the list, and reload's
         # _build_scene has already repainted the kept hits, turned with their page. A page added,
         # removed or moved, or a crop, changes the hits, so the find bar searches again, and the
-        # count follows (#553).
-        self.view.reload()
+        # count follows (#553). The view stays on the page the reader was on (M203).
+        self.view.reload(self._pages_moved(index))
         self.find_bar.refresh_after_edit()
         # The counter's *total* is pushed from here rather than signalled: there is no
         # `pageCountChanged`, and insert / delete / undo change the count without moving the current
