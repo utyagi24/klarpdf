@@ -6,6 +6,10 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **A search is still one uninterruptible pass over every page** — became M205.3 (owner,
+  2026-12-09), when #558 found Find and Redact slow and freezing the window. The search will read
+  one page at a time on the window's own thread, as this follow-up proposed. Its rejection of a cap
+  on the number of matches is kept in `docs/milestones/M205.md`.
 - **Should the app say when pages lose their file's limits?** — no (owner, 2026-12-07): "We dont
   need to show warning in the app when pages lose only their limits." Raised by the owner's
   black-box test TC-052, note B: the app says nothing when pages from a file that opens freely but
