@@ -30,6 +30,11 @@ once on the hits found so far, as they would once the search has ended: the owne
 (2026-12-10). Find and Redact can mark only once every page has been read. A new search, or closing
 the bar or the window, stops the one before. Not a second thread: PyMuPDF does not support one
 (``docs/milestones/M152.md``).
+
+**Closing the find bar keeps its hits** (M205.4). It takes their highlights off the page, and
+reopening it shows them again with the same current hit, unless an edit since may have changed
+them: then it searches again. A search closed before it ended stops where it is, and carries on
+from there when the bar opens again. Both are the owner's choices (2026-12-10).
 """
 
 from __future__ import annotations
@@ -182,6 +187,13 @@ class SearchController:
         # changes two colours rather than painting every hit again (M205.3).
         self._items_of: dict[int, list[QGraphicsRectItem]] = {}
         self._query = ""
+        # Match case, Whole words and Hidden text, as the last search ran with them (M205.4).
+        self._options: tuple[bool, bool, bool] | None = None
+        # The highlights are on the page. The find bar takes them off when it closes, and keeps
+        # the hits to show again when it opens (M205.4).
+        self._visible = True
+        # A search the find bar stopped when it closed, to carry on when it opens (M205.4).
+        self._paused = False
         # The pages are read one at a time, from the event loop (M205.3). The timer belongs to the
         # view, so it stops when the view is destroyed.
         self._steps = QTimer(view)
@@ -234,22 +246,65 @@ class SearchController:
         self._pages = self._page_keys()
         self._idx = -1
         self._on_change = on_change
+        self._options = (case_sensitive, whole_word, include_hidden)
+        self._visible = True
+        self._paused = False
         self._clear_items()
         terms = search_terms(self._query, whole_word)   # an empty query has none (#537)
         if not terms:
             self._done()
             return 0
         self._run = _Run(terms, case_sensitive, whole_word, include_hidden, keep_current, was)
+        self._read_on()
+        return len(self._hits)
+
+    def _read_on(self) -> None:
+        """Read the pages left: one each time the event loop runs, or all of them now when
+        :data:`SEARCH_IN_STEPS` is off."""
         if SEARCH_IN_STEPS:
             self._steps.start()
         else:
             while self._run is not None:
                 self._step()
-        return len(self._hits)
 
     def running(self) -> bool:
         """Has the search pages left to read? (M205.3)"""
         return self._run is not None
+
+    def holds(self, query: str, case_sensitive: bool, whole_word: bool, include_hidden: bool) -> bool:
+        """Are the hits the answer to this search, as it would run now? (M205.4)
+
+        Yes when the last search was for the same query with the same options, read every page or
+        was stopped when the find bar closed, and nothing since has changed what it finds: no page
+        added, removed, moved or cropped, and the file not read again (:meth:`pages_changed`). A
+        mark or a rotation changes no hit (#553). Hidden text makes no difference to a search that
+        found no hidden hit, so it is compared only when one was found: the find bar unticks the
+        box after such a search (M203).
+        """
+        if (self._run is not None and not self._paused) or not self._query or self._options is None:
+            return False
+        case, words, hidden = self._options
+        return (query == self._query and (case, words) == (case_sensitive, whole_word)
+                and (hidden == include_hidden or self.hidden_found() == 0)
+                and not self.pages_changed())
+
+    def hide_highlights(self) -> None:
+        """Take the highlights off the page, and keep the hits and the current one, for the find
+        bar to show again (M205.4). A search with pages left to read stops where it is, and
+        carries on from there when the bar opens again: the owner's choice (2026-12-10)."""
+        self._steps.stop()
+        self._paused = self._run is not None
+        self._visible = False
+        self._clear_items()
+
+    def show_highlights(self) -> None:
+        """Put the highlights of the kept hits back on the page, and carry on with a search the
+        find bar stopped when it closed (M205.4)."""
+        self._visible = True
+        self.repaint()
+        if self._paused:
+            self._paused = False
+            self._read_on()
 
     def _step(self) -> None:
         """Read the next page, add its hits, and say so to the caller."""
@@ -421,8 +476,11 @@ class SearchController:
         search has ended (M205.3, the owner's choice, 2026-12-10). After the last hit found so far,
         it wraps to the first. Before the first is found, it does nothing. A first version waited
         for a hit not found yet, and lost or merged presses (TC-056 P3).
+
+        With the highlights off the page, as the closed find bar keeps its hits (M205.4), it does
+        nothing: Find Next would move through hits the reader cannot see.
         """
-        if self._hits:
+        if self._hits and self._visible:
             if self._idx < 0:
                 page = self._view.current_page
                 self._go(next((i for i, (page_index, _boxes, _snippet) in enumerate(self._hits)
@@ -433,8 +491,9 @@ class SearchController:
     def prev(self) -> None:
         """The hit before the current one, wrapping to the last. With none current, the last
         before the page in view. While the search runs, it acts on the hits found so far, as
-        :meth:`next` does: from the first hit, it goes to the last hit found so far."""
-        if self._hits:
+        :meth:`next` does: from the first hit, it goes to the last hit found so far. With the
+        highlights off the page, it does nothing (M205.4)."""
+        if self._hits and self._visible:
             if self._idx < 0:
                 page = self._view.current_page
                 before = [i for i, (page_index, _boxes, _snippet) in enumerate(self._hits)
@@ -468,6 +527,9 @@ class SearchController:
         self._run = None
         self._on_change = None
         self._query = ""
+        self._options = None
+        self._visible = True
+        self._paused = False
         self._hits = []
         self._hidden = []
         self._left_out = 0
@@ -498,7 +560,10 @@ class SearchController:
 
     def _paint(self, start: int) -> None:
         """Paint the hits from index ``start`` on. A running search paints only the hits each page
-        adds, so the work does not grow with every page it reads (M205.3)."""
+        adds, so the work does not grow with every page it reads (M205.3). Nothing is painted while
+        the find bar keeps the hits closed (M205.4)."""
+        if not self._visible:
+            return
         scene = self._view.scene()
         page_count = len(self._view._pages)
         for i, (page_index, boxes, _snippet) in enumerate(self._hits[start:], start):
@@ -725,21 +790,28 @@ class FindBar(QWidget):
         panel.hitChosen.connect(self._update_label)
 
     def show_bar(self) -> None:
+        was_open = not self.isHidden()
         self.show()
         self._edit.setFocus()
         self._edit.selectAll()
-        # Closing the bar clears the search (the highlight overlays must go), but the query text
-        # survives in the field — so reopening showed the old query with zero hits behind it, a
-        # dead state where only retyping revived the search. Re-run the kept query when the
-        # controller is empty; a bar that is already live (Ctrl+F while open) keeps its current
-        # hit position untouched.
+        if was_open or not self._edit.text():
+            return   # Ctrl+F while open keeps the current hit
+        # Closing the bar keeps its hits and the current one, and takes their highlights off the
+        # page. Reopened, it shows them again, and a search closed before it ended carries on from
+        # the page where it stopped. Unless they may no longer be the answer: then it searches
+        # again, and keeps the current hit if it is still found (#553). The owner's choices
+        # (2026-12-10), in place of searching again every time (M47, 2026-07-18).
         search = search_of(self._view)
-        if self._edit.text() and search.position()[1] == 0 and not search.running():
-            self._run_query()
+        if search.holds(self._edit.text(), self._case_box.isChecked(),
+                        self._word_box.isChecked(), self._hidden_box.isChecked()):
+            search.show_highlights()
+            self._update_label()
+        else:
+            self._run_query(keep_current=True)
 
     def hide_bar(self) -> None:
         self._pending.stop()   # a queued keystroke must not re-populate hits behind a closed bar
-        search_of(self._view).clear()
+        search_of(self._view).hide_highlights()   # kept for reopening (M205.4)
         self._list_btn.setChecked(False)  # also hides the results panel (toggled handler)
         self.hide()
         self._view.setFocus()
@@ -761,8 +833,11 @@ class FindBar(QWidget):
         removed or moved, a crop, or the file read again (#553). The page stays where it is, and
         the current hit is the first on or after the page the reader is on: the owner's choice
         (2026-12-09). After a rotation or a mark, or with no search, nothing changes.
+
+        A closed bar searches nothing: when it opens, it checks whether its hits are still the
+        answer (M205.4, :meth:`show_bar`).
         """
-        if not search_of(self._view).pages_changed():
+        if self.isHidden() or not search_of(self._view).pages_changed():
             return
         self._pending.stop()
         self._run_query(keep_current=True)

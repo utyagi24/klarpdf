@@ -200,18 +200,26 @@ def test_panel_hidden_until_list_all(app, prose_pdf):
     assert not win.search_results.isVisible()
 
 
-def test_reopening_the_bar_revives_the_kept_query(app, prose_pdf):
-    """Close the bar (clears hits + overlays), reopen it: the prefilled query must search again —
-    not sit dead until retyped (review finding on the M47 branch, root pre-dating it)."""
+def test_reopening_the_bar_shows_the_kept_hits(app, prose_pdf, monkeypatch):
+    """Close the bar, reopen it: the hits and the current one come back as they were, without a
+    search. The owner's choice (2026-12-10, M205.4). Before, closing cleared them, and reopening
+    searched again (M47)."""
     win = _win(app, prose_pdf)
     win.find_bar.show_bar()
     win.find_bar._edit.setText("needle")
-    assert win.view.search.position()[1] == 3
+    win.find_bar.find_next()
+    assert win.view.search.position() == (1, 3)
     win.find_bar.hide_bar()
-    assert win.view.search.position()[1] == 0  # cleared with the bar, as designed
+    assert win.view.search._items == []            # no highlight on the page while it is closed
+    searches = []
+    real = win.view.search.search
+    monkeypatch.setattr(win.view.search, "search", lambda *a, **k: (searches.append(a), real(*a, **k))[1])
     win.find_bar.show_bar()
-    assert win.find_bar._edit.text() == "needle"   # the query text was kept…
-    assert win.view.search.position() == (0, 3)    # …and the hits are live again
+    assert searches == []
+    assert win.find_bar._edit.text() == "needle"
+    assert win.view.search.position() == (1, 3)
+    assert win.find_bar._label.text() == "2 of 3"
+    assert len(win.view.search._items) == 3        # the highlights are back
     win.find_bar._list_btn.setChecked(True)
     assert len(_rows(win)) == 3                    # the panel sees them too
 

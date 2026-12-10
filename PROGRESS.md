@@ -97,18 +97,9 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
-### 2026-12-09 · M205 · Search is fast again, and does not freeze the window · In progress
+### 2026-12-09 · M205 · Search is fast again, and does not freeze the window · Done
 
-Four parts, one PR each. M205.1, done: Find and Redact searches when you press Enter or click
-Search, not as you type. *App.* M205.2, done: the check for covered text draws fewer pictures and
-gives the same answers. *Core, so the app and the bridge.* M205.3, done: a search reads one page at
-a time, so the window stays usable and matches appear as they are found. *App.* M205.4: closing and
-reopening the find bar keeps its matches, unless an edit could change them. *App.*
-
-For [#558](https://github.com/utyagi24/klarpdf/issues/558): on `main`, a one-letter search in Find
-and Redact took 7.6 s, against 2.1 s in v0.21.0. The owner chose one milestone with three parts on
-2026-12-09, and added M205.4 on 2026-12-10. Design:
-[`docs/milestones/M205.md`](docs/milestones/M205.md).
+Done: [M205](docs/milestones/M205.md), in four parts, M205.1 to M205.4.
 
 ### 2026-12-09 · M204 · Enter goes to the highlighted match or mark · Done
 
