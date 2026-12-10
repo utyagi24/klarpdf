@@ -82,6 +82,10 @@ _INVISIBLE_CONTRAST = 12  # a spread below this in every colour, where a letter 
 #: How much larger than the page's own size the page is drawn to judge a letter: 288 dpi. At 72 dpi
 #: the "e" of 5 pt text covered three pixels too alike to count as ink, on a page that shows it.
 _INK_ZOOM = 4
+#: The most pixels the first drawing, of the whole page at its own size, may hold: 2048 by 2048,
+#: 12.6 MB. Every page up to A1 fits. A larger page is judged at :data:`_INK_ZOOM` alone, as
+#: before M205.2: drawn whole at its own size, a page 200 inches square took 1.2 GB (TC-055 P1).
+_PAGE_SIZE_PIXELS = 2048 * 2048
 #: The drawing log's names for text. Text drawn under or over text is not counted (M201).
 _TEXT_KINDS = frozenset({"fill-text", "stroke-text", "ignore-text"})
 #: The height of each band of the drawing log's index, in points.
@@ -481,8 +485,16 @@ class PageText:
         and one drawing for each took most of the time. A search for "c" on a 128-page annual
         report made 15,474 of them: 4.5 s, against 0.4 s to draw each of its pages once at its own
         size. The drawing is the page as displayed, so a letter's box is turned first.
+
+        A page larger than :data:`_PAGE_SIZE_PIXELS` settles nothing here, so its letters are
+        drawn at 288 dpi as before. The cost of the drawing grows with the page's area, not with its
+        matches: a page 200 inches square took 1.2 GB and 1.0 s for two matches (TC-055 P1).
         """
         assert self._page is not None
+        if self._page_size is None:
+            rect = self._page.rect   # the page as displayed: one pixel a point at its own size
+            if rect.width * rect.height > _PAGE_SIZE_PIXELS:
+                self._page_size = (b"", 0, 0, 0, 0, 0)   # too large to draw whole: settles nothing
         if self._page_size is None:
             try:
                 if self._drawing is None:

@@ -276,6 +276,16 @@ def test_a_page_with_a_ground_under_its_text_is_drawn_once_at_its_own_size(monke
     assert zooms == [1.0, 4.0]
 
 
+def test_a_page_too_large_to_draw_whole_is_judged_at_288_dpi_alone(monkeypatch):
+    """TC-055 P1: drawn whole at its own size, a page 200 inches square took 1.2 GB and 1.0 s for
+    two matches. A page larger than 2048 by 2048 points is judged at 288 dpi alone, one drawing
+    for each match, as before M205.2. The answers are the same."""
+    zooms = record_drawings(monkeypatch)
+    found = _occurrences(grounded_doc(3000, 3000)[0], ["c"])["c"]
+    assert found == [None] * 15 + [Hidden(NO_INK, partly=False)]
+    assert zooms == [4.0] * 16
+
+
 def test_a_letter_flat_at_the_pages_own_size_is_drawn_at_288_dpi(monkeypatch):
     """The drawing at the page's own size can only say that a letter shows (M205.2). Small print
     can draw there as one flat grey and still show at 288 dpi: the "e" of 5 pt text in

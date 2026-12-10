@@ -307,3 +307,19 @@ def test_search_draws_a_page_with_a_ground_under_its_text_once(app, tmp_path, mo
     finally:
         w.undo_stack.setClean()
         w.close()
+
+
+def test_search_draws_a_page_too_large_to_draw_whole_at_288_dpi_alone(app, tmp_path, monkeypatch):
+    """TC-055 P1: a page 200 inches square took 1.3 GB for two matches in the app. A page larger
+    than 2048 by 2048 points is drawn at 288 dpi alone, as before M205.2."""
+    path = str(tmp_path / "large.pdf")
+    grounded_doc(3000, 3000).save(path)
+    w = MainWindow(app, path, app.settings)
+    try:
+        zooms = record_drawings(monkeypatch)
+        assert w.view.search.search("c") == 16
+        assert zooms == [4.0] * 16
+        assert w.view.search.hidden_summary() == "1 not shown"
+    finally:
+        w.undo_stack.setClean()
+        w.close()

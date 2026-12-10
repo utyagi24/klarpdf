@@ -620,12 +620,12 @@ def covered_doc(rotation: int = 0) -> fitz.Document:
     return fitz.open("pdf", doc.tobytes())
 
 
-def grounded_doc() -> fitz.Document:
+def grounded_doc(width: float = 612, height: float = 792) -> fitz.Document:
     """A page with a white box the size of the page drawn under its text, as the SpaceX prospectus
     and the Cisco annual report draw (#558). Three black lines hold 15 "c"s, which show. "chalk",
     white on the white box, holds one more, which does not."""
     doc = fitz.open()
-    page = doc.new_page(width=612, height=792)
+    page = doc.new_page(width=width, height=height)
     page.draw_rect(page.rect, color=None, fill=(1, 1, 1))
     for y in (100, 130, 160):
         page.insert_text((72, y), "a cat can catch cod", fontsize=12)

@@ -328,6 +328,17 @@ def test_search_draws_a_page_with_a_ground_under_its_text_once(tmp_path, monkeyp
     assert zooms == [1.0, 4.0]
 
 
+def test_search_draws_a_page_too_large_to_draw_whole_at_288_dpi_alone(tmp_path, monkeypatch):
+    """TC-055 P1: a page 200 inches square took 1.2 GB for two matches. A page larger than 2048 by
+    2048 points is drawn at 288 dpi alone, as before M205.2."""
+    path = str(tmp_path / "large.pdf")
+    grounded_doc(3000, 3000).save(path)
+    zooms = record_drawings(monkeypatch)
+    hits = queries.search(path, "c")
+    assert [hit["invisible_reason"] for hit in hits] == [None] * 15 + ["no_visible_ink"]
+    assert zooms == [4.0] * 16
+
+
 def test_extract_text_keeps_hidden_text_apart(hidden_pdf):
     """The owner's choice (2026-12-04): `text` reads as the page shows, and the hidden text comes
     after it, each run with why it cannot be seen and the whole line it is part of."""
