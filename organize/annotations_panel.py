@@ -201,9 +201,16 @@ class AnnotationsPanel(QListWidget):
     def keyPressEvent(self, event: QKeyEvent) -> None:
         # `Space` pages the document, from this tab as much as from the Pages tab (M91.4) — the
         # rule and the reason live in MainWindow.keyPressEvent; leaving it unaccepted is what
-        # carries it there. Everything else is the list's own.
+        # carries it there. Enter goes to the highlighted row's mark, as a click does, while the
+        # arrow keys only move the highlight: the rule of the find bar's list (M204, #556).
+        # Everything else is the list's own.
         if event.key() == Qt.Key.Key_Space:
             event.ignore()
+            return
+        item = self.currentItem()
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and item is not None:
+            self._on_item_clicked(item)
+            event.accept()
             return
         super().keyPressEvent(event)
 

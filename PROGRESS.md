@@ -97,6 +97,10 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-09 · M204 · Enter goes to the highlighted match or mark · Done
+
+Done: [M204](docs/milestones/M204.md).
+
 ### 2026-12-09 · M203 · The find bar finds hidden text only when asked, and keeps its count right · Done
 
 Done: [M203](docs/milestones/M203.md).

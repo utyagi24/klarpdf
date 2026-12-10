@@ -392,7 +392,8 @@ def search_of(view: PdfView) -> SearchController:
 
 
 class SearchResultsPanel(QListWidget):
-    """The M47 doc-wide hit list: one row per hit — "p. N   …snippet…" — click to jump. Exists in
+    """The M47 doc-wide hit list: one row per hit — "p. N   …snippet…" — click to jump, or press
+    Enter on the highlighted row (M204). Up and Down move only the highlight. Exists in
     the layout but stays hidden until the FindBar's List All toggle shows it (no dead chrome).
 
     In **checkable** mode (M64) each row gains a checkbox and the list becomes the review step of
@@ -400,8 +401,8 @@ class SearchResultsPanel(QListWidget):
     turned up. Clicking a row still jumps to the hit, so a doubtful one can be inspected on the page
     before deciding — which is the point of reviewing on the real panel rather than in a bare list.
 
-    :attr:`hitChosen` fires after a click has made a row's hit current, so the find bar can redraw
-    its count (M203, #531).
+    :attr:`hitChosen` fires after a click or Enter has made a row's hit current, so the find bar
+    can redraw its count (M203, #531).
     """
 
     hitChosen = Signal()
@@ -463,6 +464,18 @@ class SearchResultsPanel(QListWidget):
         for row in range(self.count()):
             self.item(row).setCheckState(state)
 
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        # Enter goes to the highlighted row's hit, as a click does (M204, #556). The arrow keys
+        # only move the highlight, and the page stays: the owner's choice (2026-12-09). Accepting
+        # Enter here keeps it from reaching Find and Redact's Mark for Redaction button, which
+        # Enter anywhere else in that window still presses.
+        item = self.currentItem()
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and item is not None:
+            self._on_item_clicked(item)
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
     def _on_item_clicked(self, item: QListWidgetItem) -> None:
         search_of(self._view).goto(item.data(self._INDEX_ROLE))
         self.hitChosen.emit()
@@ -516,7 +529,8 @@ class FindBar(QWidget):
         self._next_btn = QPushButton("Next")
         self._list_btn = QPushButton("List All")
         self._list_btn.setCheckable(True)
-        self._list_btn.setToolTip("List every match with its context; click a row to jump")
+        self._list_btn.setToolTip("List every match with its context.\n"
+                                  "Click a row, or press Enter on it, to go to that match")
         close_btn = QPushButton("✕")
         close_btn.setMaximumWidth(32)
         close_btn.setToolTip("Close (Esc)")  # a bare glyph, so name it — screen readers say "✕"

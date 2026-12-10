@@ -135,6 +135,29 @@ def test_a_click_on_a_row_moves_the_find_bars_count(app, prose_pdf):
     assert win.find_bar._label.text() == "3 of 3"
 
 
+@pytest.mark.parametrize("key", [Qt.Key.Key_Return, Qt.Key.Key_Enter])
+def test_the_arrow_keys_move_the_highlight_and_enter_goes_to_its_match(app, prose_pdf, key):
+    """#556: Enter on a row goes to its match and moves the count, as a click does. The arrow keys
+    move only the highlight, and the page and the count stay: the owner's choice (2026-12-09)."""
+    win = _win(app, prose_pdf)
+    win.find_bar.show_bar()
+    win.find_bar._edit.setText("needle")
+    win.find_bar._list_btn.setChecked(True)
+    panel = win.search_results
+    panel.setFocus()
+    QTest.keyClick(panel, Qt.Key.Key_Down)
+    QTest.keyClick(panel, Qt.Key.Key_Down)
+    assert panel.currentRow() == 2
+    assert win.view.search.position() == (0, 3)
+    assert win.find_bar._label.text() == "1 of 3"
+    assert win.view.current_page == 0
+    QTest.keyClick(panel, key)
+    assert win.view.search.position() == (2, 3)
+    assert win.find_bar._label.text() == "3 of 3"
+    assert win.view.current_page == 2
+    assert win.focusWidget() is panel   # so the next Down and Enter still work in the list
+
+
 def test_panel_follows_the_query_as_typed(app, prose_pdf):
     win = _win(app, prose_pdf)
     win.find_bar.show_bar()
