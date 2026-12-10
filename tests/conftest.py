@@ -183,7 +183,7 @@ def _instant_search(monkeypatch):
     (``SEARCH_DEBOUNCE_MS``), because one full-document scan per keystroke made a 320-page file
     unusable; tests type with ``setText`` and assert on the result in the next line, with no event
     loop to let a timer fire. ``test_search_perf.py`` restores the real interval to test the
-    debounce itself.
+    debounce itself. A search also runs to the end at once.
 
     Skipped when the toolkit is absent — ``viewer/search.py`` imports Qt at module level, and there
     is no live search to make instant without it (see ``GUI_INSTALLED``)."""
@@ -192,6 +192,9 @@ def _instant_search(monkeypatch):
     import viewer.search
 
     monkeypatch.setattr(viewer.search, "SEARCH_DEBOUNCE_MS", 0)
+    # A search reads every page before it returns, rather than one page each time the event loop
+    # runs (M205.3). ``test_search_steps.py`` turns the steps back on to test them.
+    monkeypatch.setattr(viewer.search, "SEARCH_IN_STEPS", False)
 
 
 @pytest.fixture(autouse=True)
