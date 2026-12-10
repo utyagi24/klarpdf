@@ -25,9 +25,9 @@ drawn only where it falls on the page, so a hit outside the page shows none.
 
 **A search reads one page at a time** (M205.3, #558). After each page the window handles any
 clicks and keys that are waiting, so it stays usable while a search runs. Each page's hits are
-added, painted and listed as it is read, and the count grows with them. Next and Previous work on
-the hits found so far, and wait when the hit they need is not found yet: the owner's choice
-(2026-12-09). Find and Redact can mark only once every page has been read. A new search, or closing
+added, painted and listed as it is read, and the count grows with them. Next and Previous act at
+once on the hits found so far, as they would once the search has ended: the owner's choice
+(2026-12-10). Find and Redact can mark only once every page has been read. A new search, or closing
 the bar or the window, stops the one before. Not a second thread: PyMuPDF does not support one
 (``docs/milestones/M152.md``).
 """
@@ -189,9 +189,6 @@ class SearchController:
         self._steps.timeout.connect(self._step)
         self._run: _Run | None = None
         self._on_change: Callable[[], None] | None = None
-        # A Next (1) or a Previous (-1) the hits found so far could not answer. It is answered as
-        # soon as the search finds what it needs (M205.3).
-        self._wish = 0
 
     def search(self, query: str, case_sensitive: bool = False,
                whole_word: bool = False, include_hidden: bool = True,
@@ -236,7 +233,6 @@ class SearchController:
         self._left_out = 0
         self._pages = self._page_keys()
         self._idx = -1
-        self._wish = 0
         self._on_change = on_change
         self._clear_items()
         terms = search_terms(self._query, whole_word)   # an empty query has none (#537)
@@ -256,7 +252,7 @@ class SearchController:
         return self._run is not None
 
     def _step(self) -> None:
-        """Read the next page, add its hits, and answer a Next or Previous that was waiting."""
+        """Read the next page, add its hits, and say so to the caller."""
         run = self._run
         if run is None:
             self._steps.stop()
@@ -275,7 +271,6 @@ class SearchController:
         if run.next_page >= page_count:
             self._done()
             return
-        self._answer_wish()
         self._changed()
 
     def _read_page(self, page_index: int, run: _Run) -> None:
@@ -314,27 +309,19 @@ class SearchController:
             self._hidden.append(hidden)
 
     def _done(self) -> None:
-        """The search has read every page: find the old current hit again, answer a Next or a
-        Previous still waiting, and say so to the caller."""
+        """The search has read every page: find the old current hit again, and say so to the
+        caller."""
         run = self._run
         self._run = None
         self._steps.stop()
         if run is not None and run.keep_current and not run.moved:
             self._set_current(self._find_again(run.was))
-        self._answer_wish()
         self._changed()
         self._on_change = None
 
     def _changed(self) -> None:
         if self._on_change is not None:
             self._on_change()
-
-    def _answer_wish(self) -> None:
-        """Answer the Next or Previous the hits found before could not (M205.3)."""
-        if self._wish > 0:
-            self.next()
-        elif self._wish < 0:
-            self.prev()
 
     def _current_hit(self) -> tuple[int, str, int, tuple[tuple[float, ...], ...]] | None:
         """The current hit as its page index, the file and page it comes from, and its boxes:
@@ -424,71 +411,43 @@ class SearchController:
     def goto(self, index: int) -> None:
         """Make hit ``index`` current and scroll it into view (M47 click-to-jump)."""
         if 0 <= index < len(self._hits):
-            if self._run is not None:
-                self._run.moved = True
-            self._wish = 0
             self._go(index)
 
     def next(self) -> None:
-        """The hit after the current one. With none current, the first on or after the page in
-        view, so nothing on or after it is passed (M203).
+        """The hit after the current one, wrapping to the first. With none current, the first on
+        or after the page in view, so nothing on or after it is passed (M203).
 
-        While the search runs, it moves through the hits found so far (M205.3: the owner's choice,
-        2026-12-09). When the answer is a hit not found yet, after the last one found or on a page
-        not read yet, it waits, and moves as soon as the search finds it. It wraps to the first hit
-        only once the search has ended.
+        While the search runs, it acts on the hits found so far, at once, as it would once the
+        search has ended (M205.3, the owner's choice, 2026-12-10). After the last hit found so far,
+        it wraps to the first. Before the first is found, it does nothing. A first version waited
+        for a hit not found yet, and lost or merged presses (TC-056 P3).
         """
-        run = self._run
-        if run is not None:
-            run.moved = True
-        self._wish = 0
-        if not self._hits:
-            self._wish = 1 if run is not None else 0
-            return
-        if self._idx < 0:
-            page = self._view.current_page
-            found = next((i for i, (page_index, _boxes, _snippet) in enumerate(self._hits)
-                          if page_index >= page), None)
-        elif self._idx + 1 < len(self._hits):
-            found = self._idx + 1
-        else:
-            found = None
-        if found is None and run is not None:
-            self._wish = 1   # a later hit may still be found
-            return
-        self._go(0 if found is None else found)
+        if self._hits:
+            if self._idx < 0:
+                page = self._view.current_page
+                self._go(next((i for i, (page_index, _boxes, _snippet) in enumerate(self._hits)
+                               if page_index >= page), 0))
+            else:
+                self._go((self._idx + 1) % len(self._hits))
 
     def prev(self) -> None:
-        """The hit before the current one. With none current, the last before the page in view.
-
-        While the search runs, it waits when the answer may be a hit not found yet: with none
-        current, until the search has read every page before the page in view; from the first
-        hit, until the search ends, as it wraps to the last (M205.3).
-        """
-        run = self._run
-        if run is not None:
-            run.moved = True
-        self._wish = 0
-        if not self._hits:
-            self._wish = -1 if run is not None else 0
-            return
-        found: int | None
-        if self._idx < 0:
-            page = self._view.current_page
-            if run is not None and run.next_page < page:
-                self._wish = -1   # the pages before it are not all read yet
-                return
-            before = [i for i, (page_index, _boxes, _snippet) in enumerate(self._hits)
-                      if page_index < page]
-            found = before[-1] if before else None
-        else:
-            found = self._idx - 1 if self._idx > 0 else None
-        if found is None and run is not None:
-            self._wish = -1   # it wraps to the last hit, which is not found yet
-            return
-        self._go(len(self._hits) - 1 if found is None else found)
+        """The hit before the current one, wrapping to the last. With none current, the last
+        before the page in view. While the search runs, it acts on the hits found so far, as
+        :meth:`next` does: from the first hit, it goes to the last hit found so far."""
+        if self._hits:
+            if self._idx < 0:
+                page = self._view.current_page
+                before = [i for i, (page_index, _boxes, _snippet) in enumerate(self._hits)
+                          if page_index < page]
+                self._go(before[-1] if before else len(self._hits) - 1)
+            else:
+                self._go((self._idx - 1) % len(self._hits))
 
     def _go(self, index: int) -> None:
+        """Make hit ``index`` current and show it. A search still running then leaves the current
+        hit alone: it no longer makes its first hit current, or finds the old one again."""
+        if self._run is not None:
+            self._run.moved = True
         self._set_current(index)
         self._reveal()
 
@@ -508,7 +467,6 @@ class SearchController:
         self._steps.stop()
         self._run = None
         self._on_change = None
-        self._wish = 0
         self._query = ""
         self._hits = []
         self._hidden = []

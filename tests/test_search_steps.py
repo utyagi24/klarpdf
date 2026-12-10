@@ -184,53 +184,69 @@ def test_the_first_hit_found_is_current(win):
     assert search.position() == (0, 2)
 
 
-def test_next_moves_through_the_hits_found_so_far_and_waits_past_them(win):
-    """The owner's choice (2026-12-09): Next and Previous work while the search runs."""
+def test_next_and_previous_do_nothing_before_the_first_hit_is_found(win):
+    """The owner's choice (2026-12-10): with no hit found yet, there is nothing to act on."""
     search = _paused(win, "alpha")
-    search.next()                       # nothing found yet: it waits
+    search.next()
+    search.prev()
     assert search.position() == (-1, 0)
-    search._step()                      # page 1: the waiting Next goes to its first hit
+    search._step()                      # the first hit found is current, as with no press
     assert search.position() == (0, 2)
-    search.next()
-    assert search.position() == (1, 2)
-    search.next()                       # past the last hit found: it waits, and does not wrap
-    assert search.position() == (1, 2)
-    search._step()                      # page 2 is read, and Next moves to its first hit
-    assert search.position() == (2, 4)
 
 
-def test_next_wraps_to_the_first_hit_only_once_the_search_has_ended(win):
+def test_previous_acts_on_the_hits_found_at_the_moment_of_the_press(win):
+    """The owner's rule (2026-12-10, after TC-056 P3): with 100 of 1,000 matches found, Previous
+    from the first goes to match 100, and the next Previous to match 99, though 800 are found by
+    then. A first version waited for the last match, and jumped there when the search ended."""
     search = _paused(win, "alpha")
-    for _ in range(PAGES - 1):
+    search._step()
+    search._step()                      # 4 hits found, the first current
+    search.prev()
+    assert search.position() == (3, 4)
+    search._step()
+    search._step()                      # 8 hits found
+    search.prev()
+    assert search.position() == (2, 8)
+    while search.running():
         search._step()
-    search.goto(2 * (PAGES - 1) - 1)    # the last hit found so far
-    search.next()
-    search._step()                      # the last page: Next goes to its first hit, not to hit 1
-    assert search.position() == (2 * (PAGES - 1), 2 * PAGES)
-    search.goto(2 * PAGES - 1)
-    search.next()
-    assert search.position()[0] == 0
+    assert search.position() == (2, 2 * PAGES)
 
 
-def test_previous_with_none_current_waits_for_the_pages_before_the_page_in_view(win):
+def test_each_press_moves_once(win):
+    """TC-056 P3: three presses that had to wait moved once."""
+    search = _paused(win, "alpha")
+    search._step()
+    search._step()
+    for _ in range(3):
+        search.next()
+    assert search.position() == (3, 4)
+
+
+def test_next_wraps_to_the_first_after_the_last_hit_found_so_far(win):
+    search = _paused(win, "alpha")
+    search._step()
+    search._step()
+    search.goto(3)
+    search.next()
+    assert search.position() == (0, 4)
+
+
+def test_with_none_current_next_and_previous_start_from_the_page_in_view(win):
+    """Among the hits found so far: Previous goes to the last before the page in view, and Next to
+    the first on or after it, or to the first hit when none is found there yet."""
     win.view.goto_page(3)
     search = _paused(win, "alpha", keep_current=True)   # nothing was current: none is
+    search._step()
+    search._step()                                      # pages 1 and 2 read
     search.prev()
-    for _ in range(2):
-        search._step()
-        assert search.position()[0] == -1               # pages 1 and 2 read, page 3 not yet
+    assert search.position() == (3, 4)                  # the last hit before page 4
+    search.clear()                                      # nothing current again
+    win.view.goto_page(3)                               # Previous showed its hit on page 2
+    search = _paused(win, "alpha", keep_current=True)
     search._step()
-    assert search.position() == (5, 6)                  # the last hit before page 4
-
-
-def test_previous_from_the_first_hit_waits_for_the_last(win):
-    search = _paused(win, "alpha")
     search._step()
-    search.prev()                       # it wraps to the last hit, which is not found yet
-    assert search.position() == (0, 2)
-    for _ in range(PAGES - 1):
-        search._step()
-    assert search.position() == (2 * PAGES - 1, 2 * PAGES)
+    search.next()
+    assert search.position() == (0, 4)                  # none on or after page 4 yet
 
 
 def test_going_to_a_hit_keeps_it_current_when_the_search_ends(qapp, win):
