@@ -135,6 +135,10 @@ class RedactMatchesDialog(QDialog):
         note.setWordWrap(True)
         layout.addWidget(note)
         layout.addWidget(self.buttons)
+        # Tab from the box goes to Search, beside it. The button is made before the other controls,
+        # so it came last (TC-056 note 1).
+        QWidget.setTabOrder(self.query, self.search_button)
+        QWidget.setTabOrder(self.search_button, self.case_sensitive)
 
         self.search_button.clicked.connect(self._run_search)
         self.query.textChanged.connect(self._on_text_changed)

@@ -233,6 +233,18 @@ def test_tab_reaches_mark_for_redaction_and_enter_there_marks(dialog):
     assert dialog.result() == QDialog.DialogCode.Accepted
 
 
+def test_tab_from_the_search_box_goes_to_search_then_match_case(dialog):
+    """TC-056 note 1: the Search button sits beside the box, but Tab from the box went to Match
+    case, and Search came last, after Mark for Redaction."""
+    dialog.show()
+    dialog.query.setText(TARGET)
+    dialog.query.setFocus()
+    QTest.keyClick(dialog.query, Qt.Key.Key_Tab)
+    assert dialog.focusWidget() is dialog.search_button
+    QTest.keyClick(dialog.search_button, Qt.Key.Key_Tab)
+    assert dialog.focusWidget() is dialog.case_sensitive
+
+
 def test_changing_the_text_clears_the_matches(dialog, win):
     """The list always shows the matches for the text in the box, so Mark for Redaction cannot
     mark the matches of the text before."""
