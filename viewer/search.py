@@ -649,9 +649,17 @@ class SearchResultsPanel(QListWidget):
         return chosen
 
     def set_all_checked(self, checked: bool) -> None:
+        """Tick or untick every row. Without :attr:`itemChanged` for each: a caller that counts the
+        ticked rows on each change would count 23,964 rows 23,964 times."""
         state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+        blocked = self.blockSignals(True)
         for row in range(self.count()):
             self.item(row).setCheckState(state)
+        self.blockSignals(blocked)
+
+    def any_checked(self) -> bool:
+        """Is any row ticked? (TC-056 P1)"""
+        return any(self.item(row).checkState() == Qt.CheckState.Checked for row in range(self.count()))
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         # Enter goes to the highlighted row's hit, as a click does (M204, #556). The arrow keys

@@ -759,13 +759,6 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
-- **Rows found after Select None arrive ticked** (M205.3, found 2026-12-09). In Find and Redact,
-  a search now adds rows while it runs, and each new row arrives ticked. If the reader presses
-  Select None before the search ends, the rows found after that are ticked. Mark for Redaction
-  stays greyed out until the search ends, so the reader sees them before marking. **Open
-  question:** should rows found after Select None arrive unticked? `docs/milestones/M205.md`
-  §M205.3 as built.
-
 - **A typo unticks Hidden text** (the owner's retest TC-054, note 2, 2026-12-09). With the find
   bar's Hidden text box ticked, a query that finds no hidden match greys the box out and unticks
   it, by the owner's choice 6 in [M203](docs/milestones/M203.md). So a typo unticks it, and

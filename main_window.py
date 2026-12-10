@@ -3446,5 +3446,8 @@ class MainWindow(QMainWindow):
         self.view._drop_render_docs()  # release the fresh-opened render copies' file handles
         self.view._cache.release()     # hand this window's entries back to the shared store (M87.2)
         self.thumbs._close_baked()     # release the thumbnails' kept-open edits render, if any
+        # Stop a search that is still reading pages. Closing hides the window without destroying
+        # it, so its search went on to the last page (TC-056 P2).
+        self._search.clear()
         self._app.forget_window(self.path)
         super().closeEvent(event)

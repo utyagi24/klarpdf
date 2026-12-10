@@ -106,10 +106,11 @@ class RedactMatchesDialog(QDialog):
         self.warning.setWordWrap(True)
         self.warning.setVisible(False)
 
-        select_all = QPushButton("Select All")
-        select_none = QPushButton("Select None")
-        select_all.clicked.connect(lambda: self.results.set_all_checked(True))
-        select_none.clicked.connect(lambda: self.results.set_all_checked(False))
+        self.select_all_button = QPushButton("Select All")
+        self.select_none_button = QPushButton("Select None")
+        self.select_all_button.clicked.connect(lambda: self._set_all_checked(True))
+        self.select_none_button.clicked.connect(lambda: self._set_all_checked(False))
+        self.results.itemChanged.connect(self._sync_mark)   # a row ticked or unticked
 
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         self.redact_button = self.buttons.addButton(
@@ -128,8 +129,8 @@ class RedactMatchesDialog(QDialog):
         toggles.addWidget(self.case_sensitive)
         toggles.addWidget(self.whole_word)
         toggles.addStretch(1)
-        toggles.addWidget(select_all)
-        toggles.addWidget(select_none)
+        toggles.addWidget(self.select_all_button)
+        toggles.addWidget(self.select_none_button)
         layout.addLayout(toggles)
         layout.addWidget(self.results)
         layout.addWidget(self.count_label)
@@ -184,12 +185,18 @@ class RedactMatchesDialog(QDialog):
     def _on_progress(self) -> None:
         """The search read a page, or ended (M205.3). The rows and the count grow as matches are
         found. Mark for Redaction waits until every page has been read: a redaction must cover
-        every match the reader asked for."""
+        every match the reader asked for.
+
+        Select All and Select None wait too (TC-056 P1). Rows found after Select None arrived
+        ticked, so a reader who chose a few marked 22,060. The owner's choice (2026-12-10).
+        """
         search = search_of(self._view)
         self.results.extend()
         count = search.position()[1]
         running = search.running()
-        self.redact_button.setEnabled(count > 0 and not running)
+        self.select_all_button.setEnabled(not running)
+        self.select_none_button.setEnabled(not running)
+        self._sync_mark()
         if count:
             summary = search.hidden_summary()
             # Text the page does not show is found too (M200), and each row says why.
@@ -198,6 +205,16 @@ class RedactMatchesDialog(QDialog):
                                      f"untick any you want to keep.{unseen}")
         else:
             self.count_label.setText("Searching…" if running else "No matches.")
+
+    def _set_all_checked(self, checked: bool) -> None:
+        self.results.set_all_checked(checked)
+        self._sync_mark()
+
+    def _sync_mark(self) -> None:
+        """Mark for Redaction marks the ticked rows once every page has been read: greyed out while
+        the search runs, and while no row is ticked (TC-056 P1, the owner's choice, 2026-12-10)."""
+        self.redact_button.setEnabled(self._shown and not search_of(self._view).running()
+                                      and self.results.any_checked())
 
     def _warn_about_image_pages(self) -> None:
         pages = image_only_pages(self._view._vdoc)

@@ -6,6 +6,10 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **Rows found after Select None arrive ticked** — decided (owner, 2026-12-10), after the owner's
+  black-box test TC-056 P1 marked 22,060 matches when the reader had clicked Select None during the
+  search: Select All and Select None are greyed out until the search ends, and Mark for Redaction
+  is greyed out while no row is ticked. Built in M205.3, `docs/milestones/M205.md`.
 - **A search is still one uninterruptible pass over every page** — became M205.3 (owner,
   2026-12-09), when #558 found Find and Redact slow and freezing the window. The search will read
   one page at a time on the window's own thread, as this follow-up proposed. Its rejection of a cap

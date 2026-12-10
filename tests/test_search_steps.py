@@ -347,3 +347,40 @@ def test_find_and_redact_marks_only_when_every_page_is_read(win):
         assert len(dialog.checked_hits()) == 2 * PAGES - 1
     finally:
         dialog.deleteLater()
+
+
+def test_find_and_redact_greys_out_select_all_and_none_until_the_end(win):
+    """TC-056 P1: rows found after Select None arrived ticked, so a reader who chose a few matches
+    marked 22,060. Select All and Select None wait for the last page: the owner's choice
+    (2026-12-10)."""
+    dialog = RedactMatchesDialog(win, win.view)
+    try:
+        dialog.query.setText("alpha")
+        dialog.search_button.click()
+        search = win.view.search
+        search._steps.stop()
+        search._step()
+        assert not dialog.select_all_button.isEnabled()
+        assert not dialog.select_none_button.isEnabled()
+        while search.running():
+            search._step()
+        assert dialog.select_all_button.isEnabled()
+        assert dialog.select_none_button.isEnabled()
+    finally:
+        dialog.deleteLater()
+
+
+def test_closing_the_window_stops_its_search(qapp, pages_pdf, tmp_path):
+    """TC-056 P2: closing hides a window without destroying it, and its search read on to the last
+    page, taking time from the windows still open."""
+    qapp.settings = Settings(tmp_path / "close.json")
+    w = qapp.open_document(pages_pdf)
+    w.show()
+    qapp.processEvents()
+    search = w.view.search
+    search.search("alpha")
+    search._step()
+    assert search.running() and search._steps.isActive()
+    w.close()
+    assert not search.running()
+    assert not search._steps.isActive()
