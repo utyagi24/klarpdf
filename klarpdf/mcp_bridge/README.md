@@ -19,7 +19,7 @@ claude mcp add --scope user klarpdf -- ~/.local/bin/klarpdf-mcp
 That is the whole install. **`--scope user` is the part worth not dropping** — without it
 `claude mcp add` registers the server for the current directory alone
 ([scopes](#claude-code)). **The first line is the same everywhere** — only the path and the client
-command change: on Windows `where klarpdf-mcp` prints the path to use (and if it prints nothing, see
+command change: on Windows `where.exe klarpdf-mcp` prints the path to use (and if it prints nothing, see
 [PATH](#if-those-say-command-not-found)), Codex CLI and Gemini CLI take their own `mcp add`, and
 [Claude Desktop](#claude-desktop) installs a bundle rather than a command.
 [The quick-setup guide](https://github.com/utyagi24/klarpdf/blob/main/klarpdf/mcp_bridge/QUICKSTART.md)
@@ -120,9 +120,12 @@ Check that it worked, and note the path — you will need it in a moment:
 
 ```bash
 klarpdf-mcp --help
-which klarpdf-mcp        # Windows: where klarpdf-mcp
+which klarpdf-mcp        # Windows: where.exe klarpdf-mcp
 # -> ~/.local/bin/klarpdf-mcp
 ```
+
+On Windows, type `where.exe` in full. In PowerShell, a bare `where` means `Where-Object`, which
+prints nothing.
 
 ### If those say `command not found`
 
@@ -221,7 +224,8 @@ pip install -e .                      # puts `klarpdf-mcp` inside the virtualenv
 Run both `pip` lines, in that order — the first installs the audited set, the second installs
 `klarpdf-mcp` itself with its requirements already satisfied. `which klarpdf-mcp` then reports
 `/path/to/klarpdf/.venv/bin/klarpdf-mcp`, which is the path your client needs, since a virtualenv
-puts nothing on the PATH your client sees.
+puts nothing on the PATH your client sees. On Windows, a virtualenv has no `bin` folder: the
+program is `\path\to\klarpdf\.venv\Scripts\klarpdf-mcp.exe`, and `where.exe klarpdf-mcp` reports it.
 
 **You will not normally run `klarpdf-mcp` yourself** — your client starts it and talks to it through
 the subprocess's stdin and stdout.
@@ -246,7 +250,7 @@ so the examples below use one. Substitute yours:
 
 | Installed with | Find it with | Typically |
 |---|---|---|
-| `uv tool` / `pipx` | `which klarpdf-mcp` · Windows: `where klarpdf-mcp`. Prints nothing? It is not on your PATH — `uv tool dir --bin` (pipx: `pipx environment --value PIPX_BIN_DIR`) names the directory regardless | `~/.local/bin/klarpdf-mcp` on Linux and macOS. On Windows it depends on where your `uv`/`pipx` puts its shims, so read it off rather than assuming |
+| `uv tool` / `pipx` | `which klarpdf-mcp` · Windows: `where.exe klarpdf-mcp`. Prints nothing? It is not on your PATH — `uv tool dir --bin` (pipx: `pipx environment --value PIPX_BIN_DIR`) names the directory regardless | `~/.local/bin/klarpdf-mcp` on Linux and macOS. On Windows it depends on where your `uv`/`pipx` puts its shims, so read it off rather than assuming |
 | a clone + virtualenv | the same, with the virtualenv active | `/path/to/klarpdf/.venv/bin/klarpdf-mcp` — Windows: `...\.venv\Scripts\klarpdf-mcp.exe` |
 
 ### Claude Code
@@ -275,7 +279,7 @@ which everything is the **command Claude Code will run**. The `--` is what keeps
 flag written after it is handed to `klarpdf-mcp`, so `claude mcp add klarpdf --scope user -- …` does
 not set a scope, it passes `--scope user` to a server that has no such option.
 
-The same line on Windows, with the path `where klarpdf-mcp` printed, quoted because it can contain
+The same line on Windows, with the path `where.exe klarpdf-mcp` printed, quoted because it can contain
 spaces:
 
 ```bat
@@ -300,7 +304,7 @@ names the scope and the exact command it resolved; `claude mcp list` warns when 
 already describes the server, and Claude Code offers it when you start here — approve the prompt and
 you are configured. (It is offered rather than switched on silently, which is why checking it in is
 safe.) That file calls the bare `klarpdf-mcp`, so activate the virtualenv before you start Claude
-Code: `source .venv/bin/activate`.
+Code: `source .venv/bin/activate`, or `.venv\Scripts\activate` on Windows.
 
 Confirm with `/mcp`: it should say **klarpdf — 24 tools**. If it says *failed*, run the command by
 hand in the same shell you launch Claude from; the error is almost always `command not found`
