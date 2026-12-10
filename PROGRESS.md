@@ -97,6 +97,19 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-09 · M205 · Search is fast again, and does not freeze the window · Not started
+
+Three parts, one PR each, built in order. M205.1: Find and Redact searches when typing pauses, as
+the find bar does. *App.* M205.2: the check for covered text draws fewer pictures and gives the same
+answers, so a search takes about as long as in v0.21.0. *Core, so the app and the bridge.* M205.3: a
+search reads one page at a time, so the window stays usable and matches appear as they are found.
+*App.*
+
+For [#558](https://github.com/utyagi24/klarpdf/issues/558): on `main`, a one-letter search in Find
+and Redact took 7.6 s, against 2.1 s in v0.21.0. The owner chose one milestone with three parts on
+2026-12-09. M205.3 is the open follow-up about a search being one pass over every page. Design:
+[`docs/milestones/M205.md`](docs/milestones/M205.md).
+
 ### 2026-12-09 · M204 · Enter goes to the highlighted match or mark · Done
 
 Done: [M204](docs/milestones/M204.md).
@@ -1283,20 +1296,6 @@ raising a question again.
   remain lossless for *content* and lossy for *document structure* — stated in `PLAN.md` §Key design
   idea rather than rounded up to "lossless". Worth doing if tagged PDFs become a real workflow; the
   same pass would need to carry `/Perms` and the `/Names` tree. Not scheduled. — *WSL*
-
-- **A search is still one uninterruptible pass over every page.** M78.7 made the pass ~400× cheaper
-  and stopped typing from launching one per keystroke, but the shape is unchanged: `search()` walks
-  the whole document synchronously on the UI thread and cannot be cancelled. On the 320-page
-  `spaceX_prospectus.pdf` a one-letter query is **2.3 s** (4.1 s with Match case) of frozen UI —
-  fine once debounced, since it only happens when the user genuinely pauses after one letter, but it
-  grows with page count and it is now the whole remaining cost. The fix is to **chunk the scan**: a
-  page-at-a-time generator driven from a zero-delay timer, painting hits as they arrive and
-  abandoning the run when the query changes. That also buys incremental results and a live count on
-  any document size. Deferred because it changes `search()` from a function that returns a count
-  into something asynchronous, which every caller (find bar, results panel, Find-and-Redact dialog)
-  would have to follow — its own milestone, not a bug-fix branch. A hit **cap** was considered and
-  rejected: "72 097 matches, showing the first 1 000" is a different feature with a worse answer,
-  and Find-and-Redact must see every hit to be trustworthy.
 
 - **The thumbnail sidebar bakes the *whole document* on every edit.** `ThumbnailPanel._edited_render`
   calls `PyMuPDFEngine.render_output(vdoc)` — a full materialise of every page — so the panel can
