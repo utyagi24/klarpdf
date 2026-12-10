@@ -45,9 +45,12 @@ your client with an absolute path, and step 2 can read that path off without PAT
 ## 2. Note the path
 
 ```bash
-which klarpdf-mcp        # Windows: where klarpdf-mcp
+which klarpdf-mcp        # Windows: where.exe klarpdf-mcp
 # -> ~/.local/bin/klarpdf-mcp
 ```
+
+On Windows, type `where.exe` in full: in PowerShell, a bare `where` means `Where-Object`, which
+prints nothing.
 
 **Printed nothing?** Then this terminal's PATH predates the install — but you do not need PATH to
 finish. Ask the installer where it put the command instead:
