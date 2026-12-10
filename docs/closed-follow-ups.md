@@ -6,6 +6,17 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **TC-056 note 2: after the file is read again, the reopened find bar has no current match** —
+  kept (owner, 2026-12-10). It searches again as after any edit that changes the matches (#553),
+  so the view stays where the reader is and Next starts from the page in view. `main` jumped to the
+  first match. `docs/milestones/M205.md` §M205.4.
+- **TC-056 note 3: List All does not come back when the find bar reopens** — left as it is
+  (owner, 2026-12-10). Older than M205, and deliberate: a test checks that reopening starts without
+  the list.
+- **TC-056 note 6: a search test sometimes fails on Windows** — became
+  [#566](https://github.com/utyagi24/klarpdf/issues/566) (owner, 2026-12-10).
+- **TC-056 note 7: the dead-code test does not run on Windows** — left as it is (owner,
+  2026-12-10). The Windows `.venv` lacks `vulture`, and CI runs the test on Linux.
 - **Rows found after Select None arrive ticked** — decided (owner, 2026-12-10), after the owner's
   black-box test TC-056 P1 marked 22,060 matches when the reader had clicked Select None during the
   search: Select All and Select None are greyed out until the search ends, and Mark for Redaction
