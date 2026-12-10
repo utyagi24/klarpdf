@@ -22,7 +22,7 @@ from klarpdf.model.hidden_text import (
     shown_area,
 )
 from klarpdf.model.page_text import PageText
-from tests.conftest import clipped_doc, covered_doc, cropped_doc
+from tests.conftest import clipped_doc, covered_doc, cropped_doc, grounded_doc, record_drawings
 
 
 def _reopened(doc: fitz.Document) -> fitz.Document:
@@ -262,6 +262,46 @@ def test_a_letter_with_no_width_is_neither_shown_nor_hidden():
     letters = [char for char in text.chars_under(page.search_for("Whitecovered")[0])]
     x0, y0, _x1, y1, _c = letters[0]
     assert text._letters_shown([*letters, (x0, y0, x0, y1, "f")]) == [False] * len(letters) + [None]
+
+
+def test_a_page_with_a_ground_under_its_text_is_drawn_once_at_its_own_size(monkeypatch):
+    """#558: some files draw a white box the size of the page under its text. Every match on such
+    a page could vanish against it, so each was drawn at 288 dpi: 15,474 drawings for "c" on a
+    128-page annual report. Now the page is drawn once at its own size, and a letter whose pixels
+    vary there shows with no other drawing. The white "c" does not vary there, so it alone is drawn
+    at 288 dpi, and it does not show (M205.2)."""
+    zooms = record_drawings(monkeypatch)
+    found = _occurrences(grounded_doc()[0], ["c"])["c"]
+    assert found == [None] * 15 + [Hidden(NO_INK, partly=False)]
+    assert zooms == [1.0, 4.0]
+
+
+def test_a_letter_flat_at_the_pages_own_size_is_drawn_at_288_dpi(monkeypatch):
+    """The drawing at the page's own size can only say that a letter shows (M205.2). Small print
+    can draw there as one flat grey and still show at 288 dpi: the "e" of 5 pt text in
+    `test_small_print_is_drawn_large_enough_to_see_its_ink`. Such a letter is drawn again."""
+    doc = fitz.open()
+    doc.new_page().insert_text((72.125, 100), "e", fontsize=5)
+    page = _reopened(doc)[0]
+    text = PageText(page, hidden=True)
+    (char,) = text.chars_under((0, 0, 600, 800))
+    letter = (*text.ink_of(char), char[4])
+    zooms = record_drawings(monkeypatch)
+    assert text._shown_at_page_size([letter]) == [False]   # the fixture is the shape it claims
+    assert text._letters_shown([letter]) == [True]
+    assert zooms == [1.0, 4.0]
+
+
+def test_a_letter_over_the_edge_is_judged_on_the_page_only():
+    """The drawing at the page's own size holds only the page. A letter that reaches past its
+    edge is judged on its pixels on the page. Read without that limit, the rows above the top came
+    from the bottom of the page, where black text made the white word look shown (M205.2)."""
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    page.draw_rect(page.rect, color=None, fill=(1, 1, 1))
+    page.insert_text((72, 6), "Topwhite", fontsize=12, color=(1, 1, 1))
+    page.insert_text((72, 795), "Bottomblack line of black text", fontsize=12)
+    assert _hidden(_reopened(doc)[0], ["Topwhite"]) == {"Topwhite": [Hidden(OUTSIDE, partly=False)]}
 
 
 def _below_the_edge() -> fitz.Document:

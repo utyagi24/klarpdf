@@ -17,7 +17,7 @@ import pytest
 
 from klarpdf.mcp_bridge import queries
 from klarpdf.model.virtual_document import PasswordRequired
-from tests.conftest import A_TEXT, covered_doc, cropped_doc, write_hidden_text_pdf
+from tests.conftest import A_TEXT, covered_doc, cropped_doc, grounded_doc, record_drawings, write_hidden_text_pdf
 
 
 @pytest.fixture
@@ -314,6 +314,18 @@ def test_info_counts_text_a_viewer_does_not_show(tmp_path):
     assert queries.extract_text(path)["pages"][0]["text"].strip() == ""
     info = queries.document_info(path)
     assert (info["has_text_layer"], info["first_page_with_text"]) == (True, 1)
+
+
+def test_search_draws_a_page_with_a_ground_under_its_text_once(tmp_path, monkeypatch):
+    """#558: `search` for "c" took 2.0 s on a 128-page annual report in v0.21.0 and 7.1 s after
+    M201, which drew every match on a page with a white box under its text at 288 dpi. Now the page
+    is drawn once at its own size, and only the white "c" at 288 dpi (M205.2)."""
+    path = str(tmp_path / "grounded.pdf")
+    grounded_doc().save(path)
+    zooms = record_drawings(monkeypatch)
+    hits = queries.search(path, "c")
+    assert [hit["invisible_reason"] for hit in hits] == [None] * 15 + ["no_visible_ink"]
+    assert zooms == [1.0, 4.0]
 
 
 def test_extract_text_keeps_hidden_text_apart(hidden_pdf):

@@ -73,6 +73,11 @@ _Line = tuple[float, float, list[_T]]
 # match is drawn only when its paint could vanish against what is under it: against the bare page
 # when its paint is close to white, or against a picture or shape under or over it, whose colour
 # only the drawing knows (`PageText._could_hide`).
+#
+# On a page with a box under all its text, that is every match, and one drawing for each made a
+# search for "c" on a 128-page annual report 3.6 times slower than before M201 (#558). So the page is
+# drawn once at its own size first, and only the letters that drawing cannot settle are drawn at
+# 288 dpi (M205.2, `PageText._shown_at_page_size`).
 _INVISIBLE_CONTRAST = 12  # a spread below this in every colour, where a letter is drawn: nothing shows
 #: How much larger than the page's own size the page is drawn to judge a letter: 288 dpi. At 72 dpi
 #: the "e" of 5 pt text covered three pixels too alike to count as ink, on a page that shows it.
@@ -226,6 +231,9 @@ class PageText:
         self._turn: tuple[float, float, float, float, float, float] | None = None
         self._under: dict[tuple[float, ...], list[list[Char]]] = {}
         self._drawing: fitz.DisplayList | None = None
+        # The page drawn once at its own size: its pixels, the bytes in a row, and the drawing's
+        # left, top, right and bottom. Empty when it cannot be drawn (M205.2).
+        self._page_size: tuple[bytes, int, int, int, int, int] | None = None
         self._inks: dict[tuple[str, tuple[float, ...]], Box] | None = None
 
     def _read(self, page: fitz.Page) -> fitz.TextPage:
@@ -442,7 +450,62 @@ class PageText:
         return (min(px, qx) * zoom, min(py, qy) * zoom, max(px, qx) * zoom, max(py, qy) * zoom)
 
     def _letters_shown(self, letters: list[Char]) -> list[bool | None]:
-        """Whether the page's drawing holds more than one flat colour where each of ``letters`` is.
+        """Whether the page's drawing holds more than one flat colour where each of ``letters`` is:
+        ``True`` it shows, ``False`` it does not, ``None`` it has no pixels to judge (M201).
+
+        Two drawings, the cheap one first (M205.2, #558). The page drawn at its own size settles
+        every letter whose pixels there already vary (:meth:`_shown_at_page_size`). Only the
+        letters it cannot settle are drawn at :data:`_INK_ZOOM` (:meth:`_shown_at_ink_zoom`).
+        """
+        settled = self._shown_at_page_size(letters)
+        rest = [char for char, shows in zip(letters, settled, strict=True) if not shows]
+        if not rest:
+            return [True] * len(letters)
+        judged = iter(self._shown_at_ink_zoom(rest))
+        return [True if shows else next(judged) for shows in settled]
+
+    def _shown_at_page_size(self, letters: list[Char]) -> list[bool]:
+        """Which of ``letters`` the page, drawn once at its own size, shows: ``True`` for a letter
+        whose pixels there vary in some colour by :data:`_INVISIBLE_CONTRAST` or more (M205.2).
+
+        **It can only say that a letter shows.** A pixel at the page's own size covers 16 pixels
+        at :data:`_INK_ZOOM`, and its colour is close to the average of theirs. So where two such
+        pixels inside a letter differ by 12 levels or more, the pixels inside it at 288 dpi differ
+        by about as much or more. The reverse does not hold: small print can show as one flat grey
+        at the page's own size (:data:`_INK_ZOOM`). So ``False`` means "not settled here", and the
+        letter is drawn at 288 dpi as before. "About" is reasoning, so it was checked: on every
+        match of "the", "and" and "c" in the test corpus, 1,441,539 of them, the answers were the
+        same as with 288 dpi alone (M205.2).
+
+        Why: on a page with a box under all its text, every match is drawn (:meth:`_could_hide`),
+        and one drawing for each took most of the time. A search for "c" on a 128-page annual
+        report made 15,474 of them: 4.5 s, against 0.4 s to draw each of its pages once at its own
+        size. The drawing is the page as displayed, so a letter's box is turned first.
+        """
+        assert self._page is not None
+        if self._page_size is None:
+            try:
+                if self._drawing is None:
+                    self._drawing = self._page.get_displaylist()
+                pixmap = self._drawing.get_pixmap(colorspace=fitz.csRGB, alpha=False)
+                self._page_size = (pixmap.samples, pixmap.stride, pixmap.x, pixmap.y,
+                                   pixmap.x + pixmap.width, pixmap.y + pixmap.height)
+            except Exception:  # noqa: BLE001 — a page that cannot be drawn settles nothing here
+                self._page_size = (b"", 0, 0, 0, 0, 0)
+        samples, stride, left, top, right, bottom = self._page_size
+        shown = []
+        for char in letters:
+            x0, y0, x1, y1 = self._turned(char)
+            # The pixels wholly inside the letter's box, less any part outside the page.
+            a0, b0 = max(math.ceil(x0), left), max(math.ceil(y0), top)
+            a1, b1 = min(math.floor(x1), right), min(math.floor(y1), bottom)
+            shown.append(a0 < a1 and b0 < b1
+                         and _varies(samples, stride, a0 - left, b0 - top, a1 - left, b1 - top))
+        return shown
+
+    def _shown_at_ink_zoom(self, letters: list[Char]) -> list[bool | None]:
+        """Whether the page's drawing at :data:`_INK_ZOOM` holds more than one flat colour where each
+        of ``letters`` is.
 
         One drawing serves them all: the page at :data:`_INK_ZOOM`, over the smallest box that
         holds them. Each letter is judged on the pixels wholly inside its own box, so a neighbour's
