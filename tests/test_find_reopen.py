@@ -130,7 +130,8 @@ def test_find_next_does_nothing_while_the_bar_is_closed(win):
     _find(win)
     win.find_bar.hide_bar()
     win.find_bar.find_next()
-    win.find_bar.find_prev()
+    assert win.view.search.position() == (0, 2 * PAGES)
+    win.find_bar.find_prev()                  # each on its own: together they would cancel out
     assert win.view.search.position() == (0, 2 * PAGES)
 
 
