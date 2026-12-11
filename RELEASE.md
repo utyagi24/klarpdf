@@ -594,7 +594,7 @@ Needs Node (for `npx @anthropic-ai/mcpb`) and, on the *installing* machine,
 
 5. Also check the plain-config path (Option B in `klarpdf/mcp_bridge/README.md`), since it is the fallback
    for anyone without `uv`. It needs `klarpdf-mcp` on the PATH **Desktop** sees, which is not
-   necessarily the one your shell sees — use `where klarpdf-mcp` and put the absolute path in
+   necessarily the one your shell sees — use `where.exe klarpdf-mcp` and put the absolute path in
    `%APPDATA%\Claude\claude_desktop_config.json` if the bare name does not resolve.
 
 **If Desktop refuses the bundle**, the likely causes in order: `uv` not on PATH (the manifest's

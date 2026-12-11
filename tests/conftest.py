@@ -623,6 +623,34 @@ def covered_doc(rotation: int = 0) -> fitz.Document:
     return fitz.open("pdf", doc.tobytes())
 
 
+def grounded_doc(width: float = 612, height: float = 792) -> fitz.Document:
+    """A page with a white box the size of the page drawn under its text, as the SpaceX prospectus
+    and the Cisco annual report draw (#558). Three black lines hold 15 "c"s, which show. "chalk",
+    white on the white box, holds one more, which does not."""
+    doc = fitz.open()
+    page = doc.new_page(width=width, height=height)
+    page.draw_rect(page.rect, color=None, fill=(1, 1, 1))
+    for y in (100, 130, 160):
+        page.insert_text((72, y), "a cat can catch cod", fontsize=12)
+    page.insert_text((72, 200), "chalk", fontsize=12, color=(1, 1, 1))
+    return fitz.open("pdf", doc.tobytes())
+
+
+def record_drawings(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """The zoom of each picture drawn from a kept display list from now on: 1 for the page at its
+    own size, 4 for the check's 288 dpi (M205.2)."""
+    zooms: list[float] = []
+    real = fitz.DisplayList.get_pixmap
+
+    def recording(self: fitz.DisplayList, matrix: fitz.Matrix | None = None, *args: object,
+                  **kwargs: object) -> fitz.Pixmap:
+        zooms.append(1.0 if matrix is None else matrix.a)
+        return real(self, matrix, *args, **kwargs)
+
+    monkeypatch.setattr(fitz.DisplayList, "get_pixmap", recording)
+    return zooms
+
+
 def write_hidden_text_pdf(path: str) -> str:
     """Two pages that hold text they do not show (M200): :func:`cropped_doc`, then
     :func:`clipped_doc`."""

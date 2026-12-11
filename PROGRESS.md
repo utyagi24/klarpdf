@@ -101,9 +101,11 @@ everything not yet done:
 
 Four parts, one PR each. M205.1, done: Find and Redact searches when you press Enter or click
 Search, not as you type. *App.* M205.2, done: the check for covered text draws fewer pictures and
-gives the same answers. *Core, so the app and the bridge.* M205.3, done: a search reads one page at
-a time, so the window stays usable and matches appear as they are found. *App.* M205.4: closing and
-reopening the find bar keeps its matches, unless an edit could change them. *App.*
+gives the same answers. A one-letter search on the Cisco report takes 3.2 s in the app, against
+7.4 s before and 2.1 s in v0.21.0. *Core, so the app and the bridge.* M205.3, done: a search reads
+one page at a time, so the window stays usable and matches appear as they are found. *App.*
+M205.4: closing and reopening the find bar keeps its matches, unless an edit could change them.
+*App.*
 
 For [#558](https://github.com/utyagi24/klarpdf/issues/558): on `main`, a one-letter search in Find
 and Redact took 7.6 s, against 2.1 s in v0.21.0. The owner chose one milestone with three parts on
