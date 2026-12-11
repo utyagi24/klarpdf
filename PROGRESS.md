@@ -97,6 +97,10 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-10 · M207 · Search finds text in a layer that is switched off · Done
+
+Done: [M207](docs/milestones/M207.md).
+
 ### 2026-12-10 · M206 · Search starts where you are reading · Not started
 
 The find bar's search starts at the page in view and reads outward. The first match at or below the

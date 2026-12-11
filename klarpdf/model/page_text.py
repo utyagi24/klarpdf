@@ -28,6 +28,7 @@ that has already been subtly wrong once.
 from __future__ import annotations
 
 import math
+import weakref
 from collections.abc import Iterable
 from typing import TypeVar
 
@@ -92,10 +93,11 @@ _TEXT_KINDS = frozenset({"fill-text", "stroke-text", "ignore-text"})
 _LOG_BAND = 48.0
 
 
-# ---- reading everything (M200) ------------------------------------------------
+# ---- reading everything (M200, M207) ------------------------------------------
 #
-# PyMuPDF's default readings leave out text a viewer does not show: outside the visible area, and
-# cut off on the page. `klarpdf.model.hidden_text` says why that matters and how it was measured.
+# PyMuPDF's default readings leave out text a viewer does not show: outside the visible area, cut
+# off on the page, and in a layer that is switched off. `klarpdf.model.hidden_text` says why that
+# matters and how it was measured.
 
 #: The bit that drops text outside the visible area and text cut off on the page. MuPDF's newer
 #: name for it is ``TEXT_CLIP``: the same bit.
@@ -110,14 +112,61 @@ def _everywhere() -> fitz.Rect:
 def read_page(page: fitz.Page, flags: int, *, everything: bool = True) -> fitz.TextPage:
     """One reading of ``page`` with ``flags``, and with ``everything``, nothing left out.
 
-    With ``everything`` the reading holds the text outside the visible area and the text cut off on
-    the page too, at the coordinates the ordinary reading gives. ``flags`` is the reading's usual
-    set, such as ``fitz.TEXTFLAGS_TEXT``. Without ``everything`` it is the ordinary reading. Pass it
-    to ``page.get_text`` or ``page.search_for`` as ``textpage``.
+    With ``everything`` the reading holds the text outside the visible area, the text cut off on
+    the page and the text in a layer that is switched off too, at the coordinates the ordinary
+    reading gives. ``flags`` is the reading's usual set, such as ``fitz.TEXTFLAGS_TEXT``. Without
+    ``everything`` it is the ordinary reading. Pass it to ``page.get_text`` or ``page.search_for``
+    as ``textpage``.
     """
     if not everything:
         return page.get_textpage(flags=flags)
+    return _read_every_layer(page, flags & ~_DROPS_HIDDEN)
+
+
+def read_shown_layers(page: fitz.Page, flags: int) -> fitz.TextPage:
+    """The reading with ``everything``, but without the text in a layer that is switched off.
+
+    What :func:`read_page` read before M207. Only to tell which hidden text is hidden by its layer.
+    """
     return page.get_textpage(clip=_everywhere(), flags=flags & ~_DROPS_HIDDEN)
+
+
+def _read_every_layer(page: fitz.Page, flags: int) -> fitz.TextPage:
+    """``page.get_textpage(clip=_everywhere(), flags=flags)``, with the text of every layer (M207).
+
+    A PDF can put part of a page in a layer (an optional content group) and switch the layer off.
+    MuPDF then leaves that part out when it reads the page, as when it draws it. pypdf reads it,
+    so a search could not find it and a redaction could not remove it (#564). MuPDF decides by
+    what the page is run for: ``"View"`` in every PyMuPDF reading. Run for nothing, every layer
+    counts as on. So the page's content is run for nothing here. Its annotations and form fields
+    are run for ``"View"``, as before, so a reading holds the same text from them.
+
+    The other steps are those of PyMuPDF's ``Page.get_textpage`` (1.27.2.3), with the same
+    settings, so every character has the same box: the page is turned to no rotation while it
+    is read, and turned back. Where no layer that is off holds text, the two readings give every
+    letter at the same place: measured on every page of the 800 files of the owner's test folder
+    that open without a password (``docs/milestones/M207.md``).
+    """
+    mupdf = fitz.mupdf
+    rotation = page.rotation
+    if rotation:
+        page.set_rotation(0)
+    try:
+        clip = _everywhere()
+        stext = mupdf.FzStextPage(mupdf.FzRect(clip.x0, clip.y0, clip.x1, clip.y1))
+        device = mupdf.fz_new_stext_device(stext, mupdf.FzStextOptions(flags))
+        pdf_page = fitz._as_pdf_page(page)
+        ctm = mupdf.FzMatrix()
+        mupdf.pdf_run_page_contents_with_usage(pdf_page, device, ctm, None, mupdf.FzCookie())
+        mupdf.pdf_run_page_annots_with_usage(pdf_page, device, ctm, "View", mupdf.FzCookie())
+        mupdf.pdf_run_page_widgets_with_usage(pdf_page, device, ctm, "View", mupdf.FzCookie())
+        mupdf.fz_close_device(device)
+    finally:
+        if rotation:
+            page.set_rotation(rotation)
+    textpage = fitz.TextPage(stext)
+    textpage.parent = weakref.proxy(page)
+    return textpage
 
 
 def _bands(y0: float, y1: float, height: float) -> range:

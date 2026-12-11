@@ -709,8 +709,8 @@ That case is why the reply carries two fields worth reading rather than just a s
   nothing with the matcher, which is the point: the older verification did, so it could confirm the
   matcher's own blind spots as clean.
 - **`invisible_matches`** — removals that were never *visible* on the page: white on white, dark on
-  dark, transparent or painted over, outside the part of the page a viewer shows, or cut off on the
-  page.
+  dark, transparent or painted over, outside the part of the page a viewer shows, cut off on the
+  page, or in a layer that is switched off.
   They are gone, but they tell you this document stores data where no reader, and no before/after
   render comparison, would ever find it. `search` flags the same thing per hit as `invisible`, with
   `invisible_reason`.

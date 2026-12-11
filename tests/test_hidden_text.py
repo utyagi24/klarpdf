@@ -1,4 +1,5 @@
-"""Text a page holds and does not show, and why (M200, #526): ``klarpdf/model/hidden_text.py``.
+"""Text a page holds and does not show, and why (M200, #526; M207, #564):
+``klarpdf/model/hidden_text.py``.
 
 The core half. The bridge's tools are checked in ``test_mcp_queries.py`` and
 ``test_mcp_redaction.py``, and the app's find in ``test_search_hidden.py``.
@@ -9,8 +10,10 @@ from __future__ import annotations
 import pymupdf as fitz
 import pytest
 
+from klarpdf.model import hidden_text
 from klarpdf.model.hidden_text import (
     CLIPPED,
+    LAYER_OFF,
     NO_INK,
     OUTSIDE,
     Hidden,
@@ -21,8 +24,15 @@ from klarpdf.model.hidden_text import (
     search_terms,
     shown_area,
 )
-from klarpdf.model.page_text import PageText
-from tests.conftest import clipped_doc, covered_doc, cropped_doc, grounded_doc, record_drawings
+from klarpdf.model.page_text import PageText, read_page, read_shown_layers
+from tests.conftest import (
+    clipped_doc,
+    covered_doc,
+    cropped_doc,
+    grounded_doc,
+    layered_doc,
+    record_drawings,
+)
 
 
 def _reopened(doc: fitz.Document) -> fitz.Document:
@@ -125,6 +135,88 @@ def test_a_page_that_hides_nothing_has_no_hidden_lines():
     page.insert_text((72, 100), "Nothing hidden here", fontsize=11)
     page = _reopened(doc)[0]
     assert hidden_lines(page, page.get_text()) == []
+
+
+# ---- text in a layer that is switched off (M207, #564) ------------------------------------------
+
+
+def test_pymupdfs_readings_leave_out_text_in_a_layer_that_is_off():
+    """The library fact M207 stands on. The ordinary reading leaves "Offword" out, and so does the
+    reading with the clip off, which was M200's full reading. If a PyMuPDF update reads it, this
+    says so first."""
+    page = layered_doc()[0]
+    assert "Offword" not in page.get_text()
+    assert "Offword" not in page.get_text(textpage=read_shown_layers(page, fitz.TEXTFLAGS_TEXT))
+    assert all_text(page).split() == [
+        "Shown", "words", "Offword", "Onword", "Covered", "Partlyhidden", "Offbeyond"]
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+def test_a_match_in_a_layer_that_is_off_says_so(rotation):
+    """Text under a box in a layer that is off shows. Text in a layer that is off and outside the
+    part shown is called outside: turning the layer on would not show it."""
+    page = layered_doc(rotation)[0]
+    assert _hidden(page, ["Shown", "Offword", "Onword", "Covered", "Partlyhidden", "Offbeyond"]) == {
+        "Shown": [None],
+        "Offword": [Hidden(LAYER_OFF, partly=False)],
+        "Onword": [None],
+        "Covered": [None],
+        "Partlyhidden": [Hidden(LAYER_OFF, partly=True)],   # "Partly" shows
+        "Offbeyond": [Hidden(OUTSIDE, partly=False)],
+    }
+    assert page.rotation == rotation   # turned back after each reading
+
+
+def test_hidden_lines_say_which_text_is_in_a_layer_that_is_off():
+    page = layered_doc()[0]
+    assert hidden_lines(page, page.get_text()) == [
+        HiddenRun("Offword", LAYER_OFF, "Offword"),
+        HiddenRun("hidden", LAYER_OFF, "Partlyhidden"),
+        HiddenRun("Offbeyond", OUTSIDE, "Offbeyond"),
+    ]
+
+
+def _letters_and_boxes(page: fitz.Page, textpage: fitz.TextPage) -> list[tuple]:
+    raw = page.get_text("rawdict", textpage=textpage)
+    return [(line["dir"], span["font"], span["color"], ch["c"], ch["bbox"], ch["origin"])
+            for block in raw["blocks"] if block["type"] == 0 for line in block["lines"]
+            for span in line["spans"] for ch in span["chars"]]
+
+
+def _with_marks(rotation: int) -> fitz.Document:
+    """:func:`cropped_doc` with a text box and a form field on it: their text is read too."""
+    doc = cropped_doc(rotation=rotation)
+    page = doc[0]
+    page.add_freetext_annot(fitz.Rect(150, 300, 300, 330), "Boxed words", fontsize=11)
+    field = fitz.Widget()
+    field.field_name, field.field_type = "name", fitz.PDF_WIDGET_TYPE_TEXT
+    field.rect, field.field_value = fitz.Rect(150, 350, 300, 370), "Field words"
+    page.add_widget(field)
+    return _reopened(doc)
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+@pytest.mark.parametrize("make", [cropped_doc, covered_doc, _with_marks])
+def test_the_full_reading_is_unchanged_where_no_layer_is_off(make, rotation):
+    """M207 reads a page's content with every layer on, by its own steps. Where no layer is off, it
+    reads every letter at the same place as the reading it replaced, at every rotation, with the
+    text of a text box and a form field."""
+    page = make(rotation=rotation)[0]
+    before = _letters_and_boxes(page, read_shown_layers(page, fitz.TEXTFLAGS_TEXT))
+    assert before
+    assert _letters_and_boxes(page, read_page(page, fitz.TEXTFLAGS_TEXT)) == before
+    assert page.rotation == rotation
+
+
+def test_a_file_with_no_layers_is_not_read_again_for_them(monkeypatch):
+    """Telling text in a layer that is off costs one more reading, only in a file with layers."""
+    def refuse(*_args):
+        raise AssertionError("read for layers in a file that has none")
+
+    monkeypatch.setattr(hidden_text, "read_shown_layers", refuse)
+    page = clipped_doc()[0]
+    assert _reasons(page, ["Cash"]) == {"Cash": [CLIPPED]}
+    assert hidden_lines(page, page.get_text()) == [HiddenRun("Ca", CLIPPED, "Cash equivalents")]
 
 
 def test_the_ordinary_page_text_reads_only_what_the_page_shows():

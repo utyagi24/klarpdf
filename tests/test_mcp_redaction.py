@@ -21,7 +21,7 @@ import pytest
 from klarpdf.mcp_bridge import queries, redaction
 from klarpdf.mcp_bridge.redaction import RedactionLeak
 from klarpdf.model.hidden_text import all_text
-from tests.conftest import covered_doc, write_hidden_text_pdf
+from tests.conftest import covered_doc, write_hidden_text_pdf, write_layered_pdf
 
 SECRET = "SECRETDATA"
 PUBLIC = "PUBLICINFO"
@@ -316,6 +316,26 @@ def test_redact_text_removes_text_the_page_does_not_show_and_says_why(tmp_path, 
         assert "Cash" not in poppler
     assert "bravo" not in _pypdf_text(out, 0)
     assert "Cash" not in _pypdf_text(out, 1)
+
+
+def test_redact_text_removes_text_in_a_layer_that_is_off_and_says_why(tmp_path, out):
+    """#564's steps: `redact_text` said "'Lyoff' was not found — nothing was redacted and no file
+    was written", while pypdf read the word in a layer that is switched off."""
+    path = write_layered_pdf(str(tmp_path / "layers.pdf"))
+    assert "Offword" in _pypdf_text(path, 0)
+    reply = redaction.redact_text(path, "Offword", out)
+    assert "Offword" not in _whole_text(out, 0)
+    assert "Onword" in _whole_text(out, 0)
+    assert reply["verified_text"] == {"1": ["Offword"]}
+    assert reply["invisible_matches"] == 1
+    (warning,) = [warning for warning in reply["warnings"] if "invisible" in warning]
+    assert "Why they could not be seen: 1 in a layer that is switched off." in warning
+    assert "A black box now shows where the text in a layer that is switched off was." in warning
+    (hit,) = queries.search(path, "Offword")
+    for file, ink in ((path, 255), (out, 0)):   # white before, black after
+        with fitz.open(file) as doc:
+            assert min(doc[0].get_pixmap(clip=hit["boxes"][0]).samples) == ink
+    assert "Offword" not in _pypdf_text(out, 0)
 
 
 def test_a_partly_shown_match_is_not_said_to_have_never_shown(tmp_path, out):

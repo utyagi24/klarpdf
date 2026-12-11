@@ -1,5 +1,5 @@
-"""The app's find and Find and Redact find text the page does not show, and say why (M200, #526).
-Offscreen GUI.
+"""The app's find and Find and Redact find text the page does not show, and say why (M200, #526;
+M207, #564). Offscreen GUI.
 
 The owner's choice (2026-12-04): both find it, and a hit the reader cannot see says why. The core
 half is ``test_hidden_text.py``; the bridge's is in ``test_mcp_queries.py``.
@@ -20,7 +20,13 @@ from klarpdf.model.hidden_text import CLIPPED, OUTSIDE, Hidden, all_text
 from klarpdf.model.page_edits import Redaction
 from main_window import MainWindow
 from store.settings import Settings
-from tests.conftest import covered_doc, grounded_doc, record_drawings, write_hidden_text_pdf
+from tests.conftest import (
+    covered_doc,
+    grounded_doc,
+    record_drawings,
+    write_hidden_text_pdf,
+    write_layered_pdf,
+)
 from ui.redact_matches_dialog import RedactMatchesDialog
 
 
@@ -289,6 +295,56 @@ def test_the_find_bar_says_a_match_partly_drawn_in_white_is_partly_shown(covered
     assert covered_win.find_bar._label.text() == "1 of 1 · partly shown: white on white or covered"
     (row,) = [covered_win.search_results.item(i) for i in range(covered_win.search_results.count())]
     assert "nothing shows where part of it is drawn" in row.toolTip()
+
+
+# ---- text in a layer that is switched off (M207, #564) ------------------------------------------
+
+
+@pytest.fixture
+def layered_win(app, tmp_path):
+    """The shape of TC-055's `layers_annots.pdf`: see `layered_doc`."""
+    w = MainWindow(app, write_layered_pdf(str(tmp_path / "layers.pdf")), app.settings)
+    yield w
+    w.undo_stack.setClean()
+    w.close()
+
+
+def test_the_find_bar_finds_text_in_a_layer_that_is_off_and_says_why(layered_win, qapp):
+    """#564: the find bar found nothing for a word in a layer that is switched off."""
+    _search(layered_win, qapp, "Offword Partlyhidden Covered")
+    layered_win.find_bar._list_btn.setChecked(True)
+    qapp.processEvents()
+    rows = [layered_win.search_results.item(i) for i in range(layered_win.search_results.count())]
+    assert [row.text() for row in rows] == [
+        "p. 1   Offword   [not shown: in a layer that is off]",
+        "p. 1   Covered",   # its cover is in the layer that is off
+        "p. 1   Partlyhidden   [partly shown: in a layer that is off]",
+    ]
+    assert rows[0].toolTip().endswith("The file holds this text, but it is in a layer that is switched off.")
+    assert rows[2].toolTip().endswith(
+        "The file holds this text, but part of it is in a layer that is switched off.")
+
+
+def test_find_and_redact_removes_text_in_a_layer_that_is_off(layered_win, monkeypatch, tmp_path):
+    counts = []
+
+    def fake_exec(self):
+        self.query.setText("Offword")
+        self.search_button.click()
+        counts.append(self.count_label.text())
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(RedactMatchesDialog, "exec", fake_exec)
+    layered_win._redact_matches()
+    assert counts == ["1 match — untick any you want to keep. Not all of them show on the page: 1 not shown."]
+    out = str(tmp_path / "redacted.pdf")
+    PyMuPDFEngine().materialize(layered_win.vdoc, out)
+    import pymupdf as fitz
+
+    with fitz.open(out) as saved:
+        text = all_text(saved[0])
+    assert "Offword" not in text
+    assert "Onword" in text
 
 
 # ---- a page with a ground under its text is drawn once (M205.2, #558) ---------------------------

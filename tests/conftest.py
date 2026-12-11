@@ -636,6 +636,43 @@ def grounded_doc(width: float = 612, height: float = 792) -> fitz.Document:
     return fitz.open("pdf", doc.tobytes())
 
 
+def layered_doc(rotation: int = 0) -> fitz.Document:
+    """A page with text in two layers, one switched off (M207, #564). The shape of page 2 of the
+    owner's TC-055 file ``layers_annots.pdf``, and more. The page shows all but its top 92 points
+    (``/CropBox``).
+
+    * "Shown words": black, in no layer. It shows.
+    * "Offword": black, in the layer that is off. It does not show.
+    * "Onword": black, in the layer that is on. It shows.
+    * "Covered": black, in no layer, under a white box in the layer that is off. It shows.
+    * "Partlyhidden": "Partly" in no layer, then "hidden" in the layer that is off. "Partly" shows.
+    * "Offbeyond": in the layer that is off, and outside the part of the page shown.
+    """
+    doc = fitz.open()
+    off = doc.add_ocg("Off", on=False)
+    on = doc.add_ocg("On", on=True)
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((72, 100), "Shown words", fontsize=12)
+    page.insert_text((72, 150), "Offword", fontsize=12, oc=off)
+    page.insert_text((72, 200), "Onword", fontsize=12, oc=on)
+    page.insert_text((72, 250), "Covered", fontsize=12)
+    page.draw_rect(fitz.Rect(70, 235, 200, 255), color=(1, 1, 1), fill=(1, 1, 1), oc=off)
+    page.insert_text((72, 300), "Partly", fontsize=12)
+    page.insert_text((72 + fitz.get_text_length("Partly", "helv", 12), 300), "hidden", fontsize=12, oc=off)
+    page.insert_text((72, 40), "Offbeyond", fontsize=12, oc=off)
+    doc.xref_set_key(page.xref, "CropBox", "[0 0 612 700]")
+    doc.xref_set_key(page.xref, "Rotate", str(rotation))
+    return fitz.open("pdf", doc.tobytes())
+
+
+def write_layered_pdf(path: str) -> str:
+    """:func:`layered_doc`, saved to ``path``."""
+    doc = layered_doc()
+    doc.save(path)
+    doc.close()
+    return path
+
+
 def record_drawings(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     """The zoom of each picture drawn from a kept display list from now on: 1 for the page at its
     own size, 4 for the check's 288 dpi (M205.2)."""

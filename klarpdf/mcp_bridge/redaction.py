@@ -56,6 +56,7 @@ from klarpdf.mcp_bridge.replies import ANNOTATION_ENTRY_KEYS, SEARCH_HIT_KEYS
 from klarpdf.mcp_bridge.transforms import _resolve_out, _write
 from klarpdf.model.hidden_text import (
     CLIPPED,
+    LAYER_OFF,
     NO_INK,
     OUTSIDE,
     HiddenReason,
@@ -1420,6 +1421,7 @@ def _partial_word_report(partial: dict[tuple[str, str], _Partial], *, whole_word
 _REASON_WORDS: dict[HiddenReason, str] = {
     OUTSIDE: "outside the part of the page a viewer shows",
     CLIPPED: "cut off on the page",
+    LAYER_OFF: "in a layer that is switched off",
     NO_INK: "white on white, dark on dark, transparent, or painted over",
 }
 
@@ -1476,10 +1478,13 @@ def _marks_left(found: list[tuple[int, str, HiddenReason]]) -> str:
     The first version said comparing the page before and after would not reveal them. But every
     redaction draws a black box, and for text cut off or drawn with no visible ink the box falls on
     the page, where nothing showed before. Only text outside the part a viewer shows leaves no mark.
+    Text in a layer that is switched off is inside that part (M207): text outside it is called
+    outside, whatever its layer.
     """
     reasons = {reason for _page1, _snippet, reason in found}
     marked = [words for reason, words in (
-        (CLIPPED, "cut off"), (NO_INK, "drawn with no visible ink")) if reason in reasons]
+        (CLIPPED, "cut off"), (LAYER_OFF, "in a layer that is switched off"),
+        (NO_INK, "drawn with no visible ink")) if reason in reasons]
     said = []
     if marked:
         said.append(f"A black box now shows where the text {' or '.join(marked)} was.")

@@ -37,7 +37,8 @@ off. Other programs read it, so tell the user when a page has some.
     order. Only on a page that has some. Each one has:
     - `text` (string): the hidden characters, one run on one line.
     - `reason` (string): why they cannot be seen. `outside_visible_area`: they lie outside the part
-      of the page a viewer shows. `clipped`: the page cuts them off.
+      of the page a viewer shows. `clipped`: the page cuts them off. `layer_off`: they are in a
+      layer that is switched off.
     - `line` (string): the whole line as the file holds it, so `Ca` cut off from `Cash` can be read.
 - `table_pages` (array of integers): of the pages asked for, those with ruled lines or shaded bands,
   where `get_tables` may read a table as rows. It also names pages where `get_tables` finds none.

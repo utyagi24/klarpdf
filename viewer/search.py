@@ -58,6 +58,7 @@ from PySide6.QtWidgets import (
 
 from klarpdf.model.hidden_text import (
     CLIPPED,
+    LAYER_OFF,
     NO_INK,
     OUTSIDE,
     Hidden,
@@ -83,6 +84,7 @@ _CURRENT = QColor(255, 138, 0, 150)    # current match: stronger orange
 _REASON_WORDS: dict[HiddenReason, str] = {
     OUTSIDE: "outside the page",
     CLIPPED: "cut off",
+    LAYER_OFF: "in a layer that is off",
     NO_INK: "white on white or covered",
 }
 
@@ -93,6 +95,8 @@ _REASON_SENTENCES: dict[HiddenReason, tuple[str, str]] = {
               "shows."),
     CLIPPED: ("The file holds this text, but the page cuts it off.",
               "The file holds this text, but the page cuts part of it off."),
+    LAYER_OFF: ("The file holds this text, but it is in a layer that is switched off.",
+                "The file holds this text, but part of it is in a layer that is switched off."),
     NO_INK: ("The file holds this text, but nothing shows where it is drawn: white on white, "
              "transparent, or covered.",
              "The file holds this text, but nothing shows where part of it is drawn: white on white, "
