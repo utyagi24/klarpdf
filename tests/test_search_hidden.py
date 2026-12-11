@@ -186,6 +186,7 @@ def test_find_and_redact_lists_hidden_hits_whatever_the_find_bar_says(win, qapp,
 
     def fake_exec(self):
         self.query.setText("alpha bravo")
+        self.search_button.click()   # typing alone does not search (M205.1)
         counts.append(self.results.count())
         return QDialog.DialogCode.Rejected
 
@@ -227,6 +228,7 @@ def test_find_and_redact_marks_and_removes_hidden_text(win, monkeypatch, tmp_pat
 
     def fake_exec(self):
         self.query.setText("alpha bravo")
+        self.search_button.click()   # typing alone does not search (M205.1)
         counts.append(self.count_label.text())
         return QDialog.DialogCode.Accepted
 
@@ -247,7 +249,8 @@ def test_find_and_redact_marks_and_removes_hidden_text(win, monkeypatch, tmp_pat
 
 def test_a_pending_redaction_outside_the_page_paints_nothing_off_it(win, monkeypatch):
     monkeypatch.setattr(RedactMatchesDialog, "exec",
-                        lambda self: (self.query.setText("bravo"), QDialog.DialogCode.Accepted)[1])
+                        lambda self: (self.query.setText("bravo"), self.search_button.click(),
+                                     QDialog.DialogCode.Accepted)[2])
     win._redact_matches()
     win.view._build_scene()
     page = win.view.page_scene_rect(0)
