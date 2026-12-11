@@ -56,10 +56,12 @@ from klarpdf.mcp_bridge.replies import ANNOTATION_ENTRY_KEYS, SEARCH_HIT_KEYS
 from klarpdf.mcp_bridge.transforms import _resolve_out, _write
 from klarpdf.model.hidden_text import (
     CLIPPED,
+    LAYER_OFF,
     NO_INK,
     OUTSIDE,
     HiddenReason,
     PageMatches,
+    SearchTexts,
     all_text,
     search_terms,
 )
@@ -684,7 +686,7 @@ def _covered_tokens(page: fitz.Page, boxes: list[Box], *, hidden: bool = True) -
     requiring the ``1`` inside ``2031`` to survive and the two standalone ones to go.
     """
     counts: dict[str, int] = {}
-    for token in PageText(page, hidden=hidden).text_under_all(boxes).split():
+    for token in PageText(page, reading="all" if hidden else "shown").text_under_all(boxes).split():
         counts[token] = counts.get(token, 0) + 1
     return counts
 
@@ -1061,56 +1063,52 @@ def redact_text(
         for index0 in scope:
             ref = vdoc.ordered[index0]
             page = vdoc.sources[ref.source_id][ref.source_page_index]
-            text: PageText | None = None
+            texts = SearchTexts(page)   # read once, for every query
             # Box-groups already added on this page, across **all** queries. Two queries matching
             # the same run of text is the normal case for overlapping identifiers, and each should
             # report its own `matches` — but the text is one piece and gets boxed once.
             added: set[tuple[tuple[float, ...], ...]] = set()
             for one in all_queries:
                 terms = search_terms(one, whole_words)
-                on_page = PageMatches(page, terms)
+                on_page = PageMatches(page, terms, texts)
                 if not on_page:
                     continue
-                if text is None:
-                    text = PageText(page, hidden=True)
                 stat = stats[one]
                 if len(terms) > 1 and not whole_words:
                     # What the caller would have got had they meant the phrase. Costs one more
                     # reading of pages that already matched, and it is the number that makes an
                     # over-redaction legible — see `_term_report`.
-                    ((_one, phrase_boxes),) = PageMatches(page, [one]).found
-                    stat["phrase"] += len(text.group_matches(phrase_boxes, one))
+                    stat["phrase"] += len(PageMatches(page, [one], texts).occurrences())
                 seen: set[tuple[tuple[float, ...], ...]] = set()
-                for term, term_boxes in on_page.found:
-                    # Grouped, so a match wrapping a line break is one occurrence — and **every** box
-                    # it occupies is redacted. Clearing only the first is what left the tail of the
-                    # phrase legible next to a black box in TC-001.
-                    for boxes in text.group_matches(term_boxes, term):
-                        key = tuple(tuple(round(v, 2) for v in box) for box in boxes)
-                        if key in seen:
-                            continue
-                        seen.add(key)
-                        whole = all(text.is_whole_word(box) for box in boxes)
-                        if whole_words and not whole:
-                            continue
-                        if match_case and not all(text.matches_case(box, term) for box in boxes):
-                            continue
-                        stat["matches"] += 1
-                        stat["terms"][term] = stat["terms"].get(term, 0) + 1
-                        if not whole:
-                            # `whole_words` is off, so this match is being redacted *because* the
-                            # caller allowed matching inside longer words. That is legitimate and
-                            # cannot be filtered here — but it is also the one way this tool
-                            # damages a word nobody queried, so it is recorded and reported.
-                            _record_partial(stat["partial"], text, boxes, term, index0 + 1)
-                        if key in added:
-                            continue
-                        added.add(key)
-                        per_page.setdefault(index0, []).extend(boxes)
-                        hidden = on_page.hidden(boxes, text)
-                        if hidden is not None:
-                            invisible.setdefault(index0 + 1, []).append(
-                                (text.snippet_for(boxes), hidden.reason, hidden.partly))
+                # Grouped, so a match wrapping a line break is one occurrence — and **every** box
+                # it occupies is redacted. Clearing only the first is what left the tail of the
+                # phrase legible next to a black box in TC-001.
+                for boxes, term, text in on_page.occurrences():
+                    key = tuple(tuple(round(v, 2) for v in box) for box in boxes)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    whole = all(text.is_whole_word(box) for box in boxes)
+                    if whole_words and not whole:
+                        continue
+                    if match_case and not all(text.matches_case(box, term) for box in boxes):
+                        continue
+                    stat["matches"] += 1
+                    stat["terms"][term] = stat["terms"].get(term, 0) + 1
+                    if not whole:
+                        # `whole_words` is off, so this match is being redacted *because* the
+                        # caller allowed matching inside longer words. That is legitimate and
+                        # cannot be filtered here — but it is also the one way this tool
+                        # damages a word nobody queried, so it is recorded and reported.
+                        _record_partial(stat["partial"], text, boxes, term, index0 + 1)
+                    if key in added:
+                        continue
+                    added.add(key)
+                    per_page.setdefault(index0, []).extend(boxes)
+                    hidden = on_page.hidden(boxes, text)
+                    if hidden is not None:
+                        invisible.setdefault(index0 + 1, []).append(
+                            (text.snippet_for(boxes), hidden.reason, hidden.partly))
         if not per_page:
             listed = all_queries[0] if len(all_queries) == 1 else all_queries
             raise ValueError(
@@ -1420,6 +1418,7 @@ def _partial_word_report(partial: dict[tuple[str, str], _Partial], *, whole_word
 _REASON_WORDS: dict[HiddenReason, str] = {
     OUTSIDE: "outside the part of the page a viewer shows",
     CLIPPED: "cut off on the page",
+    LAYER_OFF: "in a layer that is switched off",
     NO_INK: "white on white, dark on dark, transparent, or painted over",
 }
 
@@ -1476,10 +1475,13 @@ def _marks_left(found: list[tuple[int, str, HiddenReason]]) -> str:
     The first version said comparing the page before and after would not reveal them. But every
     redaction draws a black box, and for text cut off or drawn with no visible ink the box falls on
     the page, where nothing showed before. Only text outside the part a viewer shows leaves no mark.
+    Text in a layer that is switched off is inside that part (M207): text outside it is called
+    outside, whatever its layer.
     """
     reasons = {reason for _page1, _snippet, reason in found}
     marked = [words for reason, words in (
-        (CLIPPED, "cut off"), (NO_INK, "drawn with no visible ink")) if reason in reasons]
+        (CLIPPED, "cut off"), (LAYER_OFF, "in a layer that is switched off"),
+        (NO_INK, "drawn with no visible ink")) if reason in reasons]
     said = []
     if marked:
         said.append(f"A black box now shows where the text {' or '.join(marked)} was.")

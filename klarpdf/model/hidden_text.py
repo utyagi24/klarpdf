@@ -1,7 +1,7 @@
-"""Text a page holds but does not show, and why (M200, #526).
+"""Text a page holds but does not show, and why (M200, #526; M207, #564).
 
-PyMuPDF's text readings leave out two kinds of text. Both are still in the file. pypdf reads
-them, Poppler's ``pdftotext`` reads them, and so does any program that indexes the file:
+PyMuPDF's text readings leave out three kinds of text. All are still in the file. pypdf reads
+them, Poppler's ``pdftotext`` reads the first two, and so does any program that indexes the file:
 
 * **Text outside the visible area.** A page can show only part of itself (its ``/CropBox``). The
   rest still holds whatever was drawn there. TC-045 found ``search``, ``extract_text`` and
@@ -10,25 +10,46 @@ them, Poppler's ``pdftotext`` reads them, and so does any program that indexes t
 * **Text cut off on the page.** A page can draw text inside a clipping region that cuts it away. The
   Alphabet 10-K in the test corpus draws "Cash equivalents" in a column narrower than the words. The
   page shows "sh equivalents", PyMuPDF reads "sh equivalents", and Poppler reads "Cash".
+* **Text in a layer that is switched off** (M207). A PDF can put part of a page in a layer, an
+  optional content group, which a viewer can show or hide. A layer can be off when the file opens.
+  TC-055 found a word in such a layer that ``search`` could not find, so ``redact_text`` refused
+  to remove it, while pypdf read it. Poppler does not read it.
 
-Both come from one setting. Every default PyMuPDF reading sets ``TEXT_MEDIABOX_CLIP`` (MuPDF's
-newer name for it is ``TEXT_CLIP``, the same bit), and clips to the visible area. With the bit off
-and an infinite clip, a reading returns everything the page draws, at the same coordinates. Measured
-on the pinned PyMuPDF 1.27.2.3, at all four rotations and on a visible area that does not start at
-the page's corner (M200). The same coordinates are what lets a redaction box remove such text.
+The first two come from one setting. Every default PyMuPDF reading sets ``TEXT_MEDIABOX_CLIP``
+(MuPDF's newer name for it is ``TEXT_CLIP``, the same bit), and clips to the visible area. With the
+bit off and an infinite clip, a reading returns everything the page draws, at the same coordinates.
+Measured on the pinned PyMuPDF 1.27.2.3, at all four rotations and on a visible area that does not
+start at the page's corner (M200). The same coordinates are what lets a redaction box remove such
+text.
 
-So this module reads a page twice: everything, and what a viewer shows. A match or a character in
-the first reading and not in the second is hidden. That compares two readings of the page. It does
-not guess from what pages usually look like.
+The third comes from what MuPDF runs a page for. Run for the screen, ``"View"``, it leaves out every
+layer that is off. :func:`~klarpdf.model.page_text.read_page` runs the page's content for nothing,
+and then every layer counts as on. A redaction box removes such text too: MuPDF's redaction does not
+look at layers.
 
-**Which of the two causes** is decided by where the text's ink is: a character none of whose ink is
-inside the visible area is outside it, and any other hidden character is cut off. That is MuPDF's
-own rule: it keeps a character whose ink reaches inside, as ``TEXT_ACCURATE_BBOXES`` measures the
-ink (:meth:`~klarpdf.model.page_text.PageText.ink_of`). The first version judged by the
-character's ordinary box, which reaches above and below its ink, so text just below the visible
-area was called cut off (TC-049 N2).
+So this module reads a page as two texts:
 
-A third kind of hidden text is drawn and not cut off, but nothing shows where it is: white on
+* **The layers as they are set**, everything they draw
+  (:func:`~klarpdf.model.page_text.read_shown_layers`). A match or a character in it and not in
+  the ordinary reading is outside the visible area or cut off. That compares two readings of the
+  page. It does not guess from what pages usually look like.
+* **The layers that are off**, alone (:func:`~klarpdf.model.page_text.read_layers_off`). None of it
+  shows. Read only in a file that has layers. It is read apart because MuPDF joins it into the
+  lines of the text near it: read as one text with the rest, a word in a layer that is off made
+  the shown word beside it part of a longer word, and searches missed shown text (TC-057 P1).
+
+**Which cause** is decided in this order:
+
+1. **Outside the visible area**: a character none of whose ink is inside it. That is MuPDF's own
+   rule: it keeps a character whose ink reaches inside, as ``TEXT_ACCURATE_BBOXES`` measures the
+   ink (:meth:`~klarpdf.model.page_text.PageText.ink_of`). The first version judged by the
+   character's ordinary box, which reaches above and below its ink, so text just below the visible
+   area was called cut off (TC-049 N2). Text in a layer that is off and outside the visible area
+   does not show with its layer on either, so this reason comes first.
+2. **In a layer that is off**: any other text of the second reading.
+3. **Cut off**: any other hidden character of the first.
+
+A fourth kind of hidden text is drawn and not cut off, but nothing shows where it is: white on
 white, transparent, or covered (M95, M201, :meth:`~klarpdf.model.page_text.PageText.unseen`).
 :meth:`PageMatches.hidden` gives that reason too, so a caller has one place to ask why a match
 cannot be seen. It also says whether part of a match shows.
@@ -41,14 +62,14 @@ from typing import TYPE_CHECKING, Literal, NamedTuple
 
 import pymupdf as fitz
 
-from klarpdf.model.page_text import boxes_touch, read_page
+from klarpdf.model.page_text import PageText, boxes_touch, read_layers_off, read_page, read_shown_layers
 
 if TYPE_CHECKING:  # named in annotations only
-    from klarpdf.model.page_text import Char, PageText
+    from klarpdf.model.page_text import Char
     from klarpdf.model.tuples import Box
 
 #: Why a match or a line of text cannot be seen. See the module's docstring.
-HiddenReason = Literal["outside_visible_area", "clipped", "no_visible_ink"]
+HiddenReason = Literal["outside_visible_area", "clipped", "no_visible_ink", "layer_off"]
 
 #: The text lies outside the part of the page a viewer shows.
 OUTSIDE: HiddenReason = "outside_visible_area"
@@ -56,6 +77,8 @@ OUTSIDE: HiddenReason = "outside_visible_area"
 CLIPPED: HiddenReason = "clipped"
 #: The text is drawn, but nothing shows: white on white, dark on dark, transparent, or covered.
 NO_INK: HiddenReason = "no_visible_ink"
+#: The text is in a layer that is switched off (M207).
+LAYER_OFF: HiddenReason = "layer_off"
 
 class Hidden(NamedTuple):
     """Why a match cannot be seen, and whether part of it shows."""
@@ -123,28 +146,57 @@ def search_terms(query: str, whole_words: bool) -> list[str]:
     return [query] if whole_words else words
 
 
+class Occurrence(NamedTuple):
+    """One place a term occurs on a page: one box, or one for each line it wraps."""
+
+    boxes: tuple[Box, ...]
+    term: str
+    #: The text it was found in. Ask it whether the match is a whole word, its case and its snippet.
+    text: PageText
+
+
 class PageMatches:
     """Where each of ``terms`` occurs on ``page``, whether a viewer shows it or not.
 
-    ``found`` holds ``(term, boxes)`` for each term, every box one place the term occurs, as
-    ``page.search_for`` gives them. :meth:`hidden` says whether a match can be seen.
+    ``found`` holds ``(term, boxes)`` for each term, every box one place the term occurs in the
+    layers as they are set, as ``page.search_for`` gives them. ``found_off`` holds the same for the
+    text in a layer that is off, read apart (M207, TC-057 P1). :meth:`occurrences` groups both, and
+    :meth:`hidden` says whether a match can be seen.
 
     One reading serves every term. ``page.search_for`` reads the whole page again for each call,
     so a query of three words used to read each page three times.
+
+    ``texts`` are the page's two :class:`PageText`, for a caller that searches the page more than
+    once. Made on first use when not given.
     """
 
-    def __init__(self, page: fitz.Page, terms: list[str]) -> None:
+    def __init__(self, page: fitz.Page, terms: list[str], texts: SearchTexts | None = None) -> None:
         self._page = page
         self._terms = terms
-        everything = read_page(page, _SEARCH_FLAGS)
+        self.texts = texts or SearchTexts(page)
+        on = read_shown_layers(page, _SEARCH_FLAGS)
         self.found: list[tuple[str, list[Box]]] = [
-            (term, _boxes(page.search_for(term, textpage=everything))) for term in terms
+            (term, _boxes(page.search_for(term, textpage=on))) for term in terms
+        ]
+        off = read_layers_off(page, _SEARCH_FLAGS, on)
+        self.found_off: list[tuple[str, list[Box]]] = [] if off is None else [
+            (term, _boxes(page.search_for(term, textpage=off))) for term in terms
         ]
         self._shown: set[tuple[float, ...]] | None = None
         self._shown_chars: set[tuple[str, tuple[float, ...]]] | None = None
 
     def __bool__(self) -> bool:
-        return any(boxes for _term, boxes in self.found)
+        return any(boxes for _term, boxes in self.found + self.found_off)
+
+    def occurrences(self) -> list[Occurrence]:
+        """Each place a term occurs, a match that wraps a line as one: the layers as they are set
+        first, in reading order, then the text in a layer that is off."""
+        found = [Occurrence(boxes, term, self.texts.on) for term, term_boxes in self.found
+                 for boxes in self.texts.on.group_matches(term_boxes, term)]
+        if any(boxes for _term, boxes in self.found_off):
+            found += [Occurrence(boxes, term, self.texts.off) for term, term_boxes in self.found_off
+                      for boxes in self.texts.off.group_matches(term_boxes, term)]
+        return found
 
     def _is_shown(self, box: Box) -> bool:
         """Does the ordinary reading, the one that leaves hidden text out, find this match too?
@@ -164,11 +216,17 @@ class PageMatches:
         """Why the match at ``boxes`` cannot be seen, and whether part of it shows; ``None`` when
         all of it can be seen.
 
-        ``text`` is a :class:`PageText` of the same page, built with ``hidden=True``. ``frame`` is
-        the part of the page the reader sees, when that is smaller than the page's visible area:
-        the app's crop that is not saved yet (M48). A match is outside it when one of its characters
-        has no ink inside it, the rule MuPDF applies to the visible area once the crop is saved.
+        ``text`` is the :class:`PageText` the match was found in (:attr:`Occurrence.text`).
+        ``frame`` is the part of the page the reader sees, when that is smaller than the page's
+        visible area: the app's crop that is not saved yet (M48). A match is outside it when one of
+        its characters has no ink inside it, the rule MuPDF applies to the visible area once the
+        crop is saved.
         """
+        if text.reading == "layers_off":   # none of it shows (M207)
+            area = shown_area(self._page)
+            outside = any(text.has_char_outside(box, area) for box in boxes) or (
+                frame is not None and any(text.has_char_outside(box, frame) for box in boxes))
+            return Hidden(OUTSIDE if outside else LAYER_OFF, partly=False)
         if not all(self._is_shown(box) for box in boxes):
             area = shown_area(self._page)
             reason = OUTSIDE if any(text.has_char_outside(box, area) for box in boxes) else CLIPPED
@@ -209,13 +267,33 @@ class PageMatches:
         )
 
 
+class SearchTexts:
+    """The two texts a search reads on one page, each made on first use (M207): the layers as they
+    are set, and the text in a layer that is off. :class:`PageMatches` reads its matches in them."""
+
+    def __init__(self, page: fitz.Page) -> None:
+        self._page = page
+        self._on: PageText | None = None
+        self._off: PageText | None = None
+
+    @property
+    def on(self) -> PageText:
+        """Everything the layers as they are set draw, also what a viewer does not show (M200)."""
+        if self._on is None:
+            self._on = PageText(self._page, reading="layers_on")
+        return self._on
+
+    @property
+    def off(self) -> PageText:
+        """The text in a layer that is switched off, alone."""
+        if self._off is None:
+            self._off = PageText(self._page, reading="layers_off")
+        return self._off
+
+
 def _within(box: Box, area: Box) -> bool:
     """Is all of ``box`` inside ``area``?"""
     return area[0] <= box[0] and area[1] <= box[1] and box[2] <= area[2] and box[3] <= area[3]
-
-
-def _letters(text: str) -> int:
-    return sum(not ch.isspace() for ch in text)
 
 
 def _chars_by_line(
@@ -242,14 +320,15 @@ class HiddenRun(NamedTuple):
 
     #: The hidden characters.
     text: str
-    #: Why they cannot be seen: :data:`OUTSIDE` or :data:`CLIPPED`.
+    #: Why they cannot be seen: :data:`OUTSIDE`, :data:`LAYER_OFF` or :data:`CLIPPED`.
     reason: HiddenReason
     #: The whole line as the file holds it, so ``Ca`` cut off from ``Cash`` reads as a word.
     line: str
 
 
 def hidden_lines(page: fitz.Page, shown_text: str) -> list[HiddenRun]:
-    """The text ``page`` holds and does not show, in reading order.
+    """The text ``page`` holds and does not show: the layers as they are set in reading order, then
+    the text in a layer that is off in reading order.
 
     ``shown_text`` is the page's ordinary ``get_text("text")``, which the caller has already read.
     One entry for each run of hidden characters on a line that share a reason. White-on-white text
@@ -257,34 +336,50 @@ def hidden_lines(page: fitz.Page, shown_text: str) -> list[HiddenRun]:
 
     A page that hides nothing costs one more reading and a count: the full reading has every
     character the ordinary one has, so the same number of letters means nothing is hidden. Only a
-    page that hides something is read character by character, twice.
+    page that hides something is read character by character. In a file that has layers, each page
+    is read with every layer on too, and counted the same way (M207).
     """
-    # Both readings give each character its ink box: the one MuPDF decides by (TC-049 N2).
-    everything = read_page(page, _INK_FLAGS)
-    if _letters(page.get_text("text", textpage=everything)) == _letters(shown_text):
-        return []
-    shown = Counter((char, _key(box)) for line in _chars_by_line(page, flags=_INK_FLAGS) for char, box in line)
+    # Every reading gives each character its ink box: the one MuPDF decides by (TC-049 N2).
     area = shown_area(page)
+    on = read_shown_layers(page, _INK_FLAGS)
     found: list[HiddenRun] = []
-    for line in _chars_by_line(page, everything):
-        whole = "".join(char for char, _box in line).strip()
-        run: list[str] = []
-        reason: HiddenReason | None = None
-        for char, box in line:
-            key = (char, _key(box))
-            this: HiddenReason | None = None
-            if shown[key] > 0:  # the ordinary reading has it: shown
-                shown[key] -= 1
-            elif char.isspace():  # no ink: it goes with the run it is in
-                this = reason
-            else:
-                this = CLIPPED if boxes_touch(box, area) else OUTSIDE
-            if this != reason:
-                _flush(run, reason, whole, found)
-                run, reason = [], this
-            run.append(char)
-        _flush(run, reason, whole, found)
+    if _letters(page.get_text("text", textpage=on)) != _letters(shown_text):
+        shown = Counter((char, _key(box)) for line in _chars_by_line(page, flags=_INK_FLAGS) for char, box in line)
+        for line in _chars_by_line(page, on):
+            whole = "".join(char for char, _box in line).strip()
+            run: list[str] = []
+            reason: HiddenReason | None = None
+            for char, box in line:
+                key = (char, _key(box))
+                this: HiddenReason | None = None
+                if shown[key] > 0:  # the ordinary reading has it: shown
+                    shown[key] -= 1
+                elif char.isspace():  # no ink: it goes with the run it is in
+                    this = reason
+                else:
+                    this = CLIPPED if boxes_touch(box, area) else OUTSIDE
+                if this != reason:
+                    _flush(run, reason, whole, found)
+                    run, reason = [], this
+                run.append(char)
+            _flush(run, reason, whole, found)
+    off = read_layers_off(page, _INK_FLAGS, on)
+    if off is not None:
+        for line in _chars_by_line(page, off):
+            whole = "".join(char for char, _box in line).strip()
+            run, reason = [], None
+            for char, box in line:
+                this = reason if char.isspace() else LAYER_OFF if boxes_touch(box, area) else OUTSIDE
+                if this != reason:
+                    _flush(run, reason, whole, found)
+                    run, reason = [], this
+                run.append(char)
+            _flush(run, reason, whole, found)
     return found
+
+
+def _letters(text: str) -> int:
+    return sum(not ch.isspace() for ch in text)
 
 
 def _flush(run: list[str], reason: HiddenReason | None, line: str, found: list[HiddenRun]) -> None:

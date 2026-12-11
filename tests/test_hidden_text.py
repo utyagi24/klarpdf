@@ -1,4 +1,5 @@
-"""Text a page holds and does not show, and why (M200, #526): ``klarpdf/model/hidden_text.py``.
+"""Text a page holds and does not show, and why (M200, #526; M207, #564):
+``klarpdf/model/hidden_text.py``.
 
 The core half. The bridge's tools are checked in ``test_mcp_queries.py`` and
 ``test_mcp_redaction.py``, and the app's find in ``test_search_hidden.py``.
@@ -9,8 +10,10 @@ from __future__ import annotations
 import pymupdf as fitz
 import pytest
 
+from klarpdf.model import page_text
 from klarpdf.model.hidden_text import (
     CLIPPED,
+    LAYER_OFF,
     NO_INK,
     OUTSIDE,
     Hidden,
@@ -21,8 +24,16 @@ from klarpdf.model.hidden_text import (
     search_terms,
     shown_area,
 )
-from klarpdf.model.page_text import PageText
-from tests.conftest import clipped_doc, covered_doc, cropped_doc, grounded_doc, record_drawings
+from klarpdf.model.page_text import PageText, read_layers_off, read_page, read_shown_layers
+from tests.conftest import (
+    clipped_doc,
+    covered_doc,
+    cropped_doc,
+    grounded_doc,
+    layered_doc,
+    record_drawings,
+    touching_layers_doc,
+)
 
 
 def _reopened(doc: fitz.Document) -> fitz.Document:
@@ -31,9 +42,13 @@ def _reopened(doc: fitz.Document) -> fitz.Document:
 
 
 def _hidden(page: fitz.Page, terms: list[str], frame=None) -> dict[str, list]:
+    """Each term's matches, grouped into occurrences as ``search`` groups them, and why each is
+    hidden."""
     matches = PageMatches(page, terms)
-    text = PageText(page, hidden=True)
-    return {term: [matches.hidden((box,), text, frame) for box in boxes] for term, boxes in matches.found}
+    found: dict[str, list] = {term: [] for term in terms}
+    for boxes, term, text in matches.occurrences():
+        found[term].append(matches.hidden(boxes, text, frame))
+    return found
 
 
 def _reasons(page: fitz.Page, terms: list[str], frame=None) -> dict[str, list]:
@@ -127,12 +142,163 @@ def test_a_page_that_hides_nothing_has_no_hidden_lines():
     assert hidden_lines(page, page.get_text()) == []
 
 
+# ---- text in a layer that is switched off (M207, #564) ------------------------------------------
+
+
+def test_pymupdfs_readings_leave_out_text_in_a_layer_that_is_off():
+    """The library fact M207 stands on. The ordinary reading leaves "Offword" out, and so does the
+    reading with the clip off, which was M200's full reading. If a PyMuPDF update reads it, this
+    says so first."""
+    page = layered_doc()[0]
+    assert "Offword" not in page.get_text()
+    assert "Offword" not in page.get_text(textpage=read_shown_layers(page, fitz.TEXTFLAGS_TEXT))
+    assert all_text(page).split() == [
+        "Shown", "words", "Offword", "Onword", "Covered", "Partlyhidden", "Offbeyond"]
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+def test_a_match_in_a_layer_that_is_off_says_so(rotation):
+    """Text under a box in a layer that is off shows. Text in a layer that is off and outside the
+    part shown is called outside: turning the layer on would not show it. A word in a layer that
+    is off is matched on its own, not joined to the shown word it touches (TC-057 P1)."""
+    page = layered_doc(rotation)[0]
+    terms = ["Shown", "Offword", "Onword", "Covered", "Partly", "hidden", "Partlyhidden", "Offbeyond"]
+    assert _hidden(page, terms) == {
+        "Shown": [None],
+        "Offword": [Hidden(LAYER_OFF, partly=False)],
+        "Onword": [None],
+        "Covered": [None],
+        "Partly": [None],
+        "hidden": [Hidden(LAYER_OFF, partly=False)],
+        "Partlyhidden": [],
+        "Offbeyond": [Hidden(OUTSIDE, partly=False)],
+    }
+    assert page.rotation == rotation   # turned back after each reading
+
+
+def test_hidden_lines_say_which_text_is_in_a_layer_that_is_off():
+    page = layered_doc()[0]
+    assert hidden_lines(page, page.get_text()) == [
+        HiddenRun("Offword", LAYER_OFF, "Offword"),
+        HiddenRun("hidden", LAYER_OFF, "hidden"),
+        HiddenRun("Offbeyond", OUTSIDE, "Offbeyond"),
+    ]
+
+
+def test_the_text_in_a_layer_that_is_off_is_read_on_its_own():
+    """TC-057 P1: MuPDF joins text in a layer that is off into the lines of the text near it.
+    "Acct" and "Number" read as one word. So it is read apart: only its own words. Each run of
+    shown text taken out leaves one space, so "pre" and "up", either side of "paid", stay two
+    words."""
+    page = touching_layers_doc()[0]
+    joined = page.get_text(textpage=read_page(page, fitz.TEXTFLAGS_TEXT))
+    assert "AcctNumber" in joined and "prepaidup" in joined   # the shape the fixture claims
+    off = read_layers_off(page, fitz.TEXTFLAGS_TEXT)
+    assert off is not None
+    assert page.get_text(textpage=off).split() == [
+        "Number", "pre", "up", "Twice", "zzz", "intruding", "zzz", "Nom", "du", "titulaire", "DRAFT"]
+    assert read_layers_off(layered_doc()[0], fitz.TEXTFLAGS_TEXT) is not None
+    assert read_layers_off(cropped_doc()[0], fitz.TEXTFLAGS_TEXT) is None   # no layers
+
+
+def _search(page: fitz.Page, query: str, *, whole_words: bool = True) -> list[tuple[str, str]]:
+    """What ``search`` keeps on ``page``, as ``(reason, snippet)``: the bridge's own steps."""
+    matches = PageMatches(page, search_terms(query, whole_words))
+    found = []
+    for boxes, _term, text in matches.occurrences():
+        if whole_words and not all(text.is_whole_word(box) for box in boxes):
+            continue
+        hidden = matches.hidden(boxes, text)
+        found.append((f"{hidden.reason}, partly" if hidden and hidden.partly else
+                      hidden.reason if hidden else "shown", text.snippet_for(boxes)))
+    return found
+
+
+def test_text_in_a_layer_that_is_off_leaves_the_shown_text_beside_it_found():
+    """TC-057 P1. Read as one text with the text in a layer that is off, "Acct" was part of
+    "AcctNumber", the wrapped phrase had a line between its halves, and "DRAFT" made a word whose
+    box covered the "John Smith" lines below it. Whole-word and phrase searches found none of
+    them, and Find and Redact saved a file with the account number still on the page."""
+    page = touching_layers_doc()[0]
+    line = "John Smith, account 4417-9902-5531"
+    assert _search(page, "Acct") == [("shown", "Acct")]
+    assert _search(page, "paid") == [("shown", "paid")]
+    assert _search(page, "alpha beta") == [("shown", "agree to the alpha beta schedule")]
+    assert _search(page, "John Smith") == [("shown", line)] * 3
+    assert _search(page, "4417-9902-5531") == [("shown", line)] * 3
+    assert _search(page, "preup") == []
+
+
+def test_a_word_shown_and_in_a_layer_that_is_off_at_the_same_place_is_shown():
+    """Both copies are found, the shown one first, so a caller that keeps one match for each place
+    keeps the shown one. A redaction box over it removes both."""
+    page = touching_layers_doc()[0]
+    found = _search(page, "Twice")
+    assert found == [("shown", "Twice"), (LAYER_OFF, "Twice")]
+
+
+def test_a_word_in_a_layer_that_is_off_is_quoted_and_not_called_partly_shown():
+    """TC-057 P2. A word in a layer that is off, on top of shown text, was called partly shown and
+    quoted with the shown line under it. None of it shows."""
+    page = touching_layers_doc()[0]
+    assert _search(page, "titulaire") == [(LAYER_OFF, "Nom du titulaire")]
+    assert _search(page, "Account holder name") == [("shown", "Account holder name")]
+    assert _search(page, "DRAFT") == [(LAYER_OFF, "DRAFT")]
+    assert _search(page, "zzz intruding zzz") == [(LAYER_OFF, "zzz intruding zzz")]
+    assert _search(page, "Number") == [(LAYER_OFF, "Number")]
+    assert _search(page, "pre") == [(LAYER_OFF, "pre up")]   # "paid" between them shows
+
+
+def _letters_and_boxes(page: fitz.Page, textpage: fitz.TextPage) -> list[tuple]:
+    raw = page.get_text("rawdict", textpage=textpage)
+    return [(line["dir"], span["font"], span["color"], ch["c"], ch["bbox"], ch["origin"])
+            for block in raw["blocks"] if block["type"] == 0 for line in block["lines"]
+            for span in line["spans"] for ch in span["chars"]]
+
+
+def _with_marks(rotation: int) -> fitz.Document:
+    """:func:`cropped_doc` with a text box and a form field on it: their text is read too."""
+    doc = cropped_doc(rotation=rotation)
+    page = doc[0]
+    page.add_freetext_annot(fitz.Rect(150, 300, 300, 330), "Boxed words", fontsize=11)
+    field = fitz.Widget()
+    field.field_name, field.field_type = "name", fitz.PDF_WIDGET_TYPE_TEXT
+    field.rect, field.field_value = fitz.Rect(150, 350, 300, 370), "Field words"
+    page.add_widget(field)
+    return _reopened(doc)
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+@pytest.mark.parametrize("make", [cropped_doc, covered_doc, _with_marks])
+def test_the_full_reading_is_unchanged_where_no_layer_is_off(make, rotation):
+    """M207 reads a page's content with every layer on, by its own steps. Where no layer is off, it
+    reads every letter at the same place as the reading it replaced, at every rotation, with the
+    text of a text box and a form field."""
+    page = make(rotation=rotation)[0]
+    before = _letters_and_boxes(page, read_shown_layers(page, fitz.TEXTFLAGS_TEXT))
+    assert before
+    assert _letters_and_boxes(page, read_page(page, fitz.TEXTFLAGS_TEXT)) == before
+    assert page.rotation == rotation
+
+
+def test_a_file_with_no_layers_is_not_read_again_for_them(monkeypatch):
+    """Reading the text in a layer that is off costs one more reading, only in a file with layers."""
+    def refuse(*_args):
+        raise AssertionError("read for layers in a file that has none")
+
+    monkeypatch.setattr(page_text, "_read_every_layer", refuse)
+    page = clipped_doc()[0]
+    assert _reasons(page, ["Cash"]) == {"Cash": [CLIPPED]}
+    assert hidden_lines(page, page.get_text()) == [HiddenRun("Ca", CLIPPED, "Cash equivalents")]
+
+
 def test_the_ordinary_page_text_reads_only_what_the_page_shows():
     """A mark's text and a link's text are what the reader sees. Only search and redaction pass
-    ``hidden``."""
+    another ``reading``."""
     page = clipped_doc()[0]
     assert PageText(page).text_under((0, 0, 300, 200)) == "sh equivalents"
-    assert PageText(page, hidden=True).text_under((0, 0, 300, 200)) == "Cash equivalents"
+    assert PageText(page, reading="layers_on").text_under((0, 0, 300, 200)) == "Cash equivalents"
+    assert PageText(page, reading="all").text_under((0, 0, 300, 200)) == "Cash equivalents"
 
 
 def test_a_match_partly_shown_says_so():
@@ -172,10 +338,7 @@ _COVERED = ["Shown", "Whitecovered", "Greycovered", "Imagecovered", "Halfwhite",
 
 def _occurrences(page: fitz.Page, terms: list[str]) -> dict[str, list]:
     """Each term's matches, grouped into occurrences as ``search`` groups them."""
-    matches = PageMatches(page, terms)
-    text = PageText(page, hidden=True)
-    return {term: [matches.hidden(group, text) for group in text.group_matches(boxes, term)]
-            for term, boxes in matches.found}
+    return _hidden(page, terms)
 
 
 @pytest.mark.parametrize("rotation", [0, 90, 180, 270])
@@ -249,7 +412,7 @@ def test_small_print_is_drawn_large_enough_to_see_its_ink():
     doc = fitz.open()
     doc.new_page().insert_text((72.125, 100), "e", fontsize=5)
     page = _reopened(doc)[0]
-    text = PageText(page, hidden=True)
+    text = PageText(page, reading="layers_on")
     (char,) = text.chars_under((0, 0, 600, 800))
     assert text._letters_shown([(*text.ink_of(char), char[4])]) == [True]
 
@@ -258,7 +421,7 @@ def test_a_letter_with_no_width_is_neither_shown_nor_hidden():
     """A box with no width holds no pixels. On a page of the test corpus, an "f" like that made a
     match that showed nothing look partly shown."""
     page = covered_doc()[0]
-    text = PageText(page, hidden=True)
+    text = PageText(page, reading="layers_on")
     letters = [char for char in text.chars_under(page.search_for("Whitecovered")[0])]
     x0, y0, _x1, y1, _c = letters[0]
     assert text._letters_shown([*letters, (x0, y0, x0, y1, "f")]) == [False] * len(letters) + [None]
@@ -293,7 +456,7 @@ def test_a_letter_flat_at_the_pages_own_size_is_drawn_at_288_dpi(monkeypatch):
     doc = fitz.open()
     doc.new_page().insert_text((72.125, 100), "e", fontsize=5)
     page = _reopened(doc)[0]
-    text = PageText(page, hidden=True)
+    text = PageText(page, reading="layers_on")
     (char,) = text.chars_under((0, 0, 600, 800))
     letter = (*text.ink_of(char), char[4])
     zooms = record_drawings(monkeypatch)

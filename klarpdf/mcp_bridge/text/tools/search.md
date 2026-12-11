@@ -24,9 +24,9 @@ account number, a reference, an ID — `whole_words: false` is usually right and
 over-match.
 
 Each hit carries `invisible`. When true, the text is in the file but the reader cannot see
-it, and it will not appear in `render_page`. `invisible_reason` says why: the text is
-outside the part of the page a viewer shows, cut off on the page, or drawn so nothing shows
-(white on white, transparent, covered). Tell the user, with the reason: it is where
+it, and it will not appear in `render_page`. `invisible_reason` says why: outside the part of
+the page a viewer shows, cut off, in a layer that is off, or drawn so nothing shows (white on
+white, transparent, covered). Tell the user, with the reason: it is where
 sensitive values hide, and other programs still read it.
 
 `boxes` is normally one rectangle. A phrase that wraps a line break occupies one on
@@ -58,8 +58,9 @@ of the phrase legible. Handing hits to `redact_regions` is covered in
     user.
   - `invisible_reason` (string or null): why the reader cannot see it, or `null` when they can.
     `outside_visible_area`: the text lies outside the part of the page a viewer shows.
-    `clipped`: the page cuts it off. `no_visible_ink`: nothing shows where it is drawn: white on
-    white, dark on dark, transparent, or covered. See *Text the reader cannot see* below.
+    `clipped`: the page cuts it off. `layer_off`: it is in a layer that is switched off.
+    `no_visible_ink`: nothing shows where it is drawn: white on white, dark on dark, transparent,
+    or covered. See *Text the reader cannot see* below.
   - `partly_shown` (boolean): `true` when part of the match shows and the rest does not. The match
     crosses the edge of the part of the page a viewer shows, the page cuts part of it off, or part
     of it is drawn with no visible ink. Only with `invisible: true`.
@@ -91,13 +92,19 @@ another PDF library. So `search` finds it, and says why it cannot be seen:
 - `clipped`: the page draws the text inside a region that cuts it off. A table cell narrower than
   its words is the usual case: the page shows `sh equivalents` and the file holds
   `Cash equivalents`. A search for `Cash` there has `partly_shown: true`, because `sh` shows.
+- `layer_off`: a PDF can put part of a page in a layer that a viewer can show or hide, and the file
+  can have the layer switched off. Text in it is still in the file, and pypdf reads it. Text in
+  such a layer that also lies outside the visible area is `outside_visible_area`. Such text is
+  matched on its own, never joined to the shown text beside it or under it, so it is never
+  `partly_shown`. Where the same text also shows in the same place, only the shown match is
+  listed: its box covers both.
 - `no_visible_ink`: the text is drawn, but nothing shows where it is: white on white, transparent,
   under a box or picture drawn over it, or dark on a dark ground. Each letter is judged by what the
   page draws where it is, so a match part black and part white, or half under a box, has
   `partly_shown: true`. It cannot see text under a cover of more than one colour, such as a
   photograph: the cover shows where the text is.
 
-`extract_text` keeps the first two apart from a page's `text`, in `hidden_text`.
+`extract_text` keeps the first three apart from a page's `text`, in `hidden_text`.
 
 Redacting such text draws a black box where it was, as every redaction does. For text that is cut
 off or drawn with no visible ink, that box shows on the page where nothing showed before. For text

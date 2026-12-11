@@ -636,6 +636,87 @@ def grounded_doc(width: float = 612, height: float = 792) -> fitz.Document:
     return fitz.open("pdf", doc.tobytes())
 
 
+def layered_doc(rotation: int = 0) -> fitz.Document:
+    """A page with text in two layers, one switched off (M207, #564). The shape of page 2 of the
+    owner's TC-055 file ``layers_annots.pdf``, and more. The page shows all but its top 92 points
+    (``/CropBox``).
+
+    * "Shown words": black, in no layer. It shows.
+    * "Offword": black, in the layer that is off. It does not show.
+    * "Onword": black, in the layer that is on. It shows.
+    * "Covered": black, in no layer, under a white box in the layer that is off. It shows.
+    * "Partlyhidden": "Partly" in no layer, then "hidden" in the layer that is off. "Partly" shows.
+    * "Offbeyond": in the layer that is off, and outside the part of the page shown.
+    """
+    doc = fitz.open()
+    off = doc.add_ocg("Off", on=False)
+    on = doc.add_ocg("On", on=True)
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((72, 100), "Shown words", fontsize=12)
+    page.insert_text((72, 150), "Offword", fontsize=12, oc=off)
+    page.insert_text((72, 200), "Onword", fontsize=12, oc=on)
+    page.insert_text((72, 250), "Covered", fontsize=12)
+    page.draw_rect(fitz.Rect(70, 235, 200, 255), color=(1, 1, 1), fill=(1, 1, 1), oc=off)
+    page.insert_text((72, 300), "Partly", fontsize=12)
+    page.insert_text((72 + fitz.get_text_length("Partly", "helv", 12), 300), "hidden", fontsize=12, oc=off)
+    page.insert_text((72, 40), "Offbeyond", fontsize=12, oc=off)
+    doc.xref_set_key(page.xref, "CropBox", "[0 0 612 700]")
+    doc.xref_set_key(page.xref, "Rotate", str(rotation))
+    return fitz.open("pdf", doc.tobytes())
+
+
+def write_layered_pdf(path: str) -> str:
+    """:func:`layered_doc`, saved to ``path``."""
+    doc = layered_doc()
+    doc.save(path)
+    doc.close()
+    return path
+
+
+def touching_layers_doc() -> fitz.Document:
+    """Shown text with text in a layer that is off beside it, between its lines, on top of it and
+    across it: the shapes of TC-057 P1 and P2. Only the words in no layer show.
+
+    * "Acct" then "Number" in the layer that is off, touching. "paid" with "pre" and "up" in the
+      layer that is off touching it on either side.
+    * "Twice" in no layer, and again in the layer that is off at the same place.
+    * "agree to the alpha" and "beta schedule", a phrase that wraps, with "zzz intruding zzz" in
+      the layer that is off between the two lines.
+    * "Account holder name", with "Nom du titulaire" in the layer that is off at the same place.
+    * Three lines "John Smith, account 4417-9902-5531", then "DRAFT" in the layer that is off, large
+      and turned, across them.
+    """
+    doc = fitz.open()
+    off = doc.add_ocg("Off", on=False)
+    page = doc.new_page(width=612, height=792)
+    width = fitz.get_text_length
+    page.insert_text((72, 100), "Acct", fontsize=12)
+    page.insert_text((72 + width("Acct", "helv", 12), 100), "Number", fontsize=12, oc=off)
+    page.insert_text((72, 130), "pre", fontsize=12, oc=off)
+    page.insert_text((72 + width("pre", "helv", 12), 130), "paid", fontsize=12)
+    page.insert_text((72 + width("prepaid", "helv", 12), 130), "up", fontsize=12, oc=off)
+    page.insert_text((72, 160), "Twice", fontsize=12)
+    page.insert_text((72, 160), "Twice", fontsize=12, oc=off)
+    page.insert_text((72, 200), "agree to the alpha", fontsize=12)
+    page.insert_text((72, 207), "zzz intruding zzz", fontsize=12, oc=off)
+    page.insert_text((72, 214), "beta schedule", fontsize=12)
+    page.insert_text((72, 280), "Account holder name", fontsize=12)
+    page.insert_text((72, 280), "Nom du titulaire", fontsize=12, oc=off)
+    for y in (400, 430, 460):
+        page.insert_text((72, y), "John Smith, account 4417-9902-5531", fontsize=12)
+    page.insert_text((120, 480), "DRAFT", fontsize=60, oc=off,
+                     morph=(fitz.Point(120, 480), fitz.Matrix(-30)))
+    return fitz.open("pdf", doc.tobytes())
+
+
+def write_touching_layers_pdf(path: str) -> str:
+    """:func:`touching_layers_doc`, saved to ``path``."""
+    doc = touching_layers_doc()
+    doc.save(path)
+    doc.close()
+    return path
+
+
 def record_drawings(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     """The zoom of each picture drawn from a kept display list from now on: 1 for the page at its
     own size, 4 for the check's 288 dpi (M205.2)."""

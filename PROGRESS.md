@@ -97,6 +97,10 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-10 · M207 · Search finds text in a layer that is switched off · Done
+
+Done: [M207](docs/milestones/M207.md).
+
 ### 2026-12-10 · M206 · Search starts where you are reading · Not started
 
 The find bar's search starts at the page in view and reads outward. The first match at or below the
@@ -759,6 +763,69 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **What to do about TC-058's findings before PR #570 merges** (the owner's retest TC-058,
+  2026-12-10; [M207](docs/milestones/M207.md)). The retest found both TC-057 problems fixed and saw
+  no reason to hold the merge. Three smaller findings remain:
+  - **R3: hidden matches come after the shown ones on each page.** With five "alpha"s down a page,
+    the 2nd and 4th in a layer that is off, the order is 1, 3, 5, 2, 4. In the app with Hidden text
+    ticked, Next walks down the page and then jumps back up. It came from keeping the shown match
+    when the same word is in the same place in both. Each hidden match can instead go in at its
+    place on the page, with the shown ones' order kept.
+  - **R2: `redact_text` refuses a phrase split across a layer.** A shown "John" followed by
+    "Smith" in a layer that is off: search does not find it, because it matches each text on its
+    own, but the check after the redaction reads all the text as one and finds it. So
+    `redact_text` for "John Smith" refuses, also for a fully shown "John Smith" elsewhere on the
+    page. Refusing is safe, but the message does not say that half of it is in a layer that is off.
+  - **The open questions:** fix R3 and R2's message in PR #570 before it merges? Then merge
+    PR #570? Should search also find a phrase that crosses from shown text into a layer that is
+    off, as the check after a redaction does?
+  - **To measure when this is next worked on:** TC-058 timed a file with no layers 5% slower than
+    `main` (Broadcom 10-K, 1.62 s against 1.71 s), and M207's own timing showed 3% on another. By
+    design it should be the same. A guess, not checked: the check whether the file has layers runs
+    on every page.
+- **Two layers that are off disturb each other, as white text disturbs shown text** (TC-058 R1,
+  2026-12-10). Text in two layers that are off at the same place (French and German, or a
+  watermark over a letter) is read as one text, so whole-word and phrase searches miss some of it.
+  In the app, Find and Redact found 1 of 2 copies and saved the other. `main` finds none of it.
+  This is the third report of one kind of fault, after TC-057 P1 and
+  [#571](https://github.com/utyagi24/klarpdf/issues/571). **Open question:** add R1 to #571 as one
+  problem, and question the whole-word check there instead of splitting the text further?
+- **Only the bridge checks a redacted file; the app does not** (2026-12-11, from TC-057, TC-058
+  and [#573](https://github.com/utyagi24/klarpdf/issues/573)). Finding the matches, the redaction
+  mark and the removal at save are shared core code. The checks after writing are only in the
+  bridge (`klarpdf/mcp_bridge/redaction.py`, since M41). `redact_text` reads the new file back with
+  MuPDF and with Poppler's `pdftotext`, counts each word under the boxes, and searches the new file
+  for the query again. If anything does not add up, it deletes the file and refuses. It also warns
+  about hidden matches, words cut in half and other spellings of the value. The app's Find and
+  Redact saves and stops. M21's plan asked for the same check; for the app it was built as tests,
+  which check test files, not the reader's file when it is saved. No recorded decision for the
+  split was found. In the black-box tests the app saved a file with a value still in it three
+  times: TC-057 (the first version of PR #570), [#571](https://github.com/utyagi24/klarpdf/issues/571)
+  (on `main`) and TC-058's `n11`. Two things to weigh: nothing in the app's installer includes
+  `pdftotext`, so the app could only read back with MuPDF unless Poppler is bundled; and the check
+  refuses on text `pdftotext` cannot read, such as a word drawn at an angle (#573), so the app would
+  refuse there too. **Open questions:** move the checks into `klarpdf/model/` and run them when the
+  app saves? When a check fails, does the app refuse to save and show what is still in the file, or
+  save and warn? Bundle Poppler with the app? Which of the bridge's warnings should the app show?
+- **Find and Redact says "Not all of them show on the page: 1 not shown." for one match**
+  (noticed while building M207, 2026-12-10). It says so also when none of the matches show. It is
+  older than M207. **Open question:** fix it in PR #570, or file it as its own issue?
+- **Search in a file with layers takes longer** ([M207](docs/milestones/M207.md), 2026-12-10). To
+  find text in a layer that is switched off, search reads each page of a file that has layers once
+  more, with every layer on. A search of the SpaceX prospectus takes 10.4 s instead of 9.1 s, and
+  of the TEAM annual report 1.44 s instead of 1.19 s. A file with no layers takes the same time as
+  before. Skipping the extra reading on a page that uses no layer would need to find every way a
+  page can name a layer, and a missed one would hide text from search again. **Open question:**
+  accept the cost, or look for a check that skips the reading without missing text?
+- **Some layer settings show or hide text against the PDF standard** (the owner's black-box test
+  TC-057, note 2, 2026-12-10). A file can show a part of a page only when its layers are on or off
+  in a given way. KlarPDF draws text that should be hidden when the rule is "all of these layers
+  on" and one is off, and when the rule is written as an expression: "not this layer" for a layer
+  that is on, or "this and that" with one of them off. It hides text that should show when the
+  rule is "any of these layers off" and one is off. This is how MuPDF draws it, in the app and the
+  bridge alike, and search follows what is drawn. TC-057's `s03_ocmd_policy.pdf` and
+  `s04_ocmd_ve.pdf` show each. Other viewers were not checked. **Open question:** check another
+  viewer, and report it to MuPDF?
 - **A typo unticks Hidden text** (the owner's retest TC-054, note 2, 2026-12-09). With the find
   bar's Hidden text box ticked, a query that finds no hidden match greys the box out and unticks
   it, by the owner's choice 6 in [M203](docs/milestones/M203.md). So a typo unticks it, and

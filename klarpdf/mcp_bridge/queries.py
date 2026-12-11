@@ -207,7 +207,7 @@ def require_on_page(vdoc: VirtualDocument, index0: int, box: Box, *, whole_page:
     bounds = whole if whole_page else shown
     x0, y0, x1, y1 = box
     off_page = x1 <= bounds.x0 or x0 >= bounds.x1 or y1 <= bounds.y0 or y0 >= bounds.y1
-    if off_page and whole_page and PageText(page, hidden=True).text_under(box).strip():
+    if off_page and whole_page and PageText(page, reading="all").text_under(box).strip():
         return
     if off_page:
         shows_part = shown != whole
@@ -719,9 +719,10 @@ def search(
     and after a redaction sees a clean result either way — which is how TC-003's bill kept its
     account number through a redaction that everything reported as successful.
 
-    ``invisible_reason`` says why (M200): ``outside_visible_area``, ``clipped`` or
-    ``no_visible_ink``. The first two are text PyMuPDF's ordinary reading leaves out and other
-    programs read, so ``search`` found neither before M200 (TC-045, #526). See
+    ``invisible_reason`` says why (M200): ``outside_visible_area``, ``clipped``, ``layer_off`` or
+    ``no_visible_ink``. The first three are text PyMuPDF's ordinary reading leaves out and other
+    programs read, so ``search`` found none of them before M200 (TC-045, #526) and M207 (TC-055,
+    #564). See
     :mod:`klarpdf.model.hidden_text`, and :meth:`~model.page_text.PageText.unseen` for what
     the third can and cannot see. ``partly_shown`` says that part of the match shows (TC-048 N1).
     """
@@ -735,13 +736,11 @@ def search(
             matches = PageMatches(page, terms)
             if not matches:
                 continue
-            text = PageText(page, hidden=True)
-            found = [(boxes, term) for term, term_boxes in matches.found
-                     for boxes in text.group_matches(term_boxes, term)]
+            found = matches.occurrences()
             if len(terms) > 1:  # one term already arrives in reading order
-                found.sort(key=lambda f: (round(f[0][0][1], 1), f[0][0][0]))
+                found.sort(key=lambda f: (round(f.boxes[0][1], 1), f.boxes[0][0]))
             seen: set[tuple[tuple[float, ...], ...]] = set()
-            for boxes, term in found:
+            for boxes, term, text in found:
                 key = tuple(tuple(round(v, 2) for v in box) for box in boxes)
                 if key in seen:
                     continue  # two terms landing on the same text is still one hit
@@ -785,9 +784,10 @@ def extract_text(path: str, pages: list[int] | None = None, password: str | None
     error; naming one page too many costs a call.
 
     ``hidden_text`` lists the text a page holds and does not show (M200, #526): outside the part a
-    viewer shows, or cut off on the page. ``text`` stays what the page shows, so an agent cannot
-    take hidden text for what the reader sees. Present only on a page that has some. See
-    :func:`klarpdf.model.hidden_text.hidden_lines` for what it costs.
+    viewer shows, cut off on the page, or in a layer that is switched off (M207, #564). ``text``
+    stays what the page shows, so an agent cannot take hidden text for what the reader sees.
+    Present only on a page that has some. See :func:`klarpdf.model.hidden_text.hidden_lines` for
+    what it costs.
     """
     # Imported here rather than at module scope: `tables` imports this module for `open_document`
     # and `resolve_pages`, so a top-level import would be circular.

@@ -42,6 +42,10 @@ KEEP: dict[tuple[str, str], str] = {
         "build_mcpb.py copies it into the bundle's manifest.json; the server never sends it (M179.3)",
     ("klarpdf/mcp_bridge/text_files.py", "desktop_long_description"):
         "build_mcpb.py copies it into the bundle's manifest.json; the server never sends it (M179.3)",
+    # ---- read by MuPDF, in C ---------------------------------------------------------------------
+    ("klarpdf/model/page_text.py", "last_char"):
+        "a field of MuPDF's own line of text, in C, that names the line's last character; _take_out "
+        "keeps it true when it takes characters off the end of a line (M207)",
     # ---- read-only accessors the tests observe state through ------------------------------------
     ("klarpdf/model/virtual_document.py", "metadata_is_removed"):
         "the tests read through it whether the metadata is set to be removed (an empty override)",

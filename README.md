@@ -69,7 +69,7 @@ Source / Donate… — which is handed to your own browser.
 - **An editable page counter** on the toolbar — `[ 10 ] of 320`; type a number to jump.
 - **View modes** — **Full Screen** (F11), **Slideshow**, and a **Two-Page** facing layout.
 - **Select & copy** the real text layer; **Night mode** inverts the page (file, print and export stay true-colour).
-- **Search** with highlighted hits, next/previous, **Match case** + **Whole words**, and **List All** — every match with its context line. Click a row, or move to it with the arrow keys and press Enter, to go to that match. Tick **Hidden text** to also find text the page does not show, and each such match says why: outside the page, cut off, or white on white. Unticked, the count says how many it left out. The window stays usable while a search runs: matches appear and the count grows as they are found. Close the bar and open it again, and its matches are still there, unless an edit could have changed them.
+- **Search** with highlighted hits, next/previous, **Match case** + **Whole words**, and **List All** — every match with its context line. Click a row, or move to it with the arrow keys and press Enter, to go to that match. Tick **Hidden text** to also find text the page does not show, and each such match says why: outside the page, cut off, in a layer that is off, or white on white. Unticked, the count says how many it left out. The window stays usable while a search runs: matches appear and the count grows as they are found. Close the bar and open it again, and its matches are still there, unless an edit could have changed them.
 - **Pages sidebar** with live thumbnails — a 320-page file opens in ~150 ms.
 - **Outline** and **Annotations** tabs appear only when the document has them — a live bookmark tree and a list of every mark, both click-to-jump. In the list of marks, Enter goes to the highlighted one. Plus **Go to Page** (Ctrl+G).
 - **Clickable links** — jump internal links, landing on the exact spot the link points at rather than the top of the page (bookmarks too); click a web link to open it in your browser (hover to see where it goes), or copy its address instead. **Right-click menus** everywhere fit whatever is under the cursor.
@@ -260,7 +260,7 @@ as `queries: [...]`, each verified separately: chaining a call per value would l
 intermediate file per step, each a partly-redacted copy still holding the values not yet reached. The reply says which engines verified the
 removal, names anything that still matches the query literally, and tells you when a match was
 **invisible** on the page, and why: white on white or covered by a box, outside the part of the page
-a viewer shows, or cut off. Such text is live to copy-paste and absent from every render, so it is where a
+a viewer shows, cut off, or in a layer that is switched off. Such text is live to copy-paste and absent from every render, so it is where a
 machine-generated document hides identifiers. Preview before you delete: with
 `whole_words` off, "Smith" also matches inside "Smithsonian".
 

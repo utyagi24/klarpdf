@@ -149,9 +149,10 @@ per-query shape, the text-layer limit — is `klarpdf://docs/redact_text`.
     - `pages` (array of integers): as above.
     - `count` (integer): as above.
 - `invisible_matches` (integer, sometimes): counts removals that a reader could not see, or not all
-  of: outside the part a viewer shows, cut off on the page, or drawn so nothing shows. `warnings`
-  says which, and which were partly shown. They are gone, but their presence means this document
-  hides data where a reader cannot see it. Only when there were some.
+  of: outside the part a viewer shows, cut off on the page, in a layer that is switched off, or
+  drawn so nothing shows. `warnings` says which, and which were partly shown. They are gone, but
+  their presence means this document hides data where a reader cannot see it. Only when there were
+  some.
 - `images_recoded` (array of objects, sometimes): each image under a box that had to be stored
   again, losslessly. It can make the file larger. Only when it happened. See *When the output is
   larger than the input* below. Each one has:
@@ -225,9 +226,9 @@ untouched copy in its original encoding.
 ## Text the reader cannot see
 
 `redact_text` finds and removes text the page does not show, as `search` finds it: outside the part
-of the page a viewer shows, cut off on the page, or drawn with no visible ink. Each box is black, as
-for any redaction. For text that is cut off or has no visible ink, the box shows on the page where
-nothing showed before. For text outside the part a viewer shows, it falls outside what a viewer
+of the page a viewer shows, cut off on the page, in a layer that is switched off, or drawn with no
+visible ink. Each box is black, as for any redaction. For text that is cut off, in a layer that is
+switched off, or has no visible ink, the box shows on the page where nothing showed before. For text outside the part a viewer shows, it falls outside what a viewer
 shows. `warnings` says how many occurrences could not be seen, why, and which were partly shown.
 
 ## What the guarantee excludes
