@@ -6,6 +6,12 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **TC-055 note 3: text in a layer that is switched off is not found by search** — became
+  [#564](https://github.com/utyagi24/klarpdf/issues/564) (owner, 2026-12-10). pypdf reads such
+  text, so a redaction leaves it in the file.
+- **TC-055 note 2: a page with `/UserUnit 10` takes 14 s and 2.4 GB to search** — not recorded as
+  an issue (owner, 2026-12-10): such pages are too rare to matter. Measured on `main` (61f81ce): a
+  page 144,000 points square, 14.0 s and 2,414 MB for two matches. Older than M205.
 - **A search is still one uninterruptible pass over every page** — became M205.3 (owner,
   2026-12-09), when #558 found Find and Redact slow and freezing the window. The search will read
   one page at a time on the window's own thread, as this follow-up proposed. Its rejection of a cap
