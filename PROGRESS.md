@@ -99,15 +99,17 @@ everything not yet done:
 
 ### 2026-12-09 · M205 · Search is fast again, and does not freeze the window · In progress
 
-Three parts, one PR each, built in order. M205.1, done: Find and Redact searches when you press
-Enter or click Search, not as you type. *App.* M205.2, done: the check for covered text draws fewer
-pictures and gives the same answers. A one-letter search on the Cisco report takes 3.2 s in the app,
-against 7.4 s before and 2.1 s in v0.21.0. *Core, so the app and the bridge.* M205.3: a search
-reads one page at a time, so the window stays usable and matches appear as they are found. *App.*
+Four parts, one PR each. M205.1, done: Find and Redact searches when you press Enter or click
+Search, not as you type. *App.* M205.2, done: the check for covered text draws fewer pictures and
+gives the same answers. A one-letter search on the Cisco report takes 3.2 s in the app, against
+7.4 s before and 2.1 s in v0.21.0. *Core, so the app and the bridge.* M205.3, done: a search reads
+one page at a time, so the window stays usable and matches appear as they are found. *App.*
+M205.4: closing and reopening the find bar keeps its matches, unless an edit could change them.
+*App.*
 
 For [#558](https://github.com/utyagi24/klarpdf/issues/558): on `main`, a one-letter search in Find
 and Redact took 7.6 s, against 2.1 s in v0.21.0. The owner chose one milestone with three parts on
-2026-12-09. M205.3 is the open follow-up about a search being one pass over every page. Design:
+2026-12-09, and added M205.4 on 2026-12-10. Design:
 [`docs/milestones/M205.md`](docs/milestones/M205.md).
 
 ### 2026-12-09 · M204 · Enter goes to the highlighted match or mark · Done

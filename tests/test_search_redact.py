@@ -306,6 +306,21 @@ def test_select_none_and_all(dialog):
     assert len(dialog.checked_hits()) == 5
 
 
+def test_mark_for_redaction_needs_a_ticked_row(dialog):
+    """TC-056 P1, the owner's choice (2026-12-10): Mark for Redaction is greyed out while no row
+    is ticked."""
+    _search(dialog, TARGET)
+    assert dialog.redact_button.isEnabled()
+    dialog.select_none_button.click()
+    assert not dialog.redact_button.isEnabled()
+    dialog.results.item(2).setCheckState(Qt.CheckState.Checked)
+    assert dialog.redact_button.isEnabled()
+    dialog.results.item(2).setCheckState(Qt.CheckState.Unchecked)
+    assert not dialog.redact_button.isEnabled()
+    dialog.select_all_button.click()
+    assert dialog.redact_button.isEnabled()
+
+
 def test_hits_are_highlighted_on_the_page_while_reviewing(dialog, win):
     """The dialog drives the *real* search controller, so a doubtful hit can be inspected on the
     page before it is redacted — the reason review happens on M47's panel."""
