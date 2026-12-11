@@ -374,5 +374,6 @@ def test_a_closed_bar_does_not_search_after_an_edit(opener, multipage_pdf, monke
     monkeypatch.setattr(win, "_confirm_revert", lambda: True)
     win.revert()
     assert searches == []
-    assert win.view.search.position() == (-1, 0)
     assert win.view.search._items == []
+    win.find_bar.show_bar()        # the file was read again, so it searches when it opens (M205.4)
+    assert searches == ["alpha"]
