@@ -6,6 +6,11 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **Search lists every match twice on a file that carries its text twice** — not filed as an
+  issue (owner, 2026-12-11). On `SpaceX-EUProspectus.pdf` an invisible copy of the text (render
+  mode 3, `docs/why-the-rules.md` §Text twice) lies about a point from the real text. Search
+  reports both, and both as shown, because the real copy is drawn where the invisible one is. The
+  same on `main`; not caused by layers.
 - **TC-058: #572 is wider than its title** — done (owner, 2026-12-11). The problem is that
   redacting text nobody can see also removes the shown text under its box, whatever the angle:
   redacting "titulaire" in a layer that is off removed "holder". #572 is now titled "Redacting text
