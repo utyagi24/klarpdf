@@ -790,6 +790,23 @@ raising a question again.
   This is the third report of one kind of fault, after TC-057 P1 and
   [#571](https://github.com/utyagi24/klarpdf/issues/571). **Open question:** add R1 to #571 as one
   problem, and question the whole-word check there instead of splitting the text further?
+- **Only the bridge checks a redacted file; the app does not** (2026-12-11, from TC-057, TC-058
+  and [#573](https://github.com/utyagi24/klarpdf/issues/573)). Finding the matches, the redaction
+  mark and the removal at save are shared core code. The checks after writing are only in the
+  bridge (`klarpdf/mcp_bridge/redaction.py`, since M41). `redact_text` reads the new file back with
+  MuPDF and with Poppler's `pdftotext`, counts each word under the boxes, and searches the new file
+  for the query again. If anything does not add up, it deletes the file and refuses. It also warns
+  about hidden matches, words cut in half and other spellings of the value. The app's Find and
+  Redact saves and stops. M21's plan asked for the same check; for the app it was built as tests,
+  which check test files, not the reader's file when it is saved. No recorded decision for the
+  split was found. In the black-box tests the app saved a file with a value still in it three
+  times: TC-057 (the first version of PR #570), [#571](https://github.com/utyagi24/klarpdf/issues/571)
+  (on `main`) and TC-058's `n11`. Two things to weigh: nothing in the app's installer includes
+  `pdftotext`, so the app could only read back with MuPDF unless Poppler is bundled; and the check
+  refuses on text `pdftotext` cannot read, such as a word drawn at an angle (#573), so the app would
+  refuse there too. **Open questions:** move the checks into `klarpdf/model/` and run them when the
+  app saves? When a check fails, does the app refuse to save and show what is still in the file, or
+  save and warn? Bundle Poppler with the app? Which of the bridge's warnings should the app show?
 - **Find and Redact says "Not all of them show on the page: 1 not shown." for one match**
   (noticed while building M207, 2026-12-10). It says so also when none of the matches show. It is
   older than M207. **Open question:** fix it in PR #570, or file it as its own issue?
