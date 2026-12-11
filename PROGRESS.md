@@ -97,6 +97,15 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-10 · M206 · Search starts where you are reading · Not started
+
+The find bar's search starts at the page in view and reads outward. The first match at or below the
+top of the view becomes current, and Next and Previous move from it while the count's number grows
+around it. Find and Redact still reads from page 1. *App only.*
+
+From the owner's request after M205, with the owner's three choices of 2026-12-10. Build it after
+M205 is merged. Design: [`docs/milestones/M206.md`](docs/milestones/M206.md).
+
 ### 2026-12-09 · M205 · Search is fast again, and does not freeze the window · Done
 
 Done: [M205](docs/milestones/M205.md), in four parts, M205.1 to M205.4.
