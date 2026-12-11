@@ -98,7 +98,7 @@ Source / Donate… — which is handed to your own browser.
 
 **Redact — for real**
 - **Destructive redaction** — drag over text or a region and it is permanently removed at save, cross-engine verified.
-- **Find and Redact** — search the whole document, review the hits, redact the ones you check in one undo step. Text the page does not show is found and removed too.
+- **Find and Redact** — search the whole document with Enter or the Search button, review the hits, redact the ones you check in one undo step. Text the page does not show is found and removed too.
 
 **Foreign annotations** — marks left by another PDF tool
 - **Delete**, **move** (appearance preserved exactly), or **adopt** one into an ordinary editable KlarPDF mark, in the colour you see. A warning first lists anything adopting would lose.

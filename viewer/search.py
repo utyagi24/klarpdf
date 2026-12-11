@@ -467,8 +467,8 @@ class SearchResultsPanel(QListWidget):
     def keyPressEvent(self, event: QKeyEvent) -> None:
         # Enter goes to the highlighted row's hit, as a click does (M204, #556). The arrow keys
         # only move the highlight, and the page stays: the owner's choice (2026-12-09). Accepting
-        # Enter here keeps it from reaching Find and Redact's Mark for Redaction button, which
-        # Enter anywhere else in that window still presses.
+        # Enter here keeps it from reaching Find and Redact's Search button, which Enter presses
+        # where no button has the focus (M205.1).
         item = self.currentItem()
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and item is not None:
             self._on_item_clicked(item)

@@ -2,9 +2,16 @@
 
 The flow is **mark-all → review → redact-checked**, and the review step is not optional decoration:
 a search for ``Smith`` also finds ``Smithsonian``, and redaction is destructive. So the dialog drives
-the *real* :class:`~viewer.search.SearchController` — the hits highlight on the page as you type —
-and reviews them in the **M47 results panel** with checkboxes, where a doubtful row can be clicked to
-jump to it before deciding.
+the *real* :class:`~viewer.search.SearchController` — the hits highlight on the page — and reviews
+them in the **M47 results panel** with checkboxes, where a doubtful row can be clicked to jump to it
+before deciding.
+
+**It searches when asked, not as you type** (M205.1, #558). Enter in the search box or on a tick
+box, or the Search button, runs the search. Enter on Mark for Redaction marks, and Tab reaches it.
+Both are the owner's choice (2026-12-09). Before, every letter typed searched the whole document,
+and the window froze until it was done: 7.6 s for the first letter on a 128-page annual report.
+Changing the text clears the matches, so the list always shows the matches for the text in the
+box, and Mark for Redaction cannot mark matches the reader has not seen.
 
 Nothing here is destructive. Checked hits become ordinary :class:`~model.page_edits.Redaction`
 descriptors, which stay editable and undoable until the existing confirmed Save applies them. That
@@ -77,6 +84,14 @@ class RedactMatchesDialog(QDialog):
 
         self.query = QLineEdit()
         self.query.setPlaceholderText("Text to redact")
+        self.search_button = QPushButton("Search", self)
+        self.search_button.setToolTip("Find every match of the text (Enter)")
+        self.search_button.setEnabled(False)
+        # Enter searches unless Mark for Redaction, Cancel or another button has the focus: a
+        # button with the focus takes Enter itself (M205.1). Set while the button belongs to the
+        # window, so the window keeps it as the button Enter goes back to.
+        self.search_button.setDefault(True)
+        self._shown = False   # the list holds the matches for the text in the box
         self.case_sensitive = QCheckBox("Match case")
         self.whole_word = QCheckBox("Whole words only")
         self.results = SearchResultsPanel(view, checkable=True)
@@ -101,7 +116,10 @@ class RedactMatchesDialog(QDialog):
         self.redact_button.setEnabled(False)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(self.query)
+        query_row = QHBoxLayout()
+        query_row.addWidget(self.query, 1)
+        query_row.addWidget(self.search_button)
+        layout.addLayout(query_row)
         toggles = QHBoxLayout()
         toggles.addWidget(self.case_sensitive)
         toggles.addWidget(self.whole_word)
@@ -117,13 +135,35 @@ class RedactMatchesDialog(QDialog):
         note.setWordWrap(True)
         layout.addWidget(note)
         layout.addWidget(self.buttons)
+        # Tab from the box goes to Search, beside it. The button is made before the other controls,
+        # so it came last (TC-056 note 1).
+        QWidget.setTabOrder(self.query, self.search_button)
+        QWidget.setTabOrder(self.search_button, self.case_sensitive)
 
-        self.query.textChanged.connect(self._run_search)
-        self.case_sensitive.toggled.connect(self._run_search)
-        self.whole_word.toggled.connect(self._run_search)
+        self.search_button.clicked.connect(self._run_search)
+        self.query.textChanged.connect(self._on_text_changed)
+        self.case_sensitive.toggled.connect(self._on_options_changed)
+        self.whole_word.toggled.connect(self._on_options_changed)
         self._warn_about_image_pages()
 
     # ---- searching ------------------------------------------------------------
+
+    def _on_text_changed(self, text: str) -> None:
+        """Typing does not search (M205.1). It clears the matches of the text before, so that Mark
+        for Redaction cannot mark them under the new text."""
+        self.search_button.setEnabled(bool(text.split()))   # spaces alone find nothing (#537)
+        if self._shown:
+            self._shown = False
+            search_of(self._view).clear()
+            self.results.refresh()
+            self.redact_button.setEnabled(False)
+        self.count_label.setText("Press Enter or click Search." if text.split() else "")
+
+    def _on_options_changed(self) -> None:
+        """A tick box changes which matches count, so the matches shown are found again. Before a
+        search, there are none to change."""
+        if self._shown:
+            self._run_search()
 
     def _run_search(self) -> None:
         text = self.query.text()
@@ -133,6 +173,7 @@ class RedactMatchesDialog(QDialog):
             whole_word=self.whole_word.isChecked(),
         )
         self.results.refresh()
+        self._shown = True
         self.redact_button.setEnabled(count > 0)
         if not text:
             self.count_label.setText("")

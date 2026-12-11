@@ -88,12 +88,18 @@ def _all_boxes(win) -> list[tuple]:
             for mark in _redactions(win, page) for box in mark.rects]
 
 
+def _search(dialog: RedactMatchesDialog, text: str) -> None:
+    """Type ``text`` and click Search: typing alone does not search (M205.1)."""
+    dialog.query.setText(text)
+    dialog.search_button.click()
+
+
 # ---- searching: the toggles -----------------------------------------------------
 
 
 def test_a_plain_search_finds_every_occurrence(dialog):
     """Case-insensitive, substring — MuPDF's default, and the widest possible net by design."""
-    dialog.query.setText(TARGET)
+    _search(dialog, TARGET)
     # page 0: Smith, Smithsonian, SMITH, Smith  ·  page 1: Smith
     assert dialog.results.count() == 5
 
@@ -104,7 +110,7 @@ def test_whole_words_only_excludes_the_decoy(dialog, win):
     Asserted on the hit *boxes*, not the row text: a snippet shows its neighbouring words, so every
     row on that line mentions "Smithsonian" whether or not it is the one that matched inside it.
     """
-    dialog.query.setText(TARGET)
+    _search(dialog, TARGET)
     # Keyed by (page, boxes): both pages carry a "Smith" at the same coordinates, so boxes alone
     # would collapse two distinct hits into one. A single-line hit carries one box.
     before = {(page, boxes) for page, boxes, _s in win.view.search.hits()}
@@ -119,20 +125,20 @@ def test_whole_words_only_excludes_the_decoy(dialog, win):
 
 
 def test_match_case_excludes_the_shouted_one(dialog):
-    dialog.query.setText(TARGET)
+    _search(dialog, TARGET)
     dialog.case_sensitive.setChecked(True)
     assert dialog.results.count() == 4          # SMITH drops out; Smithsonian's "Smith" stays
 
 
 def test_both_toggles_narrow_to_the_exact_word(dialog):
-    dialog.query.setText(TARGET)
+    _search(dialog, TARGET)
     dialog.case_sensitive.setChecked(True)
     dialog.whole_word.setChecked(True)
     assert dialog.results.count() == 3          # Smith x2 on p0, Smith x1 on p1
 
 
 def test_no_matches_reports_plainly(dialog):
-    dialog.query.setText("NOTHINGHERE")
+    _search(dialog, "NOTHINGHERE")
     assert dialog.results.count() == 0
     assert "No matches" in dialog.count_label.text()
     assert dialog.redact_button.isEnabled() is False
@@ -153,7 +159,7 @@ def test_enter_in_the_list_shows_the_match_and_keeps_the_window_open(dialog, win
     and nothing is marked. Before, it pressed Mark for Redaction. The arrow keys move only the
     highlight. Both are the owner's choice (2026-12-09)."""
     dialog.show()
-    dialog.query.setText(TARGET)
+    _search(dialog, TARGET)
     rows = dialog.results
     rows.setFocus()
     for _ in range(4):
@@ -166,18 +172,110 @@ def test_enter_in_the_list_shows_the_match_and_keeps_the_window_open(dialog, win
     assert dialog.result() != QDialog.DialogCode.Accepted
 
 
-@pytest.mark.parametrize("focus", ["query", "case_sensitive"])
-def test_enter_anywhere_else_still_marks_the_matches(dialog, focus):
-    """Only the list keeps Enter (#556). In the search box and on a tick box, Enter still presses
-    Mark for Redaction and closes the window: the owner's choice (2026-12-09). On the button
-    itself, the button takes Enter before the window sees it."""
+# ---- searching when asked, not while typing (M205.1, #558) ----------------------
+
+
+def _record_searches(win, monkeypatch) -> list[str]:
+    """Each query the window searches for, in order."""
+    queries: list[str] = []
+    real = win.view.search.search
+
+    def recording(query, **kw):
+        queries.append(query)
+        return real(query, **kw)
+
+    monkeypatch.setattr(win.view.search, "search", recording)
+    return queries
+
+
+def test_typing_does_not_search(dialog, win, monkeypatch):
+    """#558: every letter typed searched the whole document, and the window froze until it was
+    done. The owner chose a Search button instead (2026-12-09)."""
+    queries = _record_searches(win, monkeypatch)
+    dialog.show()
+    QTest.keyClicks(dialog.query, TARGET)
+    assert queries == []
+    assert dialog.results.count() == 0
+    assert dialog.redact_button.isEnabled() is False
+    assert dialog.count_label.text() == "Press Enter or click Search."
+
+
+@pytest.mark.parametrize("focus", ["query", "case_sensitive", "whole_word"])
+@pytest.mark.parametrize("key", [Qt.Key.Key_Return, Qt.Key.Key_Enter])
+def test_enter_in_the_search_box_or_on_a_tick_box_searches_and_marks_nothing(
+        dialog, win, monkeypatch, focus, key):
+    """Where no button has the focus, Enter means Search: the owner's choice (2026-12-09). From
+    M204 until M205.1, it pressed Mark for Redaction."""
+    queries = _record_searches(win, monkeypatch)
     dialog.show()
     dialog.query.setText(TARGET)
     widget = getattr(dialog, focus)
     widget.setFocus()
-    QTest.keyClick(widget, Qt.Key.Key_Return)
+    QTest.keyClick(widget, key)
+    assert queries == [TARGET]
+    assert dialog.results.count() == 5
+    assert dialog.isVisible()
+    assert dialog.result() != QDialog.DialogCode.Accepted
+
+
+def test_tab_reaches_mark_for_redaction_and_enter_there_marks(dialog):
+    """The owner's choice (2026-12-09): Enter on Mark for Redaction marks, and Tab reaches it."""
+    dialog.show()
+    _search(dialog, TARGET)
+    dialog.query.setFocus()
+    for _ in range(12):
+        if dialog.focusWidget() is dialog.redact_button:
+            break
+        QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Tab)
+    assert dialog.focusWidget() is dialog.redact_button
+    QTest.keyClick(dialog.redact_button, Qt.Key.Key_Return)
     assert not dialog.isVisible()
     assert dialog.result() == QDialog.DialogCode.Accepted
+
+
+def test_tab_from_the_search_box_goes_to_search_then_match_case(dialog):
+    """TC-056 note 1: the Search button sits beside the box, but Tab from the box went to Match
+    case, and Search came last, after Mark for Redaction."""
+    dialog.show()
+    dialog.query.setText(TARGET)
+    dialog.query.setFocus()
+    QTest.keyClick(dialog.query, Qt.Key.Key_Tab)
+    assert dialog.focusWidget() is dialog.search_button
+    QTest.keyClick(dialog.search_button, Qt.Key.Key_Tab)
+    assert dialog.focusWidget() is dialog.case_sensitive
+
+
+def test_changing_the_text_clears_the_matches(dialog, win):
+    """The list always shows the matches for the text in the box, so Mark for Redaction cannot
+    mark the matches of the text before."""
+    _search(dialog, TARGET)
+    assert dialog.results.count() == 5 and dialog.redact_button.isEnabled()
+    dialog.query.setText(DECOY)
+    assert dialog.results.count() == 0
+    assert win.view.search.position()[1] == 0          # no highlight left on the page
+    assert dialog.checked_hits() == []
+    assert dialog.redact_button.isEnabled() is False
+    assert dialog.count_label.text() == "Press Enter or click Search."
+
+
+def test_a_tick_box_searches_again_only_when_matches_are_shown(dialog, win, monkeypatch):
+    queries = _record_searches(win, monkeypatch)
+    dialog.query.setText(TARGET)
+    dialog.case_sensitive.setChecked(True)
+    assert queries == []                                # no matches shown: nothing to find again
+    dialog.search_button.click()
+    dialog.whole_word.setChecked(True)
+    assert queries == [TARGET, TARGET]
+    assert dialog.results.count() == 3                  # Smith x2 on p0, Smith x1 on p1
+
+
+@pytest.mark.parametrize("text", ["", "   "])
+def test_search_is_greyed_out_with_no_word_to_find(dialog, text):
+    """Spaces alone find nothing (#537)."""
+    dialog.query.setText("x")
+    dialog.query.setText(text)
+    assert dialog.search_button.isEnabled() is False
+    assert dialog.count_label.text() == ""
 
 
 # ---- reviewing: ticked by default, prunable -------------------------------------
@@ -186,14 +284,14 @@ def test_enter_anywhere_else_still_marks_the_matches(dialog, focus):
 def test_hits_arrive_ticked(dialog):
     """Opt-out, not opt-in: the user asked for all of them, then prunes. Opt-in would make the
     common case (redact every one) a click per hit."""
-    dialog.query.setText(TARGET)
+    _search(dialog, TARGET)
     assert len(dialog.checked_hits()) == dialog.results.count() == 5
 
 
 def test_unticking_a_row_excludes_it(dialog):
     from PySide6.QtCore import Qt
 
-    dialog.query.setText(TARGET)
+    _search(dialog, TARGET)
     decoy_row = next(r for r in range(dialog.results.count())
                      if DECOY in dialog.results.item(r).text())
     dialog.results.item(decoy_row).setCheckState(Qt.CheckState.Unchecked)
@@ -201,7 +299,7 @@ def test_unticking_a_row_excludes_it(dialog):
 
 
 def test_select_none_and_all(dialog):
-    dialog.query.setText(TARGET)
+    _search(dialog, TARGET)
     dialog.results.set_all_checked(False)
     assert dialog.checked_hits() == []
     dialog.results.set_all_checked(True)
@@ -211,7 +309,7 @@ def test_select_none_and_all(dialog):
 def test_hits_are_highlighted_on_the_page_while_reviewing(dialog, win):
     """The dialog drives the *real* search controller, so a doubtful hit can be inspected on the
     page before it is redacted — the reason review happens on M47's panel."""
-    dialog.query.setText(TARGET)
+    _search(dialog, TARGET)
     assert win.view.search.position()[1] == 5
 
 
@@ -232,7 +330,7 @@ def _mark(win, monkeypatch, query: str, whole_word: bool = False, drop_rows=()):
     from PySide6.QtWidgets import QDialog
 
     def fake_exec(self):
-        self.query.setText(query)
+        _search(self, query)
         self.whole_word.setChecked(whole_word)
         for row in drop_rows:
             self.results.item(row).setCheckState(Qt.CheckState.Unchecked)
@@ -270,7 +368,7 @@ def test_cancelling_marks_nothing(win, monkeypatch):
     from PySide6.QtWidgets import QDialog
 
     monkeypatch.setattr(RedactMatchesDialog, "exec",
-                        lambda self: (self.query.setText(TARGET), QDialog.DialogCode.Rejected)[1])
+                        lambda self: (_search(self, TARGET), QDialog.DialogCode.Rejected)[1])
     win._redact_matches()
     assert _all_boxes(win) == []
 
