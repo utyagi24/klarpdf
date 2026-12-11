@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QDialog, QGraphicsRectItem
 
 from app import PdfApp
 from klarpdf.model.edit_engine import PyMuPDFEngine
-from klarpdf.model.hidden_text import CLIPPED, OUTSIDE, Hidden, all_text
+from klarpdf.model.hidden_text import CLIPPED, LAYER_OFF, OUTSIDE, Hidden, all_text
 from klarpdf.model.page_edits import Redaction
 from main_window import MainWindow
 from store.settings import Settings
@@ -26,6 +26,7 @@ from tests.conftest import (
     record_drawings,
     write_hidden_text_pdf,
     write_layered_pdf,
+    write_touching_layers_pdf,
 )
 from ui.redact_matches_dialog import RedactMatchesDialog
 
@@ -311,18 +312,17 @@ def layered_win(app, tmp_path):
 
 def test_the_find_bar_finds_text_in_a_layer_that_is_off_and_says_why(layered_win, qapp):
     """#564: the find bar found nothing for a word in a layer that is switched off."""
-    _search(layered_win, qapp, "Offword Partlyhidden Covered")
+    _search(layered_win, qapp, "Offword Partly hidden Covered")
     layered_win.find_bar._list_btn.setChecked(True)
     qapp.processEvents()
     rows = [layered_win.search_results.item(i) for i in range(layered_win.search_results.count())]
     assert [row.text() for row in rows] == [
         "p. 1   Offword   [not shown: in a layer that is off]",
         "p. 1   Covered",   # its cover is in the layer that is off
-        "p. 1   Partlyhidden   [partly shown: in a layer that is off]",
+        "p. 1   Partly",   # "hidden" touches it, in the layer that is off: matched on its own
+        "p. 1   hidden   [not shown: in a layer that is off]",
     ]
     assert rows[0].toolTip().endswith("The file holds this text, but it is in a layer that is switched off.")
-    assert rows[2].toolTip().endswith(
-        "The file holds this text, but part of it is in a layer that is switched off.")
 
 
 def test_find_and_redact_removes_text_in_a_layer_that_is_off(layered_win, monkeypatch, tmp_path):
@@ -345,6 +345,53 @@ def test_find_and_redact_removes_text_in_a_layer_that_is_off(layered_win, monkey
         text = all_text(saved[0])
     assert "Offword" not in text
     assert "Onword" in text
+
+
+@pytest.fixture
+def touching_win(app, tmp_path):
+    """Shown text with text in a layer that is off beside it, on it and across it: see
+    `touching_layers_doc`."""
+    w = MainWindow(app, write_touching_layers_pdf(str(tmp_path / "touching.pdf")), app.settings)
+    yield w
+    w.undo_stack.setClean()
+    w.close()
+
+
+def test_find_and_redact_removes_every_shown_match_beside_text_in_a_layer_that_is_off(
+    touching_win, monkeypatch, tmp_path
+):
+    """TC-057 P1: Find and Redact found one of the two account numbers on a letter with a "DRAFT"
+    watermark in a layer that is off, and saved the file with the other still on the page. Nothing
+    in the app checks the saved file, so the search must find every match."""
+    counts = []
+
+    def fake_exec(self):
+        self.whole_word.setChecked(True)
+        self.query.setText("4417-9902-5531")
+        self.search_button.click()
+        counts.append(self.count_label.text())
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(RedactMatchesDialog, "exec", fake_exec)
+    touching_win._redact_matches()
+    assert counts == ["3 matches — untick any you want to keep."]
+    out = str(tmp_path / "redacted.pdf")
+    PyMuPDFEngine().materialize(touching_win.vdoc, out)
+    import pymupdf as fitz
+
+    with fitz.open(out) as saved:
+        text = all_text(saved[0])
+    assert "4417" not in text
+    assert text.count("John Smith") == 3
+
+
+def test_the_find_bar_leaves_out_a_word_in_a_layer_that_is_off_over_shown_text(touching_win, qapp):
+    """TC-057 P2: with Hidden text not ticked, the bar showed "titulaire", a word in a layer that is
+    off on top of "Account holder name", as partly shown. None of it shows."""
+    _search(touching_win, qapp, "titulaire", hidden=False)
+    assert touching_win.view.search.hits() == []
+    _search(touching_win, qapp, "titulaire")
+    assert _found(touching_win) == {"Nom du titulaire": Hidden(LAYER_OFF, partly=False)}
 
 
 # ---- a page with a ground under its text is drawn once (M205.2, #558) ---------------------------

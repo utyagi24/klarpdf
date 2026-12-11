@@ -94,7 +94,10 @@ another PDF library. So `search` finds it, and says why it cannot be seen:
   `Cash equivalents`. A search for `Cash` there has `partly_shown: true`, because `sh` shows.
 - `layer_off`: a PDF can put part of a page in a layer that a viewer can show or hide, and the file
   can have the layer switched off. Text in it is still in the file, and pypdf reads it. Text in
-  such a layer that also lies outside the visible area is `outside_visible_area`.
+  such a layer that also lies outside the visible area is `outside_visible_area`. Such text is
+  matched on its own, never joined to the shown text beside it or under it, so it is never
+  `partly_shown`. Where the same text also shows in the same place, only the shown match is
+  listed: its box covers both.
 - `no_visible_ink`: the text is drawn, but nothing shows where it is: white on white, transparent,
   under a box or picture drawn over it, or dark on a dark ground. Each letter is judged by what the
   page draws where it is, so a match part black and part white, or half under a box, has

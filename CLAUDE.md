@@ -290,9 +290,11 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   redaction check on the ordinary reading misses text still in the file. Text in a layer that is
   switched off is dropped too, even with the clip off, because PyMuPDF runs every page for "View"
   (M207, #564). pypdf reads it and Poppler does not. `read_page` runs the page's content for no
-  use at all, and then every layer counts as on. When the question is what the file holds, read
-  with `read_page`, `PageText(page, hidden=True)` or `all_text` (`klarpdf/model/page_text.py`,
-  `klarpdf/model/hidden_text.py`). PyMuPDF judges a letter by its
+  use at all, and then every layer counts as on. Search reads the text in a layer that is off
+  apart from the rest (`read_layers_off`): MuPDF joins it into the lines of the text near it, and
+  searching the two as one text missed shown text (TC-057). When the question is what the file
+  holds, read with `read_page`, `PageText(page, reading="all")` or `all_text`
+  (`klarpdf/model/page_text.py`, `klarpdf/model/hidden_text.py`). PyMuPDF judges a letter by its
   ink, as `TEXT_ACCURATE_BBOXES` measures it, not by its ordinary box, which reaches above and
   below the ink: a line whose boxes reach 3 points into the visible area is still left out (M200,
   TC-049). Builds of Poppler differ in what

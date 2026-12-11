@@ -673,6 +673,50 @@ def write_layered_pdf(path: str) -> str:
     return path
 
 
+def touching_layers_doc() -> fitz.Document:
+    """Shown text with text in a layer that is off beside it, between its lines, on top of it and
+    across it: the shapes of TC-057 P1 and P2. Only the words in no layer show.
+
+    * "Acct" then "Number" in the layer that is off, touching. "paid" with "pre" and "up" in the
+      layer that is off touching it on either side.
+    * "Twice" in no layer, and again in the layer that is off at the same place.
+    * "agree to the alpha" and "beta schedule", a phrase that wraps, with "zzz intruding zzz" in
+      the layer that is off between the two lines.
+    * "Account holder name", with "Nom du titulaire" in the layer that is off at the same place.
+    * Three lines "John Smith, account 4417-9902-5531", then "DRAFT" in the layer that is off, large
+      and turned, across them.
+    """
+    doc = fitz.open()
+    off = doc.add_ocg("Off", on=False)
+    page = doc.new_page(width=612, height=792)
+    width = fitz.get_text_length
+    page.insert_text((72, 100), "Acct", fontsize=12)
+    page.insert_text((72 + width("Acct", "helv", 12), 100), "Number", fontsize=12, oc=off)
+    page.insert_text((72, 130), "pre", fontsize=12, oc=off)
+    page.insert_text((72 + width("pre", "helv", 12), 130), "paid", fontsize=12)
+    page.insert_text((72 + width("prepaid", "helv", 12), 130), "up", fontsize=12, oc=off)
+    page.insert_text((72, 160), "Twice", fontsize=12)
+    page.insert_text((72, 160), "Twice", fontsize=12, oc=off)
+    page.insert_text((72, 200), "agree to the alpha", fontsize=12)
+    page.insert_text((72, 207), "zzz intruding zzz", fontsize=12, oc=off)
+    page.insert_text((72, 214), "beta schedule", fontsize=12)
+    page.insert_text((72, 280), "Account holder name", fontsize=12)
+    page.insert_text((72, 280), "Nom du titulaire", fontsize=12, oc=off)
+    for y in (400, 430, 460):
+        page.insert_text((72, y), "John Smith, account 4417-9902-5531", fontsize=12)
+    page.insert_text((120, 480), "DRAFT", fontsize=60, oc=off,
+                     morph=(fitz.Point(120, 480), fitz.Matrix(-30)))
+    return fitz.open("pdf", doc.tobytes())
+
+
+def write_touching_layers_pdf(path: str) -> str:
+    """:func:`touching_layers_doc`, saved to ``path``."""
+    doc = touching_layers_doc()
+    doc.save(path)
+    doc.close()
+    return path
+
+
 def record_drawings(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     """The zoom of each picture drawn from a kept display list from now on: 1 for the page at its
     own size, 4 for the check's 288 dpi (M205.2)."""

@@ -95,8 +95,8 @@ _REASON_SENTENCES: dict[HiddenReason, tuple[str, str]] = {
               "shows."),
     CLIPPED: ("The file holds this text, but the page cuts it off.",
               "The file holds this text, but the page cuts part of it off."),
-    LAYER_OFF: ("The file holds this text, but it is in a layer that is switched off.",
-                "The file holds this text, but part of it is in a layer that is switched off."),
+    # Never partly shown: such text is matched on its own (M207, TC-057 P2).
+    LAYER_OFF: ("The file holds this text, but it is in a layer that is switched off.",) * 2,
     NO_INK: ("The file holds this text, but nothing shows where it is drawn: white on white, "
              "transparent, or covered.",
              "The file holds this text, but nothing shows where part of it is drawn: white on white, "
@@ -339,16 +339,14 @@ class SearchController:
         matches = PageMatches(page, run.terms)   # hidden text too (M200)
         if not matches:
             return
-        text = PageText(page, hidden=True)   # one extraction + index serves the page's hits
         # A phrase wrapping a line break comes back as one box per line; group them so a match is
         # an occurrence, not a fragment (the count and next/prev both read it).
-        found = [(boxes, term) for term, term_boxes in matches.found
-                 for boxes in text.group_matches(term_boxes, term)]
+        found = matches.occurrences()
         if len(run.terms) > 1:   # one term already comes back in reading order
-            found.sort(key=lambda f: (round(f[0][0][1], 1), f[0][0][0]))
+            found.sort(key=lambda f: (round(f.boxes[0][1], 1), f.boxes[0][0]))
         overlay_rects = _overlay_text_rects(page)  # typed boxes / fields — excluded below
         seen: set[tuple[tuple[float, ...], ...]] = set()
-        for boxes, term in found:
+        for boxes, term, text in found:
             key = tuple(_rounded(box) for box in boxes)
             if key in seen:
                 continue    # two terms landing on the same text is still one hit

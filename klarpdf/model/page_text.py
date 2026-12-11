@@ -29,8 +29,9 @@ from __future__ import annotations
 
 import math
 import weakref
+from collections import Counter
 from collections.abc import Iterable
-from typing import TypeVar
+from typing import Literal, TypeVar
 
 import pymupdf as fitz
 
@@ -103,6 +104,15 @@ _LOG_BAND = 48.0
 #: name for it is ``TEXT_CLIP``: the same bit.
 _DROPS_HIDDEN = fitz.TEXT_MEDIABOX_CLIP
 
+#: Which text a reading holds (M207):
+#:
+#: * ``"shown"``: what a viewer shows. PyMuPDF's ordinary reading.
+#: * ``"layers_on"``: everything the page draws with its layers as they are set, also outside the
+#:   visible area and cut off (M200). Search reads it.
+#: * ``"layers_off"``: only the text in a layer that is switched off. Search reads it apart.
+#: * ``"all"``: both of the last two, as one text. What a redaction removes and other programs read.
+Reading = Literal["shown", "layers_on", "layers_off", "all"]
+
 
 def _everywhere() -> fitz.Rect:
     """A clip that leaves nothing out. A new one each time, because a ``Rect`` can be changed."""
@@ -126,9 +136,112 @@ def read_page(page: fitz.Page, flags: int, *, everything: bool = True) -> fitz.T
 def read_shown_layers(page: fitz.Page, flags: int) -> fitz.TextPage:
     """The reading with ``everything``, but without the text in a layer that is switched off.
 
-    What :func:`read_page` read before M207. Only to tell which hidden text is hidden by its layer.
+    What :func:`read_page` read before M207, and what search reads (TC-057 P1).
     """
     return page.get_textpage(clip=_everywhere(), flags=flags & ~_DROPS_HIDDEN)
+
+
+def read_layers_off(page: fitz.Page, flags: int, on: fitz.TextPage | None = None) -> fitz.TextPage | None:
+    """Only the text of ``page`` that is in a layer that is switched off; ``None`` when it has none.
+
+    ``on`` is :func:`read_shown_layers` with the same ``flags``, when the caller has read it.
+
+    Read apart from the rest because MuPDF joins it into the lines of the text near it. A word drawn
+    straight after "Acct" read as "AcctNumber", so "Acct" was no longer a whole word, and a
+    watermark drawn across a letter made one word whose box covered the letter. Read as one text
+    with the shown text, phrase and whole-word searches missed shown text that ``main`` found
+    (TC-057 P1). They also called a word nobody can see partly shown, and quoted the shown line
+    under it (TC-057 P2).
+
+    How: every layer is read (:func:`read_page`), and each character that the reading of the
+    layers as they are set has too, the same letter in the same place, is taken out. Each run of
+    such characters leaves one space, so the words on either side of it stay apart, and no line is
+    left empty. A file with no layers is not read again: MuPDF shows everything in it.
+    """
+    if not has_layers(page):
+        return None
+    every = read_page(page, flags)
+    if on is None:
+        on = read_shown_layers(page, flags)
+    if _letters(page.get_text("text", textpage=every)) == _letters(page.get_text("text", textpage=on)):
+        return None   # every letter of the full reading is in the layers that are on
+    _take_out(every, on)
+    return every
+
+
+def has_layers(page: fitz.Page) -> bool:
+    """Does the file ``page`` is in have layers? (M207)
+
+    Without one, no layer can leave text out, so :func:`read_shown_layers` reads what
+    :func:`read_page` reads. MuPDF's own rule: a file with no layers shows everything.
+    """
+    return bool(page.parent.get_ocgs())
+
+
+def _letters(text: str) -> int:
+    return sum(not ch.isspace() for ch in text)
+
+
+def _char_key(char: fitz.mupdf.fz_stext_char) -> tuple[int | float, ...]:
+    """A character as a key: the letter and the four corners of its box, as MuPDF made them."""
+    quad = char.quad
+    return (char.c, quad.ul.x, quad.ul.y, quad.ur.x, quad.ur.y, quad.ll.x, quad.ll.y, quad.lr.x, quad.lr.y)
+
+
+def _text_lines(textpage: fitz.TextPage) -> Iterable[fitz.mupdf.fz_stext_line]:
+    """The lines of ``textpage``, as MuPDF holds them."""
+    for block in textpage.this:
+        if block.m_internal.type == fitz.mupdf.FZ_STEXT_BLOCK_TEXT:
+            for line in block:
+                yield line.m_internal
+
+
+def _take_out(every: fitz.TextPage, on: fitz.TextPage) -> None:
+    """Take out of ``every`` each character ``on`` has, the same letter in the same place.
+
+    Each run of such characters on a line keeps its first character, made a space, and loses the
+    rest. Both readings give a character the same box to the last digit: the box comes from the
+    character's font and place, not from the text around it.
+    """
+    left = Counter(_char_key(char) for line in _text_lines(on) for char in _chars_of(line))
+    for line in _text_lines(every):
+        kept: fitz.mupdf.fz_stext_char | None = None   # the last character left in the line
+        in_run = False
+        char = line.first_char
+        while char is not None:
+            after = char.next
+            key = _char_key(char)
+            if left[key] <= 0:
+                kept, in_run = char, False
+            else:
+                left[key] -= 1
+                if not in_run:   # the run's first character stands for all of it
+                    char.c = ord(" ")
+                    kept, in_run = char, True
+                elif kept is not None:   # always: a run starts with a character kept
+                    kept.next = after
+                    if after is None:
+                        line.last_char = kept
+            char = after
+
+
+def _chars_of(line: fitz.mupdf.fz_stext_line) -> Iterable[fitz.mupdf.fz_stext_char]:
+    char = line.first_char
+    while char is not None:
+        yield char
+        char = char.next
+
+
+def read_text(page: fitz.Page, flags: int, reading: Reading) -> fitz.TextPage | None:
+    """The reading of ``page`` that holds ``reading``'s text, with ``flags``. ``None`` for
+    ``"layers_off"`` on a page with no text in a layer that is off."""
+    if reading == "shown":
+        return page.get_textpage(flags=flags)
+    if reading == "layers_on":
+        return read_shown_layers(page, flags)
+    if reading == "layers_off":
+        return read_layers_off(page, flags)
+    return read_page(page, flags)
 
 
 def _read_every_layer(page: fitz.Page, flags: int) -> fitz.TextPage:
@@ -257,21 +370,24 @@ class PageText:
     (``get_text("words")``) when only the word-based lookups are wanted and there is no page to
     hand — :meth:`text_under` is then empty, since characters can only come from a page.
 
-    ``hidden`` reads all the text the page holds, also the text a viewer does not show: outside the
-    visible area, or cut off on the page (M200, :mod:`klarpdf.model.hidden_text`). Search and
-    redaction read it. Other callers read what the page shows, the text under a mark for example.
+    ``reading`` says which of the page's text it holds (:data:`Reading`). The default is what the
+    page shows: the text under a mark, for example. Search reads the text a viewer does not show
+    too, the layers that are on and the layers that are off apart (M200, M207,
+    :mod:`klarpdf.model.hidden_text`). A redaction's checks read all of it as one text.
     """
 
     def __init__(
-        self, page: fitz.Page | None = None, words: list[Word] | None = None, *, hidden: bool = False
+        self, page: fitz.Page | None = None, words: list[Word] | None = None, *, reading: Reading = "shown"
     ) -> None:
         self._page = page
-        self._hidden = hidden
+        #: Which of the page's text this holds.
+        self.reading: Reading = reading
         self._textpage: fitz.TextPage | None = None
         if words is None:
             if page is None:
                 raise ValueError("PageText needs a page or a list of words")
-            words = page.get_text("words", textpage=self._read(page))
+            textpage = self._read(page)
+            words = [] if textpage is None else page.get_text("words", textpage=textpage)
         self.words: list[Word] = words
         self._by_key: dict[tuple[int, int], list[tuple[int, Word]]] = {}
         for i, w in enumerate(self.words):
@@ -289,15 +405,16 @@ class PageText:
         self._page_size: tuple[bytes, int, int, int, int, int] | None = None
         self._inks: dict[tuple[str, tuple[float, ...]], Box] | None = None
 
-    def _read(self, page: fitz.Page) -> fitz.TextPage:
+    def _read(self, page: fitz.Page) -> fitz.TextPage | None:
         """One reading of ``page``, which serves its words, its spans and its characters (M200).
 
         Each used to read the page on its own, and a search reads three of them. Their usual
         settings, ``TEXTFLAGS_WORDS`` and ``TEXTFLAGS_TEXT``, are the same number, 195, in the
-        pinned PyMuPDF, so one reading gives each what its own did.
+        pinned PyMuPDF, so one reading gives each what its own did. ``None`` when the page holds
+        no text of this :attr:`reading`.
         """
         if self._textpage is None:
-            self._textpage = read_page(page, fitz.TEXTFLAGS_TEXT, everything=self._hidden)
+            self._textpage = read_text(page, fitz.TEXTFLAGS_TEXT, self.reading)
         return self._textpage
 
     @staticmethod
@@ -611,8 +728,9 @@ class PageText:
         than the character index: only the span's paint is wanted, not its glyphs."""
         if self._spans is None:
             self._spans = []
-            if self._page is not None:
-                raw = self._page.get_text("dict", textpage=self._read(self._page))
+            textpage = None if self._page is None else self._read(self._page)
+            if self._page is not None and textpage is not None:
+                raw = self._page.get_text("dict", textpage=textpage)
                 for block in raw.get("blocks", []):
                     for line in block.get("lines", []):
                         entries = [(span["bbox"], span.get("color", 0), span.get("alpha", 255))
@@ -693,8 +811,9 @@ class PageText:
         """Per-line char index ``(y0, y1, [(x0, y0, x1, y1, char), …])``, built on first use."""
         if self._chars is None:
             self._chars = []
-            if self._page is not None:
-                raw = self._page.get_text("rawdict", textpage=self._read(self._page))
+            textpage = None if self._page is None else self._read(self._page)
+            if self._page is not None and textpage is not None:
+                raw = self._page.get_text("rawdict", textpage=textpage)
                 for block in raw.get("blocks", []):
                     for line in block.get("lines", []):
                         chars = [(*ch["bbox"], ch["c"])
@@ -766,10 +885,10 @@ class PageText:
         """
         if self._inks is None:
             self._inks = {}
-            if self._page is not None:
-                textpage = read_page(
-                    self._page, fitz.TEXTFLAGS_TEXT | fitz.TEXT_ACCURATE_BBOXES, everything=self._hidden
-                )
+            textpage = None if self._page is None else read_text(
+                self._page, fitz.TEXTFLAGS_TEXT | fitz.TEXT_ACCURATE_BBOXES, self.reading
+            )
+            if self._page is not None and textpage is not None:
                 raw = self._page.get_text("rawdict", textpage=textpage)
                 inks = [(ch["c"], tuple(ch["bbox"])) for block in raw.get("blocks", [])
                         for line in block.get("lines", []) for span in line.get("spans", [])

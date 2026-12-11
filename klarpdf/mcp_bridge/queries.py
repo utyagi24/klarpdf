@@ -207,7 +207,7 @@ def require_on_page(vdoc: VirtualDocument, index0: int, box: Box, *, whole_page:
     bounds = whole if whole_page else shown
     x0, y0, x1, y1 = box
     off_page = x1 <= bounds.x0 or x0 >= bounds.x1 or y1 <= bounds.y0 or y0 >= bounds.y1
-    if off_page and whole_page and PageText(page, hidden=True).text_under(box).strip():
+    if off_page and whole_page and PageText(page, reading="all").text_under(box).strip():
         return
     if off_page:
         shows_part = shown != whole
@@ -736,13 +736,11 @@ def search(
             matches = PageMatches(page, terms)
             if not matches:
                 continue
-            text = PageText(page, hidden=True)
-            found = [(boxes, term) for term, term_boxes in matches.found
-                     for boxes in text.group_matches(term_boxes, term)]
+            found = matches.occurrences()
             if len(terms) > 1:  # one term already arrives in reading order
-                found.sort(key=lambda f: (round(f[0][0][1], 1), f[0][0][0]))
+                found.sort(key=lambda f: (round(f.boxes[0][1], 1), f.boxes[0][0]))
             seen: set[tuple[tuple[float, ...], ...]] = set()
-            for boxes, term in found:
+            for boxes, term, text in found:
                 key = tuple(tuple(round(v, 2) for v in box) for box in boxes)
                 if key in seen:
                     continue  # two terms landing on the same text is still one hit

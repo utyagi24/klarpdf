@@ -25,6 +25,7 @@ from tests.conftest import (
     record_drawings,
     write_hidden_text_pdf,
     write_layered_pdf,
+    write_touching_layers_pdf,
 )
 
 
@@ -366,16 +367,39 @@ def test_search_finds_text_in_a_layer_that_is_off_and_says_why(tmp_path):
     switched off, so `redact_text` could not remove it, while pypdf read it."""
     path = write_layered_pdf(str(tmp_path / "layers.pdf"))
     found = {hit["snippet"]: (hit["invisible"], hit["invisible_reason"], hit["partly_shown"])
-             for word in ("Shown", "Offword", "Onword", "Covered", "Partlyhidden", "Offbeyond")
-             for hit in queries.search(path, word)}
+             for word in ("Shown", "Offword", "Onword", "Covered", "Partly", "hidden", "Offbeyond")
+             for hit in queries.search(path, word, whole_words=True)}
     assert found == {
         "Shown words": (False, None, False),
         "Offword": (True, "layer_off", False),
         "Onword": (False, None, False),
         "Covered": (False, None, False),   # its cover is in the layer that is off
-        "Partlyhidden": (True, "layer_off", True),   # "Partly" shows
+        "Partly": (False, None, False),   # "hidden" touches it, in the layer that is off
+        "hidden": (True, "layer_off", False),
         "Offbeyond": (True, "outside_visible_area", False),
     }
+
+
+def test_search_finds_shown_text_beside_text_in_a_layer_that_is_off(tmp_path):
+    """TC-057 P1: shown text beside, between or under text in a layer that is off was no longer
+    found by a whole-word or phrase search, though ``main`` found it. P2: a word in a layer that is
+    off was called partly shown and quoted with the shown line under it."""
+    path = write_touching_layers_pdf(str(tmp_path / "touching.pdf"))
+
+    def hits(query: str) -> list[tuple[str | None, bool, str]]:
+        return [(hit["invisible_reason"], hit["partly_shown"], hit["snippet"])
+                for hit in queries.search(path, query, whole_words=True)]
+
+    line = "John Smith, account 4417-9902-5531"
+    assert hits("Acct") == [(None, False, "Acct")]
+    assert hits("paid") == [(None, False, "paid")]
+    assert hits("alpha beta") == [(None, False, "agree to the alpha beta schedule")]
+    assert hits("John Smith") == [(None, False, line)] * 3
+    assert hits("4417-9902-5531") == [(None, False, line)] * 3
+    assert hits("titulaire") == [("layer_off", False, "Nom du titulaire")]
+    assert hits("DRAFT") == [("layer_off", False, "DRAFT")]
+    assert hits("Number") == [("layer_off", False, "Number")]
+    assert hits("Twice") == [(None, False, "Twice")]   # also in the layer that is off, at the same place
 
 
 def test_extract_text_lists_text_in_a_layer_that_is_off(tmp_path):
@@ -384,7 +408,7 @@ def test_extract_text_lists_text_in_a_layer_that_is_off(tmp_path):
     assert page["text"].split() == ["Shown", "words", "Onword", "Covered", "Partly"]
     assert page["hidden_text"] == [
         {"text": "Offword", "reason": "layer_off", "line": "Offword"},
-        {"text": "hidden", "reason": "layer_off", "line": "Partlyhidden"},
+        {"text": "hidden", "reason": "layer_off", "line": "hidden"},
         {"text": "Offbeyond", "reason": "outside_visible_area", "line": "Offbeyond"},
     ]
 

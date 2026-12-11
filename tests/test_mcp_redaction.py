@@ -21,7 +21,7 @@ import pytest
 from klarpdf.mcp_bridge import queries, redaction
 from klarpdf.mcp_bridge.redaction import RedactionLeak
 from klarpdf.model.hidden_text import all_text
-from tests.conftest import covered_doc, write_hidden_text_pdf, write_layered_pdf
+from tests.conftest import covered_doc, write_hidden_text_pdf, write_layered_pdf, write_touching_layers_pdf
 
 SECRET = "SECRETDATA"
 PUBLIC = "PUBLICINFO"
@@ -336,6 +336,31 @@ def test_redact_text_removes_text_in_a_layer_that_is_off_and_says_why(tmp_path, 
         with fitz.open(file) as doc:
             assert min(doc[0].get_pixmap(clip=hit["boxes"][0]).samples) == ink
     assert "Offword" not in _pypdf_text(out, 0)
+
+
+def test_redact_text_removes_shown_text_beside_text_in_a_layer_that_is_off(tmp_path, out):
+    """TC-057 P1: with a "DRAFT" watermark in a layer that is off across a letter, `redact_text`
+    found one of its account numbers, and its own check refused the file because another was still
+    there. Every one is found now."""
+    path = write_touching_layers_pdf(str(tmp_path / "touching.pdf"))
+    reply = redaction.redact_text(path, "4417-9902-5531", out, whole_words=True)
+    assert reply["verified_text"] == {"1": ["4417-9902-5531"]}
+    assert reply["boxes_redacted"] == 3
+    assert "4417" not in _whole_text(out, 0)
+    assert "4417" not in _pypdf_text(out, 0)
+    assert _whole_text(out, 0).count("John Smith") == 3
+
+
+def test_redact_text_quotes_a_word_in_a_layer_that_is_off_over_shown_text(tmp_path, out):
+    """TC-057 P2: the warning for "DRAFT", a word nobody can see, said it was partly shown and
+    quoted the first shown line under it."""
+    path = write_touching_layers_pdf(str(tmp_path / "touching.pdf"))
+    reply = redaction.redact_text(path, "DRAFT", out, whole_words=True)
+    assert reply["invisible_matches"] == 1
+    (warning,) = [warning for warning in reply["warnings"] if "invisible" in warning]
+    assert "page 1: 'DRAFT'" in warning
+    assert "partly shown" not in warning
+    assert "DRAFT" not in _pypdf_text(out, 0)
 
 
 def test_a_partly_shown_match_is_not_said_to_have_never_shown(tmp_path, out):

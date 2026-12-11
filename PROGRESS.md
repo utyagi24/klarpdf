@@ -763,6 +763,22 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Search in a file with layers takes longer** ([M207](docs/milestones/M207.md), 2026-12-10). To
+  find text in a layer that is switched off, search reads each page of a file that has layers once
+  more, with every layer on. A search of the SpaceX prospectus takes 10.4 s instead of 9.1 s, and
+  of the TEAM annual report 1.44 s instead of 1.19 s. A file with no layers takes the same time as
+  before. Skipping the extra reading on a page that uses no layer would need to find every way a
+  page can name a layer, and a missed one would hide text from search again. **Open question:**
+  accept the cost, or look for a check that skips the reading without missing text?
+- **Some layer settings show or hide text against the PDF standard** (the owner's black-box test
+  TC-057, note 2, 2026-12-10). A file can show a part of a page only when its layers are on or off
+  in a given way. KlarPDF draws text that should be hidden when the rule is "all of these layers
+  on" and one is off, and when the rule is written as an expression: "not this layer" for a layer
+  that is on, or "this and that" with one of them off. It hides text that should show when the
+  rule is "any of these layers off" and one is off. This is how MuPDF draws it, in the app and the
+  bridge alike, and search follows what is drawn. TC-057's `s03_ocmd_policy.pdf` and
+  `s04_ocmd_ve.pdf` show each. Other viewers were not checked. **Open question:** check another
+  viewer, and report it to MuPDF?
 - **A typo unticks Hidden text** (the owner's retest TC-054, note 2, 2026-12-09). With the find
   bar's Hidden text box ticked, a query that finds no hidden match greys the box out and unticks
   it, by the owner's choice 6 in [M203](docs/milestones/M203.md). So a typo unticks it, and
