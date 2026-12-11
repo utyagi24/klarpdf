@@ -790,12 +790,6 @@ raising a question again.
   This is the third report of one kind of fault, after TC-057 P1 and
   [#571](https://github.com/utyagi24/klarpdf/issues/571). **Open question:** add R1 to #571 as one
   problem, and question the whole-word check there instead of splitting the text further?
-- **#572 is wider than its title** (TC-058, 2026-12-10). The retest found that an upright word in
-  a layer that is off, lying on shown text, does the same as a turned one: redacting "titulaire"
-  removes "holder", and "UPRIGHTMARK" removes 50 words. And the reply now says "Nobody could see
-  them" while shown words under the box disappear. The first version of PR #570 warned about it,
-  but only by accident. **Open question:** add both to
-  [#572](https://github.com/utyagi24/klarpdf/issues/572) and widen its title?
 - **Find and Redact says "Not all of them show on the page: 1 not shown." for one match**
   (noticed while building M207, 2026-12-10). It says so also when none of the matches show. It is
   older than M207. **Open question:** fix it in PR #570, or file it as its own issue?

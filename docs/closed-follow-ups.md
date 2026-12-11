@@ -6,6 +6,12 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **TC-058: #572 is wider than its title** — done (owner, 2026-12-11). The problem is that
+  redacting text nobody can see also removes the shown text under its box, whatever the angle:
+  redacting "titulaire" in a layer that is off removed "holder". #572 is now titled "Redacting text
+  nobody can see also removes shown text under it", with TC-057's before-and-after picture. Its
+  case of a shown word drawn at an angle became
+  [#573](https://github.com/utyagi24/klarpdf/issues/573).
 - **TC-056 note 2: after the file is read again, the reopened find bar has no current match** —
   kept (owner, 2026-12-10). It searches again as after any edit that changes the matches (#553),
   so the view stays where the reader is and Next starts from the page in view. `main` jumped to the
