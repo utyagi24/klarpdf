@@ -102,8 +102,9 @@ def test_reading_along_the_line_splits_words_as_the_page_does(query):
 
 @pytest.mark.parametrize("query", ["Number", "8,301", "the"])
 def test_reading_along_the_line_leaves_out_a_word_with_no_width(query):
-    """TC-059: a bank's fee schedule draws "United States" with no width. ``get_text("words")``
-    leaves it out, and the snippet read along the line quoted it.
+    """TC-059: in a bank's fee schedule, "United States" is replacement text with no width
+    (``unsized_word_doc``). ``get_text("words")`` leaves it out, and the snippet read along the line
+    quoted it.
 
     Each query is a whole word. Read by its box, "8,301" was not: PyMuPDF's word "8,301" starts
     where the unsized word was, so its letters seemed to run on before the match."""
