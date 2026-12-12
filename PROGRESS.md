@@ -100,12 +100,14 @@ everything not yet done:
 ### 2026-12-12 · M209 · Search and copy use the letters the page shows · Not started
 
 Two parts, one PR each. M209.1: search, copy and `extract_text` use the letters the page shows, as
-Edge and Brave do, not the replacement text a file's tags give them. A match in replacement text is
-hidden, and its snippet is its line as the page shows it. *Core, so the app and the bridge.*
-M209.2: a redaction checks and removes the replacement text too. *Core, so the app and the bridge.*
+Edge and Brave do. Letters the page does not draw are hidden: a tag's replacement text, and an
+invisible copy of the text. The find bar shows one match per place, and a hidden match's snippet is
+its line as the page shows it. *Core, so the app and the bridge.* M209.2: a redaction checks and
+removes the replacement text too. *Core, so the app and the bridge.*
 
-For [#579](https://github.com/utyagi24/klarpdf/issues/579), with the owner's decisions of
-2026-12-12. The owner holds M208 until this is fixed, so it is built on M208's branch. Design:
+For [#579](https://github.com/utyagi24/klarpdf/issues/579) and the duplicate matches in
+`SpaceX-EUProspectus.pdf`, with the owner's decisions of 2026-12-12. The owner holds M208 until this
+is fixed, so it is built on M208's branch. Design:
 [`docs/milestones/M209.md`](docs/milestones/M209.md).
 
 ### 2026-12-12 · M208 · Search reads a match by its own letters · Done
