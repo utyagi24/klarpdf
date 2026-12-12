@@ -237,9 +237,10 @@ def _tokens(chars: list[Char]) -> list[tuple[int, int]]:
 
     PyMuPDF's rule. A word ends at a space or a control character, a no-break space, or a mark that
     changes the direction of the text, and where right-to-left letters meet others. A zero-width
-    joiner cannot start a word. A word none of whose letters has a size is left out: it takes no
-    room on the page, so a reader does not see it. A bank's fee schedule draws "United States" that
-    way, and a snippet quoted it (TC-059).
+    joiner cannot start a word. A word none of whose letters takes room on the page is left out. A
+    bank's fee schedule has such words: its tags give the letters "No. US" the replacement text
+    "Number United States", PyMuPDF reads the replacement text instead, and "United States" gets no
+    width. A snippet quoted it (TC-059). The replacement text itself is #579.
     """
     tokens: list[tuple[int, int]] = []
     start: int | None = None

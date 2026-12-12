@@ -711,9 +711,12 @@ def respelled_doc(line: str, spelled: dict[str, str]) -> fitz.Document:
 
 
 def unsized_word_doc() -> fitz.Document:
-    """A line "Patent Number United States 8,301 the end" whose "United States" has no width, as a
-    bank's fee schedule draws it (TC-059). Its letters are in the text and take no room on the page,
-    so a reader does not see them, and ``get_text("words")`` leaves them out."""
+    """A line "Patent Number United States 8,301 the end" whose "United States" has no width. Its
+    letters are in the text and take no room on the page, and ``get_text("words")`` leaves them out.
+
+    A bank's fee schedule has such letters (TC-059): its tags give the letters "No. US" the
+    replacement text "Number United States", and PyMuPDF leaves "United States" with no width. This
+    page gets letters with no width from its font instead."""
     widths = " ".join("0" if 128 <= code <= 137 else "556" for code in range(32, 256))
     doc = fitz.open()
     page = doc.new_page()
