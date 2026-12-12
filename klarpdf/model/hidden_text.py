@@ -111,7 +111,8 @@ def _boxes(rects: list[fitz.Rect]) -> list[Box]:
 
 def _outline(quad: fitz.Quad) -> Quad:
     """``quad``'s corners as plain points, in MuPDF's order."""
-    return ((quad.ul.x, quad.ul.y), (quad.ur.x, quad.ur.y), (quad.ll.x, quad.ll.y), (quad.lr.x, quad.lr.y))
+    ul, ur, ll, lr = quad.ul, quad.ur, quad.ll, quad.lr   # each reading makes a new point
+    return ((ul.x, ul.y), (ur.x, ur.y), (ll.x, ll.y), (lr.x, lr.y))
 
 
 def _with_outlines(quads: list[fitz.Quad]) -> list[tuple[Box, Quad]]:

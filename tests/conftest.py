@@ -710,6 +710,26 @@ def respelled_doc(line: str, spelled: dict[str, str]) -> fitz.Document:
     return fitz.open("pdf", doc.tobytes())
 
 
+def unsized_word_doc() -> fitz.Document:
+    """A line "Patent Number United States 8,301 the end" whose "United States" has no width, as a
+    bank's fee schedule draws it (TC-059). Its letters are in the text and take no room on the page,
+    so a reader does not see them, and ``get_text("words")`` leaves them out."""
+    widths = " ".join("0" if 128 <= code <= 137 else "556" for code in range(32, 256))
+    doc = fitz.open()
+    page = doc.new_page()
+    font = doc.get_new_xref()
+    doc.update_object(font, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type "
+                            "/Encoding /BaseEncoding /WinAnsiEncoding /Differences [128 /U /n /i /t /e /d "
+                            f"/space /S /a /s] >> /FirstChar 32 /LastChar 255 /Widths [{widths}] >>")
+    content = doc.get_new_xref()
+    doc.update_object(content, "<<>>")
+    doc.update_stream(content, b"BT /F1 12 Tf 72 700 Td (Patent Number ) Tj <8081828384858687838883" +
+                      b"8489> Tj ( 8,301 the end) Tj ET")
+    doc.xref_set_key(page.xref, "Resources", f"<< /Font << /F1 {font} 0 R >> >>")
+    doc.xref_set_key(page.xref, "Contents", f"{content} 0 R")
+    return fitz.open("pdf", doc.tobytes())
+
+
 def write_hidden_text_pdf(path: str) -> str:
     """Two pages that hold text they do not show (M200): :func:`cropped_doc`, then
     :func:`clipped_doc`."""

@@ -224,55 +224,54 @@ def is_tilted(outline: Quad, box: Box) -> bool:
     Compared to two decimals, as the bridge gives a box. Text turned a quarter or upside down fills
     its box, with its corners in another order, so it is not tilted.
     """
-    corners = {(round(x, 2), round(y, 2)) for x, y in outline}
-    return corners != {(round(x, 2), round(y, 2)) for x, y in box_outline(box)}
-
-
-def _breaks_word(ch: str) -> bool:
-    """Does ``ch`` end a word, as ``get_text("words")`` splits them? PyMuPDF's own rule: a space or
-    control character, a no-break space, or a mark that changes the direction of the text."""
-    code = ord(ch)
-    return code <= 32 or code == 160 or 0x202A <= code <= 0x202E
-
-
-def _right_to_left(ch: str) -> bool:
-    """Is ``ch`` written right to left, by PyMuPDF's rule? A word ends where the direction changes."""
-    return 0x590 <= ord(ch) <= 0x900
+    level = box_outline(box)
+    if outline == level:
+        return False   # nearly every match: no rounding needed
+    return {(round(x, 2), round(y, 2)) for x, y in outline} != {(round(x, 2), round(y, 2)) for x, y in level}
 
 
 def _tokens(chars: list[Char]) -> list[tuple[int, int]]:
     """Where each word of a line starts and ends in ``chars``, split as ``get_text("words")`` splits
     them (M208). So a match read along its line keeps the words, and the whole-word rule, that its
     box gave it.
+
+    PyMuPDF's rule. A word ends at a space or a control character, a no-break space, or a mark that
+    changes the direction of the text, and where right-to-left letters meet others. A zero-width
+    joiner cannot start a word. A word none of whose letters has a size is left out: it takes no
+    room on the page, so a reader does not see it. A bank's fee schedule draws "United States" that
+    way, and a snippet quoted it (TC-059).
     """
     tokens: list[tuple[int, int]] = []
     start: int | None = None
-    rtl = False
+    rtl = sized = False
     for i, char in enumerate(chars):
-        ch = char[4]
-        if start is None and ch == "\u200d":
-            continue                     # a zero-width joiner cannot start a word
-        breaks = _breaks_word(ch)
-        if (breaks or _right_to_left(ch) != rtl) and start is not None:
-            tokens.append((start, i))
+        code = ord(char[4])
+        if start is None and code == 0x200D:
+            continue
+        breaks = code <= 32 or code == 160 or 0x202A <= code <= 0x202E
+        if start is not None and (breaks or (0x590 <= code <= 0x900) != rtl):
+            if sized:
+                tokens.append((start, i))
             start = None
         if breaks:
             continue
         if start is None:
-            start = i
-        rtl = _right_to_left(ch)
-    if start is not None:
+            start, sized = i, False
+        rtl = 0x590 <= code <= 0x900
+        sized = sized or (char[0] < char[2] and char[1] < char[3])
+    if start is not None and sized:
         tokens.append((start, len(chars)))
     return tokens
 
 
-def _overhang(chars: list[Char], start: int, end: int) -> str:
+def _overhang(chars: list[Char], tokens: list[tuple[int, int]], start: int, end: int) -> str:
     """The characters of the words a match from ``chars[start]`` to ``chars[end - 1]`` lies in that
-    are not part of the match: the ``less`` of ``expressionless``, the ``.`` of ``expression.``"""
-    tokens = [(a, b) for a, b in _tokens(chars) if a < end and start < b]
-    if not tokens:
+    are not part of the match: the ``less`` of ``expressionless``, the ``.`` of ``expression.``
+    ``tokens`` are the line's words, as :func:`_tokens` gives them."""
+    inside = [(a, b) for a, b in tokens if a < end and start < b]
+    if not inside:
         return ""
-    return "".join(c[4] for c in chars[tokens[0][0]:start] + chars[end:tokens[-1][1]])
+    return "".join(c[4] for c in chars[inside[0][0]:start] + chars[end:inside[-1][1]])
 
 
 def _windowed(words: list[str], matched: list[int]) -> str:
@@ -319,6 +318,8 @@ class PageText:
         # Each search match's own letters, by its box: the line they are on in `_char_lines`, and
         # where they start and end in it. Noted by `group_matches` (M208).
         self._runs: dict[tuple[float, ...], tuple[int, int, int]] = {}
+        # Each line's words, where they start and end and what they say, read once (TC-059 N1).
+        self._line_words: dict[int, tuple[list[tuple[int, int]], list[str]]] = {}
         self._drawing: fitz.DisplayList | None = None
         # The page drawn once at its own size: its pixels, the bytes in a row, and the drawing's
         # left, top, right and bottom. Empty when it cannot be drawn (M205.2).
@@ -427,7 +428,8 @@ class PageText:
         if run is not None:
             index, start, end = run
             chars = self._char_lines()[index][2]
-            return not any(_is_word_char(ch) for ch in _overhang(chars, start, end))
+            tokens, _words = self._words_of(index)
+            return not any(_is_word_char(ch) for ch in _overhang(chars, tokens, start, end))
         struck = self.struck(box)
         if not struck:
             return True                  # nothing to contradict it (e.g. a box with no word boxes)
@@ -693,11 +695,9 @@ class PageText:
         run = self._runs.get(tuple(box[:4]))
         if run is not None:
             index, start, end = run
-            chars = self._char_lines()[index][2]
-            tokens = _tokens(chars)
-            words = ["".join(c[4] for c in chars[a:b]) for a, b in tokens]
+            tokens, words = self._words_of(index)
             matched = [i for i, (a, b) in enumerate(tokens) if a < end and start < b]
-            return _windowed(words, matched)
+            return _windowed(words, matched) if matched else ""
         struck = self.struck(box)
         if not struck:
             return ""
@@ -716,8 +716,20 @@ class PageText:
         if run is None:
             return [w[4] for _i, w in self.struck(box)]
         index, start, end = run
-        chars = self._char_lines()[index][2]
-        return ["".join(c[4] for c in chars[a:b]) for a, b in _tokens(chars) if a < end and start < b]
+        tokens, words = self._words_of(index)
+        return [word for (a, b), word in zip(tokens, words, strict=True) if a < end and start < b]
+
+    def _words_of(self, index: int) -> tuple[list[tuple[int, int]], list[str]]:
+        """The words of line ``index`` of :meth:`_char_lines`: where each starts and ends, as
+        :func:`_tokens` gives them, and what each says. Read once a line: a search for "c" has many
+        matches on a line, and reading the line again for each made it a fifth slower (TC-059 N1).
+        """
+        found = self._line_words.get(index)
+        if found is None:
+            chars = self._char_lines()[index][2]
+            tokens = _tokens(chars)
+            found = self._line_words[index] = (tokens, ["".join(c[4] for c in chars[a:b]) for a, b in tokens])
+        return found
 
     def group_matches(
         self, boxes: list[Box], term: str, outlines: list[Quad] | None = None
@@ -788,8 +800,8 @@ class PageText:
             if not (top < y1 and y0 < bottom):
                 continue
             inside = [i for i, c in enumerate(chars)
-                      if not c[4].isspace()
-                      and x0 <= (c[0] + c[2]) / 2 <= x1 and y0 <= (c[1] + c[3]) / 2 <= y1
+                      if x0 <= (c[0] + c[2]) / 2 <= x1 and y0 <= (c[1] + c[3]) / 2 <= y1
+                      and not c[4].isspace()
                       and (level or _inside(outline, ((c[0] + c[2]) / 2, (c[1] + c[3]) / 2)))]
             if not inside:
                 continue

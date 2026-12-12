@@ -15,7 +15,7 @@ import pytest
 from klarpdf.mcp_bridge.queries import search
 from klarpdf.model.hidden_text import PageMatches, _with_outlines
 from klarpdf.model.page_text import PageText
-from tests.conftest import angled_doc, respelled_doc
+from tests.conftest import angled_doc, respelled_doc, unsized_word_doc
 
 
 @pytest.fixture
@@ -98,6 +98,21 @@ def test_reading_along_the_line_splits_words_as_the_page_does(query):
     assert by_line.is_whole_word(boxes[0]) == by_box.is_whole_word(boxes[0])
     assert by_line.snippet(boxes[0]) == by_box.snippet(boxes[0])
     assert by_line.match_words(boxes[0]) == by_box.match_words(boxes[0])
+
+
+@pytest.mark.parametrize("query", ["Number", "8,301", "the"])
+def test_reading_along_the_line_leaves_out_a_word_with_no_width(query):
+    """TC-059: a bank's fee schedule draws "United States" with no width. ``get_text("words")``
+    leaves it out, and the snippet read along the line quoted it.
+
+    Each query is a whole word. Read by its box, "8,301" was not: PyMuPDF's word "8,301" starts
+    where the unsized word was, so its letters seemed to run on before the match."""
+    page = unsized_word_doc()[0]
+    by_line = PageText(page, hidden=True)
+    ((boxes, _term),) = PageMatches(page, [query]).grouped(by_line)
+    by_box = PageText(page, hidden=True)
+    assert by_line.snippet(boxes[0]) == by_box.snippet(boxes[0]) == "Patent Number 8,301 the end"
+    assert by_line.is_whole_word(boxes[0])
 
 
 def test_the_boxes_are_the_ones_search_for_gives(angled_pdf):
