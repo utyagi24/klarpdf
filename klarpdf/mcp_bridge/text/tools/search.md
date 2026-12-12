@@ -54,6 +54,10 @@ of the phrase legible. Handing hits to `redact_regions` is covered in
   - `boxes` (array of arrays of numbers): the rectangles the match covers, `[x0, y0, x1, y1]` in
     unrotated page points from the top-left. A match that wraps a line has a box on each line. See
     *Feeding hits straight to `redact_regions`* below.
+  - `outlines` (array of arrays of points, sometimes): the shape the match covers, when it is drawn
+    at an angle. A box is upright, so the box of a word drawn at an angle also covers text around
+    the word. One entry for each box: four corners `[x, y]`, in order around the shape, starting at
+    the top-left of the text as it reads. Only on a match drawn at an angle.
   - `invisible` (boolean): `true` when the text is in the file but the reader cannot see it. Tell the
     user.
   - `invisible_reason` (string or null): why the reader cannot see it, or `null` when they can.

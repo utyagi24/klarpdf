@@ -99,6 +99,7 @@ class SearchHit(TypedDict):
     invisible: bool
     invisible_reason: HiddenReason | None
     partly_shown: bool
+    outlines: NotRequired[list[list[list[float]]]]
 
 
 class SearchReply(TypedDict):

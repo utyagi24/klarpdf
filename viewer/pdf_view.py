@@ -860,6 +860,11 @@ class PdfView(QGraphicsView):
         dx0, dy0, dx1, dy1 = self._box_to_display(w, h, self._display_rotation(page_index), box)
         return QRectF(p["x"] + dx0 * z, p["y"] + dy0 * z, (dx1 - dx0) * z, (dy1 - dy0) * z)
 
+    def scene_point_for(self, page_index: int, point: Point) -> QPointF:
+        """Map a point in unrotated page points to the scene, as :meth:`scene_rect_for_box` maps a
+        box: the corner of a search match drawn at an angle (M208.2)."""
+        return self.scene_rect_for_box(page_index, (point[0], point[1], point[0], point[1])).topLeft()
+
     def page_scene_rect(self, page_index: int) -> QRectF:
         """The displayed page's own rect in the scene. An overlay clipped to it stays on the page
         (M200: a search hit or a redaction outside the part of the page shown)."""
