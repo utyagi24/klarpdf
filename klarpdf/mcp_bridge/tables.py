@@ -50,6 +50,7 @@ from pymupdf import table as _pymupdf_table
 
 from klarpdf.mcp_bridge.queries import _page_of, open_document, resolve_pages
 from klarpdf.mcp_bridge.replies import UnreadRegion
+from klarpdf.model import shown_letters
 
 if TYPE_CHECKING:  # headings imports this module, so at run time it is imported where it is used
     from collections.abc import Callable
@@ -343,7 +344,8 @@ def _page_inventory(page: fitz.Page) -> _Inventory:
     """
     matrix = page.rotation_matrix if page.rotation else None
     with _READ_LOCK:
-        textpage = page.get_textpage(flags=fitz.TEXTFLAGS_WORDS)
+        # The letters the page shows, as search and extract_text read them (M209).
+        textpage = shown_letters.read_page(page, fitz.TEXTFLAGS_WORDS, everything=False)
         ordinary = textpage.extractWORDS()
         old = bool(fitz.TOOLS.set_small_glyph_heights())
         fitz.TOOLS.set_small_glyph_heights(True)

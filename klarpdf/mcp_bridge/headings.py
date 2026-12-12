@@ -49,6 +49,7 @@ import pymupdf as fitz
 
 from klarpdf.mcp_bridge.queries import _page_of, open_document, resolve_pages
 from klarpdf.mcp_bridge.tables import _READ_LOCK, MIN_TEXT_SIZE, read_page
+from klarpdf.model import shown_letters
 
 if TYPE_CHECKING:  # named in annotations only
     from klarpdf.mcp_bridge.replies import HeadingCandidate, HeadingsReply, StyleEntry, StyleInfo
@@ -223,7 +224,8 @@ def _read_page_lines(page: fitz.Page, known: dict[_StyleKey, Style] | None = Non
     meanwhile would measure tighter boxes than the same call a moment later.
     """
     with _READ_LOCK:
-        data = page.get_text("dict", flags=fitz.TEXTFLAGS_TEXT)
+        # The letters the page shows, as search and extract_text read them (M209).
+        data = page.get_text("dict", textpage=shown_letters.read_page(page, fitz.TEXTFLAGS_TEXT, everything=False))
     matrix = page.rotation_matrix if page.rotation else None
     lines: list[_Line] = []
     visible = False

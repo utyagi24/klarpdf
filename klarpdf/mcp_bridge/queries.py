@@ -42,6 +42,7 @@ from klarpdf.model.pymupdf_constants import (
     PDF_PERM_PRINT,
     PDF_PERM_PRINT_HQ,
 )
+from klarpdf.model.shown_letters import read_page, without_copies
 from klarpdf.model.virtual_document import PasswordProvider, PasswordRequired, VirtualDocument
 
 if TYPE_CHECKING:  # named in annotations only, so nothing more is imported when the code runs
@@ -719,11 +720,14 @@ def search(
     and after a redaction sees a clean result either way — which is how TC-003's bill kept its
     account number through a redaction that everything reported as successful.
 
-    ``invisible_reason`` says why (M200): ``outside_visible_area``, ``clipped`` or
-    ``no_visible_ink``. The first two are text PyMuPDF's ordinary reading leaves out and other
-    programs read, so ``search`` found neither before M200 (TC-045, #526). See
+    ``invisible_reason`` says why (M200): ``outside_visible_area``, ``clipped``,
+    ``no_visible_ink`` or ``not_drawn``. The first two are text PyMuPDF's ordinary reading leaves
+    out and other programs read, so ``search`` found neither before M200 (TC-045, #526). See
     :mod:`klarpdf.model.hidden_text`, and :meth:`~model.page_text.PageText.unseen` for what
-    the third can and cannot see. ``partly_shown`` says that part of the match shows (TC-048 N1).
+    the third can and cannot see. The fourth is a tag's replacement text, or an invisible copy of
+    drawn text (M209, #579): ``search`` reads the letters the page shows
+    (:mod:`klarpdf.model.shown_letters`). ``partly_shown`` says that part of the match shows
+    (TC-048 N1).
     """
     terms = search_terms(query, whole_words)   # an empty query has none (#537)
     hits: list[SearchHit] = []
@@ -738,21 +742,21 @@ def search(
             text = PageText(page, hidden=True)
             found = matches.grouped(text)
             if len(terms) > 1:  # one term already arrives in reading order
-                found.sort(key=lambda f: (round(f[0][0][1], 1), f[0][0][0]))
+                found.sort(key=lambda f: (round(f.boxes[0][1], 1), f.boxes[0][0]))
             seen: set[tuple[tuple[float, ...], ...]] = set()
-            for boxes, term in found:
+            for boxes, term, read in found:   # `read`: the reading the match was found in (M209)
                 key = tuple(tuple(round(v, 2) for v in box) for box in boxes)
                 if key in seen:
                     continue  # two terms landing on the same text is still one hit
                 seen.add(key)
-                if whole_words and not all(text.is_whole_word(box) for box in boxes):
+                if whole_words and not all(read.is_whole_word(box) for box in boxes):
                     continue
-                if match_case and not all(text.matches_case(box, term) for box in boxes):
+                if match_case and not all(read.matches_case(box, term) for box in boxes):
                     continue
-                hidden = matches.hidden(boxes, text)
+                hidden = matches.hidden(boxes, read)
                 hit: SearchHit = {
                     "page": index0 + 1,
-                    "snippet": text.snippet_for(boxes),
+                    "snippet": read.snippet_for(boxes),
                     "boxes": [[round(v, 2) for v in box] for box in boxes],
                     "invisible": hidden is not None,
                     "invisible_reason": hidden.reason if hidden else None,
@@ -791,6 +795,11 @@ def extract_text(path: str, pages: list[int] | None = None, password: str | None
     viewer shows, or cut off on the page. ``text`` stays what the page shows, so an agent cannot
     take hidden text for what the reader sees. Present only on a page that has some. See
     :func:`klarpdf.model.hidden_text.hidden_lines` for what it costs.
+
+    ``text`` is what the app gives when the reader selects the page's text and copies it (the owner,
+    2026-12-12): the letters the page shows, not a tag's replacement text, and an invisible copy of
+    drawn text left out (M209, :mod:`klarpdf.model.shown_letters`). Neither is listed in
+    ``hidden_text``.
     """
     # Imported here rather than at module scope: `tables` imports this module for `open_document`
     # and `resolve_pages`, so a top-level import would be circular.
@@ -802,8 +811,12 @@ def extract_text(path: str, pages: list[int] | None = None, password: str | None
         ruled: list[int] = []
         for i in indices:
             page = _page_of(vdoc, i)
-            entry: ExtractedPage = {"page": i + 1, "text": page.get_text("text")}
-            hidden = hidden_lines(page, entry["text"])
+            textpage = read_page(page, fitz.TEXTFLAGS_TEXT, everything=False)
+            full = str(page.get_text("text", textpage=textpage))
+            # What selecting the page's text in the app and copying it gives (M209): the letters the
+            # page shows, less an invisible copy of drawn text.
+            entry: ExtractedPage = {"page": i + 1, "text": without_copies(textpage, full)}
+            hidden = hidden_lines(page, full)
             if hidden:
                 entry["hidden_text"] = [
                     {"text": run.text, "reason": run.reason, "line": run.line} for run in hidden

@@ -454,8 +454,18 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   copy of every line (render mode 3), and a scan's OCR layer is the same. `get_text()` returns both.
   The tell is `span["char_flags"] & (FZ_STEXT_FILLED | FZ_STEXT_STROKED) == 0` (and `alpha == 0`);
   `get_texttrace()` reports `type == 3`. `get_heading_candidates` skips such spans. `get_tables`
-  does not yet ([#352](https://github.com/utyagi24/klarpdf/issues/352)), and `extract_text` returns
-  both copies. Details: `docs/why-the-rules.md` §Text twice.
+  does not yet ([#352](https://github.com/utyagi24/klarpdf/issues/352)). Search calls such text
+  hidden, and copy and `extract_text` leave it out, only where its letters overlap drawn ones: a
+  scan's OCR text is the only text on its page (M209, `repeated` in
+  `klarpdf/model/shown_letters.py`). Details: `docs/why-the-rules.md` §Text twice.
+- **PyMuPDF reads a tag's replacement text instead of the letters the page draws** (M209, #579).
+  A file tagged for screen readers can give letters a replacement text (`/ActualText`), in the
+  page's content or in the file's tags. `get_text` and `search_for` read it by default: the bank's
+  `Patent No. US` read as `Patent Number United States`. Every reading in KlarPDF comes from
+  `read_page` in `klarpdf/model/shown_letters.py`, which reads the drawn letters, takes the
+  replacement letter only where the drawn one has no text of its own or is the same letter in
+  another form, and reads a joined shape such as `ﬁ` as its letters. A reading that calls
+  `get_text` or `get_textpage` on its own reads other letters than search and copy.
 - **A cloud session commits as `Claude <noreply@anthropic.com>` unless told otherwise, and the
   `emails` check rejects it** (G7). **Before the first commit, run `git var GIT_AUTHOR_IDENT`.** If
   it says `anthropic.com`, stop and ask rather than commit. The fix is in the environment's

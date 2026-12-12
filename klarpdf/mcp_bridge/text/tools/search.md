@@ -24,10 +24,10 @@ account number, a reference, an ID — `whole_words: false` is usually right and
 over-match.
 
 Each hit carries `invisible`. When true, the text is in the file but the reader cannot see
-it, and it will not appear in `render_page`. `invisible_reason` says why: the text is
-outside the part of the page a viewer shows, cut off on the page, or drawn so nothing shows
-(white on white, transparent, covered). Tell the user, with the reason: it is where
-sensitive values hide, and other programs still read it.
+it, and it will not appear in `render_page`. `invisible_reason` says why: outside the part
+of the page a viewer shows, cut off, drawn so nothing shows (white on white, covered), or
+not drawn (a tag's replacement text, an invisible copy). Tell the user why: sensitive
+values hide there, and other programs still read it.
 
 `boxes` is normally one rectangle. A phrase that wraps a line break occupies one on
 **each** line, and all of them come back under the one hit, so `count` counts occurrences
@@ -59,10 +59,12 @@ of the phrase legible. Handing hits to `redact_regions` is covered in
   - `invisible_reason` (string or null): why the reader cannot see it, or `null` when they can.
     `outside_visible_area`: the text lies outside the part of the page a viewer shows.
     `clipped`: the page cuts it off. `no_visible_ink`: nothing shows where it is drawn: white on
-    white, dark on dark, transparent, or covered. See *Text the reader cannot see* below.
+    white, dark on dark, transparent, or covered. `not_drawn`: the page does not draw it: a tag's
+    replacement text, or an invisible copy of drawn text. See *Text the reader cannot see* below.
   - `partly_shown` (boolean): `true` when part of the match shows and the rest does not. The match
-    crosses the edge of the part of the page a viewer shows, the page cuts part of it off, or part
-    of it is drawn with no visible ink. Only with `invisible: true`.
+    crosses the edge of the part of the page a viewer shows, the page cuts part of it off, part of
+    it is drawn with no visible ink, or part of it is an invisible copy. Only with
+    `invisible: true`.
   - `outlines` (array of arrays of arrays of numbers, sometimes): the shape the match covers, when
     it is drawn at an angle. A box is upright, so the box of a word drawn at an angle also covers
     text around the word. One entry for each box: four corners `[x, y]`, in order around the shape,
@@ -101,7 +103,25 @@ another PDF library. So `search` finds it, and says why it cannot be seen:
   `partly_shown: true`. It cannot see text under a cover of more than one colour, such as a
   photograph: the cover shows where the text is.
 
-`extract_text` keeps the first two apart from a page's `text`, in `hidden_text`.
+- `not_drawn`: the page does not draw the text. Either it is a tag's replacement text: a file
+  tagged for screen readers can give letters the page shows a text to read instead, such as
+  `Number United States` for `No. US`. Or it is an invisible copy of drawn text: a file can draw a
+  line and hold a copy of it set to draw nothing at the same place. A match only the replacement
+  text holds can have a box with no width, and its `snippet` is its line as the page shows it.
+  Text set to draw nothing over no drawn text, such as a scan's recognised text, is not hidden
+  for this: it is the only text there.
+
+`extract_text` keeps the first two apart from a page's `text`, in `hidden_text`. It leaves the
+fourth out of `text` and does not list it.
+
+## Which letters `search` reads
+
+`search` reads the letters the page shows, as a viewer such as Edge does, not a tag's
+replacement text for them. Two exceptions, where the replacement text reads better: a letter
+whose font does not say what it is, which a file can give the right letter as replacement text,
+and a letter drawn as a look-alike symbol (`⾳` for `音`) whose replacement text is the plain
+letter. A shape that joins two letters, such as `ﬁ`, is read as its letters, so `specified` is
+found where the page draws `speciﬁed`. `extract_text` reads the same letters.
 
 Redacting such text draws a black box where it was, as every redaction does. For text that is cut
 off or drawn with no visible ink, that box shows on the page where nothing showed before. For text

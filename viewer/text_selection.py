@@ -5,7 +5,9 @@ Selection is built from ``page.get_text("words")`` — each tuple is
 data (sort by ``(block_no, line_no, word_no)``). Mouse-down hit-tests to an anchor word; drag
 hit-tests to a cursor word; the selection is the inclusive range between them in reading order.
 Selected word boxes are painted as highlight rects; copy joins the words to the clipboard. The
-selected text is exactly the preserved OCR layer.
+selected text is exactly the preserved OCR layer. The words are the letters the page shows, not a
+tag's replacement text, and an invisible copy of drawn text is left out (M209,
+:func:`klarpdf.model.shown_letters.shown_words`).
 
 Cross-page selection falls out of the global (page, word) ordering and is supported
 best-effort — single-page selection is the thoroughly tested path (PLAN.md flags cross-page in
@@ -20,6 +22,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtGui import QBrush, QColor, QGuiApplication
 from PySide6.QtWidgets import QGraphicsRectItem
 
+from klarpdf.model.shown_letters import shown_words
 from viewer.blend import MultiplyRectItem
 from viewer.tools import ArmedTool
 
@@ -80,7 +83,10 @@ class TextSelection:
             page = self._view._render_source_page(ref)
             if page is None:
                 page = self._view._vdoc.sources[ref.source_id][ref.source_page_index]
-            cached = sorted(page.get_text("words"), key=lambda w: (w[5], w[6], w[7]))
+            # The words the reader sees (M209): the letters the page shows, not a tag's
+            # replacement text, and an invisible copy of drawn text left out. The bridge's
+            # extract_text gives the same text.
+            cached = sorted(shown_words(page), key=lambda w: (w[5], w[6], w[7]))
             self._words[page_index] = cached
         return cached
 

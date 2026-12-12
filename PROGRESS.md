@@ -97,7 +97,7 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
-### 2026-12-12 · M209 · Search and copy use the letters the page shows · Not started
+### 2026-12-12 · M209 · Search and copy use the letters the page shows · In progress
 
 Two parts, one PR each. M209.1: search, copy and `extract_text` use the letters the page shows, as
 Edge and Brave do. Letters the page does not draw are hidden: a tag's replacement text, and an

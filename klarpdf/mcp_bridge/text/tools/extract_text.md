@@ -16,9 +16,12 @@ names the pages carrying ruled lines or shaded bands, where **`get_tables`** may
 same content as actual rows. It is deliberately over-inclusive — it also names pages where
 `get_tables` finds no table — and it is the only signal that a table was there at all.
 
-`text` is what the page shows. Text the file holds and no viewer shows comes apart from it,
-in `hidden_text`: text outside the part of the page a viewer shows, and text the page cuts
-off. Other programs read it, so tell the user when a page has some.
+`text` is what the page shows: what selecting its text in the KlarPDF app and copying it
+gives. It holds the letters the page draws, not a tag's replacement text for them, and an
+invisible copy of drawn text is left out. Text the file holds and no viewer shows comes apart
+from it, in `hidden_text`: text outside the part of the page a viewer shows, and text the page
+cuts off. Other programs read it, so tell the user when a page has some. `search` finds the
+rest, the replacement text and the invisible copy, and marks it `not_drawn`.
 
 # Parameters
 

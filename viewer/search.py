@@ -20,7 +20,12 @@ text** box is ticked (M203, #532). Unticked, it leaves out every match the page 
 all, and its count says how many it left out; a match that partly shows is still found. Each hidden
 hit says why it cannot be seen: in the bar's count, and on its row in the list. On any other hit,
 the bar's count says how many hits are hidden.
-:mod:`klarpdf.model.hidden_text` says how a hidden match is told from a shown one. A highlight is
+:mod:`klarpdf.model.hidden_text` says how a hidden match is told from a shown one.
+
+**It reads the letters the page shows** (M209, #579, :mod:`klarpdf.model.shown_letters`), not a
+tag's replacement text. Text the page does not draw, a tag's replacement text or an invisible copy
+of drawn text, is hidden and called **not shown**, without a reason. The find bar shows one hit per
+place: a hidden hit that repeats a shown one at the same place is left out (:func:`_one_per_place`). A highlight is
 drawn only where it falls on the page, so a hit outside the page shows none.
 
 **A search reads one page at a time** (M205.3, #558). After each page the window handles any
@@ -61,9 +66,11 @@ from PySide6.QtWidgets import (
 from klarpdf.model.hidden_text import (
     CLIPPED,
     NO_INK,
+    NOT_DRAWN,
     OUTSIDE,
     Hidden,
     HiddenReason,
+    Match,
     PageMatches,
     search_terms,
 )
@@ -82,6 +89,8 @@ _HIT = QColor(255, 235, 59, 90)        # all matches: translucent yellow
 _CURRENT = QColor(255, 138, 0, 150)    # current match: stronger orange
 
 #: Why a hit cannot be seen, in a few words for the find bar's count and the list's rows (M200).
+#: Text the page does not draw is called only "not shown": the reader needs no technical reason
+#: (the owner, 2026-12-12, M209).
 _REASON_WORDS: dict[HiddenReason, str] = {
     OUTSIDE: "outside the page",
     CLIPPED: "cut off",
@@ -99,13 +108,46 @@ _REASON_SENTENCES: dict[HiddenReason, tuple[str, str]] = {
              "transparent, or covered.",
              "The file holds this text, but nothing shows where part of it is drawn: white on white, "
              "transparent, or covered."),
+    NOT_DRAWN: ("The file holds this text, but the page does not show it.",
+                "The file holds this text, but the page does not show part of it."),
 }
 
 
 def hidden_label(hidden: Hidden) -> str:
     """A hidden hit in a few words: ``not shown: cut off``, or ``partly shown: cut off`` when part
-    of it shows (TC-048 N1)."""
-    return f"{'partly shown' if hidden.partly else 'not shown'}: {_REASON_WORDS[hidden.reason]}"
+    of it shows (TC-048 N1). Text the page does not draw is ``not shown`` alone (M209)."""
+    shown = "partly shown" if hidden.partly else "not shown"
+    reason = _REASON_WORDS.get(hidden.reason)
+    return f"{shown}: {reason}" if reason else shown
+
+
+def _one_per_place(found: list[tuple[Match, Hidden | None]]) -> list[tuple[Match, Hidden | None]]:
+    """``found``, less each hidden hit of a term that overlaps or touches a hit of the same term
+    that shows (M209).
+
+    One hit per place, for the find bar: SpaceX's prospectus holds an invisible copy of each line
+    about a point from the line, so every word was found twice. A bank's tags give ``ATM`` the
+    replacement text ``A T M (ATM)``, whose ``ATM`` touches the edge of the one the page shows.
+    Both copies stay in the file, so Find and Redact keeps them (the owner, 2026-12-12).
+
+    A hit that partly shows is left out too, when it repeats one that shows in full. On page 241 of
+    SpaceX's prospectus, a few letters of the copy of a heading fall between the drawn letters, so
+    the copy partly shows.
+    """
+    shown = [(match.term.casefold(), box) for match, hidden in found if hidden is None for box in match.boxes]
+    if not shown:
+        return found
+    return [
+        (match, hidden) for match, hidden in found
+        if hidden is None
+        or not any(term == match.term.casefold() and _meet(box, other)
+                   for box in match.boxes for term, other in shown)
+    ]
+
+
+def _meet(a: Box, b: Box) -> bool:
+    """Do ``a`` and ``b`` overlap, or touch at an edge?"""
+    return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
 
 #: Live search-as-you-type is coalesced over this idle gap (ms). Read at call time so tests can
 #: set it to 0 for a synchronous search — see :meth:`FindBar._on_text`.
@@ -125,6 +167,8 @@ class _Run:
     case_sensitive: bool
     whole_word: bool
     include_hidden: bool
+    #: Leave out a hidden hit that repeats a shown one at the same place (M209): the find bar.
+    one_per_place: bool
     keep_current: bool
     #: The hit that was current before a search run again, to find again at the end (#553).
     was: tuple[int, str, int, tuple[tuple[float, ...], ...]] | None
@@ -192,7 +236,7 @@ class SearchController:
         self._items_of: dict[int, list[QAbstractGraphicsShapeItem]] = {}
         self._query = ""
         # Match case, Whole words and Hidden text, as the last search ran with them (M205.4).
-        self._options: tuple[bool, bool, bool] | None = None
+        self._options: tuple[bool, bool, bool, bool] | None = None
         # The highlights are on the page. The find bar takes them off when it closes, and keeps
         # the hits to show again when it opens (M205.4).
         self._visible = True
@@ -207,7 +251,7 @@ class SearchController:
         self._on_change: Callable[[], None] | None = None
 
     def search(self, query: str, case_sensitive: bool = False,
-               whole_word: bool = False, include_hidden: bool = True,
+               whole_word: bool = False, include_hidden: bool = True, one_per_place: bool = False,
                keep_current: bool = False, on_change: Callable[[], None] | None = None) -> int:
         """Find all matches for ``query``, one page at a time, and select the first.
 
@@ -233,6 +277,12 @@ class SearchController:
         in :meth:`left_out` (M203, #532). A hit that partly shows is kept: the reader can see it.
         Find and Redact keeps them all, so that a redaction removes the hidden copies too.
 
+        ``one_per_place`` leaves out a hidden hit of the same term that overlaps or touches a hit
+        that shows (M209): SpaceX's invisible copy of a line, or the bank's replacement ``ATM`` at
+        the edge of the ``ATM`` the page shows. The find bar shows one hit per place, the owner's
+        choice (2026-12-12). Find and Redact keeps both, because a redaction has to remove both.
+        Such a hit is not counted in :meth:`left_out` either: ticking Hidden text would not show it.
+
         ``keep_current`` is for a search run again after an edit (#553): the view stays where it is,
         and the hit that was current stays current if it is still found (:meth:`_find_again`).
         Otherwise there is no current hit, and Next and Previous start from the page in view. The
@@ -251,7 +301,7 @@ class SearchController:
         self._pages = self._page_keys()
         self._idx = -1
         self._on_change = on_change
-        self._options = (case_sensitive, whole_word, include_hidden)
+        self._options = (case_sensitive, whole_word, include_hidden, one_per_place)
         self._visible = True
         self._paused = False
         self._clear_items()
@@ -259,7 +309,7 @@ class SearchController:
         if not terms:
             self._done()
             return 0
-        self._run = _Run(terms, case_sensitive, whole_word, include_hidden, keep_current, was)
+        self._run = _Run(terms, case_sensitive, whole_word, include_hidden, one_per_place, keep_current, was)
         self._read_on()
         return len(self._hits)
 
@@ -279,17 +329,17 @@ class SearchController:
     def holds(self, query: str, case_sensitive: bool, whole_word: bool, include_hidden: bool) -> bool:
         """Are the hits the answer to this search, as it would run now? (M205.4)
 
-        Yes when the last search was for the same query with the same options, read every page or
-        was stopped when the find bar closed, and nothing since has changed what it finds: no page
-        added, removed, moved or cropped, and the file not read again (:meth:`pages_changed`). A
-        mark or a rotation changes no hit (#553). Hidden text makes no difference to a search that
-        found no hidden hit, so it is compared only when one was found: the find bar unticks the
-        box after such a search (M203).
+        Yes when the last search was the find bar's (M209), for the same query with the same
+        options, read every page or was stopped when the find bar closed, and nothing since has
+        changed what it finds: no page added, removed, moved or cropped, and the file not read
+        again (:meth:`pages_changed`). A mark or a rotation changes no hit (#553). Hidden text makes
+        no difference to a search that found no hidden hit, so it is compared only when one was
+        found: the find bar unticks the box after such a search (M203).
         """
         if (self._run is not None and not self._paused) or not self._query or self._options is None:
             return False
-        case, words, hidden = self._options
-        return (query == self._query and (case, words) == (case_sensitive, whole_word)
+        case, words, hidden, one_per_place = self._options
+        return (query == self._query and (case, words) == (case_sensitive, whole_word) and one_per_place
                 and (hidden == include_hidden or self.hidden_found() == 0)
                 and not self.pages_changed())
 
@@ -345,28 +395,35 @@ class SearchController:
         # an occurrence, not a fragment (the count and next/prev both read it).
         found = matches.grouped(text)
         if len(run.terms) > 1:   # one term already comes back in reading order
-            found.sort(key=lambda f: (round(f[0][0][1], 1), f[0][0][0]))
+            found.sort(key=lambda f: (round(f.boxes[0][1], 1), f.boxes[0][0]))
         overlay_rects = _overlay_text_rects(page)  # typed boxes / fields — excluded below
         seen: set[tuple[tuple[float, ...], ...]] = set()
-        for boxes, term in found:
+        kept: list[tuple[Match, Hidden | None]] = []
+        for match in found:
+            boxes = match.boxes
             key = tuple(_rounded(box) for box in boxes)
             if key in seen:
                 continue    # two terms landing on the same text is still one hit
             seen.add(key)
             if overlay_rects and any(_center_in_any(b, overlay_rects) for b in boxes):
                 continue    # a text box / form-field hit, not the printed page (Direction A)
-            if run.whole_word and not all(text.is_whole_word(b) for b in boxes):
+            # Read in the reading it was found in: the letters the page shows, or for a match only
+            # the replacement text holds, that text (M209).
+            if run.whole_word and not all(match.text.is_whole_word(b) for b in boxes):
                 continue
-            if run.case_sensitive and not all(text.matches_case(b, term) for b in boxes):
+            if run.case_sensitive and not all(match.text.matches_case(b, match.term) for b in boxes):
                 continue
             # A crop not yet saved shows less of the page than the file does (M48).
-            hidden = matches.hidden(boxes, text, ref.crop_override)
+            kept.append((match, matches.hidden(boxes, match.text, ref.crop_override)))
+        if run.one_per_place:
+            kept = _one_per_place(kept)
+        for match, hidden in kept:
             if not run.include_hidden and hidden is not None and not hidden.partly:
                 self._left_out += 1
                 continue
-            self._hits.append((page_index, boxes, text.snippet_for(boxes)))
+            self._hits.append((page_index, match.boxes, match.text.snippet_for(match.boxes)))
             self._hidden.append(hidden)
-            self._outlines.append(matches.outlines(boxes))
+            self._outlines.append(matches.outlines(match.boxes))
 
     def _done(self) -> None:
         """The search has read every page: find the old current hit again, and say so to the
@@ -886,7 +943,7 @@ class FindBar(QWidget):
         search_of(self._view).search(
             self._edit.text(), case_sensitive=self._case_box.isChecked(),
             whole_word=self._word_box.isChecked(), include_hidden=self._hidden_box.isChecked(),
-            keep_current=keep_current, on_change=self._on_progress)
+            one_per_place=True, keep_current=keep_current, on_change=self._on_progress)
         self._update_label()   # "Searching…" from the start, not the count of the search before
 
     def _on_progress(self) -> None:

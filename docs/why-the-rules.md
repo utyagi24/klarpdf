@@ -400,7 +400,10 @@ a rule's short form does not settle a question. The rule in `CLAUDE.md` is the o
   `span["char_flags"] & (FZ_STEXT_FILLED | FZ_STEXT_STROKED) == 0`** (and `alpha == 0`);
   `get_texttrace()` reports `type == 3`. `get_heading_candidates` skips such spans; `get_tables`
   does not yet and declines every table on that file
-  ([#352](https://github.com/utyagi24/klarpdf/issues/352)); `extract_text` returns both copies.
+  ([#352](https://github.com/utyagi24/klarpdf/issues/352)). `extract_text` returned both copies
+  until M209. Since then search calls the copy hidden, and copy and `extract_text` leave it out,
+  where its letters overlap drawn letters: 99.7% of the copy's 1,117,715 letters on that file. A
+  scan's OCR layer overlaps no drawn letter, and is the only text on its page, so it stays.
 
 ## Cloud commit identity
 

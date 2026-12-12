@@ -733,6 +733,123 @@ def unsized_word_doc() -> fitz.Document:
     return fitz.open("pdf", doc.tobytes())
 
 
+def _content_page(doc: fitz.Document, content: bytes, fonts: dict[str, int], extra: str = "") -> fitz.Page:
+    """A new page of ``doc`` that runs ``content``, with ``fonts`` by name and ``extra`` resources."""
+    page = doc.new_page()
+    stream = doc.get_new_xref()
+    doc.update_object(stream, "<<>>")
+    doc.update_stream(stream, content)
+    names = " ".join(f"/{name} {xref} 0 R" for name, xref in fonts.items())
+    doc.xref_set_key(page.xref, "Resources", f"<< /Font << {names} >> {extra} >>")
+    doc.xref_set_key(page.xref, "Contents", f"{stream} 0 R")
+    return page
+
+
+def _unicode_map(doc: fitz.Document, pairs: dict[int, int], code_bytes: int) -> int:
+    """A ``/ToUnicode`` map that reads each code of ``pairs`` as the character it gives."""
+    width = 2 * code_bytes
+    entries = "".join(f"<{code:0{width}X}> <{char:04X}>\n" for code, char in pairs.items())
+    cmap = ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n"
+            "/CMapName /Replaced def /CMapType 2 def\n"
+            f"1 begincodespacerange <{'00' * code_bytes}> <{'FF' * code_bytes}> endcodespacerange\n"
+            f"{len(pairs)} beginbfchar\n{entries}endbfchar\n"
+            "endcmap CMapName currentdict /CMap defineresource pop end end")
+    xref = doc.get_new_xref()
+    doc.update_object(xref, "<<>>")
+    doc.update_stream(xref, cmap.encode())
+    return xref
+
+
+def replaced_doc() -> fitz.Document:
+    """Pages whose text the page does not show as it reads, each a shape from the owner's test
+    folder (M209, #579). Each line is near the top of its page, in 12 pt type.
+
+    1. #579's page: "Patent No. US 8,301,530B2.", whose tags give "No. US" the replacement text
+       "Number United States", as page 18 of the bank's fee schedule does.
+    2. "make withdrawals at an ATM or financial", whose "ATM" has the replacement text
+       "A T M (ATM)", as page 6 of the same file does.
+    3. "Invoice number 6KNSJA3E-0001", in a font that says nothing about the hyphen's shape, which
+       has the replacement text "-": the invoice in the owner's test folder.
+    4. "Chinese: 音 and 音", each "音" drawn with a shape the font reads as the look-alike symbol
+       "⾳". The first has the replacement text "音", the second none: the Sony manual's page 116.
+    5. "speciﬁed", with "fi" drawn as one joined shape and no replacement text: the Java page.
+    6. "SEC Registration Fee 10,357,500", then the same line set to draw nothing, 0.9 pt lower and
+       0.4 pt to the left: SpaceX's prospectus, page 60.
+    7. A grey picture with "Stoneridge Customer" over it, set to draw nothing, and no drawn text: a
+       scan with recognised text.
+    8. "Member FDIC.", whose "FDIC" has the replacement text "F D I C", kept in a named resource
+       rather than in the page's content, as page 1 of the bank's file gives it.
+    """
+    doc = fitz.open()
+    helvetica = doc.get_new_xref()
+    doc.update_object(helvetica, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica "
+                                 "/Encoding /WinAnsiEncoding >>")
+    fonts = {"F1": helvetica}
+    _content_page(doc, b"BT /F1 12 Tf 72 700 Td (Patent ) Tj /Span <</ActualText (Number United States)>> BDC"
+                       b" (No. US) Tj EMC ( 8,301,530B2.) Tj ET", fonts)
+    _content_page(doc, b"BT /F1 12 Tf 72 700 Td (make withdrawals at an ) Tj /Span <</ActualText "
+                       b"(A T M \\(ATM\\))>> BDC (ATM) Tj EMC ( or financial) Tj ET", fonts)
+    # 3. PyMuPDF embeds the font with a map for every shape. The map is replaced by one that leaves
+    # out the hyphen's shape, as the invoice's font leaves it out.
+    page = doc.new_page()
+    page.insert_font(fontname="F9", fontbuffer=fitz.Font("helv").buffer)
+    page.insert_text((72, 100), "Invoice number 6KNSJA3E-0001", fontname="F9", fontsize=12)
+    glyphs = re.findall(rb"<([0-9a-f]+)>", page.read_contents())[0].decode()
+    codes = [int(glyphs[i:i + 4], 16) for i in range(0, len(glyphs), 4)]
+    letters = dict(zip(codes, map(ord, "Invoice number 6KNSJA3E-0001"), strict=True))
+    hyphen = codes["Invoice number 6KNSJA3E-0001".index("-")]
+    type0 = page.get_fonts()[0][0]
+    unicode_map = _unicode_map(doc, {code: char for code, char in letters.items() if code != hyphen}, 2)
+    doc.xref_set_key(type0, "ToUnicode", f"{unicode_map} 0 R")
+    split = glyphs.index(f"{hyphen:04x}")
+    doc.update_stream(page.get_contents()[0], (
+        f"BT /F9 12 Tf 72 700 Td <{glyphs[:split]}> Tj /Span <</ActualText <FEFF002D>>> BDC "
+        f"<{hyphen:04x}> Tj EMC <{glyphs[split + 4:]}> Tj ET").encode())
+    # 4. "A" is read as U+2FB3, the look-alike of U+97F3.
+    lookalike = doc.get_new_xref()
+    doc.update_object(lookalike, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding "
+                                 f"/ToUnicode {_unicode_map(doc, {0x41: 0x2FB3}, 1)} 0 R >>")
+    _content_page(doc, b"BT /F1 12 Tf 72 700 Td (Chinese: ) Tj /F2 12 Tf /Span <</ActualText <FEFF97F3>>> BDC"
+                       b" (A) Tj EMC /F1 12 Tf ( and ) Tj /F2 12 Tf (A) Tj ET", {"F1": helvetica, "F2": lookalike})
+    # 5. Code 174 drawn as the joined shape "fi", which reads as U+FB01.
+    joined = doc.get_new_xref()
+    doc.update_object(joined, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding "
+                              "/BaseEncoding /WinAnsiEncoding /Differences [174 /fi] >> >>")
+    _content_page(doc, b"BT /F1 12 Tf 72 700 Td (speci\\256ed) Tj ET", {"F1": joined})
+    _content_page(doc, b"BT /F1 12 Tf 72 700 Td (SEC Registration Fee 10,357,500) Tj ET "
+                       b"BT 3 Tr /F1 12 Tf 71.6 699.1 Td (SEC Registration Fee 10,357,500) Tj ET", fonts)
+    page = doc.new_page()
+    # A pixel a point, alternately dark and light: ink under every letter, as a scan has.
+    grey = fitz.Pixmap(fitz.csGRAY, fitz.IRect(0, 0, 260, 25), False)
+    grey.set_rect(grey.irect, (200,))
+    for x in range(0, 260, 2):
+        grey.set_rect(fitz.IRect(x, 0, x + 1, 25), (40,))
+    page.insert_image(fitz.Rect(60, 80, 320, 105), pixmap=grey)
+    page.insert_text((72, 100), "Stoneridge Customer", fontsize=12, render_mode=3)
+    page = _content_page(doc, b"BT /F1 12 Tf 72 700 Td (Member ) Tj /Span /P0 BDC (FDIC) Tj EMC (.) Tj ET", fonts,
+                         "/Properties << /P0 << /ActualText (F D I C) >> >>")
+    return fitz.open("pdf", doc.tobytes())
+
+
+def tagged_replacement_doc() -> fitz.Document:
+    """#579's page as the bank's file holds it (M209): the page marks "No. US" with a tag number
+    alone, and the file's tags give that tag the replacement text "Number United States"."""
+    doc = fitz.open()
+    font = doc.get_new_xref()
+    doc.update_object(font, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    page = _content_page(doc, b"BT /F1 12 Tf 72 700 Td (Patent ) Tj /Span <</MCID 0>> BDC (No. US) Tj EMC"
+                              b" ( 8,301,530B2.) Tj ET", {"F1": font})
+    doc.xref_set_key(page.xref, "StructParents", "0")
+    root, element = doc.get_new_xref(), doc.get_new_xref()
+    doc.update_object(element, f"<< /Type /StructElem /S /Span /P {root} 0 R /Pg {page.xref} 0 R /K 0 "
+                               "/ActualText (Number United States) >>")
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K [{element} 0 R] "
+                            f"/ParentTree << /Nums [0 [{element} 0 R]] >> >>")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    return fitz.open("pdf", doc.tobytes())
+
+
 def write_hidden_text_pdf(path: str) -> str:
     """Two pages that hold text they do not show (M200): :func:`cropped_doc`, then
     :func:`clipped_doc`."""
