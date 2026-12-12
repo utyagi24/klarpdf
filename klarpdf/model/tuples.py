@@ -13,6 +13,10 @@ Box = tuple[float, float, float, float]
 #: A point as ``(x, y)``.
 Point = tuple[float, float]
 
+#: A shape with four corners, as ``(upper left, upper right, lower left, lower right)``: MuPDF's
+#: order. A search match on a line drawn at an angle has one, tilted with the line (M208).
+Quad = tuple[Point, Point, Point, Point]
+
 #: A colour as ``(red, green, blue)``, each from 0 to 1. The colour of every KlarPDF mark.
 Color = tuple[float, float, float]
 

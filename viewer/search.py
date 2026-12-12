@@ -338,8 +338,7 @@ class SearchController:
         text = PageText(page, hidden=True)   # one extraction + index serves the page's hits
         # A phrase wrapping a line break comes back as one box per line; group them so a match is
         # an occurrence, not a fragment (the count and next/prev both read it).
-        found = [(boxes, term) for term, term_boxes in matches.found
-                 for boxes in text.group_matches(term_boxes, term)]
+        found = matches.grouped(text)
         if len(run.terms) > 1:   # one term already comes back in reading order
             found.sort(key=lambda f: (round(f[0][0][1], 1), f[0][0][0]))
         overlay_rects = _overlay_text_rects(page)  # typed boxes / fields — excluded below

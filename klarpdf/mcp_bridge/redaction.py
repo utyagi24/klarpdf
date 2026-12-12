@@ -1078,39 +1078,37 @@ def redact_text(
                     # What the caller would have got had they meant the phrase. Costs one more
                     # reading of pages that already matched, and it is the number that makes an
                     # over-redaction legible — see `_term_report`.
-                    ((_one, phrase_boxes),) = PageMatches(page, [one]).found
-                    stat["phrase"] += len(text.group_matches(phrase_boxes, one))
+                    stat["phrase"] += len(PageMatches(page, [one]).grouped(text))
                 seen: set[tuple[tuple[float, ...], ...]] = set()
-                for term, term_boxes in on_page.found:
-                    # Grouped, so a match wrapping a line break is one occurrence — and **every** box
-                    # it occupies is redacted. Clearing only the first is what left the tail of the
-                    # phrase legible next to a black box in TC-001.
-                    for boxes in text.group_matches(term_boxes, term):
-                        key = tuple(tuple(round(v, 2) for v in box) for box in boxes)
-                        if key in seen:
-                            continue
-                        seen.add(key)
-                        whole = all(text.is_whole_word(box) for box in boxes)
-                        if whole_words and not whole:
-                            continue
-                        if match_case and not all(text.matches_case(box, term) for box in boxes):
-                            continue
-                        stat["matches"] += 1
-                        stat["terms"][term] = stat["terms"].get(term, 0) + 1
-                        if not whole:
-                            # `whole_words` is off, so this match is being redacted *because* the
-                            # caller allowed matching inside longer words. That is legitimate and
-                            # cannot be filtered here — but it is also the one way this tool
-                            # damages a word nobody queried, so it is recorded and reported.
-                            _record_partial(stat["partial"], text, boxes, term, index0 + 1)
-                        if key in added:
-                            continue
-                        added.add(key)
-                        per_page.setdefault(index0, []).extend(boxes)
-                        hidden = on_page.hidden(boxes, text)
-                        if hidden is not None:
-                            invisible.setdefault(index0 + 1, []).append(
-                                (text.snippet_for(boxes), hidden.reason, hidden.partly))
+                # Grouped, so a match wrapping a line break is one occurrence — and **every** box it
+                # occupies is redacted. Clearing only the first is what left the tail of the phrase
+                # legible next to a black box in TC-001.
+                for boxes, term in on_page.grouped(text):
+                    key = tuple(tuple(round(v, 2) for v in box) for box in boxes)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    whole = all(text.is_whole_word(box) for box in boxes)
+                    if whole_words and not whole:
+                        continue
+                    if match_case and not all(text.matches_case(box, term) for box in boxes):
+                        continue
+                    stat["matches"] += 1
+                    stat["terms"][term] = stat["terms"].get(term, 0) + 1
+                    if not whole:
+                        # `whole_words` is off, so this match is being redacted *because* the
+                        # caller allowed matching inside longer words. That is legitimate and
+                        # cannot be filtered here — but it is also the one way this tool
+                        # damages a word nobody queried, so it is recorded and reported.
+                        _record_partial(stat["partial"], text, boxes, term, index0 + 1)
+                    if key in added:
+                        continue
+                    added.add(key)
+                    per_page.setdefault(index0, []).extend(boxes)
+                    hidden = on_page.hidden(boxes, text)
+                    if hidden is not None:
+                        invisible.setdefault(index0 + 1, []).append(
+                            (text.snippet_for(boxes), hidden.reason, hidden.partly))
         if not per_page:
             listed = all_queries[0] if len(all_queries) == 1 else all_queries
             raise ValueError(
@@ -1344,10 +1342,10 @@ def _record_partial(
     reporting it as "inside" a word would be false.
     """
     for box in boxes:
-        struck = text.struck(box)
-        if len(struck) != 1:
+        words = text.match_words(box)
+        if len(words) != 1:
             continue
-        word = struck[0][1][4]
+        word = words[0]
         if word.lower() == term.lower():
             continue
         entry = bucket.setdefault((term, word), {"pages": set(), "count": 0})
