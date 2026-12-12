@@ -33,7 +33,7 @@ from typing import TypeVar
 
 import pymupdf as fitz
 
-from klarpdf.model.tuples import Box, Word
+from klarpdf.model.tuples import Box, Point, Quad, Word
 
 _SNIPPET_WORDS = 4   # context words kept either side of a match in a snippet
 
@@ -201,6 +201,78 @@ def _is_word_char(ch: str) -> bool:
     return ch.isalnum() or ch == "_"
 
 
+def _inside(outline: Quad, point: Point) -> bool:
+    """Is ``point`` inside ``outline``, or on its edge? (M208)
+
+    An outline has four straight sides, and a point is inside when it is on the same side of each.
+    """
+    ul, ur, ll, lr = outline
+    corners = (ul, ur, lr, ll)   # in order around the edge
+    sides = [(bx - ax) * (point[1] - ay) - (by - ay) * (point[0] - ax)
+             for (ax, ay), (bx, by) in zip(corners, corners[1:] + corners[:1], strict=True)]
+    return all(side >= 0 for side in sides) or all(side <= 0 for side in sides)
+
+
+def box_outline(box: Box) -> Quad:
+    """The outline of the upright rectangle ``box``: its four corners, in MuPDF's order (M208)."""
+    return ((box[0], box[1]), (box[2], box[1]), (box[0], box[3]), (box[2], box[3]))
+
+
+def _breaks_word(ch: str) -> bool:
+    """Does ``ch`` end a word, as ``get_text("words")`` splits them? PyMuPDF's own rule: a space or
+    control character, a no-break space, or a mark that changes the direction of the text."""
+    code = ord(ch)
+    return code <= 32 or code == 160 or 0x202A <= code <= 0x202E
+
+
+def _right_to_left(ch: str) -> bool:
+    """Is ``ch`` written right to left, by PyMuPDF's rule? A word ends where the direction changes."""
+    return 0x590 <= ord(ch) <= 0x900
+
+
+def _tokens(chars: list[Char]) -> list[tuple[int, int]]:
+    """Where each word of a line starts and ends in ``chars``, split as ``get_text("words")`` splits
+    them (M208). So a match read along its line keeps the words, and the whole-word rule, that its
+    box gave it.
+    """
+    tokens: list[tuple[int, int]] = []
+    start: int | None = None
+    rtl = False
+    for i, char in enumerate(chars):
+        ch = char[4]
+        if start is None and ch == "\u200d":
+            continue                     # a zero-width joiner cannot start a word
+        breaks = _breaks_word(ch)
+        if (breaks or _right_to_left(ch) != rtl) and start is not None:
+            tokens.append((start, i))
+            start = None
+        if breaks:
+            continue
+        if start is None:
+            start = i
+        rtl = _right_to_left(ch)
+    if start is not None:
+        tokens.append((start, len(chars)))
+    return tokens
+
+
+def _overhang(chars: list[Char], start: int, end: int) -> str:
+    """The characters of the words a match from ``chars[start]`` to ``chars[end - 1]`` lies in that
+    are not part of the match: the ``less`` of ``expressionless``, the ``.`` of ``expression.``"""
+    tokens = [(a, b) for a, b in _tokens(chars) if a < end and start < b]
+    if not tokens:
+        return ""
+    return "".join(c[4] for c in chars[tokens[0][0]:start] + chars[end:tokens[-1][1]])
+
+
+def _windowed(words: list[str], matched: list[int]) -> str:
+    """``words`` around the ones at ``matched``, ±``_SNIPPET_WORDS``, with an ellipsis on each side
+    that was cut."""
+    lo = max(0, matched[0] - _SNIPPET_WORDS)
+    hi = min(len(words), matched[-1] + 1 + _SNIPPET_WORDS)
+    return ("… " if lo > 0 else "") + " ".join(words[lo:hi]) + (" …" if hi < len(words) else "")
+
+
 class PageText:
     """A page's words (and, on demand, its characters) indexed by line for box lookups.
 
@@ -234,6 +306,9 @@ class PageText:
         self._log: dict[int, list[Box]] | None = None
         self._turn: tuple[float, float, float, float, float, float] | None = None
         self._under: dict[tuple[float, ...], list[list[Char]]] = {}
+        # Each search match's own letters, by its box: the line they are on in `_char_lines`, and
+        # where they start and end in it. Noted by `group_matches` (M208).
+        self._runs: dict[tuple[float, ...], tuple[int, int, int]] = {}
         self._drawing: fitz.DisplayList | None = None
         # The page drawn once at its own size: its pixels, the bytes in a row, and the drawing's
         # left, top, right and bottom. Empty when it cannot be drawn (M205.2).
@@ -332,7 +407,17 @@ class PageText:
         would therefore find ``ALPHA`` inside ``ALPHA-zero-A0``. This app has treated a hyphenated
         compound as one word since M64 and its find bar is tested on exactly that string; widening
         the boundary must not widen the match.
+
+        A search match whose letters :meth:`group_matches` noted is read along its own line instead
+        (M208): the characters of its words that are not part of it. The same rule, and it needs no
+        other word's box. A word drawn at an angle has an upright box that reaches into
+        the lines it crosses, so a match on one of them seemed to run on into that word (#573).
         """
+        run = self._runs.get(tuple(box[:4]))
+        if run is not None:
+            index, start, end = run
+            chars = self._char_lines()[index][2]
+            return not any(_is_word_char(ch) for ch in _overhang(chars, start, end))
         struck = self.struck(box)
         if not struck:
             return True                  # nothing to contradict it (e.g. a box with no word boxes)
@@ -590,19 +675,43 @@ class PageText:
 
     def snippet(self, box: Box) -> str:
         """Context snippet for ``box``: the words of its line, windowed to ±``_SNIPPET_WORDS``
-        around the covered span, with ellipses marking a trimmed side."""
+        around the covered span, with ellipses marking a trimmed side.
+
+        A search match whose letters :meth:`group_matches` noted is quoted from its own line (M208).
+        The match for a word drawn at an angle quoted a line its box crossed (#573).
+        """
+        run = self._runs.get(tuple(box[:4]))
+        if run is not None:
+            index, start, end = run
+            chars = self._char_lines()[index][2]
+            tokens = _tokens(chars)
+            words = ["".join(c[4] for c in chars[a:b]) for a, b in tokens]
+            matched = [i for i, (a, b) in enumerate(tokens) if a < end and start < b]
+            return _windowed(words, matched)
         struck = self.struck(box)
         if not struck:
             return ""
         first = struck[0][1]
         line = [w for _i, w in self._by_key[(first[5], first[6])]]
         matched = [i for i, w in enumerate(line) if boxes_touch(w[:4], box)]
-        lo = max(0, matched[0] - _SNIPPET_WORDS)
-        hi = min(len(line), matched[-1] + 1 + _SNIPPET_WORDS)
-        text = " ".join(w[4] for w in line[lo:hi])
-        return ("… " if lo > 0 else "") + text + (" …" if hi < len(line) else "")
+        return _windowed([w[4] for w in line], matched)
 
-    def group_matches(self, boxes: list[Box], term: str) -> list[tuple[Box, ...]]:
+    def match_words(self, box: Box) -> list[str]:
+        """The words of the page that the match at ``box`` lies in, as the page spells them.
+
+        ``Female`` for a match of ``male`` inside it. Read along the match's own line when
+        :meth:`group_matches` noted its letters (M208), else from the words :meth:`struck` gives.
+        """
+        run = self._runs.get(tuple(box[:4]))
+        if run is None:
+            return [w[4] for _i, w in self.struck(box)]
+        index, start, end = run
+        chars = self._char_lines()[index][2]
+        return ["".join(c[4] for c in chars[a:b]) for a, b in _tokens(chars) if a < end and start < b]
+
+    def group_matches(
+        self, boxes: list[Box], term: str, outlines: list[Quad] | None = None
+    ) -> list[tuple[Box, ...]]:
         """Fold one term's hit boxes, in reading order, into one entry per **occurrence**.
 
         MuPDF returns a match that wraps a line break as one rect per line, so a phrase occurring
@@ -616,12 +725,19 @@ class PageText:
         that closes an occurrence. A run that stops building toward the term is emitted box by box
         instead — **a box is never dropped**, because the caller may be about to redact it, and an
         ungrouped box costs a miscount while a missing one costs a leak.
+
+        It also notes which letters each box holds (M208), and the lookups that take a box read
+        those letters from then on: :meth:`text_under`, :meth:`is_whole_word`, :meth:`snippet`,
+        :meth:`matches_case`, :meth:`unseen` and the rest. ``outlines`` gives each box's outline,
+        as :class:`~klarpdf.model.hidden_text.PageMatches` keeps it. Without one, a box is its own
+        outline. See :meth:`_note_run` for why the box alone is not enough.
         """
         wanted = " ".join(term.split()).casefold()
         groups: list[tuple[Box, ...]] = []
         pending: list[Box] = []
         acc = ""
-        for box in boxes:
+        for i, box in enumerate(boxes):
+            self._note_run(box, outlines[i] if outlines is not None else box_outline(box), wanted)
             piece = self.text_under(box).strip()
             acc = f"{acc} {piece}".strip() if pending else piece
             pending.append(box)
@@ -633,6 +749,53 @@ class PageText:
                 pending, acc = [], ""
         groups.extend((box,) for box in pending)           # never leave a box behind
         return groups
+
+    def _note_run(self, box: Box, outline: Quad, wanted: str) -> None:
+        """Note which letters the match at ``box`` holds, when the page says so plainly (M208).
+
+        ``box`` is the match's upright box. ``outline`` is its outline, and ``wanted`` the term it
+        matched, spaces made single and case folded.
+
+        The box alone does not say. On a line drawn at an angle, the upright box is far larger than
+        the match. The box of ``SAMPLE`` drawn at 30 degrees across two lines of text covers the end
+        of both (#573). The letters whose centres it holds then come from three lines, and the
+        lookups read them as the match's. Whole-word search dropped the two lines, because
+        ``SAMPLE`` seemed to run on from them, and the match for ``SAMPLE`` quoted one of them. The
+        box of ``SAMP`` holds the ``L`` after it too.
+
+        So two things the page gives decide it. The outline holds the match's letters and none of
+        the letters next to them on its line. It can still hold letters of another line, when the
+        match is drawn over that line. Of the lines with letters inside the outline, the match's own
+        is the one whose letters spell the term, or a part of it when the match wraps a line break.
+        When exactly one line does, its letters are noted. Otherwise nothing is noted, and the
+        lookups read every letter in the box, as before M208.
+        """
+        x0, y0, x1, y1 = box
+        level = outline == box_outline(box)   # then the box's own test is the outline's
+        whole: list[tuple[int, int, int]] = []
+        parts: list[tuple[int, int, int]] = []
+        for index, (top, bottom, chars) in enumerate(self._char_lines()):
+            if not (top < y1 and y0 < bottom):
+                continue
+            inside = [i for i, c in enumerate(chars)
+                      if not c[4].isspace()
+                      and x0 <= (c[0] + c[2]) / 2 <= x1 and y0 <= (c[1] + c[3]) / 2 <= y1
+                      and (level or _inside(outline, ((c[0] + c[2]) / 2, (c[1] + c[3]) / 2)))]
+            if not inside:
+                continue
+            start, end = inside[0], inside[-1] + 1
+            spelled = " ".join("".join(c[4] for c in chars[start:end]).split()).casefold()
+            if spelled == wanted:
+                whole.append((index, start, end))
+            elif spelled and spelled in wanted:
+                parts.append((index, start, end))
+        found = whole or parts
+        if len(found) != 1:
+            return
+        index, start, end = found[0]
+        key = tuple(box[:4])
+        self._runs[key] = found[0]
+        self._under[key] = [self._char_lines()[index][2][start:end]]
 
     def snippet_for(self, boxes: Iterable[Box]) -> str:
         """Context snippet for a whole match: the per-line snippets joined when it wraps, so a

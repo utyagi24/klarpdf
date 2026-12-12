@@ -41,11 +41,11 @@ from typing import TYPE_CHECKING, Literal, NamedTuple
 
 import pymupdf as fitz
 
-from klarpdf.model.page_text import boxes_touch, read_page
+from klarpdf.model.page_text import box_outline, boxes_touch, read_page
 
 if TYPE_CHECKING:  # named in annotations only
     from klarpdf.model.page_text import Char, PageText
-    from klarpdf.model.tuples import Box
+    from klarpdf.model.tuples import Box, Quad
 
 #: Why a match or a line of text cannot be seen. See the module's docstring.
 HiddenReason = Literal["outside_visible_area", "clipped", "no_visible_ink"]
@@ -109,6 +109,35 @@ def _boxes(rects: list[fitz.Rect]) -> list[Box]:
     return [(r.x0, r.y0, r.x1, r.y1) for r in rects]
 
 
+def _outline(quad: fitz.Quad) -> Quad:
+    """``quad``'s corners as plain points, in MuPDF's order."""
+    return ((quad.ul.x, quad.ul.y), (quad.ur.x, quad.ur.y), (quad.ll.x, quad.ll.y), (quad.lr.x, quad.lr.y))
+
+
+def _with_outlines(quads: list[fitz.Quad]) -> list[tuple[Box, Quad]]:
+    """The boxes ``page.search_for`` gives for these matches, each with its outline (M208).
+
+    A match on a line drawn at an angle has an upright box far larger than itself, which covers the
+    lines it crosses (#573). Its outline is tilted with the line and covers only its letters.
+
+    Without ``quads``, ``search_for`` joins two boxes on one line that overlap. This joins them the
+    same way, so each box is the one it gives. A joined box's outline is the box itself.
+    """
+    rects = [quad.rect for quad in quads]
+    outlines: list[Quad | None] = [_outline(quad) for quad in quads]
+    i = 0
+    while i < len(rects) - 1:
+        first, second = rects[i], rects[i + 1]
+        if first.y1 != second.y1 or (first & second).is_empty:
+            i += 1
+            continue
+        rects[i] = first | second
+        outlines[i] = None
+        del rects[i + 1], outlines[i + 1]
+    boxes = [(rect.x0, rect.y0, rect.x1, rect.y1) for rect in rects]
+    return [(box, outline or box_outline(box)) for box, outline in zip(boxes, outlines, strict=True)]
+
+
 def search_terms(query: str, whole_words: bool) -> list[str]:
     """The terms a search for ``query`` looks for, each found on its own by :class:`PageMatches`.
 
@@ -127,7 +156,8 @@ class PageMatches:
     """Where each of ``terms`` occurs on ``page``, whether a viewer shows it or not.
 
     ``found`` holds ``(term, boxes)`` for each term, every box one place the term occurs, as
-    ``page.search_for`` gives them. :meth:`hidden` says whether a match can be seen.
+    ``page.search_for`` gives them. :meth:`grouped` makes them matches. :meth:`hidden` says whether
+    a match can be seen.
 
     One reading serves every term. ``page.search_for`` reads the whole page again for each call,
     so a query of three words used to read each page three times.
@@ -137,14 +167,29 @@ class PageMatches:
         self._page = page
         self._terms = terms
         everything = read_page(page, _SEARCH_FLAGS)
+        matches = [_with_outlines(page.search_for(term, textpage=everything, quads=True)) for term in terms]
         self.found: list[tuple[str, list[Box]]] = [
-            (term, _boxes(page.search_for(term, textpage=everything))) for term in terms
+            (term, [box for box, _outline in found]) for term, found in zip(terms, matches, strict=True)
         ]
+        self._outlines: list[list[Quad]] = [[outline for _box, outline in found] for found in matches]
         self._shown: set[tuple[float, ...]] | None = None
         self._shown_chars: set[tuple[str, tuple[float, ...]]] | None = None
 
     def __bool__(self) -> bool:
         return any(boxes for _term, boxes in self.found)
+
+    def grouped(self, text: PageText) -> list[tuple[tuple[Box, ...], str]]:
+        """Every match, as ``(boxes, term)``: one entry per occurrence, term by term.
+
+        ``text`` is a :class:`PageText` of the same page, built with ``hidden=True``. It groups the
+        boxes of a match that wraps a line break, and notes which letters each box holds
+        (:meth:`~klarpdf.model.page_text.PageText.group_matches`).
+        """
+        return [
+            (boxes, term)
+            for (term, term_boxes), outlines in zip(self.found, self._outlines, strict=True)
+            for boxes in text.group_matches(term_boxes, term, outlines)
+        ]
 
     def _is_shown(self, box: Box) -> bool:
         """Does the ordinary reading, the one that leaves hidden text out, find this match too?

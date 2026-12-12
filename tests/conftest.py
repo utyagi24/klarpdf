@@ -651,6 +651,65 @@ def record_drawings(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     return zooms
 
 
+def angled_doc() -> fitz.Document:
+    """Pages where a word's upright box covers text that is not part of it (M208, #573).
+
+    1. The page of #573: three lines "John Smith, account 4417-9902-5531", and a large grey "SAMPLE"
+       drawn at 30 degrees across the lower two.
+    2. Four lines "the quick brown fox jumps", and a large upright "WATERMARK" drawn over them.
+    3. "Smithsonian Institute papers" three times: turned a quarter, upside down, and level.
+    4. "SAMPLE TEXT", two words drawn at 30 degrees, over one level line "John Smith, account".
+    """
+    doc = fitz.open()
+    page = doc.new_page()
+    for y in (400, 430, 460):
+        page.insert_text((72, y), "John Smith, account 4417-9902-5531", fontsize=12)
+    page.insert_text((120, 480), "SAMPLE", fontsize=60, color=(0.8, 0.8, 0.8),
+                     morph=(fitz.Point(120, 480), fitz.Matrix(-30)))
+    page = doc.new_page()
+    for y in (300, 330, 360, 390):
+        page.insert_text((72, y), "the quick brown fox jumps", fontsize=12)
+    page.insert_text((60, 370), "WATERMARK", fontsize=90, color=(0.85, 0.85, 0.85))
+    page = doc.new_page()
+    page.insert_text((100, 400), "Smithsonian Institute papers", fontsize=14, rotate=90)
+    page.insert_text((400, 300), "Smithsonian Institute papers", fontsize=14, rotate=180)
+    page.insert_text((72, 600), "Smithsonian Institute papers", fontsize=14)
+    page = doc.new_page()
+    page.insert_text((72, 430), "John Smith, account", fontsize=12)
+    page.insert_text((120, 480), "SAMPLE TEXT", fontsize=60, color=(0.8, 0.8, 0.8),
+                     morph=(fitz.Point(120, 480), fitz.Matrix(-30)))
+    return fitz.open("pdf", doc.tobytes())
+
+
+def respelled_doc(line: str, spelled: dict[str, str]) -> fitz.Document:
+    """A page that draws ``line`` in Helvetica, and reads each letter of ``spelled`` back as the
+    character it maps to, through the font's ``/ToUnicode`` map (M208).
+
+    How a test puts characters on a page that no built-in font draws: a narrow no-break space, a
+    control character, a letter written right to left. Each is drawn as the letter it replaces.
+    """
+    pairs = "".join(f"<{ord(a):02X}> <{ord(b):04X}>\n" for a, b in spelled.items())
+    cmap = ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n"
+            "/CMapName /Respelled def /CMapType 2 def\n"
+            "1 begincodespacerange <00> <FF> endcodespacerange\n"
+            f"{len(spelled)} beginbfchar\n{pairs}endbfchar\n"
+            "endcmap CMapName currentdict /CMap defineresource pop end end")
+    doc = fitz.open()
+    page = doc.new_page()
+    unicode_map = doc.get_new_xref()
+    doc.update_object(unicode_map, "<<>>")
+    doc.update_stream(unicode_map, cmap.encode())
+    font = doc.get_new_xref()
+    doc.update_object(font, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica "
+                            f"/Encoding /WinAnsiEncoding /ToUnicode {unicode_map} 0 R >>")
+    content = doc.get_new_xref()
+    doc.update_object(content, "<<>>")
+    doc.update_stream(content, f"BT /F1 12 Tf 72 700 Td ({line}) Tj ET".encode())
+    doc.xref_set_key(page.xref, "Resources", f"<< /Font << /F1 {font} 0 R >> >>")
+    doc.xref_set_key(page.xref, "Contents", f"{content} 0 R")
+    return fitz.open("pdf", doc.tobytes())
+
+
 def write_hidden_text_pdf(path: str) -> str:
     """Two pages that hold text they do not show (M200): :func:`cropped_doc`, then
     :func:`clipped_doc`."""

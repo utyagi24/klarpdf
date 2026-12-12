@@ -736,8 +736,7 @@ def search(
             if not matches:
                 continue
             text = PageText(page, hidden=True)
-            found = [(boxes, term) for term, term_boxes in matches.found
-                     for boxes in text.group_matches(term_boxes, term)]
+            found = matches.grouped(text)
             if len(terms) > 1:  # one term already arrives in reading order
                 found.sort(key=lambda f: (round(f[0][0][1], 1), f[0][0][0]))
             seen: set[tuple[tuple[float, ...], ...]] = set()
