@@ -97,6 +97,19 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-12 · M209 · Search and copy use the letters the page shows · Not started
+
+Two parts, one PR each. M209.1: search, copy and `extract_text` use the letters the page shows, as
+Edge and Brave do. Letters the page does not draw are hidden: a tag's replacement text, and an
+invisible copy of the text. The find bar shows one match per place, and a hidden match's snippet is
+its line as the page shows it. *Core, so the app and the bridge.* M209.2: a redaction checks and
+removes the replacement text too. *Core, so the app and the bridge.*
+
+For [#579](https://github.com/utyagi24/klarpdf/issues/579) and the duplicate matches in
+`SpaceX-EUProspectus.pdf`, with the owner's decisions of 2026-12-12. The owner holds M208 until this
+is fixed, so it is built on M208's branch. Design:
+[`docs/milestones/M209.md`](docs/milestones/M209.md).
+
 ### 2026-12-12 · M208 · Search reads a match by its own letters · Done
 
 Done: [M208](docs/milestones/M208.md), in two parts, M208.1 and M208.2. Next, by the owner's order
