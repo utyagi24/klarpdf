@@ -218,6 +218,16 @@ def box_outline(box: Box) -> Quad:
     return ((box[0], box[1]), (box[2], box[1]), (box[0], box[3]), (box[2], box[3]))
 
 
+def is_tilted(outline: Quad, box: Box) -> bool:
+    """Does ``outline`` cover less than its upright ``box``: is it drawn at an angle? (M208.2)
+
+    Compared to two decimals, as the bridge gives a box. Text turned a quarter or upside down fills
+    its box, with its corners in another order, so it is not tilted.
+    """
+    corners = {(round(x, 2), round(y, 2)) for x, y in outline}
+    return corners != {(round(x, 2), round(y, 2)) for x, y in box_outline(box)}
+
+
 def _breaks_word(ch: str) -> bool:
     """Does ``ch`` end a word, as ``get_text("words")`` splits them? PyMuPDF's own rule: a space or
     control character, a no-break space, or a mark that changes the direction of the text."""

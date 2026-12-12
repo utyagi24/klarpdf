@@ -43,9 +43,11 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QHideEvent, QKeyEvent, QShowEvent
+from PySide6.QtGui import QBrush, QColor, QHideEvent, QKeyEvent, QPolygonF, QShowEvent
 from PySide6.QtWidgets import (
+    QAbstractGraphicsShapeItem,
     QCheckBox,
+    QGraphicsPolygonItem,
     QGraphicsRectItem,
     QHBoxLayout,
     QLabel,
@@ -65,7 +67,7 @@ from klarpdf.model.hidden_text import (
     PageMatches,
     search_terms,
 )
-from klarpdf.model.page_text import PageText
+from klarpdf.model.page_text import PageText, is_tilted
 from klarpdf.model.pymupdf_constants import PDF_ANNOT_FREE_TEXT
 
 if TYPE_CHECKING:  # named in annotations only
@@ -73,7 +75,7 @@ if TYPE_CHECKING:  # named in annotations only
 
     import pymupdf as fitz
 
-    from klarpdf.model.tuples import Box, Word
+    from klarpdf.model.tuples import Box, Quad, Word
     from viewer.pdf_view import PdfView
 
 _HIT = QColor(255, 235, 59, 90)        # all matches: translucent yellow
@@ -179,13 +181,15 @@ class SearchController:
         self._view = view
         self._hits: list[tuple[int, tuple[Box, ...], str]] = []   # (page_index, boxes, snippet)
         self._hidden: list[Hidden | None] = []   # why each hit cannot be seen, or None
+        # Each hit's outline on each line, tilted with a word drawn at an angle (M208.2).
+        self._outlines: list[tuple[Quad, ...]] = []
         self._left_out = 0   # hits the page does not show at all, left out of the list (M203)
         self._pages: list[tuple[str, int, Box | None]] | None = []   # the pages it read (#553)
         self._idx = -1
-        self._items: list[QGraphicsRectItem] = []
+        self._items: list[QAbstractGraphicsShapeItem] = []
         # Each hit's highlights, one for each line of it on the page, so a new current hit
         # changes two colours rather than painting every hit again (M205.3).
-        self._items_of: dict[int, list[QGraphicsRectItem]] = {}
+        self._items_of: dict[int, list[QAbstractGraphicsShapeItem]] = {}
         self._query = ""
         # Match case, Whole words and Hidden text, as the last search ran with them (M205.4).
         self._options: tuple[bool, bool, bool] | None = None
@@ -242,6 +246,7 @@ class SearchController:
         self._query = query or ""
         self._hits = []
         self._hidden = []
+        self._outlines = []
         self._left_out = 0
         self._pages = self._page_keys()
         self._idx = -1
@@ -361,6 +366,7 @@ class SearchController:
                 continue
             self._hits.append((page_index, boxes, text.snippet_for(boxes)))
             self._hidden.append(hidden)
+            self._outlines.append(matches.outlines(boxes))
 
     def _done(self) -> None:
         """The search has read every page: find the old current hit again, and say so to the
@@ -531,6 +537,7 @@ class SearchController:
         self._paused = False
         self._hits = []
         self._hidden = []
+        self._outlines = []
         self._left_out = 0
         self._pages = []
         self._idx = -1
@@ -568,14 +575,27 @@ class SearchController:
         for i, (page_index, boxes, _snippet) in enumerate(self._hits[start:], start):
             if page_index >= page_count:
                 continue  # a structural edit shrank the doc; these stale hits are about to be cleared
-            for box in boxes:   # one rect per line the match occupies
+            for box, outline in zip(boxes, self._outlines[i], strict=True):   # one per line
                 # Only the part on the page: a match outside it must not paint the gap or the
                 # next page (M200).
-                rect = self._view.scene_rect_for_box(page_index, box).intersected(
-                    self._view.page_scene_rect(page_index))
-                if rect.isEmpty():
-                    continue
-                item = QGraphicsRectItem(rect)
+                page_rect = self._view.page_scene_rect(page_index)
+                item: QAbstractGraphicsShapeItem
+                if is_tilted(outline, box):
+                    # A word drawn at an angle: its upright box covers the text around it, and its
+                    # outline covers only its letters (M208.2, #573).
+                    ul, ur, ll, lr = outline
+                    shape = QPolygonF([self._view.scene_point_for(page_index, corner)
+                                       for corner in (ul, ur, lr, ll)])
+                    if not page_rect.contains(shape.boundingRect()):
+                        shape = shape.intersected(QPolygonF(page_rect))
+                    if shape.isEmpty():
+                        continue
+                    item = QGraphicsPolygonItem(shape)
+                else:
+                    rect = self._view.scene_rect_for_box(page_index, box).intersected(page_rect)
+                    if rect.isEmpty():
+                        continue
+                    item = QGraphicsRectItem(rect)
                 item.setBrush(QBrush(_CURRENT if i == self._idx else _HIT))
                 item.setPen(QColor(0, 0, 0, 0))
                 item.setZValue(9)

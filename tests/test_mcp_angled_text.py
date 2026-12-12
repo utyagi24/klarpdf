@@ -119,3 +119,21 @@ def test_overlapping_boxes_on_one_line_are_joined_as_search_for_joins_them():
         ((10, 10, 50, 20), ((10, 10), (50, 10), (10, 20), (50, 20))),
         ((60, 10, 70, 20), ((60, 10), (70, 10), (60, 20), (70, 20))),
     ]
+
+
+def test_a_match_drawn_at_an_angle_gives_its_outline(angled_pdf):
+    """M208.2: ``outlines`` gives the corners of the shape the match covers, in order around it,
+    starting at the top-left of the text as it reads. Its upright box covers the lines it crosses."""
+    ((hit,),) = [[h for h in search(angled_pdf, "SAMPLE") if h["page"] == 1]]
+    doc = fitz.open(angled_pdf)
+    (quad,) = doc[0].search_for("SAMPLE", quads=True)
+    expected = [[round(p.x, 2), round(p.y, 2)] for p in (quad.ul, quad.ur, quad.lr, quad.ll)]
+    assert hit["outlines"] == [expected]
+    assert hit["boxes"] == [[round(v, 2) for v in quad.rect]]
+
+
+def test_text_that_fills_its_box_gives_no_outline(angled_pdf):
+    """Level text, and text turned a quarter or upside down, fills its box: no ``outlines``."""
+    for query in ("John Smith", "quick brown fox", "Smithsonian"):
+        for hit in search(angled_pdf, query, whole_words=True):
+            assert "outlines" not in hit, (query, hit)

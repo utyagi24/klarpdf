@@ -172,6 +172,7 @@ class PageMatches:
             (term, [box for box, _outline in found]) for term, found in zip(terms, matches, strict=True)
         ]
         self._outlines: list[list[Quad]] = [[outline for _box, outline in found] for found in matches]
+        self._outline_of: dict[Box, Quad] = {box: outline for found in matches for box, outline in found}
         self._shown: set[tuple[float, ...]] | None = None
         self._shown_chars: set[tuple[str, tuple[float, ...]]] | None = None
 
@@ -190,6 +191,14 @@ class PageMatches:
             for (term, term_boxes), outlines in zip(self.found, self._outlines, strict=True)
             for boxes in text.group_matches(term_boxes, term, outlines)
         ]
+
+    def outlines(self, boxes: tuple[Box, ...]) -> tuple[Quad, ...]:
+        """The outline of each of a match's ``boxes``: four corners that tilt with its line (M208.2).
+
+        A match on a word drawn at an angle covers far less than its upright box. Its outline is
+        what the app highlights and what the bridge's ``search`` gives.
+        """
+        return tuple(self._outline_of.get(box, box_outline(box)) for box in boxes)
 
     def _is_shown(self, box: Box) -> bool:
         """Does the ordinary reading, the one that leaves hidden text out, find this match too?
