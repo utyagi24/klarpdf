@@ -39,10 +39,16 @@ second time.
 **Text set to draw nothing.** A file can draw a line and then hold an invisible copy of it at the
 same place, as SpaceX's prospectus does. A scan with recognised text holds its words the same way,
 set to draw nothing over a picture of the page, and there they are the only text. So a letter set
-to draw nothing counts as hidden only when it repeats drawn text: when its box overlaps a drawn
-letter's (:func:`repeated`, the owner, 2026-12-12). On SpaceX's prospectus that holds for 99.7% of
-its 1,117,715 invisible letters; the rest lie over its logo and its charts, which are drawings, and
-are their only text. On a scan it holds for none.
+to draw nothing counts as hidden only when it repeats drawn text: when a drawn letter that is the
+same letter lies at the same place, each holding the other's centre (:func:`repeated`, the owner,
+2026-12-12, after TC-060). On SpaceX's prospectus that holds for 99.4% of its 1,117,715 invisible
+letters. The rest lie over its logo and its charts, which are drawings, and are their only text, or
+are letters the copy misread or that drifted off the drawn ones. On a scan it holds for none, near
+a stamp or a footer or not.
+
+The first version counted any drawn letter whose box overlapped. TC-060 found that it dropped a
+scan's lines from ``extract_text`` and copy next to a stamp or a footer, and dropped invisible text
+that says something else than the drawn text under it.
 """
 
 from __future__ import annotations
@@ -50,13 +56,13 @@ from __future__ import annotations
 import re
 import unicodedata
 import weakref
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from typing import TYPE_CHECKING, NamedTuple
 
 import pymupdf as fitz
 
 if TYPE_CHECKING:  # named in annotations only
-    from klarpdf.model.tuples import Box, Word
+    from klarpdf.model.tuples import Word
 
 #: Read the letters the page draws, not their replacement text.
 DRAWN_LETTERS = fitz.TEXT_IGNORE_ACTUALTEXT
@@ -109,9 +115,13 @@ class _Replacements(fitz.mupdf.FzDevice2):
 class _Notes:
     """What is learnt about a page once, kept while the page object lives."""
 
-    __slots__ = ("__weakref__", "mends", "more", "readings")
+    __slots__ = ("__weakref__", "content", "draws_nothing", "mends", "more", "readings")
 
     def __init__(self) -> None:
+        #: The page's content and the content of the forms it draws, read once.
+        self.content: list[bytes] | None = None
+        #: Could the page hold text set to draw nothing? (:func:`_may_draw_nothing`)
+        self.draws_nothing: bool | None = None
         #: Does any of the page's replacement text hold more than spaces?
         self.more: bool | None = None
         #: The page's readings with its replacement text, by their flags and ``everything``.
@@ -239,15 +249,88 @@ def _tags_say_more(page: fitz.Page) -> bool | None:
     return False
 
 
+def _content(page: fitz.Page) -> list[bytes]:
+    """The content of ``page`` and of each form it draws, read once a page."""
+    notes = _NOTES.get(page)
+    if notes is None:
+        notes = _NOTES[page] = _Notes()
+    if notes.content is None:
+        notes.content = [page.read_contents()]
+        for xref, *_rest in page.get_xobjects():
+            notes.content.append(page.parent.xref_stream(xref) or b"")
+    return notes.content
+
+
+#: The operator that sets text to draw nothing (render mode 3) or to clip only (7): the two ways a
+#: page writes letters MuPDF marks as neither filled nor stroked.
+_RENDER_MODE = re.compile(rb"Tr(?![\w])")
+#: The operand of a render mode operator that sets text to draw nothing, before the ``Tr``.
+_DRAWS_NOTHING = re.compile(rb"(?<![\w.])[37](?:\.0*)?\s*$")
+
+
+def _may_draw_nothing(page: fitz.Page) -> bool:
+    """Could ``page`` hold text set to draw nothing? Read once a page, from its content.
+
+    Only a page whose content, or a form it draws, sets text to draw nothing can, and only such a
+    page is read letter by letter to find an invisible copy of drawn text. Before, every page was,
+    and ``extract_text`` was 1.8 to 3.2 times slower on large files (TC-060 P3). A page with a mark
+    that has a drawing of its own is read letter by letter too: its drawing is part of the reading.
+    """
+    notes = _NOTES.get(page)
+    if notes is None:
+        notes = _NOTES[page] = _Notes()
+    if notes.draws_nothing is None:
+        doc = page.parent
+        notes.draws_nothing = (
+            any(doc.xref_get_key(xref, "AP")[0] != "null" for xref, *_rest in page.annot_xrefs())
+            or any(_DRAWS_NOTHING.search(data, max(0, found.start() - 12), found.start())
+                   for data in _content(page) for found in _RENDER_MODE.finditer(data))
+        )
+    return notes.draws_nothing
+
+
+#: An entry of a resource dictionary that names another object: ``/MC0 82 0 R``.
+_NAMED_OBJECT = re.compile(r"/[^\s/<>\[\]()]+\s*(\d+)\s+\d+\s+R")
+
+
+def _named_say_more(page: fitz.Page) -> bool | None:
+    """Does a named resource for marked content, of ``page`` or of a form it draws, hold replacement
+    text of more than spaces? ``None`` when it cannot be read here.
+
+    Such resources are usually something else: the Cisco annual report names 123 pieces of placed
+    content, none with replacement text. They were run, and that made ``extract_text`` 31% slower on
+    it. A page that takes its resources from the page above it in the file, or a resource written
+    in place rather than named, is left to the run.
+    """
+    doc = page.parent
+    holders = [page.xref] + [xref for xref, *_rest in page.get_xobjects()]
+    for holder in holders:
+        if doc.xref_get_key(holder, "Resources")[0] == "null":
+            return None   # taken from the page above it in the file
+        kind, value = doc.xref_get_key(holder, "Resources/Properties")
+        if kind == "null":
+            continue
+        if kind == "xref":
+            kind, value = "dict", doc.xref_object(int(value.split()[0]), compressed=True)
+        if "<<" in value.strip()[2:]:
+            return None   # a resource written in place
+        for found in _NAMED_OBJECT.finditer(value):
+            entry = doc.xref_get_key(int(found.group(1)), "ActualText")
+            if entry[0] == "string" and _says_more_text(entry[1]):
+                return True
+    return False
+
+
 def _written_says_more(page: fitz.Page) -> bool | None:
     """Does the replacement text written in ``page``'s content hold more than spaces? ``None`` when
     the content alone cannot say, and the page must be run.
 
     The file's tags can hold it too, for the page's marked text: :func:`_tags_say_more` asks them.
-    It cannot say for a page with a mark that has a drawing of its own, which is run with the page,
-    or for marked content whose properties are a named resource. Otherwise the replacement text is
-    written in the content of the page, or of a drawing the page places (a form), and is read from
-    there. A link has no drawing: 105 of the Cisco 10-K's pages carry links and nothing else.
+    Marked content whose properties are a named resource is read from the resource
+    (:func:`_named_say_more`). It cannot say for a page with a mark that has a drawing of its own,
+    which is run with the page. Otherwise the replacement text is written in the content of the
+    page, or of a drawing the page places (a form), and is read from there. A link has no drawing:
+    105 of the Cisco 10-K's pages carry links and nothing else.
     """
     doc = page.parent
     if doc.xref_get_key(doc.pdf_catalog(), "StructTreeRoot")[0] != "null":
@@ -256,12 +339,12 @@ def _written_says_more(page: fitz.Page) -> bool | None:
             return tags
     if any(doc.xref_get_key(xref, "AP")[0] != "null" for xref, *_rest in page.annot_xrefs()):
         return None
-    streams = [page.read_contents()]
-    for xref, *_rest in page.get_xobjects():
-        streams.append(doc.xref_stream(xref) or b"")
-    for data in streams:
-        if any(tag != b"OC" for tag in _NAMED_PROPERTIES.findall(data)):
-            return None   # optional content is the one kind that never holds replacement text
+    named = any(tag != b"OC" for data in _content(page) for tag in _NAMED_PROPERTIES.findall(data))
+    if named:   # optional content is the one kind that never holds replacement text
+        resources = _named_say_more(page)
+        if resources is not False:
+            return resources
+    for data in _content(page):
         for found in _ACTUAL_TEXT.finditer(data):
             start = found.start(1)
             raw = _literal(data, start) if data[start] == 0x28 else _hex(data, start)
@@ -418,93 +501,133 @@ def _mend(textpage: fitz.TextPage, mends: dict[tuple[float, float], str]) -> Non
 
 # ---- text set to draw nothing that repeats drawn text ---------------------------------------------
 
-#: One letter for :func:`repeated`: its box, and whether the page draws it.
-Placed = tuple[float, float, float, float, bool]
+#: One letter for :func:`repeated`: its box, the letter, case folded, and whether the page draws it.
+Placed = tuple[float, float, float, float, str, bool]
+#: A letter of a reading: its box and the letter.
+_Glyph = tuple[float, float, float, float, str]
 
 
-def _meets(a: Box | Placed, b: Box | Placed) -> bool:
-    """Do ``a`` and ``b`` overlap? A box with no width or height meets one that holds it."""
-    if a[0] < a[2] and a[1] < a[3]:
-        return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
-    return b[0] <= a[0] <= b[2] and b[1] <= a[1] <= b[3]
+def _same_letter(a: str, b: str) -> bool:
+    """Do ``a`` and ``b``, case folded, say the same, as a copy repeats a letter? Two punctuation
+    marks count as the same: SpaceX's copy writes ``"`` where the page draws ``“`` (TC-060)."""
+    if a == b:
+        return True
+    return len(a) == len(b) == 1 and unicodedata.category(a)[0] == "P" and unicodedata.category(b)[0] == "P"
+
+
+def placed(letters: list[tuple[_Glyph, bool]]) -> list[Placed]:
+    """A line's letters, in order and less spaces, as :func:`repeated` takes them: each with whether
+    the page draws it."""
+    return [(x0, y0, x1, y1, char.casefold(), drawn) for (x0, y0, x1, y1, char), drawn in letters]
 
 
 def repeated(lines: list[list[Placed]]) -> list[list[bool]]:
-    """For each letter of ``lines``: is it set to draw nothing, over a letter the page draws?
+    """For each letter of ``lines``: is it set to draw nothing, and does it repeat a drawn letter?
 
-    Such a letter repeats drawn text: SpaceX's invisible copy of each line (the module's
-    docstring). A letter set to draw nothing over no drawn letter, as on a scan, does not. Spaces
-    are best left out of ``lines``: they have no ink, and their boxes span the gaps between words.
+    It repeats a drawn letter when one that is the same letter lies at the same place: each holds
+    the other's centre (:func:`over_drawn`, the owner's choice after TC-060, 2026-12-12). A scan's
+    recognised text over a picture does not, nor does it under a stamp, a watermark, or a footer just
+    below it, whose letters are other letters at other places. The first version counted any drawn
+    letter whose box overlapped, and dropped such lines from ``extract_text`` and copy (TC-060 P1).
+    Nor does invisible text that says something else than the drawn text it lies on (TC-060 P2).
+    Spaces are best left out of ``lines``: they have no ink.
 
-    Each line set to draw nothing is compared with the drawn letters near it, sorted by their left
-    edge, so a page of many lines costs little more than a page of one.
+    The drawn letters are indexed once, by the bands of the page they cross, so each invisible
+    letter is compared only with the drawn letters of the band its centre is in.
     """
     answer = [[False] * len(line) for line in lines]
-    drawn: dict[int, list[Placed]] = {}
+    bands: dict[int, list[Placed]] = {}
     for line in lines:
         for letter in line:
-            if letter[4]:
+            if letter[5]:
                 for band in range(int(letter[1] // _BAND), int(letter[3] // _BAND) + 1):
-                    drawn.setdefault(band, []).append(letter)
-    if not drawn:
+                    bands.setdefault(band, []).append(letter)
+    if not bands:
         return answer   # nothing drawn: a scan, or a page with no text
-    for index, line in enumerate(lines):
-        invisible = [i for i, letter in enumerate(line) if not letter[4]]
-        if not invisible:
-            continue
-        top = min(line[i][1] for i in invisible)
-        bottom = max(line[i][3] for i in invisible)
-        near = sorted(
-            {id(letter): letter for band in range(int(top // _BAND), int(bottom // _BAND) + 1)
-             for letter in drawn.get(band, ()) if letter[1] <= bottom and top <= letter[3]}.values(),
-            key=lambda letter: letter[0],
-        )
-        for i, again in zip(invisible, over_drawn([line[i] for i in invisible], near), strict=True):
-            answer[index][i] = again
+    index = {band: _nearby(letters) for band, letters in bands.items()}
+    for row, line in enumerate(lines):
+        flags = answer[row]
+        for i, letter in enumerate(line):
+            if not letter[5]:
+                near = index.get(int((letter[1] + letter[3]) / 2 // _BAND))
+                flags[i] = near is not None and _over(letter, near)
     return answer
+
+
+#: Drawn letters sorted by their left edge, those left edges, and the widest letter's width.
+_Nearby = tuple[list[Placed], list[float], float]
+
+
+def _nearby(letters: list[Placed]) -> _Nearby:
+    ordered = sorted(letters, key=lambda letter: letter[0])
+    return ordered, [letter[0] for letter in ordered], max(letter[2] - letter[0] for letter in ordered)
+
+
+def _over(letter: Placed, near: _Nearby) -> bool:
+    """Is one of ``near`` the same letter as ``letter``, at the same place: does each hold the
+    other's centre?"""
+    x0, y0, x1, y1, char, _drawn = letter
+    ordered, lefts, widest = near
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    # Only a drawn letter that starts at most the widest drawn letter before the centre can hold it.
+    # A plain loop: a page of SpaceX's prospectus asks this for thousands of letters (TC-060 P3).
+    for k in range(bisect_left(lefts, cx - widest), bisect_right(lefts, cx)):
+        a0, b0, a1, b1, other, _ = ordered[k]
+        if (cx <= a1 and b0 <= cy <= b1 and x0 <= (a0 + a1) / 2 <= x1 and y0 <= (b0 + b1) / 2 <= y1
+                and (char == other or _same_letter(char, other))):
+            return True
+    return False
 
 
 def over_drawn(letters: list[Placed], near: list[Placed]) -> list[bool]:
-    """For each of ``letters``: does its box overlap one of ``near``, drawn letters sorted by their
-    left edge? (:func:`repeated`)"""
+    """For each of ``letters``: is one of ``near``, drawn letters, the same letter at the same
+    place? (:func:`repeated`)"""
     if not near:
         return [False] * len(letters)
-    lefts = [letter[0] for letter in near]
-    widest = max(letter[2] - letter[0] for letter in near)
-    answer = []
-    for letter in letters:
-        # Only a drawn letter that starts less than the widest drawn letter before this one ends
-        # can reach it.
-        start, end = bisect_left(lefts, letter[0] - widest), bisect_left(lefts, letter[2])
-        again = any(_meets(letter, near[k]) for k in range(start, max(end, start)))
-        if not again and letter[0] == letter[2]:
-            again = any(_meets(letter, other) for other in near)
-        answer.append(again)
-    return answer
+    nearby = _nearby(near)
+    return [_over(letter, nearby) for letter in letters]
 
 
-def _copies(textpage: fitz.TextPage) -> set[tuple[int, int]]:
-    """The lines of ``textpage`` that repeat drawn text, as ``(block, line)`` numbers.
-
-    A line repeats drawn text when it has letters, and each is set to draw nothing over a letter
-    the page draws (:func:`repeated`). Numbered as ``get_text("words")`` numbers them: text blocks
-    only.
-    """
+def _text_lines(textpage: fitz.TextPage) -> list[list[tuple[str, list[Placed]]]]:
+    """Each line of ``textpage``'s text blocks, as its text and its letters less spaces
+    (:func:`placed`), numbered as ``get_text("words")`` numbers them: block by block, then line by
+    line. One pass over the letters: on SpaceX's prospectus, a million of them (TC-060 P3)."""
     raw = textpage.extractRAWDICT()
+    blocks = []
+    for block in raw["blocks"]:
+        if block.get("type") != 0:
+            continue
+        lines = []
+        for line in block["lines"]:
+            text: list[str] = []
+            letters: list[Placed] = []
+            for span in line["spans"]:
+                drawn = bool(span.get("char_flags", DRAWS) & DRAWS)
+                for char in span["chars"]:
+                    c = char["c"]
+                    text.append(c)
+                    if not c.isspace():
+                        x0, y0, x1, y1 = char["bbox"]
+                        letters.append((x0, y0, x1, y1, c.casefold(), drawn))
+            lines.append(("".join(text), letters))
+        blocks.append(lines)
+    return blocks
+
+
+def _copies(blocks: list[list[tuple[str, list[Placed]]]]) -> set[tuple[int, int]]:
+    """The lines of ``blocks`` that repeat drawn text, as ``(block, line)`` numbers.
+
+    ``blocks`` are a reading of a page, as :func:`_text_lines` gives them. A line repeats drawn
+    text when it has letters, and each is set to draw nothing and repeats a drawn letter
+    (:func:`repeated`).
+    """
     keys: list[tuple[int, int]] = []
     lines: list[list[Placed]] = []
-    blocks = [block for block in raw["blocks"] if block.get("type") == 0]
     for number, block in enumerate(blocks):
-        for line_number, line in enumerate(block["lines"]):
-            placed: list[Placed] = [
-                (*char["bbox"], bool(span.get("char_flags", DRAWS) & DRAWS))
-                for span in line["spans"]
-                for char in span["chars"]
-                if not char["c"].isspace()
-            ]
+        for line_number, (_text, letters) in enumerate(block):
             keys.append((number, line_number))
-            lines.append(placed)
-    if all(letter[4] for line in lines for letter in line):
+            lines.append(letters)
+    if all(letter[5] for line in lines for letter in line):
         return set()   # the page draws all its text
     return {key for key, line, flags in zip(keys, lines, repeated(lines), strict=True) if line and all(flags)}
 
@@ -517,30 +640,33 @@ def shown_words(page: fitz.Page) -> list[Word]:
     """
     textpage = read_page(page, fitz.TEXTFLAGS_WORDS, everything=False)
     words: list[Word] = page.get_text("words", textpage=textpage)
-    copies = _copies(textpage)
+    if not _may_draw_nothing(page):
+        return words
+    copies = _copies(_text_lines(textpage))
     if not copies:
         return words
     return [word for word in words if (word[5], word[6]) not in copies]
 
 
-def without_copies(textpage: fitz.TextPage, text: str) -> str:
-    """``text``, the text of ``textpage``, less any line that repeats drawn text (M209).
+def without_copies(page: fitz.Page, textpage: fitz.TextPage, text: str) -> str:
+    """``text``, the text of ``textpage``, a reading of ``page``, less any line that repeats drawn
+    text (M209).
 
     ``textpage`` is a reading of the letters the page shows, :func:`read_page`. A page with no such
     line gives ``text`` back as it is. Otherwise its text is written again from its lines, as
     PyMuPDF writes it: each line's letters, then a line break.
     """
-    copies = _copies(textpage)
+    if not _may_draw_nothing(page):
+        return text
+    blocks = _text_lines(textpage)
+    copies = _copies(blocks)
     if not copies:
         return text
-    raw = textpage.extractRAWDICT()
     parts: list[str] = []
-    blocks = [block for block in raw["blocks"] if block.get("type") == 0]
     for number, block in enumerate(blocks):
-        for line_number, line in enumerate(block["lines"]):
+        for line_number, (letters, _placed) in enumerate(block):
             if (number, line_number) in copies:
                 continue
-            letters = "".join(char["c"] for span in line["spans"] for char in span["chars"])
             parts.append(letters)
             if letters and not letters.endswith("\n"):
                 parts.append("\n")
@@ -551,4 +677,4 @@ def shown_text(page: fitz.Page) -> str:
     """The text of ``page`` as the reader sees it: ``page.get_text("text")`` of the letters the page
     shows, less any line that repeats drawn text (M209)."""
     textpage = read_page(page, fitz.TEXTFLAGS_TEXT, everything=False)
-    return without_copies(textpage, str(page.get_text("text", textpage=textpage)))
+    return without_copies(page, textpage, str(page.get_text("text", textpage=textpage)))

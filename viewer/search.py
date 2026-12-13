@@ -25,7 +25,7 @@ the bar's count says how many hits are hidden.
 **It reads the letters the page shows** (M209, #579, :mod:`klarpdf.model.shown_letters`), not a
 tag's replacement text. Text the page does not draw, a tag's replacement text or an invisible copy
 of drawn text, is hidden and called **not shown**, without a reason. The find bar shows one hit per
-place: a hidden hit that repeats a shown one at the same place is left out (:func:`_one_per_place`). A highlight is
+place: a hidden hit that overlaps a shown one of the same term is left out (:func:`_one_per_place`). A highlight is
 drawn only where it falls on the page, so a hit outside the page shows none.
 
 **A search reads one page at a time** (M205.3, #558). After each page the window handles any
@@ -122,13 +122,17 @@ def hidden_label(hidden: Hidden) -> str:
 
 
 def _one_per_place(found: list[tuple[Match, Hidden | None]]) -> list[tuple[Match, Hidden | None]]:
-    """``found``, less each hidden hit of a term that overlaps or touches a hit of the same term
-    that shows (M209).
+    """``found``, less each hidden hit of a term that overlaps a hit of the same term that shows
+    (M209).
 
     One hit per place, for the find bar: SpaceX's prospectus holds an invisible copy of each line
-    about a point from the line, so every word was found twice. A bank's tags give ``ATM`` the
-    replacement text ``A T M (ATM)``, whose ``ATM`` touches the edge of the one the page shows.
-    Both copies stay in the file, so Find and Redact keeps them (the owner, 2026-12-12).
+    about a point from the line, so every word was found twice. Both copies stay in the file, so
+    Find and Redact keeps them (the owner, 2026-12-12).
+
+    A hit that only touches one that shows is its own hit. A bank's tags give ``ATM`` the
+    replacement text ``A T M (ATM)``. Its ``ATM`` sits at a point with no width, at the right edge
+    of the ``ATM`` the page shows, and is kept: the owner's choice after TC-060 (2026-12-12). The
+    first version left it out, and the find bar never said the file held it.
 
     A hit that partly shows is left out too, when it repeats one that shows in full. On page 241 of
     SpaceX's prospectus, a few letters of the copy of a heading fall between the drawn letters, so
@@ -146,8 +150,9 @@ def _one_per_place(found: list[tuple[Match, Hidden | None]]) -> list[tuple[Match
 
 
 def _meet(a: Box, b: Box) -> bool:
-    """Do ``a`` and ``b`` overlap, or touch at an edge?"""
-    return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
+    """Do ``a`` and ``b`` overlap? Boxes that only touch, or a box with no width, do not: the
+    owner's choice after TC-060 (2026-12-12)."""
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 #: Live search-as-you-type is coalesced over this idle gap (ms). Read at call time so tests can
 #: set it to 0 for a synchronous search — see :meth:`FindBar._on_text`.
@@ -277,9 +282,8 @@ class SearchController:
         in :meth:`left_out` (M203, #532). A hit that partly shows is kept: the reader can see it.
         Find and Redact keeps them all, so that a redaction removes the hidden copies too.
 
-        ``one_per_place`` leaves out a hidden hit of the same term that overlaps or touches a hit
-        that shows (M209): SpaceX's invisible copy of a line, or the bank's replacement ``ATM`` at
-        the edge of the ``ATM`` the page shows. The find bar shows one hit per place, the owner's
+        ``one_per_place`` leaves out a hidden hit of the same term that overlaps a hit that shows
+        (M209): SpaceX's invisible copy of a line. The find bar shows one hit per place, the owner's
         choice (2026-12-12). Find and Redact keeps both, because a redaction has to remove both.
         Such a hit is not counted in :meth:`left_out` either: ticking Hidden text would not show it.
 

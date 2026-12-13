@@ -455,9 +455,9 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   The tell is `span["char_flags"] & (FZ_STEXT_FILLED | FZ_STEXT_STROKED) == 0` (and `alpha == 0`);
   `get_texttrace()` reports `type == 3`. `get_heading_candidates` skips such spans. `get_tables`
   does not yet ([#352](https://github.com/utyagi24/klarpdf/issues/352)). Search calls such text
-  hidden, and copy and `extract_text` leave it out, only where its letters overlap drawn ones: a
-  scan's OCR text is the only text on its page (M209, `repeated` in
-  `klarpdf/model/shown_letters.py`). Details: `docs/why-the-rules.md` §Text twice.
+  hidden, and copy and `extract_text` leave it out, only where it repeats the same letters at the
+  same place: a scan's OCR text is the only text on its page, even next to a stamp or a footer
+  (M209, TC-060, `repeated` in `klarpdf/model/shown_letters.py`). Details: `docs/why-the-rules.md` §Text twice.
 - **PyMuPDF reads a tag's replacement text instead of the letters the page draws** (M209, #579).
   A file tagged for screen readers can give letters a replacement text (`/ActualText`), in the
   page's content or in the file's tags. `get_text` and `search_for` read it by default: the bank's

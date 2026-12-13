@@ -15,7 +15,7 @@ from klarpdf.mcp_bridge.queries import extract_text
 from klarpdf.model.hidden_text import NOT_DRAWN, Hidden
 from main_window import MainWindow
 from store.settings import Settings
-from tests.conftest import replaced_doc
+from tests.conftest import SCAN_LINES, copy_rule_doc, replaced_doc
 from viewer.search import hidden_label
 
 
@@ -71,17 +71,24 @@ def test_a_match_only_the_replacement_text_holds_needs_hidden_text(win, qapp):
     assert win.find_bar._label.text() == "1 of 1 · not shown"
 
 
-@pytest.mark.parametrize(("query", "page", "line"), [
-    ("Registration", 5, "SEC Registration Fee 10,357,500"),
-    ("ATM", 1, "make withdrawals at an ATM or financial"),
-])
-def test_the_find_bar_shows_one_hit_per_place(win, qapp, query, page, line):
+def test_the_find_bar_shows_one_hit_per_place(win, qapp):
     """The owner's choice (2026-12-12). SpaceX's invisible copy of each line is about a point from
-    the line, so every word was found twice. The bank's replacement "ATM" touches the right edge of
-    the "ATM" the page shows. Neither is counted as left out, so Hidden text stays greyed out."""
-    assert _find(win, qapp, query) == [(page, line)]
+    the line, so every word was found twice. The copy is not counted as left out, so Hidden text
+    stays greyed out."""
+    assert _find(win, qapp, "Registration") == [(5, "SEC Registration Fee 10,357,500")]
     assert win.view.search.left_out() == 0
     assert not win.find_bar._hidden_box.isEnabled()
+
+
+def test_a_hidden_match_that_only_touches_a_shown_one_is_its_own(win, qapp):
+    """The owner's choice after TC-060 (2026-12-12). The bank's replacement "ATM" sits at a point
+    with no width, at the right edge of the "ATM" the page shows. The find bar left it out, so it
+    never said the file held "A T M (ATM)"."""
+    line = "make withdrawals at an ATM or financial"
+    assert _find(win, qapp, "ATM") == [(1, line)]
+    assert win.view.search.left_out() == 1
+    assert _find(win, qapp, "ATM", hidden=True) == [(1, line), (1, line)]
+    assert win.view.search.hidden(1) == Hidden(NOT_DRAWN, partly=False)
 
 
 @pytest.mark.parametrize("query", ["Registration", "ATM"])
@@ -107,3 +114,19 @@ def test_copying_the_page_gives_what_extract_text_gives(win, path):
     assert copied.split() == " ".join(page["text"] for page in extract_text(path)["pages"]).split()
     assert "Patent No. US 8,301,530B2." in copied
     assert copied.count("SEC Registration Fee") == 1
+
+
+def test_copying_a_stamped_scan_gives_its_text(qapp, tmp_path):
+    """TC-060 P1: selecting a scan with a stamp across it and copying gave the stamp alone."""
+    path = str(tmp_path / "copy_rule.pdf")
+    copy_rule_doc().save(path)
+    qapp.settings = Settings(tmp_path / "vs.json")
+    w = MainWindow(qapp, path, qapp.settings)
+    try:
+        assert w.view.selection.select_all()
+        copied = w.view.selection.selected_text()
+        assert all(line in copied for line in [*SCAN_LINES, "PAID", "PIN 7731 wire to 5500-1234"])
+        assert copied.count("shares") == 1
+    finally:
+        w.undo_stack.setClean()
+        w.close()

@@ -815,7 +815,7 @@ def extract_text(path: str, pages: list[int] | None = None, password: str | None
             full = str(page.get_text("text", textpage=textpage))
             # What selecting the page's text in the app and copying it gives (M209): the letters the
             # page shows, less an invisible copy of drawn text.
-            entry: ExtractedPage = {"page": i + 1, "text": without_copies(textpage, full)}
+            entry: ExtractedPage = {"page": i + 1, "text": without_copies(page, textpage, full)}
             hidden = hidden_lines(page, full)
             if hidden:
                 entry["hidden_text"] = [

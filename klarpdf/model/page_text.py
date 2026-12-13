@@ -33,7 +33,7 @@ from typing import TypeVar
 
 import pymupdf as fitz
 
-from klarpdf.model.shown_letters import DRAWS, Placed, over_drawn, read_page, read_replacement
+from klarpdf.model.shown_letters import DRAWS, Placed, over_drawn, placed, read_page, read_replacement
 from klarpdf.model.tuples import Box, Point, Quad, Word
 
 _SNIPPET_WORDS = 4   # context words kept either side of a match in a snippet
@@ -936,7 +936,8 @@ class PageText:
             start += count
 
     def _repeats(self, char: Char) -> bool:
-        """Is ``char``, an entry of the character index, set to draw nothing over a drawn letter?
+        """Is ``char``, an entry of the character index, set to draw nothing, and does it repeat a
+        drawn letter: the same letter, whose box holds its centre?
 
         Worked out for its whole line the first time a letter of the line is asked about, against
         the drawn letters of the lines near it (:func:`~klarpdf.model.shown_letters.over_drawn`). A
@@ -954,7 +955,7 @@ class PageText:
             top, bottom = min(c[1] for c in line), max(c[3] for c in line)
             near = sorted((letter for other, (y0, y1, _chars) in enumerate(lines) if y0 < bottom and top < y1
                            for letter in self._drawn_letters(other)), key=lambda letter: letter[0])
-            flags = over_drawn([(*c[:4], False) for c in line], near)
+            flags = over_drawn([(*c[:4], c[4].casefold(), False) for c in line], near)
             found = self._repeating[index] = {id(c): flag for c, flag in zip(line, flags, strict=True)}
         return found[id(char)]
 
@@ -962,18 +963,21 @@ class PageText:
         """The letters of line ``index`` the page draws, less spaces. Read once a line."""
         found = self._drawn_of.get(index)
         if found is None:
-            found = self._drawn_of[index] = [(*c[:4], True) for c in self._char_lines()[index][2]
-                                             if id(c) not in self._undrawn and not c[4].isspace()]
+            letters = placed([(c, id(c) not in self._undrawn) for c in self._char_lines()[index][2]
+                              if not c[4].isspace()])
+            found = self._drawn_of[index] = [letter for letter in letters if letter[5]]
         return found
 
     def repeats(self, box: Box) -> tuple[list[Char], bool]:
-        """The letters under ``box`` set to draw nothing over a letter the page draws, and whether
-        any other letter is under it (M209).
+        """The letters under ``box`` set to draw nothing that repeat a drawn letter, and whether any
+        other letter is under it (M209).
 
-        Such a letter repeats drawn text, as SpaceX's invisible copy of each line does. Text set to
-        draw nothing over no drawn letter, such as a scan's recognised text, does not
-        (:func:`~klarpdf.model.shown_letters.repeated`). Spaces are left out: they have no ink. On a
-        page with no such letter, nearly every page, it answers ``([], True)`` without looking.
+        Such a letter lies on a drawn letter that is the same letter, each holding the other's
+        centre, as SpaceX's invisible copy of each line does. A scan's recognised text does not,
+        near a stamp or a footer or not, nor does invisible text that says something else
+        (:func:`~klarpdf.model.shown_letters.repeated`).
+        Spaces are left out: they have no ink. On a page with no letter set to draw nothing, nearly
+        every page, it answers ``([], True)`` without looking.
         """
         self._char_lines()
         if not self._undrawn:

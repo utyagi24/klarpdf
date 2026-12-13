@@ -15,13 +15,20 @@ import pytest
 from klarpdf.mcp_bridge.queries import extract_text, search
 from klarpdf.model.page_text import PageText
 from klarpdf.model.shown_letters import read_page, read_replacement, shown_text, shown_words
-from tests.conftest import replaced_doc, tagged_replacement_doc
+from tests.conftest import LETTER_FOR_LETTER, NOTICE, SCAN_LINES, copy_rule_doc, replaced_doc, tagged_replacement_doc
 
 
 @pytest.fixture(scope="module")
 def replaced_pdf(tmp_path_factory) -> str:
     path = str(tmp_path_factory.mktemp("m209") / "replaced.pdf")
     replaced_doc().save(path)
+    return path
+
+
+@pytest.fixture(scope="module")
+def copy_rule_pdf(tmp_path_factory) -> str:
+    path = str(tmp_path_factory.mktemp("m209") / "copy_rule.pdf")
+    copy_rule_doc().save(path)
     return path
 
 
@@ -176,3 +183,29 @@ def test_a_match_in_pieces_on_one_line_quotes_the_line_once():
     boxes = [page.search_for(word)[0] for word in ("quick", "brown")]
     ((first, second),) = text.group_matches([(b.x0, b.y0, b.x1, b.y1) for b in boxes], "quick brown")
     assert text.snippet_for((first, second)) == "the quick brown fox jumps over"
+
+
+def test_a_scans_text_near_drawn_text_is_kept(copy_rule_pdf):
+    """TC-060 P1: the recognised text of a scan with a stamp across it, or a footer just below it,
+    left extract_text and copy, and search called it not drawn. Its letters lie under other letters
+    of the stamp and the footer, not under the same letters."""
+    pages = extract_text(copy_rule_pdf, pages=[1, 2])["pages"]
+    for page, drawn in zip(pages, ("PAID", "Signed in Dublin, California"), strict=True):
+        assert all(line in page["text"] for line in [*SCAN_LINES, drawn])
+    assert [(hit["page"], hit["invisible"]) for hit in search(copy_rule_pdf, "Balance")] == [(1, False), (2, False)]
+
+
+def test_invisible_text_that_says_something_else_is_kept(copy_rule_pdf):
+    """TC-060 P2: invisible text over drawn text that says something else is not a copy of it."""
+    assert extract_text(copy_rule_pdf, pages=[3])["pages"][0]["text"] == (
+        "The quarterly notice is enclosed.\nPIN 7731 wire to 5500-1234\n")
+    assert [hit["page"] for hit in search(copy_rule_pdf, "5500-1234")] == [3]
+    # Each letter at the place of a drawn letter, and none the same: still not a copy.
+    assert extract_text(copy_rule_pdf, pages=[5])["pages"][0]["text"] == f"{NOTICE}\n{LETTER_FOR_LETTER}\n"
+
+
+def test_a_copy_may_write_other_punctuation(copy_rule_pdf):
+    """SpaceX's copy writes a straight quote where the page draws a curly one, and is still a copy."""
+    assert extract_text(copy_rule_pdf, pages=[4])["pages"][0]["text"] == "the Company\u2019s shares\n"
+    assert [(hit["invisible"], hit["invisible_reason"]) for hit in search(copy_rule_pdf, "Company")] == [
+        (False, None), (True, "not_drawn")]

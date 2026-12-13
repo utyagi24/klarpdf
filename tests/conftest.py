@@ -778,7 +778,7 @@ def replaced_doc() -> fitz.Document:
     7. A grey picture with "Stoneridge Customer" over it, set to draw nothing, and no drawn text: a
        scan with recognised text.
     8. "Member FDIC.", whose "FDIC" has the replacement text "F D I C", kept in a named resource
-       rather than in the page's content, as page 1 of the bank's file gives it.
+       rather than in the page's content.
     """
     doc = fitz.open()
     helvetica = doc.get_new_xref()
@@ -826,8 +826,66 @@ def replaced_doc() -> fitz.Document:
         grey.set_rect(fitz.IRect(x, 0, x + 1, 25), (40,))
     page.insert_image(fitz.Rect(60, 80, 320, 105), pixmap=grey)
     page.insert_text((72, 100), "Stoneridge Customer", fontsize=12, render_mode=3)
+    properties = doc.get_new_xref()
+    doc.update_object(properties, "<< /ActualText (F D I C) >>")
     page = _content_page(doc, b"BT /F1 12 Tf 72 700 Td (Member ) Tj /Span /P0 BDC (FDIC) Tj EMC (.) Tj ET", fonts,
-                         "/Properties << /P0 << /ActualText (F D I C) >> >>")
+                         f"/Properties << /P0 {properties} 0 R >>")
+    return fitz.open("pdf", doc.tobytes())
+
+
+def _scan_page(doc: fitz.Document, lines: list[str]) -> fitz.Page:
+    """A page that is a grey picture, with ``lines`` over it set to draw nothing: a scan with
+    recognised text. A pixel a point, alternately dark and light, so there is ink under every
+    letter."""
+    page = doc.new_page()
+    grey = fitz.Pixmap(fitz.csGRAY, fitz.IRect(0, 0, 400, 100), False)
+    grey.set_rect(grey.irect, (200,))
+    for x in range(0, 400, 2):
+        grey.set_rect(fitz.IRect(x, 0, x + 1, 100), (40,))
+    page.insert_image(fitz.Rect(60, 80, 460, 180), pixmap=grey)
+    for i, line in enumerate(lines):
+        page.insert_text((72, 100 + 14 * i), line, fontsize=12, render_mode=3)
+    return page
+
+
+#: A drawn line of :func:`copy_rule_doc`, and digits set to draw nothing in place of each of its
+#: letters: in Courier, whose letters are all one width, each digit lies at a drawn letter's place.
+NOTICE = "The quarterly notice is enclosed."
+LETTER_FOR_LETTER = "".join(" " if c == " " else "0123456789"[i % 10] for i, c in enumerate(NOTICE))
+
+#: The recognised text of :func:`copy_rule_doc`'s scans.
+SCAN_LINES = ["Borrower: John Smith", "Account 4417-9902-5531", "Balance due: 12,450.00"]
+
+
+def copy_rule_doc() -> fitz.Document:
+    """Pages where text set to draw nothing lies on drawn text, and is or is not a copy of it
+    (TC-060, M209).
+
+    1. A scan of :data:`SCAN_LINES`, with a large drawn "PAID" stamp across them.
+    2. The same scan, with a drawn footer "Signed in Dublin, California" 13 pt below its last line.
+    3. A drawn "The quarterly notice is enclosed.", with "PIN 7731 wire to 5500-1234" over it, set
+       to draw nothing: text that says something else.
+    4. A drawn "the Company’s shares", with a copy of it set to draw nothing 0.9 pt lower, as
+       SpaceX's prospectus holds one. The copy writes a straight quote where the page draws a curly
+       one.
+    5. :data:`NOTICE`, drawn, with :data:`LETTER_FOR_LETTER` over it, set to draw nothing: each of
+       its digits at the place of a drawn letter, and none the same.
+    """
+    doc = fitz.open()
+    page = _scan_page(doc, SCAN_LINES)
+    page.insert_text((150, 140), "PAID", fontsize=72, color=(0.8, 0, 0))
+    page = _scan_page(doc, SCAN_LINES)
+    page.insert_text((72, 100 + 14 * 2 + 13), "Signed in Dublin, California", fontsize=10)
+    page = doc.new_page()
+    page.insert_text((72, 100), "The quarterly notice is enclosed.", fontsize=12)
+    page.insert_text((72, 100), "PIN 7731 wire to 5500-1234", fontsize=12, render_mode=3)
+    page = doc.new_page()
+    page.insert_font(fontname="F9", fontbuffer=fitz.Font("helv").buffer)   # one that has a curly quote
+    page.insert_text((72, 100), "the Company\u2019s shares", fontname="F9", fontsize=12)
+    page.insert_text((71.6, 100.9), "the Company's shares", fontname="F9", fontsize=12, render_mode=3)
+    page = doc.new_page()
+    page.insert_text((72, 100), NOTICE, fontname="cour", fontsize=12)
+    page.insert_text((72, 100), LETTER_FOR_LETTER, fontname="cour", fontsize=12, render_mode=3)
     return fitz.open("pdf", doc.tobytes())
 
 

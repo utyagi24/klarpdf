@@ -108,8 +108,9 @@ another PDF library. So `search` finds it, and says why it cannot be seen:
   `Number United States` for `No. US`. Or it is an invisible copy of drawn text: a file can draw a
   line and hold a copy of it set to draw nothing at the same place. A match only the replacement
   text holds can have a box with no width, and its `snippet` is its line as the page shows it.
-  Text set to draw nothing over no drawn text, such as a scan's recognised text, is not hidden
-  for this: it is the only text there.
+  Text set to draw nothing is a copy only where it repeats the same letters at the same place. A
+  scan's recognised text is not, even under a stamp or next to a footer: it is the only text
+  there.
 
 `extract_text` keeps the first two apart from a page's `text`, in `hidden_text`. It leaves the
 fourth out of `text` and does not list it.

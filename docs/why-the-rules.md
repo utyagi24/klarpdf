@@ -402,8 +402,10 @@ a rule's short form does not settle a question. The rule in `CLAUDE.md` is the o
   does not yet and declines every table on that file
   ([#352](https://github.com/utyagi24/klarpdf/issues/352)). `extract_text` returned both copies
   until M209. Since then search calls the copy hidden, and copy and `extract_text` leave it out,
-  where its letters overlap drawn letters: 99.7% of the copy's 1,117,715 letters on that file. A
-  scan's OCR layer overlaps no drawn letter, and is the only text on its page, so it stays.
+  where it repeats the same letters at the same place: 99.4% of the copy's 1,117,715 letters on
+  that file. A scan's OCR layer repeats no drawn letter, and is the only text on its page, so it
+  stays. The first version of M209 counted any drawn letter whose box overlapped, and dropped a
+  scan's lines next to a stamp or a footer (TC-060).
 
 ## Cloud commit identity
 
