@@ -32,6 +32,13 @@ A third kind of hidden text is drawn and not cut off, but nothing shows where it
 white, transparent, or covered (M95, M201, :meth:`~klarpdf.model.page_text.PageText.unseen`).
 :meth:`PageMatches.hidden` gives that reason too, so a caller has one place to ask why a match
 cannot be seen. It also says whether part of a match shows.
+
+A fourth kind is text the page does not draw (M209, #579): a tag's replacement text, such as the
+bank's ``Number United States`` for the letters ``No. US``, and text set to draw nothing that
+repeats drawn text, such as SpaceX's invisible copy of each line. Search reads the letters the page
+shows (:mod:`klarpdf.model.shown_letters`), so the first is found in a second reading, with the
+replacement text. A match found only there is hidden. The second is in the reading search makes,
+and :meth:`~klarpdf.model.page_text.PageText.repeats` finds it.
 """
 
 from __future__ import annotations
@@ -41,14 +48,15 @@ from typing import TYPE_CHECKING, Literal, NamedTuple
 
 import pymupdf as fitz
 
-from klarpdf.model.page_text import box_outline, boxes_touch, read_page
+from klarpdf.model.page_text import PageText, box_outline, boxes_touch
+from klarpdf.model.shown_letters import read_page, read_replacement
 
 if TYPE_CHECKING:  # named in annotations only
-    from klarpdf.model.page_text import Char, PageText
+    from klarpdf.model.page_text import Char
     from klarpdf.model.tuples import Box, Quad
 
 #: Why a match or a line of text cannot be seen. See the module's docstring.
-HiddenReason = Literal["outside_visible_area", "clipped", "no_visible_ink"]
+HiddenReason = Literal["outside_visible_area", "clipped", "no_visible_ink", "not_drawn"]
 
 #: The text lies outside the part of the page a viewer shows.
 OUTSIDE: HiddenReason = "outside_visible_area"
@@ -56,6 +64,19 @@ OUTSIDE: HiddenReason = "outside_visible_area"
 CLIPPED: HiddenReason = "clipped"
 #: The text is drawn, but nothing shows: white on white, dark on dark, transparent, or covered.
 NO_INK: HiddenReason = "no_visible_ink"
+#: The page does not draw the text: a tag's replacement text, or an invisible copy of drawn text
+#: (M209).
+NOT_DRAWN: HiddenReason = "not_drawn"
+
+
+class Match(NamedTuple):
+    """One match of a search: its boxes, the term that found it, and the reading to ask about it."""
+
+    boxes: tuple[Box, ...]
+    term: str
+    #: The reading the match was found in. Its letters, its words and its snippet come from it: the
+    #: letters the page shows, or for a match only the replacement text holds, that text (M209).
+    text: PageText
 
 class Hidden(NamedTuple):
     """Why a match cannot be seen, and whether part of it shows."""
@@ -162,6 +183,10 @@ class PageMatches:
 
     One reading serves every term. ``page.search_for`` reads the whole page again for each call,
     so a query of three words used to read each page three times.
+
+    It reads the letters the page shows (:mod:`klarpdf.model.shown_letters`). On a page whose
+    replacement text holds more than spaces, it reads that text too, and keeps each match found
+    there and not among the letters the page shows (M209): the bank's ``United States``.
     """
 
     def __init__(self, page: fitz.Page, terms: list[str]) -> None:
@@ -173,25 +198,48 @@ class PageMatches:
             (term, [box for box, _outline in found]) for term, found in zip(terms, matches, strict=True)
         ]
         self._outlines: list[list[Quad]] = [[outline for _box, outline in found] for found in matches]
-        self._outline_of: dict[Box, Quad] = {box: outline for found in matches for box, outline in found}
+        # The matches only the replacement text holds, term by term (M209).
+        self._replaced: list[list[tuple[Box, Quad]]] = [[] for _term in terms]
+        replacement = read_replacement(page, _SEARCH_FLAGS)
+        if replacement is not None:
+            for i, term in enumerate(terms):
+                shown = {_key(box) for box in self.found[i][1]}
+                self._replaced[i] = [
+                    (box, outline)
+                    for box, outline in _with_outlines(page.search_for(term, textpage=replacement, quads=True))
+                    if _key(box) not in shown
+                ]
+        self._outline_of: dict[Box, Quad] = {
+            box: outline for found in matches + self._replaced for box, outline in found
+        }
+        self._replacement_text: PageText | None = None
         self._shown: set[tuple[float, ...]] | None = None
         self._shown_chars: set[tuple[str, tuple[float, ...]]] | None = None
 
     def __bool__(self) -> bool:
-        return any(boxes for _term, boxes in self.found)
+        return any(boxes for _term, boxes in self.found) or any(self._replaced)
 
-    def grouped(self, text: PageText) -> list[tuple[tuple[Box, ...], str]]:
-        """Every match, as ``(boxes, term)``: one entry per occurrence, term by term.
+    def grouped(self, text: PageText) -> list[Match]:
+        """Every match, one entry per occurrence, term by term.
 
         ``text`` is a :class:`PageText` of the same page, built with ``hidden=True``. It groups the
         boxes of a match that wraps a line break, and notes which letters each box holds
-        (:meth:`~klarpdf.model.page_text.PageText.group_matches`).
+        (:meth:`~klarpdf.model.page_text.PageText.group_matches`). A match only the replacement text
+        holds is grouped by a :class:`PageText` of that text, and carries it: read its letters, its
+        words and its snippet from :attr:`Match.text`. A term with such matches comes back sorted
+        by where each match starts on the page, from the top.
         """
-        return [
-            (boxes, term)
-            for (term, term_boxes), outlines in zip(self.found, self._outlines, strict=True)
-            for boxes in text.group_matches(term_boxes, term, outlines)
-        ]
+        found: list[Match] = []
+        for (term, term_boxes), outlines, replaced in zip(self.found, self._outlines, self._replaced, strict=True):
+            mine = [Match(boxes, term, text) for boxes in text.group_matches(term_boxes, term, outlines)]
+            if replaced:
+                if self._replacement_text is None:
+                    self._replacement_text = PageText(self._page, hidden=True, replacement=True, shown=text)
+                mine += [Match(boxes, term, self._replacement_text) for boxes in self._replacement_text.group_matches(
+                    [box for box, _outline in replaced], term, [outline for _box, outline in replaced])]
+                mine.sort(key=lambda match: (round(match.boxes[0][1], 1), match.boxes[0][0]))
+            found += mine
+        return found
 
     def outlines(self, boxes: tuple[Box, ...]) -> tuple[Quad, ...]:
         """The outline of each of a match's ``boxes``: four corners that tilt with its line (M208.2).
@@ -219,17 +267,32 @@ class PageMatches:
         """Why the match at ``boxes`` cannot be seen, and whether part of it shows; ``None`` when
         all of it can be seen.
 
-        ``text`` is a :class:`PageText` of the same page, built with ``hidden=True``. ``frame`` is
-        the part of the page the reader sees, when that is smaller than the page's visible area:
-        the app's crop that is not saved yet (M48). A match is outside it when one of its characters
-        has no ink inside it, the rule MuPDF applies to the visible area once the crop is saved.
+        ``text`` is a :class:`PageText` of the same page, built with ``hidden=True``: the match's
+        :attr:`Match.text`. ``frame`` is the part of the page the reader sees, when that is smaller
+        than the page's visible area: the app's crop that is not saved yet (M48). A match is outside
+        it when one of its characters has no ink inside it, the rule MuPDF applies to the visible
+        area once the crop is saved.
+
+        A match only the page's replacement text holds is not drawn, all of it: the page shows
+        other letters there (M209). A match whose letters are set to draw nothing over drawn letters
+        is not drawn either, and partly shown when some of its letters are not such a copy.
         """
+        if text.replacement:
+            return Hidden(NOT_DRAWN, partly=False)
         if not all(self._is_shown(box) for box in boxes):
             area = shown_area(self._page)
             reason = OUTSIDE if any(text.has_char_outside(box, area) for box in boxes) else CLIPPED
             return Hidden(reason, self._partly_shown(boxes, text, frame))
         if frame is not None and any(text.has_char_outside(box, frame) for box in boxes):
             return Hidden(OUTSIDE, self._partly_shown(boxes, text, frame))
+        again: list[Char] = []
+        other = False
+        for box in boxes:
+            box_again, box_other = text.repeats(box)
+            again += box_again
+            other = other or box_other
+        if again:   # an invisible copy of drawn text (M209)
+            return Hidden(NOT_DRAWN, partly=other)
         unseen: list[Char] = []
         shown = False
         for box in boxes:
@@ -278,12 +341,12 @@ def _chars_by_line(
 ) -> list[list[tuple[str, Box]]]:
     """Each line's characters, as ``(character, box)``, in reading order.
 
-    From ``textpage`` when one is given, else from the ordinary reading of ``page`` with ``flags``.
+    From ``textpage`` when one is given, else from the ordinary reading of ``page`` with ``flags``:
+    the letters the page shows, as every reading compared with it reads them (M209).
     """
     if textpage is None:
-        raw = page.get_text("rawdict", flags=flags)
-    else:
-        raw = page.get_text("rawdict", textpage=textpage)
+        textpage = read_page(page, flags, everything=False)
+    raw = page.get_text("rawdict", textpage=textpage)
     return [
         [(char["c"], tuple(char["bbox"])) for span in line["spans"] for char in span["chars"]]
         for block in raw["blocks"]

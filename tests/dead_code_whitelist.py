@@ -37,6 +37,12 @@ KEEP: dict[tuple[str, str], str] = {
         "the SDK calls this extension hook around every tool call (strict-argument checking)",
     ("klarpdf/mcp_bridge/server.py", "__signature__"):
         "inspect.signature reads it, so the SDK builds each tool's schema from the wrapped function",
+    # ---- called or read by MuPDF ------------------------------------------------------------------
+    ("klarpdf/model/shown_letters.py", "begin_metatext"):
+        "FzDevice2 override: MuPDF calls it for each replacement text it meets while it runs a page "
+        "(M209)",
+    ("klarpdf/model/shown_letters.py", "abort"):
+        "a field of MuPDF's fz_cookie: set, MuPDF stops running the page at its next check (M209)",
     # ---- read by the bundle build, outside the scanned files -------------------------------------
     ("klarpdf/mcp_bridge/text_files.py", "desktop_description"):
         "build_mcpb.py copies it into the bundle's manifest.json; the server never sends it (M179.3)",

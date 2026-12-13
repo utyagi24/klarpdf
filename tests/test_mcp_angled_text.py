@@ -79,7 +79,7 @@ def test_a_match_names_the_word_it_was_cut_from(angled_pdf):
     doc = fitz.open(angled_pdf)
     page = doc[0]
     text = PageText(page, hidden=True)
-    ((boxes, _term),) = PageMatches(page, ["SAMP"]).grouped(text)
+    ((boxes, _term, _read),) = PageMatches(page, ["SAMP"]).grouped(text)
     assert text.match_words(boxes[0]) == ["SAMPLE"]
 
 
@@ -93,7 +93,7 @@ def test_reading_along_the_line_splits_words_as_the_page_does(query):
                         {"Q": "\u202f", "X": "\u202c", "Z": "\u05d0", "Y": "\u05d1"})
     page = doc[0]
     by_line = PageText(page, hidden=True)
-    ((boxes, _term),) = PageMatches(page, [query]).grouped(by_line)
+    ((boxes, _term, _read),) = PageMatches(page, [query]).grouped(by_line)
     by_box = PageText(page, hidden=True)   # nothing grouped, so nothing read along the line
     assert by_line.is_whole_word(boxes[0]) == by_box.is_whole_word(boxes[0])
     assert by_line.snippet(boxes[0]) == by_box.snippet(boxes[0])
@@ -110,7 +110,7 @@ def test_reading_along_the_line_leaves_out_a_word_with_no_width(query):
     where the unsized word was, so its letters seemed to run on before the match."""
     page = unsized_word_doc()[0]
     by_line = PageText(page, hidden=True)
-    ((boxes, _term),) = PageMatches(page, [query]).grouped(by_line)
+    ((boxes, _term, _read),) = PageMatches(page, [query]).grouped(by_line)
     by_box = PageText(page, hidden=True)
     assert by_line.snippet(boxes[0]) == by_box.snippet(boxes[0]) == "Patent Number 8,301 the end"
     assert by_line.is_whole_word(boxes[0])

@@ -57,6 +57,7 @@ from klarpdf.mcp_bridge.transforms import _resolve_out, _write
 from klarpdf.model.hidden_text import (
     CLIPPED,
     NO_INK,
+    NOT_DRAWN,
     OUTSIDE,
     HiddenReason,
     PageMatches,
@@ -1083,15 +1084,15 @@ def redact_text(
                 # Grouped, so a match wrapping a line break is one occurrence — and **every** box it
                 # occupies is redacted. Clearing only the first is what left the tail of the phrase
                 # legible next to a black box in TC-001.
-                for boxes, term in on_page.grouped(text):
+                for boxes, term, read in on_page.grouped(text):   # `read`: where it was found (M209)
                     key = tuple(tuple(round(v, 2) for v in box) for box in boxes)
                     if key in seen:
                         continue
                     seen.add(key)
-                    whole = all(text.is_whole_word(box) for box in boxes)
+                    whole = all(read.is_whole_word(box) for box in boxes)
                     if whole_words and not whole:
                         continue
-                    if match_case and not all(text.matches_case(box, term) for box in boxes):
+                    if match_case and not all(read.matches_case(box, term) for box in boxes):
                         continue
                     stat["matches"] += 1
                     stat["terms"][term] = stat["terms"].get(term, 0) + 1
@@ -1100,15 +1101,15 @@ def redact_text(
                         # caller allowed matching inside longer words. That is legitimate and
                         # cannot be filtered here — but it is also the one way this tool
                         # damages a word nobody queried, so it is recorded and reported.
-                        _record_partial(stat["partial"], text, boxes, term, index0 + 1)
+                        _record_partial(stat["partial"], read, boxes, term, index0 + 1)
                     if key in added:
                         continue
                     added.add(key)
                     per_page.setdefault(index0, []).extend(boxes)
-                    hidden = on_page.hidden(boxes, text)
+                    hidden = on_page.hidden(boxes, read)
                     if hidden is not None:
                         invisible.setdefault(index0 + 1, []).append(
-                            (text.snippet_for(boxes), hidden.reason, hidden.partly))
+                            (read.snippet_for(boxes), hidden.reason, hidden.partly))
         if not per_page:
             listed = all_queries[0] if len(all_queries) == 1 else all_queries
             raise ValueError(
@@ -1419,6 +1420,7 @@ _REASON_WORDS: dict[HiddenReason, str] = {
     OUTSIDE: "outside the part of the page a viewer shows",
     CLIPPED: "cut off on the page",
     NO_INK: "white on white, dark on dark, transparent, or painted over",
+    NOT_DRAWN: "not drawn on the page: a tag's replacement text, or an invisible copy of drawn text",
 }
 
 

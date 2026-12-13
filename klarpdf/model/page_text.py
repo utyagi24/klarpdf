@@ -33,6 +33,7 @@ from typing import TypeVar
 
 import pymupdf as fitz
 
+from klarpdf.model.shown_letters import DRAWS, Placed, over_drawn, placed, read_page, read_replacement
 from klarpdf.model.tuples import Box, Point, Quad, Word
 
 _SNIPPET_WORDS = 4   # context words kept either side of a match in a snippet
@@ -92,32 +93,11 @@ _TEXT_KINDS = frozenset({"fill-text", "stroke-text", "ignore-text"})
 _LOG_BAND = 48.0
 
 
-# ---- reading everything (M200) ------------------------------------------------
+# ---- reading the page (M200, M209) -------------------------------------------------
 #
-# PyMuPDF's default readings leave out text a viewer does not show: outside the visible area, and
-# cut off on the page. `klarpdf.model.hidden_text` says why that matters and how it was measured.
-
-#: The bit that drops text outside the visible area and text cut off on the page. MuPDF's newer
-#: name for it is ``TEXT_CLIP``: the same bit.
-_DROPS_HIDDEN = fitz.TEXT_MEDIABOX_CLIP
-
-
-def _everywhere() -> fitz.Rect:
-    """A clip that leaves nothing out. A new one each time, because a ``Rect`` can be changed."""
-    return fitz.INFINITE_RECT()
-
-
-def read_page(page: fitz.Page, flags: int, *, everything: bool = True) -> fitz.TextPage:
-    """One reading of ``page`` with ``flags``, and with ``everything``, nothing left out.
-
-    With ``everything`` the reading holds the text outside the visible area and the text cut off on
-    the page too, at the coordinates the ordinary reading gives. ``flags`` is the reading's usual
-    set, such as ``fitz.TEXTFLAGS_TEXT``. Without ``everything`` it is the ordinary reading. Pass it
-    to ``page.get_text`` or ``page.search_for`` as ``textpage``.
-    """
-    if not everything:
-        return page.get_textpage(flags=flags)
-    return page.get_textpage(clip=_everywhere(), flags=flags & ~_DROPS_HIDDEN)
+# Every reading comes from `read_page`, in `klarpdf.model.shown_letters`: the letters the page
+# shows, and with `everything`, also the text a viewer does not show, outside the visible area and
+# cut off on the page (M200). `klarpdf.model.hidden_text` says why that text matters.
 
 
 def _bands(y0: float, y1: float, height: float) -> range:
@@ -275,6 +255,16 @@ def _overhang(chars: list[Char], tokens: list[tuple[int, int]], start: int, end:
     return "".join(c[4] for c in chars[inside[0][0]:start] + chars[end:inside[-1][1]])
 
 
+def _fills(chars: list[Char], box: Box) -> bool:
+    """Do ``chars``, a line's characters inside ``box``, fill it exactly, to two decimals? (M209)
+
+    Spaces count: a match that wraps a line break has a box that ends with the space after its last
+    word, as ``search_for`` gives it.
+    """
+    filled = (min(c[0] for c in chars), min(c[1] for c in chars), max(c[2] for c in chars), max(c[3] for c in chars))
+    return _box_key((*filled, "")) == _box_key((*box[:4], ""))
+
+
 def _windowed(words: list[str], matched: list[int]) -> str:
     """``words`` around the ones at ``matched``, ±``_SNIPPET_WORDS``, with an ellipsis on each side
     that was cut."""
@@ -293,13 +283,27 @@ class PageText:
     ``hidden`` reads all the text the page holds, also the text a viewer does not show: outside the
     visible area, or cut off on the page (M200, :mod:`klarpdf.model.hidden_text`). Search and
     redaction read it. Other callers read what the page shows, the text under a mark for example.
+
+    ``replacement`` reads the page with its replacement text instead of the letters it shows
+    (M209, :mod:`klarpdf.model.shown_letters`). Search reads a match only that text holds with it,
+    such as the bank's ``United States``. ``shown`` is a :class:`PageText` of the letters the same
+    page shows: such a match is quoted from its line as the page shows it.
     """
 
     def __init__(
-        self, page: fitz.Page | None = None, words: list[Word] | None = None, *, hidden: bool = False
+        self,
+        page: fitz.Page | None = None,
+        words: list[Word] | None = None,
+        *,
+        hidden: bool = False,
+        replacement: bool = False,
+        shown: PageText | None = None,
     ) -> None:
         self._page = page
         self._hidden = hidden
+        #: Read with the page's replacement text, not the letters it shows (M209).
+        self.replacement = replacement
+        self._shown = shown
         self._textpage: fitz.TextPage | None = None
         if words is None:
             if page is None:
@@ -312,6 +316,13 @@ class PageText:
         self._lines = [(min(w[1] for _, w in ws), max(w[3] for _, w in ws), ws)
                        for ws in self._by_key.values()]
         self._chars: list[_Line[Char]] | None = None
+        # Each letter set to draw nothing, by the id of its entry in the character index, and the
+        # line it is on (M209). Whether it repeats drawn text is worked out a line at a time, for
+        # the lines a match asks about: `_repeats`.
+        self._undrawn: dict[int, int] = {}
+        self._repeating: dict[int, dict[int, bool]] = {}
+        # Each line's drawn letters, by the line's index, for `_repeats`.
+        self._drawn_of: dict[int, list[Placed]] = {}
         self._spans: list[_Line[Span]] | None = None
         self._log: dict[int, list[Box]] | None = None
         self._turn: tuple[float, float, float, float, float, float] | None = None
@@ -335,7 +346,11 @@ class PageText:
         pinned PyMuPDF, so one reading gives each what its own did.
         """
         if self._textpage is None:
-            self._textpage = read_page(page, fitz.TEXTFLAGS_TEXT, everything=self._hidden)
+            replaced = (read_replacement(page, fitz.TEXTFLAGS_TEXT, everything=self._hidden)
+                        if self.replacement else None)
+            if replaced is None:
+                replaced = read_page(page, fitz.TEXTFLAGS_TEXT, everything=self._hidden)
+            self._textpage = replaced
         return self._textpage
 
     @staticmethod
@@ -682,8 +697,14 @@ class PageText:
         the whole term dropped the occurrence outright — which in ``redact_text`` meant leaving it
         in the file. For a hit that does not wrap, the fragment *is* the whole term and
         containment is equality, so nothing is loosened for the ordinary case.
+
+        A box with no width holds every letter at its point, so there the test runs the other way:
+        the letters there contain the term (M209). A tag's replacement text can give a run of
+        letters no width: the bank's "United States" all sit at one point (#579).
         """
         under = self.text_under(box).strip()
+        if box[0] == box[2]:
+            return term in under
         return bool(under) and under in term
 
     def snippet(self, box: Box) -> str:
@@ -695,10 +716,7 @@ class PageText:
         """
         run = self._runs.get(tuple(box[:4]))
         if run is not None:
-            index, start, end = run
-            tokens, words = self._words_of(index)
-            matched = [i for i, (a, b) in enumerate(tokens) if a < end and start < b]
-            return _windowed(words, matched) if matched else ""
+            return self._snippet_of_run(*run)
         struck = self.struck(box)
         if not struck:
             return ""
@@ -706,6 +724,12 @@ class PageText:
         line = [w for _i, w in self._by_key[(first[5], first[6])]]
         matched = [i for i, w in enumerate(line) if boxes_touch(w[:4], box)]
         return _windowed([w[4] for w in line], matched)
+
+    def _snippet_of_run(self, index: int, start: int, end: int) -> str:
+        """The words of line ``index`` around its letters ``start`` to ``end``, windowed."""
+        tokens, words = self._words_of(index)
+        matched = [i for i, (a, b) in enumerate(tokens) if a < end and start < b]
+        return _windowed(words, matched) if matched else ""
 
     def match_words(self, box: Box) -> list[str]:
         """The words of the page that the match at ``box`` lies in, as the page spells them.
@@ -797,15 +821,18 @@ class PageText:
         level = outline == box_outline(box)   # then the box's own test is the outline's
         whole: list[tuple[int, int, int]] = []
         parts: list[tuple[int, int, int]] = []
+        # The characters inside the box on each line with letters there, spaces too (M209).
+        every: dict[int, list[Char]] = {}
         for index, (top, bottom, chars) in enumerate(self._char_lines()):
             if not (top < y1 and y0 < bottom):
                 continue
-            inside = [i for i, c in enumerate(chars)
+            within = [i for i, c in enumerate(chars)
                       if x0 <= (c[0] + c[2]) / 2 <= x1 and y0 <= (c[1] + c[3]) / 2 <= y1
-                      and not c[4].isspace()
                       and (level or _inside(outline, ((c[0] + c[2]) / 2, (c[1] + c[3]) / 2)))]
+            inside = [i for i in within if not chars[i][4].isspace()]
             if not inside:
                 continue
+            every[index] = [chars[i] for i in within]
             start, end = inside[0], inside[-1] + 1
             spelled = " ".join("".join(c[4] for c in chars[start:end]).split()).casefold()
             if spelled == wanted:
@@ -813,6 +840,11 @@ class PageText:
             elif spelled and spelled in wanted:
                 parts.append((index, start, end))
         found = whole or parts
+        if len(found) > 1:
+            # Two lines spell it at the same place: SpaceX's prospectus holds an invisible copy of
+            # each line, about a point from it (M209). The match's own line is the one whose letters
+            # fill its box: ``search_for`` gives a match the box of its letters.
+            found = [run for run in found if _fills(every[run[0]], box)]
         if len(found) != 1:
             return
         index, start, end = found[0]
@@ -822,8 +854,55 @@ class PageText:
 
     def snippet_for(self, boxes: Iterable[Box]) -> str:
         """Context snippet for a whole match: the per-line snippets joined when it wraps, so a
-        reader sees the phrase rather than the half of it that fitted on the first line."""
-        parts = [part for part in (self.snippet(box) for box in boxes) if part]
+        reader sees the phrase rather than the half of it that fitted on the first line.
+
+        A match only the page's replacement text holds is quoted from its line as the page shows it
+        (M209). The bank's ``United States`` quotes ``Patent No. US 8,301,530B2.``: its replacement
+        text spells words the reader cannot see, and one of them has no width, so its own line gave
+        nothing (#579).
+        """
+        if self.replacement and self._shown is not None:
+            return self._shown.shown_snippet_for(boxes)
+        boxes = list(boxes)
+        runs = [self._runs.get(tuple(box[:4])) for box in boxes]
+        parts = []
+        i = 0
+        while i < len(boxes):
+            run = runs[i]
+            if run is None:
+                parts.append(self.snippet(boxes[i]))
+                i += 1
+                continue
+            # Pieces of one match on one line are quoted once (M209): "of" and "the" can come back
+            # as two boxes on a line, and each quoted the line.
+            index, start, end = run
+            i += 1
+            while i < len(boxes) and (later := runs[i]) is not None and later[0] == index:
+                start, end = min(start, later[1]), max(end, later[2])
+                i += 1
+            parts.append(self._snippet_of_run(index, start, end))
+        return " ".join(part for part in parts if part)
+
+    def shown_snippet_for(self, boxes: Iterable[Box]) -> str:
+        """The words of the lines that ``boxes`` lie on, windowed around the words they meet, as
+        :meth:`snippet_for` windows them (M209).
+
+        For a box another reading of the page gives: its words need not be this reading's. A word
+        meets a box that overlaps it or touches its edge, on the line whose band holds the box's
+        middle height. A box with no width, such as the bank's ``United States``, touches the word it
+        follows.
+        """
+        parts = []
+        for box in boxes:
+            middle = (box[1] + box[3]) / 2
+            for top, bottom, words in self._lines:
+                if not top <= middle <= bottom:
+                    continue
+                matched = [i for i, (_n, w) in enumerate(words)
+                           if w[0] <= box[2] and box[0] <= w[2] and w[1] <= box[3] and box[1] <= w[3]]
+                if matched:
+                    parts.append(_windowed([w[4] for _n, w in words], matched))
+                    break
         return " ".join(parts)
 
     def _char_lines(self) -> list[_Line[Char]]:
@@ -834,12 +913,78 @@ class PageText:
                 raw = self._page.get_text("rawdict", textpage=self._read(self._page))
                 for block in raw.get("blocks", []):
                     for line in block.get("lines", []):
-                        chars = [(*ch["bbox"], ch["c"])
-                                 for span in line.get("spans", []) for ch in span.get("chars", [])]
+                        spans = line.get("spans", [])
+                        chars = [(*ch["bbox"], ch["c"]) for span in spans for ch in span.get("chars", [])]
                         if chars:
+                            if not all(span.get("char_flags", DRAWS) & DRAWS for span in spans):
+                                runs = [(len(span.get("chars", [])), bool(span.get("char_flags", DRAWS) & DRAWS))
+                                        for span in spans]
+                                self._note_undrawn(len(self._chars), runs, chars)
                             self._chars.append((min(c[1] for c in chars),
                                                 max(c[3] for c in chars), chars))
         return self._chars
+
+    def _note_undrawn(self, index: int, runs: list[tuple[int, bool]], chars: list[Char]) -> None:
+        """Note the letters of line ``index`` set to draw nothing. ``chars`` are its letters, and
+        ``runs`` its spans: how many letters each holds, and whether the page draws them."""
+        start = 0
+        for count, drawn in runs:
+            if not drawn:
+                for char in chars[start:start + count]:
+                    if not char[4].isspace():
+                        self._undrawn[id(char)] = index
+            start += count
+
+    def _repeats(self, char: Char) -> bool:
+        """Is ``char``, an entry of the character index, set to draw nothing, and does it repeat a
+        drawn letter: the same letter, whose box holds its centre?
+
+        Worked out for its whole line the first time a letter of the line is asked about, against
+        the drawn letters of the lines near it (:func:`~klarpdf.model.shown_letters.over_drawn`). A
+        search asks about the lines its matches are on, not every line of the page: on SpaceX's
+        prospectus, working out every line of each page with a match made a search for "revenue"
+        half as slow again.
+        """
+        index = self._undrawn.get(id(char))
+        if index is None:
+            return False
+        found = self._repeating.get(index)
+        if found is None:
+            lines = self._char_lines()
+            line = [c for c in lines[index][2] if id(c) in self._undrawn]
+            top, bottom = min(c[1] for c in line), max(c[3] for c in line)
+            near = sorted((letter for other, (y0, y1, _chars) in enumerate(lines) if y0 < bottom and top < y1
+                           for letter in self._drawn_letters(other)), key=lambda letter: letter[0])
+            flags = over_drawn([(*c[:4], c[4].casefold(), False) for c in line], near)
+            found = self._repeating[index] = {id(c): flag for c, flag in zip(line, flags, strict=True)}
+        return found[id(char)]
+
+    def _drawn_letters(self, index: int) -> list[Placed]:
+        """The letters of line ``index`` the page draws, less spaces. Read once a line."""
+        found = self._drawn_of.get(index)
+        if found is None:
+            letters = placed([(c, id(c) not in self._undrawn) for c in self._char_lines()[index][2]
+                              if not c[4].isspace()])
+            found = self._drawn_of[index] = [letter for letter in letters if letter[5]]
+        return found
+
+    def repeats(self, box: Box) -> tuple[list[Char], bool]:
+        """The letters under ``box`` set to draw nothing that repeat a drawn letter, and whether any
+        other letter is under it (M209).
+
+        Such a letter lies on a drawn letter that is the same letter, each holding the other's
+        centre, as SpaceX's invisible copy of each line does. A scan's recognised text does not,
+        near a stamp or a footer or not, nor does invisible text that says something else
+        (:func:`~klarpdf.model.shown_letters.repeated`).
+        Spaces are left out: they have no ink. On a page with no letter set to draw nothing, nearly
+        every page, it answers ``([], True)`` without looking.
+        """
+        self._char_lines()
+        if not self._undrawn:
+            return [], True   # nearly every page: no letter is set to draw nothing
+        letters = [char for char in self._chars_under(box) if not char[4].isspace()]
+        again = [char for char in letters if self._repeats(char)]
+        return again, len(again) < len(letters)
 
     def _lines_under(self, box: Box) -> list[list[Char]]:
         """The characters under ``box``, **grouped by the text line they sit on**, in reading order.
