@@ -8,15 +8,56 @@ building and testing that work, and check a change in behaviour against it.
 
 **How to change it.** Edit this file. Keep its shape: the review page is built from it, and the
 build checks the shape. Rows are numbered in order, and a row added or removed changes the numbers
-after it, so update every "row N" in the text too. To build the review page, a single HTML file
-with headings that stay in view while you scroll:
+after it, so update every "row N" in the text too, and the index of rows below. The script prints
+the index as it should be: `python tools/redaction_scope_page.py --index`. To build the review page,
+a single HTML file with headings that stay in view while you scroll:
 
 ```
 python tools/redaction_scope_page.py build/redaction-scope.html
 ```
 
-The build fails if a row's number is out of order, a column is missing, or a "row N" points past
-the last row.
+The build fails if a row's number is out of order, a column is missing, a "row N" points past
+the last row, or the index does not list every row in order.
+
+## Rows
+
+| Row | Item | Group |
+| ---: | --- | --- |
+| 1 | [Visible text](#1-visible-text) | Page content |
+| 2 | [Invisible OCR text over a scan (render mode 3)](#2-invisible-ocr-text-over-a-scan-render-mode-3) | Page content |
+| 3 | [Text that cannot be seen because of how it is drawn](#3-text-that-cannot-be-seen-because-of-how-it-is-drawn-examples-white-text-on-a-white-page-text-in-a-01-pt-font-text-at-font-size-0-or-squeezed-to-zero-width-text-drawn-fully-transparent-opacity-0) | Page content |
+| 4 | [Invisible characters inside text, such as the zero-width space](#4-invisible-characters-inside-text-such-as-the-zero-width-space-example-a-zero-width-space-between-sm-and-ith-in-smith) | Page content |
+| 5 | [Anything covered by another object drawn on top of it](#5-anything-covered-by-another-object-drawn-on-top-of-it-examples-text-under-a-black-box-drawn-as-a-fake-redaction-a-signature-image-under-a-white-rectangle-an-old-chart-under-a-newer-picture-pasted-over-it) | Page content |
+| 6 | [Text cut off by a clipping path](#6-text-cut-off-by-a-clipping-path-examples-a-long-entry-cut-off-at-the-edge-of-a-table-cell-overflow-text-in-a-text-box-from-a-design-program-text-cut-away-by-a-tool-that-hides-words-this-way) | Page content |
+| 7 | [Content outside the visible page area (CropBox): text, images and drawings](#7-content-outside-the-visible-page-area-cropbox-text-images-and-drawings) | Page content |
+| 8 | [Text inside a shared drawing (Form XObject), such as a header on every page](#8-text-inside-a-shared-drawing-form-xobject-such-as-a-header-on-every-page) | Page content |
+| 9 | [Images](#9-images) | Page content |
+| 10 | [Vector graphics](#10-vector-graphics) | Page content |
+| 11 | [Page thumbnail stored in the file (/Thumb)](#11-page-thumbnail-stored-in-the-file-thumb) | Page content |
+| 12 | [Content in a layer that is on](#12-content-in-a-layer-that-is-on-example-a-map-with-a-street-names-layer-turned-on) | Layers (OCG) |
+| 13 | [Content in a layer that is off](#13-content-in-a-layer-that-is-off) | Layers (OCG) |
+| 14 | [ActualText](#14-actualtext) | Screen-reader layer |
+| 15 | [Alt text on figures](#15-alt-text-on-figures) | Screen-reader layer |
+| 16 | [Tags that point at removed content](#16-tags-that-point-at-removed-content) | Screen-reader layer |
+| 17 | [Comments and sticky notes, with their pop-ups](#17-comments-and-sticky-notes-with-their-pop-ups) | Annotations |
+| 18 | [Text boxes (FreeText) and stamps](#18-text-boxes-freetext-and-stamps) | Annotations |
+| 19 | [Highlight, underline and strike-out marks](#19-highlight-underline-and-strike-out-marks) | Annotations |
+| 20 | [Redaction marks from another tool that were never applied](#20-redaction-marks-from-another-tool-that-were-never-applied) | Annotations |
+| 21 | [Embedded media: video, sound and 3D models](#21-embedded-media-video-sound-and-3d-models) | Annotations |
+| 22 | [Visible field, filled](#22-visible-field-filled) | Form fields |
+| 23 | [Visible field, blank](#23-visible-field-blank) | Form fields |
+| 24 | [Hidden field: hidden flag, zero size, or off the page](#24-hidden-field-hidden-flag-zero-size-or-off-the-page) | Form fields |
+| 25 | [XFA form data, an older form format stored apart from the page](#25-xfa-form-data-an-older-form-format-stored-apart-from-the-page) | Form fields |
+| 26 | [Digital signatures and Reader extensions](#26-digital-signatures-and-reader-extensions) | Form fields |
+| 27 | [Bookmarks](#27-bookmarks) | Navigation |
+| 28 | [Links, and references to other files](#28-links-and-references-to-other-files) | Navigation |
+| 29 | [JavaScript and actions, such as an action when the file opens](#29-javascript-and-actions-such-as-an-action-when-the-file-opens) | Navigation |
+| 30 | [Embedded files and attachments, including attachment annotations](#30-embedded-files-and-attachments-including-attachment-annotations) | File level |
+| 31 | [Metadata: document info (title, author, subject), XMP, and metadata attached to pages, images and fonts](#31-metadata-document-info-title-author-subject-xmp-and-metadata-attached-to-pages-images-and-fonts) | File level |
+| 32 | [Embedded search index](#32-embedded-search-index) | File level |
+| 33 | [Private data other apps store (PieceInfo), and review and forms workflow data](#33-private-data-other-apps-store-pieceinfo-and-review-and-forms-workflow-data) | File level |
+| 34 | [Earlier versions kept by incremental saves, and data after the end of the file](#34-earlier-versions-kept-by-incremental-saves-and-data-after-the-end-of-the-file) | File level |
+| 35 | [Unused objects left in the file](#35-unused-objects-left-in-the-file) | File level |
 
 ## How to read the table
 
