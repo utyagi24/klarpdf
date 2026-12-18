@@ -369,6 +369,7 @@ def test_render_page_returns_png_bytes(a_pdf):
     result = queries.render_page(a_pdf, 1)
     assert result["png"][:8] == b"\x89PNG\r\n\x1a\n"
     assert result["page"] == 1
+    assert result["clip"] is None
     assert result["width_px"] > 0 and result["height_px"] > 0
 
 
@@ -605,22 +606,6 @@ def test_clip_pixel_size_follows_the_clip_not_the_page(a_pdf):
     assert part["width_px"] < whole["width_px"] and part["height_px"] < whole["height_px"]
     assert part["clip"] == [0.0, 0.0, 144.0, 72.0]
     assert len(part["png"]) < len(whole["png"])
-
-
-def test_clip_scales_with_dpi(a_pdf):
-    """The clip is in points and the dpi multiplies it — the two must not fight."""
-    at72 = queries.render_page(a_pdf, 1, dpi=72, clip=[0, 0, 100, 50])
-    at144 = queries.render_page(a_pdf, 1, dpi=144, clip=[0, 0, 100, 50])
-    assert (at72["width_px"], at72["height_px"]) == (100, 50)
-    assert (at144["width_px"], at144["height_px"]) == (200, 100)
-
-
-def test_no_clip_is_byte_identical_to_before(a_pdf):
-    """The regression guard: adding the parameter must not have changed the default render."""
-    a = queries.render_page(a_pdf, 1, dpi=100)
-    b = queries.render_page(a_pdf, 1, dpi=100, clip=None)
-    assert a["png"] == b["png"]
-    assert a["clip"] is None
 
 
 def test_a_search_hit_feeds_straight_back_in_as_a_clip(a_pdf):

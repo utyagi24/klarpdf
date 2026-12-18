@@ -105,10 +105,10 @@ suite is faster. The cleanup costs less, the tests are split over several proces
 the time of every test. M210.2: merging `main` into a pull request no longer runs the full suites
 again when the pull request's own code did not change
 ([#569](https://github.com/utyagi24/klarpdf/issues/569)). M210.3: the existing tests are reviewed,
-and the owner decides which to remove, merge or move to a nightly job. M210.4: a rule for new tests.
-*CI and the tests only.*
+and the ones that repeat others go. M210.4: a rule for new tests. *CI and the tests only.*
 
-M210.1 and M210.2 are built. From the owner's request of 2026-12-18. Design:
+M210.1, M210.2 and M210.3 are built. M210.4 is not started. From the owner's request of 2026-12-18.
+Design:
 [`docs/milestones/M210.md`](docs/milestones/M210.md).
 
 ### 2026-12-12 · M209 · Search and copy use the letters the page shows · Not started

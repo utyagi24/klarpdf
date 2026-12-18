@@ -201,7 +201,8 @@ jobs:
                      `${skipped} skipped — [run details](${runUrl})\n\n` +
                      `<sub>This is the \`pytest\` job (ubuntu-latest) only. \`windows\`, \`bridge\` ` +
                      `and \`bridge-windows\` report separately — see the checks list. Counts differ ` +
-                     `by platform on purpose: Windows skips the four Poppler-gated tests.</sub>`;
+                     `by platform on purpose: \`windows\` leaves the bridge's tests to ` +
+                     `\`bridge-windows\`.</sub>`;
             } catch (e) {
               body = `${marker}\n### ⚠️ Linux suite did not run\n\n` +
                      `Setup failed before results were produced — [run details](${runUrl})`;
@@ -301,10 +302,11 @@ jobs:
 
       # Which changes could alter what the bridge does? The list is `BRIDGE_FILES` in
       # .github/scripts/test_gate.sh, which all three bridge jobs run (M193). It holds the bridge's
-      # own code and lock, the shared core it imports, and the packaging that generates its bundle,
-      # and the workflow and that script themselves. `klarpdf/` covers the bridge, `model/`
-      # and `util/` in one prefix since M134, and they are in the list
-      # precisely because they are shared — that is the whole failure mode this job exists for.
+      # own code and lock, the shared core it imports, the packaging that generates its bundle,
+      # the fixtures its tests share with the app's (`tests/conftest.py`, M210.3), and the workflow
+      # and that script themselves. `klarpdf/` covers the bridge, `model/` and `util/` in one prefix
+      # since M134, and they are in the list precisely because they are shared — that is the whole
+      # failure mode this job exists for.
       #
       # `requirements-win.txt` is deliberately NOT in the list, and the reason is worth stating: it
       # is the *app's* lock, so it cannot change what the bridge installs, and the invariant that
@@ -406,7 +408,8 @@ jobs:
           python -c "import pymupdf; print('bridge engine ->', pymupdf.__doc__.splitlines()[0])"
 
       # No Poppler here, like the `windows` job below: the four pdftotext-gated tests run on Linux,
-      # and this job exists for what Linux cannot answer.
+      # and this job exists for what Linux cannot answer. Since M210.3 it is the only job that runs
+      # the bridge's tests on Windows: the `windows` job leaves them out.
       - name: Run the bridge suite against its own dependencies
         if: steps.gate.outputs.skip != 'true'
         run: pytest -q tests/test_mcp_*.py
@@ -529,7 +532,11 @@ jobs:
       # slow every PR; the allowlist below is what states that choice rather than leaving it implied.
       - name: Run the headless suite
         if: steps.gate.outputs.skip != 'true'
-        run: pytest -q -n auto --dist loadfile --max-worker-restart=0 --durations=25 --junit-xml=junit.xml   # as in `pytest`
+        # As in `pytest`, without the bridge's tests (M210.3). `bridge-windows` runs those on this same
+        # system, against the bridge's own lock, so here they were a second run of about 30 seconds.
+        # A few need a package that lock does not have, such as pypdf or Qt: those run on Linux, in
+        # `pytest`, and no longer on Windows.
+        run: pytest -q -n auto --dist loadfile --max-worker-restart=0 --ignore-glob="tests/test_mcp_*.py" --durations=25 --junit-xml=junit.xml
 
       # As in the `pytest` job.
       - name: Keep each test's time
@@ -555,7 +562,6 @@ jobs:
           # Legitimate skips on a Windows runner: the POSIX-only tests, and Poppler, which this job
           # deliberately does not install (see above). Everything else must run.
           ALLOWED_REASONS = {
-              "POSIX symlink semantics",
               "off-Windows it must be an inert no-op",
               "Poppler pdftotext not installed",
               # M136. Two tests in tests/test_installer.py stand a shell script in for the server to
@@ -610,8 +616,8 @@ jobs:
                   "all. If one was renamed, update MUST_RUN in this step."
               )
           # Name what was skipped and why. This runner's skip count is NOT the same as a developer's
-          # Windows box: the hosted image happens to carry `pdftotext`, so the four Poppler-gated
-          # tests RUN here and skip locally -- which is why CI shows 3 where a local run shows 7.
+          # Windows box: the hosted image happens to carry `pdftotext`, so the Poppler-gated tests
+          # RUN here and skip locally, and this job leaves out the bridge's tests and their skips.
           # Printing them turns that surprise into a fact the log states.
           accepted = [
               (case.get("classname", ""), case.get("name", ""), (skip.get("message") or "").strip())

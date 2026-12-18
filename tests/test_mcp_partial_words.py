@@ -19,8 +19,6 @@ whole-word redactions would be noise on every call, and this module's warnings a
 
 from __future__ import annotations
 
-import os
-
 import pymupdf
 import pytest
 
@@ -152,11 +150,3 @@ def test_each_query_reports_its_own_partial_matches(page_with, out):
     male, smith = result["queries"]
     assert male["partial_word_matches"][0]["inside"] == "Female"
     assert "partial_word_matches" not in smith
-
-
-def test_the_source_is_untouched_as_the_warning_claims(page_with, out):
-    path = page_with("SEEMA Female Married")
-    before = open(path, "rb").read()
-    redact(path, out, query="Male")
-    assert open(path, "rb").read() == before
-    assert os.path.exists(out)

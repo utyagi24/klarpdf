@@ -245,7 +245,9 @@ tells you *what* and *how severe*, and you do the bump yourself.
 > measured 2026-08-27 on the same commit: `2394 passed, 7 skipped` from PowerShell, `3 skipped` from
 > Git Bash. Git for Windows ships a `pdftotext` at `/mingw64/bin` that PowerShell's `PATH` does not
 > carry, so the **four** Poppler-gated tests *run* there and only the three platform-conditional ones
-> remain — the same three, with the same reasons, that CI's `windows` job reports. So the rule is
+> remain. (CI's `windows` job reports other skips: since M210.3 it leaves out the bridge's tests, the
+> two symlink tests among them. So this manual run is also the only one on Windows for the bridge
+> tests that need a package its lock does not have.) So the rule is
 > **7 under PowerShell, 3 under Git Bash, and the difference is exactly the four Poppler tests**;
 > anything else means a broken environment, investigate before tagging. The reconciliation behind
 > this is in `docs/closed-follow-ups.md` ("Redaction's Poppler-gated tests skip locally on

@@ -425,12 +425,17 @@ def test_redacting_nothing_is_refused(secret_pdf, out):
 # ---- the part that matters most: a failed verification must not ship a file -------
 
 
-def test_a_cross_engine_disagreement_deletes_the_output_and_raises(secret_pdf, out, monkeypatch):
+@pytest.mark.parametrize("tool", ["redact_text", "redact_regions"])
+def test_a_cross_engine_disagreement_deletes_the_output_and_raises(secret_pdf, out, monkeypatch, tool):
     """The reason the second engine exists. PyMuPDF says the text is gone; Poppler still sees it.
     The caller must get an exception and **no file** — never a path to a false-secure PDF.
 
     The stub answers the "before" call honestly (the real text) and the "after" call with a leak,
     so the count comparison sees an occurrence that should not have survived.
+
+    Both tools, because ``redact_text`` asks Poppler twice: in ``_verify``, and again when it looks
+    for its query in the output. ``redact_regions`` has no query, so ``_verify`` is all it has, and
+    with Poppler's half of ``_verify`` switched off only this case fails (M210.3).
     """
     calls = {"n": 0}
 
@@ -442,7 +447,10 @@ def test_a_cross_engine_disagreement_deletes_the_output_and_raises(secret_pdf, o
     monkeypatch.setattr(redaction.shutil, "which", lambda _name: "/usr/bin/pdftotext")
 
     with pytest.raises(RedactionLeak, match="Poppler"):
-        redaction.redact_text(secret_pdf, SECRET, out)
+        if tool == "redact_text":
+            redaction.redact_text(secret_pdf, SECRET, out)
+        else:
+            redaction.redact_regions(secret_pdf, [{"page": 1, "box": _box_of(secret_pdf, 0, SECRET)}], out)
     assert not os.path.exists(out), "a file that failed verification must not be left behind"
     assert calls["n"] >= 2  # measured before and after, not just once
 
@@ -506,13 +514,6 @@ def test_a_legitimate_survivor_is_not_mistaken_for_a_leak(tmp_path, out):
     assert result["pages_redacted"] == [1]
     assert SECRET not in _text(out, 0)
     assert SECRET in _text(out, 1)
-
-
-def test_the_leak_guard_is_not_vacuous(secret_pdf, out):
-    """A control: with nothing patched, the same call succeeds — so the two tests above are
-    detecting an injected fault, not an always-failing path."""
-    result = redaction.redact_text(secret_pdf, SECRET, out)
-    assert os.path.exists(result["out"])
 
 
 # ---- the source is never touched, same as every other write tool -------------------
@@ -878,9 +879,14 @@ def test_redacting_invisible_text_says_so(tagged_pdf, out):
 
 
 def test_an_ordinary_redaction_carries_no_warnings(secret_pdf, out):
-    """The quiet case stays quiet, or the noisy one stops being read."""
+    """The quiet case stays quiet, or the noisy one stops being read.
+
+    The list of other spellings is there and empty (M98.1). Left out, "looked and found none" would
+    read the same as "never looked".
+    """
     result = redaction.redact_text(secret_pdf, SECRET, out)
     assert result["residual_literal"] == 0
+    assert result["residual_normalized"] == []
     assert "warnings" not in result
     assert result.get("invisible_matches", 0) == 0
 
@@ -1050,19 +1056,6 @@ def test_an_identifier_broken_by_a_line_wrap_is_reported(tmp_path, out):
     assert result["residual_normalized"], "the wrapped copy was not reported"
 
 
-def test_no_variant_no_warning(secret_pdf, out):
-    """The quiet case stays quiet, or the noisy one stops being read.
-
-    Changed deliberately at M98.1: this used to assert the *key* was absent when nothing was found.
-    That is the contract the TC-007 retest asked to change, and rightly — omitting the field made
-    "looked and found none" indistinguishable from "never looked", and the second reads as the
-    first. The list is now always present; what stays quiet is the warning.
-    """
-    result = redaction.redact_text(secret_pdf, SECRET, out)
-    assert result["residual_normalized"] == []
-    assert "warnings" not in result
-
-
 @pytest.mark.parametrize("query", ["1 2", "000000", "CA 1"])
 def test_a_short_or_degenerate_query_never_triggers_a_variant_scan(tmp_path, out, query):
     """The floor is set by measurement, not taste: over 49 documents every false positive came from
@@ -1189,11 +1182,6 @@ def test_scanned_and_found_nothing_is_not_spelled_the_same_way_as_never_scanned(
     did_not_look = redaction.redact_text(variants_pdf, "AB", str(tmp_path / "b.pdf"))
     assert did_not_look["residual_normalized"] is None  # did not look…
     assert any("NOT scanned" in w for w in did_not_look["warnings"])   # …and says so
-
-
-def test_the_key_is_always_present(secret_pdf, out):
-    """Absence of the key must never be a third answer."""
-    assert "residual_normalized" in redaction.redact_text(secret_pdf, SECRET, out)
 
 
 # ---- M102: the coverage-gap report crashed instead of firing ----------------------------------

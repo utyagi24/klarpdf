@@ -62,12 +62,6 @@ def test_a_box_edge_moved_reads_back_with_no_fill(edge_pdf):
     assert (box.text, box.fontsize, box.color) == ("JANE DOE", 12.0, (0.0, 0.0, 0.0))
 
 
-def test_a_box_we_filled_still_reads_its_fill():
-    doc, page = _one_box(TextBox((150, 82, 230, 102), "JANE DOE", fill_color=_YELLOW))
-    (box,) = read_klarpdf_annotations(page)
-    assert box.fill_color == pytest.approx(_YELLOW)
-
-
 def test_a_box_with_no_drawing_keeps_its_fill(tmp_path):
     """MuPDF draws a box that has no drawing of its own from its ``/C``, so ``/C`` is its fill."""
     doc, page = _one_box(TextBox((150, 82, 230, 102), "JANE DOE", fill_color=_YELLOW))

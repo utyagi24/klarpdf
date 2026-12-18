@@ -157,12 +157,20 @@ def test_pymupdf_draws_a_text_box_by_fixed_ratios(fontname, fontsize, border):
 # ---- the saved box is even ---------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("fontname", ["helv", "tiro", "cour"])
-@pytest.mark.parametrize("fontsize", [8.0, 12.0, 24.0])
-@pytest.mark.parametrize("border", [0.0, 1.0])
-@pytest.mark.parametrize("height", [32.0, 60.0])
+@pytest.mark.parametrize("fontname, fontsize, border, height", [
+    ("helv", 8.0, 1.0, 32.0),
+    ("helv", 12.0, 0.0, 60.0),
+    ("tiro", 8.0, 0.0, 60.0),
+    ("tiro", 24.0, 1.0, 60.0),
+    ("cour", 12.0, 1.0, 32.0),
+    ("cour", 24.0, 0.0, 32.0),
+])
 def test_the_saved_text_is_centred_in_its_box(fontname, fontsize, border, height):
-    """What the owner asked for, measured in the file: as much space above the capitals as below."""
+    """What the owner asked for, measured in the file: as much space above the capitals as below.
+
+    Six sets of values, not all 36: each takes half a second on Windows (M210.3). Each size has both
+    borders and both heights, and each font has both borders. Times and Courier are tried at 24 pt,
+    because only large text shows a wrong height for their capitals."""
     above, below = _ink_gaps(TextBox((100, 100, 400, 100 + height), "HHHH", fontsize=fontsize,
                                      fontname=fontname, border_width=border))
     assert above == pytest.approx(below, abs=0.5)

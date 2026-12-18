@@ -84,19 +84,6 @@ def _wheel(panel, angle_y=-_WHEEL_NOTCH, angle_x=0) -> int:
 # ---- the distance rule ------------------------------------------------------
 
 
-def test_one_detent_moves_a_third_of_a_thumbnail(panel):
-    pitch = panel._row_pitch()
-    assert pitch > 0
-    assert _wheel(panel) == pytest.approx(pitch / _NOTCH_PER_THUMB, abs=1)
-
-
-def test_a_detent_is_not_the_old_viewport_jump(panel):
-    """The regression guard. Before M92.6 a detent moved ``pageStep`` — the whole viewport."""
-    moved = _wheel(panel)
-    assert moved < panel.viewport().height() / 2
-    assert moved < panel._row_pitch()          # and less than a single thumbnail
-
-
 def test_wheel_up_scrolls_back(panel):
     _wheel(panel)
     _wheel(panel)

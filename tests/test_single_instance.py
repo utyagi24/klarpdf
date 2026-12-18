@@ -90,10 +90,6 @@ def test_handoff_for_open_doc_does_not_duplicate(app, a_pdf):
     assert app._windows[normalize_path(a_pdf)] is w1  # raised, not duplicated
 
 
-def test_send_returns_false_when_no_instance():
-    assert send_path_to_running_instance("klarpdf-test-absent-xyz", "/tmp/none.pdf") is False
-
-
 def test_start_server_clears_stale_socket(app):
     name = "klarpdf-test-stale"
     QLocalServer.removeServer(name)

@@ -124,7 +124,8 @@ Notes:
 ### Or set up the dev venv on Windows
 
 WSL is not required to develop or run the tests. The same `requirements-dev.txt` installs on
-Windows, and CI's `windows` job runs the whole suite this way on every PR. Two tests (the
+Windows, and CI runs the suite there on every PR: the `windows` job this way, and `bridge-windows`
+the bridge's tests (`tests/test_mcp_*.py`) against the bridge's own lock. Two tests (the
 single-instance mutex) run only here.
 
 ```powershell

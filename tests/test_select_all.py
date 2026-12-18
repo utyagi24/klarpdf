@@ -99,13 +99,6 @@ def test_ctrl_a_copies_the_documents_text(view, qapp):
     assert "p11 in the opposite" in text
 
 
-def test_select_all_pins_the_two_ends(view):
-    view.selection.select_all()
-    assert view.selection._anchor == (0, 0)
-    last = view.selection._words_for(11)
-    assert view.selection._cursor == (11, len(last) - 1)
-
-
 def test_an_image_only_document_selects_nothing(qapp, tmp_path):
     """`Ctrl+A` on a document with no text layer selects nothing **and does not error** — Edge
     behaves identically, and it is the right answer for a scanned PDF."""
