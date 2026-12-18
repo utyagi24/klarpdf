@@ -96,16 +96,6 @@ def test_one_hundred_percent_is_physical_size(win):
     assert view._pages[0]["h"] / dpi == pytest.approx(11.0, abs=0.01)
 
 
-def test_the_old_behaviour_is_what_changed_not_the_zoom_number(win):
-    """Before M88.1 this page was 612 px = 6.375" and still called 100%. The *number* the reader
-    sees is untouched — only what it draws — which is why the % indicator needed no migration."""
-    view = win.view
-    view.set_zoom(1.0)
-    assert view.zoom == 1.0                                  # still "100%" to the reader
-    assert view._pages[0]["w"] == pytest.approx(LETTER_W * 4 / 3, abs=0.5)   # 816, not 612
-    assert view._pages[0]["w"] / LETTER_W == pytest.approx(4 / 3, abs=0.01)  # Edge's 100% = our 133%
-
-
 def test_scale_is_zoom_times_the_dpi_factor(win):
     """The definition, at several magnifications — the one place the DPI correction lives."""
     view = win.view

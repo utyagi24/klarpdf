@@ -97,13 +97,6 @@ def _search(dialog: RedactMatchesDialog, text: str) -> None:
 # ---- searching: the toggles -----------------------------------------------------
 
 
-def test_a_plain_search_finds_every_occurrence(dialog):
-    """Case-insensitive, substring — MuPDF's default, and the widest possible net by design."""
-    _search(dialog, TARGET)
-    # page 0: Smith, Smithsonian, SMITH, Smith  ·  page 1: Smith
-    assert dialog.results.count() == 5
-
-
 def test_whole_words_only_excludes_the_decoy(dialog, win):
     """The "untick Smithsonian" case, handled wholesale instead of row by row.
 

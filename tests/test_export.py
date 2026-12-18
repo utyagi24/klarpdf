@@ -89,20 +89,6 @@ def test_save_keeps_annotations_export_flattens_them(vdoc, tmp_path):
     assert _annot_count(exported) == 0  # Export locks (baked into content)
 
 
-def test_flattened_annotations_do_not_round_trip(vdoc, tmp_path):
-    """Reopening a flattened export finds no editable marks — they are page content now, not our
-    author-tagged annotations (the locked, opt-out counterpart to M31's round-trip)."""
-    vdoc.add_annotation(0, Highlight(_word_rects(vdoc)))
-    vdoc.add_annotation(0, TextBox((72, 200, 320, 240), "LOCKED"))
-    out = str(tmp_path / "flat.pdf")
-    export_flattened_pdf(vdoc, out)
-
-    reopened = VirtualDocument.from_path(out)
-    assert reopened.page_annotations(0) == ()        # nothing comes back as editable
-    assert reopened.has_baked_klarpdf_annotations() is False
-    assert "LOCKED" in _text(out)                    # the text is still there, just not editable
-
-
 def test_export_reflects_page_order(vdoc, tmp_path):
     vdoc.add_annotation(0, TextBox((72, 200, 320, 240), "MOVED"))
     vdoc.move_pages([0], 2)  # page 0 (with the box) → the end

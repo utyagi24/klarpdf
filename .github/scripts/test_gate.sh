@@ -36,7 +36,7 @@
 set -u
 
 kind=${1:?usage: test_gate.sh full|bridge}
-BRIDGE_FILES='^(klarpdf/|packaging/mcp/mcpb/|tests/test_mcp_|requirements-(core|mcp)\.(in|txt)$|pyproject\.toml$|\.github/workflows/test\.yml$|\.github/scripts/test_gate\.sh$)'
+BRIDGE_FILES='^(klarpdf/|packaging/mcp/mcpb/|tests/(test_mcp_|conftest\.py$)|requirements-(core|mcp)\.(in|txt)$|pyproject\.toml$|\.github/workflows/test\.yml$|\.github/scripts/test_gate\.sh$)'
 
 # Does a newline-separated list of files hold something this job tests?
 tested() {

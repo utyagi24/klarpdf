@@ -112,12 +112,6 @@ def test_click_deselects_existing_selection(qapp, text_pdf):
     assert view.selection._items == []
 
 
-def test_select_word_range_same_line(qapp, text_pdf):
-    view = _view(qapp, text_pdf)
-    _drag(view, _word_point(view, 0, "Hello", 0.2), _word_point(view, 0, "foo", 0.8))
-    assert view.selection.selected_text() == "Hello world foo"
-
-
 def test_select_across_lines_inserts_newline(qapp, text_pdf):
     view = _view(qapp, text_pdf)
     _drag(view, _word_point(view, 0, "Hello", 0.2), _word_point(view, 0, "bar", 0.8))

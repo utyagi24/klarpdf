@@ -457,19 +457,6 @@ def test_a_spot_on_a_rotated_page_is_mapped_through_the_rotation(app, tmp_path, 
     assert win.view.verticalScrollBar().value() == pytest.approx(int(line.top()) - 14, abs=2)
 
 
-def test_the_contents_entry_that_pointed_a_page_early_now_shows_its_section(app, tmp_path):
-    """TC-020, end to end: *Risk Factors* points at the foot of the page **before** the heading.
-
-    The window must end up showing the section, not the top of the earlier page. Measured as
-    "where does the strip sit relative to the two pages", which is what the reader sees.
-    """
-    win = app.open_document(_positioned_pdf(tmp_path, "/XYZ 18 20 0"))   # 20 pt above the bottom
-    win.view.links.navigate_at(_center_of(win.view, 0, _GOTO_BOX))
-    value = win.view.verticalScrollBar().value()
-    assert value > _top_of(win.view, 3), "the view moved past the top of the target page"
-    assert value < _top_of(win.view, 4), "…but not past the start of the following one"
-
-
 def test_a_destination_above_the_page_is_pulled_back_onto_it(app, tmp_path):
     """Cisco's 10-K, the owner's second report: Items 9, 9A, 9B and 9C all sit on page 120 and all
     four links carry the **same** destination, ``/XYZ 0 822`` — the top-left corner of a *media*

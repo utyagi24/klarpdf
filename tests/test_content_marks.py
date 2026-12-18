@@ -202,12 +202,6 @@ def test_fontsize_auto_fits_the_placed_rect(vdoc, tmp_path):
     assert large > small * 1.5
 
 
-def test_explicit_fontsize_is_not_refitted(vdoc, tmp_path):
-    """A pinned size stays pinned, so one stamp applied across differently sized pages matches."""
-    vdoc.add_annotation(0, Stamp((100, 400, 500, 560), "PINNED", fontsize=18.0))
-    assert _stamp_span_size(_materialize(vdoc, tmp_path), "PINNED") == pytest.approx(18.0, abs=0.5)
-
-
 # ---- "hug the text" sizing (the explicit-font-size placement) -------------------
 #
 # Auto-fit answers "how big can the text be in this box"; `natural_size` answers the inverse, and

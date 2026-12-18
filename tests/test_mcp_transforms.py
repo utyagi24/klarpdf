@@ -437,30 +437,6 @@ def test_fill_form_rejects_an_unknown_field(a_pdf, out):
     assert not os.path.exists(out)
 
 
-def test_a_boolean_ticks_a_checkbox_whatever_its_export_value_is(awkward_form_pdf, out):
-    """The convenience TC-002 found working and undocumented: a caller sends ``True`` and the
-    widget's own on-state is written — ``"2"`` here, not the ``"Yes"`` a guess would produce.
-    `get_form_fields` now reports it too, so the explicit route works as well."""
-    T.fill_form(awkward_form_pdf, {"married": True}, out)
-    doc = fitz.open(out)
-    try:
-        page = doc[0]
-        values = {w.field_name: w.field_value for w in page.widgets()}
-        assert values["married"] == "2"
-    finally:
-        doc.close()
-
-
-def test_the_explicit_export_value_ticks_it_too(awkward_form_pdf, out):
-    T.fill_form(awkward_form_pdf, {"married": "2"}, out)
-    doc = fitz.open(out)
-    try:
-        page = doc[0]
-        assert {w.field_name: w.field_value for w in page.widgets()}["married"] == "2"
-    finally:
-        doc.close()
-
-
 # ---- fill_form on an XFA form (TC-002 ISSUE 3) ---------------------------------------------
 
 

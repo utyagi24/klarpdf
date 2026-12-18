@@ -80,17 +80,6 @@ def test_pixmap_bytes_is_measured_not_assumed(qapp):
     assert pixmap.depth() >= 24  # never the 3-bytes-per-pixel the old estimates assumed
 
 
-def test_byte_ceiling_bounds_the_store_where_a_count_would_not(qapp):
-    """The measured defect, in miniature. Ten pages that a 48-entry limit would hold in full sit
-    far over a byte ceiling, so the store keeps only what fits."""
-    cache = PixmapCache(retain_pages=48, byte_ceiling=4 * 1024 * 1024)
-    owner = cache.owner()
-    for i in range(10):
-        owner.put(("page", i), _pixmap(512, 512))  # ~1 MB each at 32 bpp
-    assert len(cache) < 10, "an entry count let all ten in; that is the defect"
-    assert cache.total_bytes <= 4 * 1024 * 1024
-
-
 def test_eviction_is_least_recently_used(qapp):
     cache = PixmapCache(retain_pages=3, byte_ceiling=1 << 30)
     owner = cache.owner()

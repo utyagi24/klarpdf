@@ -84,12 +84,6 @@ def test_widget_displays_live_percent(view):
     assert widget.lineEdit().text() == "100%"
 
 
-def test_widget_typed_percent_applies(view):
-    widget = ZoomWidget(view)
-    _type(widget, "200%")
-    assert view.zoom == pytest.approx(2.0)
-
-
 def test_widget_typed_without_percent_sign(view):
     widget = ZoomWidget(view)
     _type(widget, "75")

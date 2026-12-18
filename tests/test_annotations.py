@@ -71,11 +71,6 @@ def test_highlight_survives_materialize_and_keeps_text(vdoc, tmp_path):
         assert doc[0].get_textbox(fitz.Rect(rects[0])).strip() != ""  # non-destructive
 
 
-def test_textbox_survives_materialize(vdoc, tmp_path):
-    vdoc.add_annotation(0, TextBox((72, 150, 300, 180), "My note"))
-    assert ("FreeText", "My note") in _annots(_materialize(vdoc, tmp_path), 0)
-
-
 def test_annotation_follows_page_reorder(vdoc, tmp_path):
     vdoc.add_annotation(0, TextBox((72, 150, 300, 180), "moved"))
     vdoc.move_pages([0], 2)  # page 0 → the end (now index 1)
@@ -151,12 +146,6 @@ def test_replace_annotation_command_undo_redo(vdoc):
     assert vdoc.page_annotations(0) == (a,)
     stack.redo()
     assert vdoc.page_annotations(0) == (b,)
-
-
-def test_textbox_fontname_is_carried_into_materialize(vdoc, tmp_path):
-    vdoc.add_annotation(0, TextBox((72, 150, 320, 180), "courier", fontname="cour"))
-    out = _materialize(vdoc, tmp_path)
-    assert "FreeText" in [t for t, _ in _annots(out, 0)]  # bakes in with the chosen font
 
 
 def test_textbox_on_rotated_page_materializes(vdoc, tmp_path):

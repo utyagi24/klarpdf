@@ -109,6 +109,7 @@ APP = "main_window.py"
         ("bridge", [APP, DOC], None, {}, True),
         ("bridge", [CODE], None, {}, False),
         ("bridge", [".github/scripts/test_gate.sh"], None, {}, False),
+        ("bridge", ["tests/conftest.py"], None, {}, False),     # its tests use the fixtures there
         # A later commit (M193): skip only when nothing tested changed since a commit that passed.
         ("full", [CODE, DOC], [DOC], {}, True),
         ("full", [CODE, DOC], [DOC], {"previous": "failure"}, False),
@@ -126,6 +127,7 @@ APP = "main_window.py"
     ids=[
         "readme", "plan-and-milestone", "bridge-readme", "tool-text", "server-text", "readme-and-text",
         "code", "nothing", "bridge-untouched", "bridge-code", "bridge-gate-script",
+        "bridge-fixtures",
         "docs-since-a-pass", "docs-since-a-failure", "docs-since-no-result", "docs-since-a-cancel",
         "code-since", "text-since", "previous-commit-gone", "nothing-since",
         "bridge-app-since-a-pass", "bridge-app-since-a-failure", "bridge-code-since", "bridge-nothing-since",

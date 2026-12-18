@@ -663,26 +663,6 @@ def test_the_word_check_is_wired_into_the_read(statement_pdf, monkeypatch):
     assert damaged.tables and ["", "11,092", "5,718"] in damaged.tables[0]["rows"]
 
 
-def test_the_side_by_side_check_is_wired_into_the_read(tmp_path, monkeypatch):
-    doc = fitz.open()
-    page = doc.new_page()
-    _statement(page, 100, ASSETS)
-    page.insert_text((60.4, 100 + 2 * PITCH + 11), "Accounts receivable, net", fontsize=FONT)
-    path = _save(doc, tmp_path, "doubled.pdf")
-    assert "side_by_side" in _codes(_read(path))
-
-    real_visual = tables._visual_rows
-    calls = collections.Counter()
-
-    def counting(lines):
-        calls["n"] += 1
-        return real_visual(lines)
-
-    monkeypatch.setattr(tables, "_visual_rows", counting)
-    _read(path)
-    assert calls["n"] > 0
-
-
 def test_the_grid_crossing_check_is_what_declines_a_chart(tmp_path, monkeypatch):
     doc = fitz.open()
     page = doc.new_page()

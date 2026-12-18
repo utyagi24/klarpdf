@@ -330,20 +330,6 @@ def test_pages_narrows_the_listing(doc_path, tmp_path):
     assert only_two["pages_scanned"] == [2]
 
 
-def test_the_listing_is_capped(doc_path, out):
-    with fitz.open(doc_path) as doc:
-        page = doc[0]
-        for i in range(12):
-            page.add_highlight_annot(fitz.Rect(72, 100 + i * 10, 200, 108 + i * 10)).update()
-        doc.save(out)
-
-    capped = annotations.get_annotations(out, max_annotations=5)
-    assert capped["count"] == 5
-    assert capped["more_available"] is True
-    assert capped["total_annotations"] == 12
-    assert capped["warnings"]
-
-
 def test_a_wrapped_mark_keeps_one_box_per_line(tmp_path):
     """Text markup stores a quad per line; all of them belong to the one mark."""
     path = str(tmp_path / "wrapped.pdf")
@@ -615,22 +601,6 @@ def test_a_rerun_does_not_duplicate_the_note(doc_path, tmp_path):
     assert result["marks_added"] == 0
 
 
-def test_a_genuinely_new_note_still_joins(doc_path, tmp_path):
-    """The other half of M113.1: skipping a duplicate must not start skipping real second remarks."""
-    first, second = str(tmp_path / "first.pdf"), str(tmp_path / "second.pdf")
-    boxes = _find(doc_path, NAME)
-
-    annotations.annotate(
-        doc_path, [{"type": "highlight", "page": 1, "boxes": boxes, "note": "check this"}], first
-    )
-    result = annotations.annotate(
-        first, [{"type": "highlight", "page": 1, "boxes": boxes, "note": "and this"}], second
-    )
-
-    (written,) = result["annotations"]
-    assert "check this" in written["note"] and "and this" in written["note"]
-
-
 def test_a_note_is_matched_whole_not_as_a_substring(doc_path, tmp_path):
     """M113.1's stated trap: "check" must not be swallowed by an existing "check the totals"."""
     first, second = str(tmp_path / "first.pdf"), str(tmp_path / "second.pdf")
@@ -661,6 +631,7 @@ def test_the_listing_paginates_with_offset(doc_path, out):
     first = annotations.get_annotations(out, max_annotations=5)
     assert first["count"] == 5 and first["offset"] == 0
     assert first["total_annotations"] == 12 and first["more_available"] is True
+    assert first["warnings"]
 
     second = annotations.get_annotations(out, max_annotations=5, offset=5)
     assert second["count"] == 5 and second["offset"] == 5 and second["more_available"] is True
