@@ -175,6 +175,22 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   after it has been run once. A green local suite is grounds to push, not proof the change is
   right. Examples: `docs/why-the-rules.md` §Verify the checks.
 
+- **A new test earns its place** (owner, 2026-12-18, M210.4). Every test runs on every pull request
+  and has to be kept up. So before adding one:
+  * **It catches a mistake that no other test catches.** Make that mistake in the code, and run the
+    test files that cover it. For a fix, the mistake is the bug itself. If another test fails too,
+    the new one repeats it: add what is missing to that test instead.
+  * **A test with several values runs a few sets of them, not every mix.** Every value is in at least
+    one set. Check that the sets catch what the full mix catches.
+  * **A core change still has a test on both sides.** The bridge's test checks how the bridge uses the
+    core. It does not repeat the core's cases.
+  * **When a new test makes an old one a repeat, remove the old one** in the same pull request, and
+    name it in the description.
+  * **The pull request says what its tests cost**, such as "Tests: 3 added, 0.4 s". `pytest` with the
+    new tests' names prints both numbers.
+
+  Why: `docs/why-the-rules.md` §New tests.
+
 - **Run the tests for your change locally, and let CI run the full suite** (owner, 2026-09-25 and
   2026-12-04). Run the test files that cover your change. When it reaches the core, that means the
   tests of both surfaces that cover it. Check that each new test fails when the fix is broken.

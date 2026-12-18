@@ -184,6 +184,39 @@ a rule's short form does not settle a question. The rule in `CLAUDE.md` is the o
   §Gotchas' *"a green Windows + WSL suite does not mean CI is green"*, one level up: it applies to
   the tests as much as to the code.
 
+## New tests
+
+- **A new test earns its place** (owner, 2026-12-18). The owner's concern: "with every pull request we
+  add more tests without taking a hard look if all the tests being added are really necessary and
+  what is the impact on CI." There were 2,097 test functions on 2026-09-01 and 3,160 on 2026-12-18.
+  M210.3 reviewed them and removed 46. The full list and how it was measured are in
+  `docs/milestones/M210.md`.
+
+  **What the 46 had in common.** Each looked reasonable by itself. Read beside the other tests in its
+  file, it added nothing:
+  - two were the same as another test in the same file, line for line;
+  - several took the same steps as another test and checked one more thing, which now sits in that
+    test;
+  - one compared a call with the same call, so it could not fail;
+  - some pinned behaviour that had been replaced, beside the test of what replaced it.
+
+  **Why by a mistake, and not by which lines a test runs.** A test can run a line and not notice when
+  it is wrong. The check of Poppler's answer in `redact_regions` ran in many tests, and none of them
+  failed when it was switched off. The other way round, two tests can run the same lines and each
+  check a rule of its own: 628 tests had such a twin, and most of them stayed.
+
+  **Why a few sets of values, and why they are checked.** One text box test ran every mix of 3 fonts,
+  3 sizes, 2 borders and 2 heights. Its 36 runs took 22 seconds on Windows, the most of any test. The
+  first 6 sets chosen used every value, and still missed a mistake the 36 caught: a wrong height for
+  the capitals of Times, which shows only at 24 pt. The 6 in use now catch all that the 36 do.
+
+  **What a test costs.** Time in every job that runs it, and a bridge test runs in six. But the 46 took
+  only 5.5 of 421 seconds on Windows. The larger cost is upkeep: the test code is about 58,000 lines,
+  and the app and core are about 37,000.
+
+  **There is no nightly job to move a test to.** M210.3 looked for tests worth moving and found none.
+  A nightly job also finds a problem only after the merge.
+
 ## Tests before a push
 
 - **Run the tests for your change locally, and let CI run the full suite** (owner, 2026-09-25 and
