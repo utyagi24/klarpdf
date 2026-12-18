@@ -781,6 +781,21 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Mistakes in the code that no test would notice** (M210.3, 2026-12-18). The review of the tests
+  made 5,398 small deliberate mistakes in copies of the code. No test noticed 1,528 of them. Many
+  make no difference a reader could see, and nobody has gone through them. They are mostly in how
+  things are drawn: `viewer/annotations.py` (234 of 603), `viewer/pdf_view.py` (192 of 539) and the
+  dialogs. The one gap found in the redaction checks is closed
+  ([M210](docs/milestones/M210.md)). **Open question:** look through the ones in saving, passwords and
+  redaction for real gaps, or leave them?
+
+- **A test run is marked failed when GitHub has no free Mac** (noticed 2026-12-18, during M210). The
+  `installer (macos-latest)` job then never starts, and GitHub cancels it after 15 minutes. This was
+  the only thing wrong in 9 of the 16 failed runs of `test.yml` between 2026-11-18 and 2026-12-18,
+  three of them on `main`. The job is not a required check, so it does not block a merge. But a
+  failed run on `main` looks like a defect until someone opens it. **Open question:** leave it, run
+  the Mac job only before a release, or keep it out of the run's result?
+
 - **A typo unticks Hidden text** (the owner's retest TC-054, note 2, 2026-12-09). With the find
   bar's Hidden text box ticked, a query that finds no hidden match greys the box out and unticks
   it, by the owner's choice 6 in [M203](docs/milestones/M203.md). So a typo unticks it, and
