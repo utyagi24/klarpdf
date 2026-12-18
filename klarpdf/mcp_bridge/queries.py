@@ -30,7 +30,7 @@ import pymupdf as fitz
 from klarpdf.model.destinations import content_point, page_index_map, read_destination
 from klarpdf.model.hidden_text import PageMatches, all_text, hidden_lines, search_terms, shown_area
 from klarpdf.model.links_remap import internal_link_target
-from klarpdf.model.page_text import PageText
+from klarpdf.model.page_text import PageText, is_tilted
 from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_LINK,
     PDF_PERM_ACCESSIBILITY,
@@ -750,16 +750,20 @@ def search(
                 if match_case and not all(text.matches_case(box, term) for box in boxes):
                     continue
                 hidden = matches.hidden(boxes, text)
-                hits.append(
-                    {
-                        "page": index0 + 1,
-                        "snippet": text.snippet_for(boxes),
-                        "boxes": [[round(v, 2) for v in box] for box in boxes],
-                        "invisible": hidden is not None,
-                        "invisible_reason": hidden.reason if hidden else None,
-                        "partly_shown": hidden.partly if hidden else False,
-                    }
-                )
+                hit: SearchHit = {
+                    "page": index0 + 1,
+                    "snippet": text.snippet_for(boxes),
+                    "boxes": [[round(v, 2) for v in box] for box in boxes],
+                    "invisible": hidden is not None,
+                    "invisible_reason": hidden.reason if hidden else None,
+                    "partly_shown": hidden.partly if hidden else False,
+                }
+                outlines = matches.outlines(boxes)
+                if any(is_tilted(outline, box) for outline, box in zip(outlines, boxes, strict=True)):
+                    # Corners in order around the shape, so a caller can draw it as given (M208.2).
+                    hit["outlines"] = [[[round(x, 2), round(y, 2)] for x, y in (ul, ur, lr, ll)]
+                                       for ul, ur, ll, lr in outlines]
+                hits.append(hit)
     return hits
 
 

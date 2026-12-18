@@ -218,6 +218,18 @@ def box_outline(box: Box) -> Quad:
     return ((box[0], box[1]), (box[2], box[1]), (box[0], box[3]), (box[2], box[3]))
 
 
+def is_tilted(outline: Quad, box: Box) -> bool:
+    """Does ``outline`` cover less than its upright ``box``: is it drawn at an angle? (M208.2)
+
+    Compared to two decimals, as the bridge gives a box. Text turned a quarter or upside down fills
+    its box, with its corners in another order, so it is not tilted.
+    """
+    level = box_outline(box)
+    if outline == level:
+        return False   # nearly every match: no rounding needed
+    return {(round(x, 2), round(y, 2)) for x, y in outline} != {(round(x, 2), round(y, 2)) for x, y in level}
+
+
 def _tokens(chars: list[Char]) -> list[tuple[int, int]]:
     """Where each word of a line starts and ends in ``chars``, split as ``get_text("words")`` splits
     them (M208). So a match read along its line keeps the words, and the whole-word rule, that its

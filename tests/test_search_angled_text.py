@@ -6,7 +6,10 @@ The bridge's and the core's side, and the shapes of the pages, are in ``test_mcp
 
 from __future__ import annotations
 
+import pymupdf as fitz
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QGraphicsPolygonItem, QGraphicsRectItem
 
 from app import PdfApp
 from main_window import MainWindow
@@ -50,3 +53,39 @@ def test_the_match_for_an_angled_word_shows_the_word(win):
 
 def test_lines_under_an_upright_watermark_stay_findable(win):
     assert _hits(win, "quick brown fox", whole=True) == [(1, "the quick brown fox jumps")] * 4
+
+
+@pytest.mark.parametrize("turn", [0, 90])
+def test_the_highlight_of_a_word_drawn_at_an_angle_covers_only_the_word(qapp, tmp_path, turn):
+    """M208.2, the owner's choice of 2026-12-12: the highlight tilts with the word. It was the upright
+    box, which covers the end of two lines the word crosses. On a turned page too."""
+    qapp.settings = Settings(tmp_path / "vs.json")
+    doc = angled_doc()
+    doc[0].set_rotation(turn)
+    path = str(tmp_path / "turned.pdf")
+    doc.save(path)
+    w = MainWindow(qapp, path, qapp.settings)
+    try:
+        w.view.search.search("SAMPLE", True, False)
+        ((page, (box,), _snippet), _second) = w.view.search.hits()
+        ((item,),) = [w.view.search._items_of[0]]
+        assert isinstance(item, QGraphicsPolygonItem)
+        (quad,) = fitz.open(path)[0].search_for("SAMPLE", quads=True)
+        corners = [w.view.scene_point_for(page, (p.x, p.y)) for p in (quad.ul, quad.ur, quad.lr, quad.ll)]
+        shape = item.polygon()
+        assert [shape[i] for i in range(4)] == corners
+        rect = w.view.scene_rect_for_box(page, box)
+        bound = shape.boundingRect()
+        assert all(abs(a - b) < 0.01 for a, b in zip(
+            (bound.left(), bound.top(), bound.right(), bound.bottom()),
+            (rect.left(), rect.top(), rect.right(), rect.bottom()), strict=True))
+        line_end = w.view.scene_point_for(page, (box[0] + 1, box[1] + 1))   # in the box, not the word
+        assert not shape.containsPoint(line_end, Qt.FillRule.OddEvenFill)
+    finally:
+        w.undo_stack.setClean()
+        w.close()
+
+
+def test_level_text_keeps_its_rectangle(win):
+    win.view.search.search("John Smith", False, True)
+    assert all(isinstance(item, QGraphicsRectItem) for item in win.view.search._items)

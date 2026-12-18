@@ -97,17 +97,23 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
-### 2026-12-12 · M208 · Search reads a match by its own letters · In progress
+### 2026-12-12 · M209 · Search and copy use the letters the page shows · Not started
 
-Two parts, one PR each. M208.1: whole-word search, Match case and the text shown with a match use
-the match's own letters, not everything its box covers. *Core, so the app and the bridge.* M208.2:
-the highlight of a match on a word drawn at an angle tilts with the word and covers only its
-letters, and the bridge's `search` gives that tilted shape. *App and bridge.*
+Two parts, one PR each. M209.1: search, copy and `extract_text` use the letters the page shows, as
+Edge and Brave do. Letters the page does not draw are hidden: a tag's replacement text, and an
+invisible copy of the text. The find bar shows one match per place, and a hidden match's snippet is
+its line as the page shows it. *Core, so the app and the bridge.* M209.2: a redaction checks and
+removes the replacement text too. *Core, so the app and the bridge.*
 
-For [#573](https://github.com/utyagi24/klarpdf/issues/573): on a page with a large word drawn at an
-angle across lines of text, whole-word search missed the lines, and the match for the word showed
-one of them. Next, by the owner's order of 2026-12-11: #574 with #572, then #575. Design:
-[`docs/milestones/M208.md`](docs/milestones/M208.md).
+For [#579](https://github.com/utyagi24/klarpdf/issues/579) and the duplicate matches in
+`SpaceX-EUProspectus.pdf`, with the owner's decisions of 2026-12-12. The owner holds M208 until this
+is fixed, so it is built on M208's branch. Design:
+[`docs/milestones/M209.md`](docs/milestones/M209.md).
+
+### 2026-12-12 · M208 · Search reads a match by its own letters · Done
+
+Done: [M208](docs/milestones/M208.md), in two parts, M208.1 and M208.2. Next, by the owner's order
+of 2026-12-11: #574 with #572, then #575.
 
 ### 2026-12-10 · M206 · Search starts where you are reading · Not started
 
