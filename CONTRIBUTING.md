@@ -160,6 +160,8 @@ before you open a PR. `pytest tests/test_zoom.py` runs one file. A bare `pytest`
 suite, one test at a time, and takes several times longer. CI runs the same suite on every PR
 (`.github/workflows/test.yml`), plus a weekly dependency audit (`audit.yml`).
 
+Before you add a test, read [`CLAUDE.md`](CLAUDE.md) §How we work, *A new test earns its place*.
+
 ### Lint, type and dead-code checks
 
 Three more checks run on every PR. Each tool is pinned to one exact version in
