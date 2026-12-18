@@ -108,7 +108,7 @@ again when the pull request's own code did not change
 and the owner decides which to remove, merge or move to a nightly job. M210.4: a rule for new tests.
 *CI and the tests only.*
 
-M210.1 is built. From the owner's request of 2026-12-18. Design:
+M210.1 and M210.2 are built. From the owner's request of 2026-12-18. Design:
 [`docs/milestones/M210.md`](docs/milestones/M210.md).
 
 ### 2026-12-12 · M209 · Search and copy use the letters the page shows · Not started
