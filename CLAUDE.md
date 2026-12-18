@@ -305,6 +305,14 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   `get_drawings()` and `get_cdrawings()` give unturned boxes by setting the page's rotation to 0 and
   back, which changes the open document. The app searches the open document, so M201 runs the
   drawing log itself (`PageText._log_near`).
+- **A word drawn at an angle has an upright box far larger than itself** (M208,
+  [#573](https://github.com/utyagi24/klarpdf/issues/573)). `search_for`, `get_text("words")` and
+  every letter's box give the level rectangle around it, which covers the lines the word crosses.
+  So a match's box does not say which letters the match holds. `search_for(..., quads=True)` gives
+  the tilted outline, and even that holds letters of a line the word is drawn over. Search reads a
+  match's own letters after `PageMatches.grouped` (`PageText._note_run`). Two more traps: without
+  `quads`, `search_for` joins two overlapping boxes on one line, and `add_redact_annot` turns any
+  outline into its upright box, so a redaction cannot follow a tilt (#574).
 - **mypy cannot see PyMuPDF's `PDF_` constants, so `klarpdf/` reads them from one file.** PyMuPDF
   copies names such as `PDF_ANNOT_HIGHLIGHT` in with a loop when it is imported, so they exist
   when the code runs and are missing from its types. In `klarpdf/`, import them from
