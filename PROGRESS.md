@@ -97,7 +97,7 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
-### 2026-12-18 · M210 · CI is faster, and every test earns its place · Not started
+### 2026-12-18 · M210 · CI is faster, and every test earns its place · In progress
 
 The Windows test job takes almost 17 minutes. Measured on WSL, almost two thirds of the suite's time
 is a cleanup step that runs after every test. Four parts, one PR each, in this order. M210.1: the
@@ -108,7 +108,7 @@ again when the pull request's own code did not change
 and the owner decides which to remove, merge or move to a nightly job. M210.4: a rule for new tests.
 *CI and the tests only.*
 
-From the owner's request of 2026-12-18. Design:
+M210.1 is built. From the owner's request of 2026-12-18. Design:
 [`docs/milestones/M210.md`](docs/milestones/M210.md).
 
 ### 2026-12-12 · M209 · Search and copy use the letters the page shows · Not started

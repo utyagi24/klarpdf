@@ -23,6 +23,10 @@
 colorama>=0.4   # pytest's colour output on Windows; see above for why it is unmarkered
 -r requirements.in
 pytest>=8
+# Splits the suite over the machine's processors (M210.1): `invoke test` and CI's two full-suite jobs
+# pass `-n auto`. It is not in `addopts`, because the bridge jobs install the bridge's lock, which
+# does not have it. Brings in `execnet`. MIT, both. Dev-only.
+pytest-xdist>=3.9
 # pypdf is a TEST dependency since M156: an independent second reader that checks what PyMuPDF
 # wrote (test_materialize, test_metadata, test_incremental_save, test_mcp_transforms). It was a
 # runtime dependency until then, for a fallback engine nothing outside the tests ever constructed.

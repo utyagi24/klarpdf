@@ -87,6 +87,22 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
             terminalreporter.write_line(f"      reason: {reason}")
 
 
+def pytest_collection_finish(session):
+    """Leave everything that exists before the first test out of the cleanup below (M210.1).
+
+    ``pytest_runtest_teardown`` runs ``gc.collect()`` after every test, and each call looked at every
+    object in the process: PyMuPDF, Qt, and the tests themselves. That was 291 of the suite's 453
+    seconds on WSL. ``gc.freeze()`` tells the collector to skip the objects that exist now, so each
+    call looks only at what the tests made.
+
+    Once, and not after every test. A frozen object is never collected, so freezing again after a
+    test keeps whatever that test had not let go of yet. Measured: 2,207 MB at the peak instead of
+    1,290 MB.
+    """
+    gc.collect()
+    gc.freeze()
+
+
 @pytest.hookimpl(hookwrapper=True, trylast=True)
 def pytest_runtest_teardown(item, nextitem):
     """Destroy every widget the finished test left behind — **the suite leaked all of them**.
@@ -138,13 +154,19 @@ def pytest_runtest_teardown(item, nextitem):
     if app is None:
         return
     app.processEvents()                       # let deferred callbacks finish while their widgets live
-    registry = getattr(app, "_windows", None)
-    if registry is not None:
-        registry.clear()
+    registry = getattr(app, "_windows", {})
+    registry.clear()
     for widget in app.topLevelWidgets():
         widget.deleteLater()
     app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     gc.collect()
+    # One process holds one application object, and the first file to make it decides its kind for
+    # every file after it. The suite is split over processes (M210.1), so which files those are
+    # changes from run to run. Say so here, in the test that did it, not in a stranger's.
+    assert hasattr(app, "_windows"), (
+        f"this process's application object is a {type(app).__name__}, not a PdfApp. Make it with "
+        "`PdfApp.instance() or PdfApp([])`: later tests in this process need a PdfApp."
+    )
 
 
 @pytest.fixture(autouse=True)

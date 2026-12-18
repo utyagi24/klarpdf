@@ -79,7 +79,22 @@ jobs:
 
       - name: Run the headless suite
         if: steps.gate.outputs.skip != 'true'
-        run: pytest -q --junit-xml=junit.xml   # conftest names every skip in the summary (M125)
+        # Split over the runner's processors, each test file in one process (M210.1). Without the
+        # restart limit, a test that crashes its process is run again in up to 16 new ones. conftest
+        # names every skip in the summary (M125).
+        run: pytest -q -n auto --dist loadfile --max-worker-restart=0 --durations=25 --junit-xml=junit.xml
+
+      # How long each test took, kept with the run for 90 days (M210.1). Each job's log also names its
+      # slowest tests. Like the comment below, this must not be able to fail a required check: the
+      # upload can fail for reasons that have nothing to do with the code.
+      - name: Keep each test's time
+        if: always() && steps.gate.outputs.skip != 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-times-linux
+          path: junit.xml
+          overwrite: true   # a rerun of a failed job writes the same name again
 
       # A skipped test reports the same green tick as a passing one, so CI has to say out loud which
       # skips it is willing to accept. This pins the whole set rather than one dependency: an
@@ -514,7 +529,17 @@ jobs:
       # slow every PR; the allowlist below is what states that choice rather than leaving it implied.
       - name: Run the headless suite
         if: steps.gate.outputs.skip != 'true'
-        run: pytest -q --junit-xml=junit.xml   # conftest names every skip in the summary (M125)
+        run: pytest -q -n auto --dist loadfile --max-worker-restart=0 --durations=25 --junit-xml=junit.xml   # as in `pytest`
+
+      # As in the `pytest` job.
+      - name: Keep each test's time
+        if: always() && steps.gate.outputs.skip != 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-times-windows
+          path: junit.xml
+          overwrite: true   # a rerun of a failed job writes the same name again
 
       # The mirror image of the Linux allowlist. There the Windows mutex tests are the approved skip;
       # here they are the whole point of the job, so they must RUN and the platform-inverted ones are
