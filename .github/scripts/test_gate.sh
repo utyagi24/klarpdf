@@ -9,11 +9,16 @@
 #
 # The job skips in two cases:
 #   1. Nothing in the whole pull request is something this job tests.
-#   2. Something is, but nothing of it changed since the previous commit of the pull request, and
-#      this same job passed on that commit. Because a skip reports success, a run of such commits
-#      always leads back to a commit where the tests really ran and passed.
+#   2. Something is, but the pull request changed nothing of it since its previous commit, and this
+#      same job passed on that commit. Because a skip reports success, a run of such commits always
+#      leads back to a commit where the tests really ran and passed.
 # In every other case it runs: the first run of a pull request, a failed or unfinished previous
-# run, a previous commit that a force-push removed, or an empty list of changes.
+# run, a previous commit that a force-push removed, or a commit that changes no file.
+#
+# Code that is in the new commit only because `main` was merged in is not the pull request's change
+# (M210.2, #569). So the gate has git merge that same `main` into the previous commit, and compares
+# the result with the new commit. What differs is what the pull request changed, and that includes
+# how a conflict was resolved.
 #
 # What this job tests:
 #   full    every file except Markdown, and the bridge's text, which is Markdown that the server
@@ -63,12 +68,22 @@ fi
 if ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
     decide false "the previous commit, ${BEFORE_SHA}, is not here (a force-push?): running."
 fi
-since=$(git diff --name-only "${BEFORE_SHA}" "${HEAD_SHA}")
-echo "Changed since the previous commit, ${BEFORE_SHA}:"; printf '%s\n' "$since"
-if [ -z "$since" ]; then
-    decide false "nothing changed since the previous commit, which is unexpected: running."
+if git diff --quiet "${BEFORE_SHA}" "${HEAD_SHA}"; then
+    decide false "this commit changes no file, so it was pushed to run the tests again: running."
 fi
-if tested "$since"; then
+# The first line is the merged files, as a tree. The rest are the files git could not merge, and they
+# count as changed whatever the new commit holds. When one side deleted a file and the other edited
+# it, git leaves the edited file in the tree, so a pull request that gives up its deletion would
+# show no difference. The exit code is 0 for a clean merge, 1 for a conflict, and more when git
+# could not do it.
+merged=$(git merge-tree --write-tree --name-only --no-messages \
+    "${BEFORE_SHA}" "$(git merge-base "${BASE_SHA}" "${HEAD_SHA}")")
+if [ $? -gt 1 ]; then
+    decide false "git could not compare this commit with the previous one: running."
+fi
+since=$({ git diff --name-only "${merged%%$'\n'*}" "${HEAD_SHA}"; printf '%s\n' "$merged" | tail -n +2; } | sort -u)
+echo "Changed by the pull request since its previous commit, ${BEFORE_SHA}:"; printf '%s\n' "${since:-nothing}"
+if [ -n "$since" ] && tested "$since"; then
     decide false "something this job tests changed since the previous commit: running."
 fi
 
@@ -79,4 +94,4 @@ echo "\"${CHECK_NAME}\" on the previous commit: ${previous:-no result}"
 if [ "$previous" != success ]; then
     decide false "this job did not pass on the previous commit: running."
 fi
-decide true "only documentation changed since the previous commit, where this job passed: reporting it as evaluated."
+decide true "the pull request changed nothing this job tests since its previous commit, where this job passed: reporting it as evaluated."
