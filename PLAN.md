@@ -685,7 +685,8 @@ checked in): `A.pdf` with an inserted text layer, a bookmark (`set_toc`), and a 
   duplicate-name outcome is asserted (or `xfail`-documented if the installed PyMuPDF doesn't
   auto-rename), feeding the open item below.
 
-Run with `py -3.12 -m pytest -q` (or `pytest` in the project venv).
+Run with `invoke test`, which splits the suite over the machine's processors (M210.1). `pytest` in the
+project venv runs chosen files.
 
 ### Installer, offline & dependency integrity
 

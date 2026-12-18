@@ -328,7 +328,7 @@ sudo apt install -y python3.12-venv
 
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
-invoke test                     # 1891 headless tests (offscreen Qt) — or run `pytest`
+invoke test                     # the headless tests (offscreen Qt)
 invoke --list                   # all build/release tasks: test · audit · lock · build · tag · publish
 python launcher.py file.pdf     # run the GUI via WSLg
 ```
@@ -339,7 +339,7 @@ Or natively on Windows, with python.org 3.12 (the clone path must be short, or l
 ```powershell
 py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.venv\Scripts\python.exe -m pytest
+.venv\Scripts\invoke.exe test
 ```
 
 The cross-platform code (`klarpdf/model/`, `viewer/`, `organize/`) + headless tests run in WSL; the GUI

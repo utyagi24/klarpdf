@@ -63,8 +63,12 @@ def test(c):
     of *any* pytest run, so a bare ``pytest`` reports it too (M125). That is deliberate — ``-rs``
     prints `path:line`, which still sends the reader to the file, and a flag only helps the people
     who remember it.
+
+    Split over the machine's processors (M210.1), as CI does. Each test file stays in one process,
+    and a crash ends the run and names the test. To run a few files, call ``pytest`` yourself:
+    starting the processes takes longer than they save.
     """
-    c.run(f'"{PY}" -m pytest', echo=True)
+    c.run(f'"{PY}" -m pytest -n auto --dist loadfile --max-worker-restart=0', echo=True)
 
 
 @task

@@ -190,8 +190,8 @@ a rule's short form does not settle a question. The rule in `CLAUDE.md` is the o
   2026-12-04). Before pushing, run the test files that cover the code you changed. Check that each
   new test fails when the fix is broken on purpose, as the bullet above asks. Both take seconds,
   and the second can only be done locally. Then push. CI runs the full suite on Linux and on
-  Windows, about 13 minutes each in December 2026. Wait for it once in the background, not by
-  polling, and report its result.
+  Windows, about 2 and 3.5 minutes since M210.1 (13 and 16.5 before it). Wait for it once in the
+  background, not by polling, and report its result.
 
   **The full suite does not run locally before a push** (owner, 2026-12-04). Until then it did,
   whenever a change reached code that every test goes through: app startup (`PdfApp`),
@@ -204,7 +204,8 @@ a rule's short form does not settle a question. The rule in `CLAUDE.md` is the o
   test files for the change had missed. A failure that only CI finds costs one round trip, about
   15 minutes. The local run cost every change to the core 5 to 6 minutes. Most of that wait came
   from writing the local count into the milestone file, so the record is now CI's result. Run the
-  full suite locally only to look into a CI failure.
+  full suite locally only to look into a CI failure. These are the times of that day: since M210.1
+  the suite takes about 45 seconds on WSL.
 
   **Do not hand a test run to a separate agent.** It starts with none of the session's context, so
   telling it what to run and reading its report cost more than the run itself. The exception is a

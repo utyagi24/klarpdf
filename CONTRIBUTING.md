@@ -104,7 +104,7 @@ sudo apt install -y python3.12-venv
 
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt   # same pinned == versions as the ship lock, no hashes
-invoke test                           # headless suite (offscreen Qt) — or run `pytest` directly
+invoke test                           # the whole headless suite (offscreen Qt), split over the processors
 invoke lint                           # Ruff, then mypy (see "Lint, type and dead-code checks" below)
 invoke --list                         # all build/release tasks: test · lint · audit · lock · build · tag · publish
 python launcher.py file.pdf           # run the GUI via WSLg
@@ -131,7 +131,7 @@ single-instance mutex) run only here.
 # python.org 3.12.x — not the Microsoft Store stub, which cannot build
 py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.venv\Scripts\python.exe -m pytest              # headless suite (offscreen Qt)
+.venv\Scripts\invoke.exe test                   # the whole headless suite (offscreen Qt)
 .venv\Scripts\invoke.exe --list                 # the same tasks as in WSL; `invoke lint` runs Ruff and mypy
 .venv\Scripts\python.exe launcher.py file.pdf   # run the GUI natively
 ```
@@ -154,9 +154,10 @@ Notes:
 
 ### Run the test suite
 
-`invoke test` (or `pytest`) runs the full headless suite; it must be green before you open a PR. CI
-runs the same suite on every PR (`.github/workflows/test.yml`), plus a weekly dependency audit
-(`audit.yml`).
+`invoke test` runs the full headless suite, split over your machine's processors; it must be green
+before you open a PR. `pytest tests/test_zoom.py` runs one file. A bare `pytest` also runs the whole
+suite, one test at a time, and takes several times longer. CI runs the same suite on every PR
+(`.github/workflows/test.yml`), plus a weekly dependency audit (`audit.yml`).
 
 ### Lint, type and dead-code checks
 

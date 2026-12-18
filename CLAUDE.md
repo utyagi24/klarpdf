@@ -178,8 +178,8 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
 - **Run the tests for your change locally, and let CI run the full suite** (owner, 2026-09-25 and
   2026-12-04). Run the test files that cover your change. When it reaches the core, that means the
   tests of both surfaces that cover it. Check that each new test fails when the fix is broken.
-  Then push, and wait for CI once in the background, not by polling (about 13 minutes each on
-  Linux and Windows). Do not run the full suite locally before a push, even for a change to the
+  Then push, and wait for CI once in the background, not by polling (about 2 minutes on Linux and
+  3.5 on Windows, M210.1). Do not run the full suite locally before a push, even for a change to the
   core: CI runs it on both systems. Run it locally only to look into a CI failure. Record CI's
   result, not a local count. Send test output to a file and read only the end. Do not hand a test
   run to a separate agent; for many failures, use `pytest -rf --tb=line`. Why:
@@ -366,7 +366,8 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   assertion failures.** M88.3 crashed the Ubuntu runner inside `QGraphicsView`'s constructor ~74%
   into the suite while both local platforms ran it green, because the fault was in Qt's C++ and
   surfaced far from its cause. When CI fails and the local suite passes, read the log for
-  `Fatal Python error: Segmentation fault` before assuming a flaky test.
+  `Fatal Python error: Segmentation fault` before assuming a flaky test. The suite is split over
+  processes (M210.1), so the failure also names the test: `worker 'gw2' crashed while running …`.
 - **Find what caused a CI segfault before fixing it.** M88.3 was a lifetime bug. M89 looked the same
   and was the suite running out of memory, with about 107,000 leaked widgets. If the reported test
   moves when you change something unrelated, it is resource exhaustion. Split the change across
