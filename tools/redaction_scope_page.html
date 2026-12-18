@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redaction scope table</title>
+<meta name="claude:search" content="A review table of the parts of a PDF file and what Find, Find and Redact, Redact, Flatten and Sanitize should do to each. Rows are numbered and grouped, and the column headings stay in view while you scroll. Columns can be hidden and rows filtered by a word. Similar to a scope matrix or a requirements table.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e8edf0);--mute:light-dark(#5b6670,#9aa8b2);--rule:light-dark(#d5dde2,#2a3a44);--panel:light-dark(#e3ecf0,#17252d);--red:light-dark(#e3120b,#ff5a4f);--slate:light-dark(#2e6f8e,#7fb6d1);--head:light-dark(#f4f7f9,#14222a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+header{padding:14px max(2vw,16px) 10px;border-top:6px solid var(--red)}
+h1{font:600 clamp(26px,3vw,36px)/1.05 "Source Serif 4",Georgia,serif;margin:0 0 4px}
+header p{margin:0 0 10px;color:var(--mute)}
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+input[type=search]{font:16px Inter,system-ui,sans-serif;padding:8px 10px;min-height:44px;width:min(260px,100%);border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink)}
+input:focus-visible,summary:focus-visible{outline:2px solid var(--slate);outline-offset:2px}
+.cols{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:14px}
+.cols label{display:flex;align-items:center;gap:6px;min-height:36px;cursor:pointer}
+.cols input{width:18px;height:18px;accent-color:var(--slate)}
+details{font-size:14px}
+summary{cursor:pointer;min-height:36px;display:inline-flex;align-items:center;color:var(--slate);font-weight:600}
+.panels{display:flex;flex-wrap:wrap;gap:4px 24px}.panel h3{font:600 15px/1.3 "Source Serif 4",Georgia,serif;color:var(--slate);margin:10px 0 6px}.panel h3:first-child{margin-top:0}
+.panel{background:var(--panel);padding:10px 14px;border-radius:6px;max-width:1000px;margin:4px 0 6px}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:0}
+dt{font-weight:600}dd{margin:0}
+ol{margin:0;padding-left:22px}ol li{margin:4px 0}td ol{padding-left:18px}td li:first-child{margin-top:0}
+.box{height:calc(100vh - 24px);height:calc(100dvh - 24px);overflow:auto;border-top:1px solid var(--rule);margin:0 max(2vw,16px) 12px;border:1px solid var(--rule);border-radius:6px}
+table{border-collapse:separate;border-spacing:0;font-size:14px;width:max-content;min-width:100%}
+th,td{border-bottom:1px solid var(--rule);border-right:1px solid var(--rule);padding:8px 10px;vertical-align:top;text-align:left}
+th{position:sticky;top:0;z-index:2;background:var(--head);font-weight:600;border-bottom:2px solid var(--ink)}
+th:nth-child(1),td.n{position:sticky;left:0;width:48px;min-width:48px;text-align:right;color:var(--mute);background:var(--bg);z-index:1}
+th:nth-child(2),td.it{position:sticky;left:48px;width:250px;min-width:250px;max-width:250px;background:var(--bg);z-index:1;box-shadow:2px 0 0 var(--rule)}
+th:nth-child(1),th:nth-child(2){z-index:3;background:var(--head)}
+td.it{font-weight:600}
+td{min-width:150px;max-width:220px;background:var(--bg)}
+td:last-child,th:last-child{min-width:300px;max-width:360px}
+td.nil{color:var(--mute);text-align:center}
+tr.grp td{background:var(--panel);padding:6px 10px;font:600 15px/1.3 "Source Serif 4",Georgia,serif;max-width:none;color:var(--slate)}
+tr.grp td span{position:sticky;left:10px}
+tbody tr:not(.grp):hover td{background:var(--panel)}
+.hide{display:none}
+.none{padding:16px;color:var(--mute)}
+@media(max-width:600px){.box{height:auto;overflow:visible;border:0;margin:0 16px}table{width:100%;min-width:0;font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;position:static;max-width:none;min-width:0;width:auto;box-shadow:none}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute);font-weight:400}.stack td:empty{display:none}.stack tr.grp td{padding-inline-start:10px}.stack tr.grp td::before{display:none}.stack td.n{text-align:start}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+<h1>Find, redact, flatten and sanitize: what each one does to each part of a PDF</h1>
+<p>{{COUNT}} items in {{GROUPS}} groups. Headings and the first two columns stay in view while you scroll.</p>
+<div class="bar">
+<input type="search" id="q" placeholder="Filter rows by a word" aria-label="Filter rows by a word">
+<div class="cols" aria-label="Columns to show">{{TOGGLES}}</div>
+</div>
+<div class="panels">
+<details id="leg"><summary>How to read the table</summary><div class="panel"><h3>Columns</h3><dl>{{LEGEND}}</dl><h3>Values in the cells</h3><dl>{{VALUES}}</dl></div></details>
+<details id="dec"><summary>Decisions</summary><div class="panel"><h3>Made</h3><ol>{{MADE}}</ol><h3>Still open</h3><ol>{{DECISIONS}}</ol></div></details>
+</div>
+</header>
+<div class="box">
+<table class="stack" id="t">
+<thead><tr><th>#</th><th>Item</th>{{HEAD}}</tr></thead>
+<tbody>
+{{ROWS}}
+</tbody>
+</table>
+<p class="none hide" id="none">No row contains that word.</p>
+</div>
+<script>
+{
+const t=document.getElementById('t');
+const q=document.getElementById('q');
+const none=document.getElementById('none');
+const boxes=[...document.querySelectorAll('.cols input')];
+const css=document.createElement('style');
+document.head.appendChild(css);
+let saved={};
+try{saved=JSON.parse(localStorage.getItem('scope-cols')||'{}')}catch(e){}
+const applyCols=()=>{
+  const off=boxes.filter(b=>!b.checked).map(b=>b.dataset.c);
+  css.textContent=off.map(c=>`#t th:nth-child(${c}),#t tr:not(.grp) td:nth-child(${c}){display:none}`).join('');
+  const s={};boxes.forEach(b=>{s[b.id]=b.checked});
+  try{localStorage.setItem('scope-cols',JSON.stringify(s))}catch(e){}
+};
+boxes.forEach(b=>{if(b.id in saved)b.checked=saved[b.id];b.addEventListener('change',applyCols)});
+applyCols();
+const filter=()=>{
+  const w=q.value.trim().toLowerCase();
+  const rows=[...t.tBodies[0].rows];
+  const seen=new Set();
+  let any=false;
+  rows.forEach(r=>{
+    if(r.classList.contains('grp'))return;
+    const hit=!w||r.textContent.toLowerCase().includes(w);
+    r.classList.toggle('hide',!hit);
+    if(hit){seen.add(r.dataset.g);any=true}
+  });
+  rows.forEach(r=>{if(r.classList.contains('grp'))r.classList.toggle('hide',!seen.has(r.dataset.g))});
+  none.classList.toggle('hide',any);
+};
+q.addEventListener('input',filter);
+}
+</script>
+</body>
+</html>
