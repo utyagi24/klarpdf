@@ -119,6 +119,44 @@ def test_with_no_match_after_the_closest_before_is_current(win):
     assert win.view.current_page == 1
 
 
+def test_ticking_an_option_keeps_the_match_the_reader_is_on(win):
+    """The owner's choice (2026-12-19). It went back to the first match from the top of the view.
+    Nothing is current until the page of the match has been read: here the second, as the reader has
+    scrolled back a page since."""
+    win.view.goto_page(3)
+    search = _find(win, "alpha")
+    _to_the_end(search)
+    for _ in range(3):
+        win.find_bar.find_next()
+    assert _current(search) == "alpha 4.4"
+    win.view.goto_page(2)
+    at = win.view.verticalScrollBar().value()
+    win.find_bar._word_box.click()           # every "alpha" is a whole word
+    search._steps.stop()
+    search._step()
+    assert _current(search) is None
+    _to_the_end(search)
+    assert (_current(search), search.position()) == ("alpha 4.4", (39, PAGES * LINES))
+    assert win.view.verticalScrollBar().value() == at
+
+
+def test_ticking_an_option_that_drops_the_match_goes_to_the_first_from_here(win):
+    """Match case drops "Beta", on page 4. The reader has scrolled back to page 2 since, so the first
+    match from there is the "beta" on page 2, read before page 4, and not the one on page 5."""
+    for page, word in ((3, "Beta"), (4, "beta")):
+        win.vdoc.sources[win.vdoc.ordered[page].source_id][page].insert_text((300, 60), word, fontsize=12)
+    win.view.goto_page(3)
+    search = _find(win, "beta")
+    _to_the_end(search)
+    assert search.hits()[search.position()[0]][0] == 3
+    win.view.goto_page(1)
+    win.find_bar._case_box.click()
+    search._steps.stop()
+    _to_the_end(search)
+    assert [page for page, _boxes, _snippet in search.hits()] == [0, 1, 4]
+    assert search.position() == (1, 3)
+
+
 def test_the_current_match_stays_and_its_number_grows(win):
     """Next and Previous move from the current match, whatever has gone in above it."""
     win.view.goto_page(3)
