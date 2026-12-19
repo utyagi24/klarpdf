@@ -429,11 +429,6 @@ class Spelling(TypedDict):
     pages: list[int]
 
 
-class TermMatches(TypedDict):
-    term: str
-    matches: int
-
-
 class PartialWordMatch(TypedDict):
     term: str
     inside: str
@@ -467,7 +462,6 @@ class RedactionReport(TypedDict, total=False):
     residual_literal: int
     residual_literal_forms: list[Spelling]
     residual_normalized: list[Spelling] | None
-    query_terms: list[TermMatches]
     partial_word_matches: list[PartialWordMatch]
     images_recoded: list[ImageRecoded]
     invisible_matches: int
@@ -487,7 +481,6 @@ class QueryReport(TypedDict):
     residual_literal: int
     residual_literal_forms: NotRequired[list[Spelling]]
     residual_normalized: list[Spelling] | None
-    query_terms: NotRequired[list[TermMatches]]
     partial_word_matches: NotRequired[list[PartialWordMatch]]
 
 
@@ -519,7 +512,6 @@ class RedactTextReply(TypedDict):
     residual_literal: NotRequired[int]
     residual_literal_forms: NotRequired[list[Spelling]]
     residual_normalized: NotRequired[list[Spelling] | None]
-    query_terms: NotRequired[list[TermMatches]]
     partial_word_matches: NotRequired[list[PartialWordMatch]]
     queries: NotRequired[list[QueryReport]]
     invisible_matches: NotRequired[int]

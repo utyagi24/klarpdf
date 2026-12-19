@@ -14,24 +14,26 @@ intermediates.
 **Run `search` with the same `query`, `match_case` and `whole_words` first and show the
 caller the snippets** — this tool deletes what it finds.
 
-`whole_words` chooses **what the query is**, not just how strictly it matches:
+A query of several words is **one phrase**: "John Smith" removes the two words together, not
+every "John" and every "Smith". To remove each word wherever it appears, pass them as
+`queries`.
 
-* `true` — **one phrase**, matched whole, neither end inside a longer word.
-* `false` (default) — a **list of words**, any matching on its own and each still matching
-  inside longer words: "Smith" also matches "Smithsonian", and "regular expression" removes
-  every "regular" and every "expression" separately.
+`whole_words` says whether a match may start or end inside a longer word:
+
+* `true` — it may not.
+* `false` (default) — it may: "Smith" also matches inside "Smithsonian", and leaves "sonian".
 
 **A "word" ends at a space**, so `whole_words: true` cannot see a value inside a longer
 unbroken run: `220885-1063303` within `<AccountNumber:220885-1063303>` is not a match, the
 tag being one word. For a single token with no spaces — an account number, a reference, an
-ID — prefer `whole_words: false`; it cannot over-match a one-word query.
+ID — prefer `whole_words: false`.
 
 The output is verified by a second engine and by re-running the search; if either fails, or
 nothing matched, the output is **deleted** and the call fails.
 
 **Read the reply; do not just check that it succeeded.** `residual_literal`,
-`residual_normalized`, `invisible_matches` and `query_terms` each name a way this call can
-be correct and still not what you meant, and `warnings` names any that fired.
+`residual_normalized`, `invisible_matches` and `partial_word_matches` each name a way this
+call can be correct and still not what you meant, and `warnings` names any that fired.
 `residual_normalized: null` means that scan did **not** run — "unchecked", never "clean".
 
 **The full field contract** — `matches` vs `boxes_redacted`, `residual_scope`, the
@@ -41,12 +43,12 @@ per-query shape, the text-layer limit — is `klarpdf://docs/redact_text`.
 
 - `path` (string, required): the PDF to redact. It is never changed.
 - `out` (string, required): where to write the redacted copy.
-- `query` (string or null, default null): the text to remove. Pass this or `queries`, not both.
+- `query` (string or null, default null): the text to remove. Several words are one phrase. Pass
+  this or `queries`, not both.
 - `queries` (array of strings or null, default null): several texts to remove in one pass, into one
   file. Pass this or `query`, not both.
 - `match_case` (boolean, default false): remove only text whose capital letters match the query.
-- `whole_words` (boolean, default false): treat each query as one phrase, with neither end inside a
-  longer word. When it is off, each word of a query is removed on its own, even inside longer words.
+- `whole_words` (boolean, default false): remove only matches with neither end inside a longer word.
 - `pages` (array of integers or null, default null): the pages to redact, numbered from 1. Leave it
   out for every page.
 - `password` (string or null, default null): the password, if the file needs one to open.
@@ -105,19 +107,12 @@ per-query shape, the text-layer limit — is `klarpdf://docs/redact_text`.
   - `as_written` (string): the spelling, as the file has it.
   - `count` (integer): how many times it appears.
   - `pages` (array of integers): the pages it is on, numbered from 1.
-- `query_terms` (array of objects, sometimes): breaks the match count down per term when
-  `whole_words` is off and the query has several words. If one term did most of the deleting and the
-  phrase itself is rare, `warnings` says so — that is the over-redaction signal, and it is the only
-  one you get, because destroyed content leaves no trace in the output to check afterwards. It is
-  there only in that case. Each one has:
-  - `term` (string): one word of the query.
-  - `matches` (integer): how many matches it had.
 - `partial_word_matches` (array of objects, sometimes): each place the query matched inside a longer
-  word, damaging text that was never queried. Only when `whole_words` is off and it happened. Each
-  one has:
-  - `term` (string): the word of the query.
-  - `inside` (string): the longer word it matched inside.
-  - `leaves` (string): what that longer word reads now.
+  word, damaging text that was never queried. A phrase can do so at either end: "fast car" in
+  "superfast cars" leaves "super s". Only when `whole_words` is off and it happened. Each one has:
+  - `term` (string): the query.
+  - `inside` (string): the longer word it matched inside. For a phrase, all the words it touched.
+  - `leaves` (string): what is left of `inside` now.
   - `pages` (array of integers): the pages, numbered from 1.
   - `count` (integer): how many times it happened.
 - `queries` (array of objects, sometimes): one entry for each query, when the call passed `queries`.
@@ -137,10 +132,6 @@ per-query shape, the text-layer limit — is `klarpdf://docs/redact_text`.
     - `as_written` (string): as above.
     - `count` (integer): as above.
     - `pages` (array of integers): as above.
-  - `query_terms` (array of objects, sometimes): as `query_terms` above, for this query. Only when
-    it has several words and `whole_words` is off. Each one has:
-    - `term` (string): as above.
-    - `matches` (integer): as above.
   - `partial_word_matches` (array of objects, sometimes): as `partial_word_matches` above, for this
     query. Only when it happened. Each one has:
     - `term` (string): as above.
@@ -190,6 +181,12 @@ twice; `boxes_redacted` counts the distinct rectangles actually applied to the p
 `query` they are usually equal, which is why the difference only shows up with `queries`. Neither is
 "how many identifiers did I remove" — a short query whose match sits inside a longer query's match
 produces two real boxes over one piece of text.
+
+## A phrase over a line break or a page break
+
+A phrase that wraps onto the next line is removed whole. A phrase that starts at the bottom of one
+page and ends at the top of the next is not found, and no check reports it: each page is searched on
+its own. Remove the two parts with `queries` or `redact_regions`.
 
 ## `residual_scope` names the pages the residual scans read
 

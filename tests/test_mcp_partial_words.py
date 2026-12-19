@@ -8,10 +8,7 @@ had been damaged (OPEN-ITEMS 2026-08-19, filed three times across TC-003b/TC-003
 
 **Why no existing check could catch it.** Every residual field is scoped to *the query*, and the
 query was removed exactly as asked — the harm is to a word the caller never mentioned, so nothing
-that measures the query can see it. The over-redaction guard could not either: `_term_report`
-returns on its first line when `len(terms) < 2`, so a one-word query never reached it. The two
-guards cover the two different ways this tool destroys more than intended, and neither could see
-the other's case.
+that measures the query can see it.
 
 The false-positive tests matter as much as the positive ones. A warning that fires on ordinary
 whole-word redactions would be noise on every call, and this module's warnings are read.
@@ -93,6 +90,18 @@ def test_repeat_occurrences_collapse_into_one_entry_with_a_count(page_with, out)
     result = redact(path, out, query="Male")
     entry = result["partial_word_matches"][0]
     assert entry["inside"] == "Female" and entry["count"] == 2
+
+
+def test_a_phrase_that_cuts_into_longer_words_is_reported(page_with, out):
+    """A phrase can cut into the word at each of its ends, on one line or over a line break (M211).
+    Until then a phrase matched whole words only, so this could not happen."""
+    path = page_with("two superfast cars", "a fast car", "one more superfast", "carton")
+    result = redact(path, out, query="fast car")
+    assert result["matches"] == 3
+    assert result["partial_word_matches"] == [
+        {"term": "fast car", "inside": "superfast cars", "leaves": "super s", "pages": [1], "count": 1},
+        {"term": "fast car", "inside": "superfast carton", "leaves": "super ton", "pages": [1], "count": 1},
+    ]
 
 
 def test_the_residual_fields_still_read_clean_which_is_the_point(page_with, out):

@@ -160,19 +160,24 @@ def test_search_is_case_insensitive_by_default_and_match_case_filters(a_pdf):
     assert queries.search(a_pdf, A_TEXT[0], match_case=True) != []
 
 
-def test_whole_words_makes_the_query_one_phrase(a_pdf, tmp_path):
-    """Off, "ALPHA zero" is two words that each match on their own. On, it is one phrase."""
+def test_several_words_are_one_phrase(tmp_path):
+    """"fast car" finds the two words together, never one of them alone (M211). Without
+    ``whole_words``, the phrase may start and end inside longer words."""
     path = str(tmp_path / "phrase.pdf")
     doc = fitz.open()
-    doc.new_page().insert_text((72, 100), "ALPHA zero and ALPHA one", fontsize=11)
+    page = doc.new_page()
+    for y, line in enumerate(("a fast car", "fast boats, red cars", "two superfast cars")):
+        page.insert_text((72, 100 + 30 * y), line, fontsize=11)
     doc.save(path)
     doc.close()
 
-    loose = queries.search(path, "ALPHA zero")
-    assert len(loose) == 3  # two ALPHAs + one zero
+    assert [hit["snippet"] for hit in queries.search(path, "fast car")] == ["a fast car", "two superfast cars"]
+    assert [hit["snippet"] for hit in queries.search(path, "fast car", whole_words=True)] == ["a fast car"]
 
-    phrase = queries.search(path, "ALPHA zero", whole_words=True)
-    assert len(phrase) == 1
+
+def test_text_drawn_twice_in_one_place_is_one_hit(drawn_twice_pdf):
+    """A file can draw its lines again in the same place, as some do to make them look bold."""
+    assert len(queries.search(drawn_twice_pdf, "fast car")) == 2
 
 
 def test_search_for_nothing_returns_nothing(a_pdf):
@@ -258,7 +263,8 @@ def hidden_pdf(tmp_path) -> str:
 def test_search_finds_text_the_page_does_not_show_and_says_why(hidden_pdf):
     """TC-045 found `search` blind to both. Other programs read them."""
     found = {hit["snippet"]: (hit["page"], hit["invisible"], hit["invisible_reason"], hit["partly_shown"])
-             for hit in queries.search(hidden_pdf, "alpha bravo charlie delta Cash")}
+             for word in ("alpha", "bravo", "charlie", "delta", "Cash")
+             for hit in queries.search(hidden_pdf, word)}
     assert found == {
         "Shown alpha": (1, False, None, False),
         "Left bravo": (1, True, "outside_visible_area", False),

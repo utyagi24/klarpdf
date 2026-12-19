@@ -349,9 +349,8 @@ def test_a_wrapped_mark_keeps_one_box_per_line(tmp_path):
 def test_a_phrase_marked_as_the_description_says_is_one_highlight(tmp_path):
     """The steps the `annotate` description gives for a phrase, run on one that wraps (M178, #469).
 
-    "New York" wraps after "New". A search with `whole_words: true` returns one hit with a box on
-    each line, and that hit as one mark is one highlight. The default search returns a hit per word,
-    which is why the description names `whole_words: true`.
+    "New York" wraps after "New". The search returns one hit with a box on each line, and that hit
+    as one mark is one highlight.
     """
     path = str(tmp_path / "wrapped_phrase.pdf")
     out = str(tmp_path / "marked.pdf")
@@ -362,9 +361,7 @@ def test_a_phrase_marked_as_the_description_says_is_one_highlight(tmp_path):
     doc.save(path)
     doc.close()
 
-    assert len(queries.search(path, "New York")) == 2  # "New" and "York", a hit each
-
-    (hit,) = queries.search(path, "New York", whole_words=True)
+    (hit,) = queries.search(path, "New York")
     assert len(hit["boxes"]) == 2  # a box on each line
 
     annotations.annotate(path, [{"page": hit["page"], "boxes": hit["boxes"]}], out)

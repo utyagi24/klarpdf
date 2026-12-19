@@ -218,16 +218,11 @@ class SearchController:
         Returns the number of hits found so far: all of them when :data:`SEARCH_IN_STEPS` is off,
         as in the tests.
 
-        ``whole_word`` decides **what the query is** as well as how it matches (M75.1). Off, the
-        query is a list of words and any of them matches on its own — "electric heater" finds every
-        *electric* and every *heater*, each still matching inside longer words. On, the query is one
-        unit: the whole phrase, and only where neither end sits inside a longer word (see
-        :func:`is_whole_word`) — "electric heater" then finds just that phrase. ``case_sensitive``
-        compares the text actually under each hit box against the term that found it.
-
-        The filters exist because MuPDF's ``search_for`` is always case-insensitive and always
-        matches inside words; it is run once per term, and a multi-term result is re-ordered into
-        reading order per page so next/prev still walks the page the way it is read.
+        The query is one phrase: its words together, in order (M211). ``whole_word`` off, either
+        end may sit inside a longer word, so "fast car" finds "superfast cars". On, neither may
+        (see :func:`is_whole_word`). ``case_sensitive`` compares the text actually under each hit
+        box against the query. Both filters exist because MuPDF's ``search_for`` is always
+        case-insensitive and always matches inside words.
 
         ``include_hidden`` off leaves out every hit the page does not show at all, and counts them
         in :meth:`left_out` (M203, #532). A hit that partly shows is kept: the reader can see it.
@@ -344,14 +339,12 @@ class SearchController:
         # A phrase wrapping a line break comes back as one box per line; group them so a match is
         # an occurrence, not a fragment (the count and next/prev both read it).
         found = matches.grouped(text)
-        if len(run.terms) > 1:   # one term already comes back in reading order
-            found.sort(key=lambda f: (round(f[0][0][1], 1), f[0][0][0]))
         overlay_rects = _overlay_text_rects(page)  # typed boxes / fields — excluded below
         seen: set[tuple[tuple[float, ...], ...]] = set()
         for boxes, term in found:
             key = tuple(_rounded(box) for box in boxes)
             if key in seen:
-                continue    # two terms landing on the same text is still one hit
+                continue    # the same text drawn twice in one place is one hit
             seen.add(key)
             if overlay_rects and any(_center_in_any(b, overlay_rects) for b in boxes):
                 continue    # a text box / form-field hit, not the printed page (Direction A)
@@ -727,8 +720,8 @@ class FindBar(QWidget):
     **Match case** and **Whole words** (M75) are M64's existing ``search()`` filters, surfaced on
     the interactive bar at last — same labels as the Find-and-Redact dialog, both off by default.
     Toggling one re-runs the live query in place, so the hits, the count label and a visible results
-    panel all follow without retyping. **Whole words** also decides whether a multi-word query is a
-    phrase or a list of words (see :meth:`SearchController.search`).
+    panel all follow without retyping. A query of several words is a phrase either way
+    (see :meth:`SearchController.search`).
 
     **Hidden text** (M203, #532) adds the hits the page does not show at all. It starts unticked,
     and keeps its setting while the window is open, like the other two. It is greyed out, and
@@ -758,8 +751,8 @@ class FindBar(QWidget):
         self._label = QLabel("")
         self._case_box = QCheckBox("Match case")
         self._word_box = QCheckBox("Whole words")
-        self._word_box.setToolTip("On: match the whole phrase, and only as whole words\n"
-                                  "Off: match any of the words, inside longer words too")
+        self._word_box.setToolTip("On: find the text only as whole words\n"
+                                  "Off: find it inside longer words too")
         self._hidden_box = QCheckBox("Hidden text")
         self._hidden_box.setToolTip("Also find text the file holds but the page does not show:\n"
                                     "outside the page, cut off, white on white, or covered.\n"
