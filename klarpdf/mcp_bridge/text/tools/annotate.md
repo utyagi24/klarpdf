@@ -13,8 +13,8 @@ and defaults to `highlight`; `color` and `note` are optional. A mark may carry `
 instead of `boxes`. Other keys are an error, except a `search` hit's other keys, so a
 hit can go in whole.
 
-This tool does not find text. You give the position of each mark. Get it from `search` with
-`whole_words: true`, which returns one hit per phrase. Make one mark from each hit, with its
+This tool does not find text. You give the position of each mark. Get it from `search`,
+which returns one hit for each place the phrase occurs. Make one mark from each hit, with its
 `page` and all its `boxes`. A phrase split over two lines has a box for each line. One mark
 per hit gives one highlight. One mark per word gives one highlight per word.
 
@@ -140,9 +140,7 @@ should not read that as failure. Nothing is ever written over the input — `out
 
 ## Marking a phrase, not its words
 
-Search for the phrase with `whole_words: true`. With the default, `whole_words: false`, `search`
-treats the query as separate words. "New York" then comes back as one hit for `New` and another for
-`York`, and every other `New` and `York` in the document is a hit too.
+Search for the whole phrase. `search` returns one hit for each place its words occur together.
 
 Pass the boxes of **one** `search` hit as **one** mark. Marking a phrase word by word gives one mark
 per word, and the words do not touch: `New` ends at x=184.49 while `York` begins at 187.54, a 3 pt

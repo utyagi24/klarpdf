@@ -693,9 +693,8 @@ def search(
     ``search_for`` is always case-insensitive and always matches inside words, so both filters are
     applied afterwards against the text actually under each hit box:
 
-    * ``whole_words`` off, the query is a **list of words**, any of which matches on its own, each
-      still matching inside longer words. On, the query is **one phrase** and neither end may sit
-      inside a longer word.
+    * The query is **one phrase**: its words together, in order (M211). ``whole_words`` off, either
+      end may sit inside a longer word, so "fast car" matches in "superfast cars". On, neither may.
     * ``match_case`` compares the text under the box against the term that found it.
 
     A phrase that wraps a line break occupies a rectangle on **each** line — MuPDF returns the
@@ -736,14 +735,11 @@ def search(
             if not matches:
                 continue
             text = PageText(page, hidden=True)
-            found = matches.grouped(text)
-            if len(terms) > 1:  # one term already arrives in reading order
-                found.sort(key=lambda f: (round(f[0][0][1], 1), f[0][0][0]))
             seen: set[tuple[tuple[float, ...], ...]] = set()
-            for boxes, term in found:
+            for boxes, term in matches.grouped(text):
                 key = tuple(tuple(round(v, 2) for v in box) for box in boxes)
                 if key in seen:
-                    continue  # two terms landing on the same text is still one hit
+                    continue  # the same text drawn twice in one place is one hit
                 seen.add(key)
                 if whole_words and not all(text.is_whole_word(box) for box in boxes):
                     continue

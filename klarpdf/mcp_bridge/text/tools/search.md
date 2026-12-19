@@ -12,16 +12,16 @@ Use this to locate content before extracting it, and to check what a phrase actu
 matches before acting on it — the snippet is what tells you a search for "Smith" also
 caught "Smithsonian". Always run it before `redact_text`.
 
-With `whole_words` off (the default) the query is a list of words and any one of them
-matches, including inside longer words. With it on, the query is a single phrase and
-neither end may sit inside a longer word. `match_case` filters the text under each hit.
+The query is one phrase: its words together, in order. "fast car" does not match "fast" or
+"car" alone. With `whole_words` off (the default), either end may sit inside a longer word:
+"superfast cars" matches too. With it on, neither may. `match_case` filters the text under
+each hit.
 
 **"Word" means a run of characters between spaces**, so `whole_words: true` will not find a
 query buried inside a longer unbroken run: `220885-1063303` misses
 `<AccountNumber:220885-1063303>` entirely, because that whole tag is one word — as are
 machine tags, filenames, URLs and `key:value` pairs. For a single token with no spaces — an
-account number, a reference, an ID — `whole_words: false` is usually right and cannot
-over-match.
+account number, a reference, an ID — `whole_words: false` is usually right.
 
 Each hit carries `invisible`. When true, the text is in the file but the reader cannot see
 it, and it will not appear in `render_page`. `invisible_reason` says why: the text is
@@ -38,11 +38,11 @@ of the phrase legible. Handing hits to `redact_regions` is covered in
 # Parameters
 
 - `path` (string, required): the PDF to search.
-- `query` (string, required): the text to find. With `whole_words` off, each of its words is found
-  on its own.
+- `query` (string, required): the text to find. Several words are one phrase: they match only
+  together, in order.
 - `match_case` (boolean, default false): find only text whose capital letters match `query`.
-- `whole_words` (boolean, default false): find `query` as one phrase, with neither end inside a
-  longer word.
+- `whole_words` (boolean, default false): find `query` only where neither end is inside a longer
+  word.
 - `password` (string or null, default null): the password, if the file needs one to open.
 
 # Reply
@@ -107,8 +107,12 @@ Redacting such text draws a black box where it was, as every redaction does. For
 off or drawn with no visible ink, that box shows on the page where nothing showed before. For text
 outside the part of the page a viewer shows, it falls outside what a viewer shows.
 
+## A phrase over a line break or a page break
+
+A phrase that wraps onto the next line is found, with a box on each line. A phrase that starts at
+the bottom of one page and ends at the top of the next is not found: each page is searched on its
+own. Search for a shorter part of it.
+
 ## Why `whole_words: false` is usually right for an identifier
 
-A one-word query makes the two modes differ only in the boundary rule, so `whole_words: false`
-cannot over-match it — while `true` will miss the value entirely whenever it is embedded in a longer
-unbroken run. Machine tags, filenames, URLs and `key:value` pairs are all that shape.
+`whole_words: true` misses the value entirely whenever it is embedded in a longer unbroken run. Machine tags, filenames, URLs and `key:value` pairs are all that shape.

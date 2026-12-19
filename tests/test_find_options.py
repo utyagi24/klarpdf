@@ -37,12 +37,13 @@ def win(qapp, a_pdf, tmp_path):
 
 @pytest.fixture
 def phrase_pdf(tmp_path) -> str:
-    """Two pages carrying the owner's example: an "electric heater" phrase, plus an "electric"
-    and a "heater" that never sit together."""
+    """The owner's example, a page each: the phrase "electric heater", an "electric" and a "heater"
+    that are not together, and the phrase inside longer words."""
     path = str(tmp_path / "phrases.pdf")
     doc = fitz.open()
     doc.new_page().insert_text((72, 100), "electric heater in the hall", fontsize=11)
     doc.new_page().insert_text((72, 100), "an electric fan and a gas heater", fontsize=11)
+    doc.new_page().insert_text((72, 100), "hydroelectric heaters", fontsize=11)
     doc.save(path)
     doc.close()
     return path
@@ -121,39 +122,25 @@ def test_toggles_survive_hide_and_revive_with_the_query(win):
     assert _hits(win) == 0
 
 
-def test_whole_words_is_words_versus_phrase(phrase_win):
-    """Off, a multi-word query is a **list of words** and any of them matches on its own; on, it is
-    one unit — the phrase, as whole words (M75.1, owner's expectation)."""
+def test_several_words_are_one_phrase(phrase_win):
+    """"electric heater" finds the two words together, never one of them alone, with Whole words on
+    or off (M211, the owner's choice). Off, the phrase may start and end inside longer words. A
+    space typed after it changes nothing."""
     bar = phrase_win.find_bar
     bar.show_bar()
+    for typed in ("electric heater", "electric heater "):
+        bar._edit.setText(typed)
+        assert [page for page, _boxes, _snippet in phrase_win.view.search.hits()] == [0, 2]
     bar._edit.setText("electric heater")
-    assert _hits(phrase_win) == 4                # both "electric"s and both "heater"s
     bar._word_box.setChecked(True)
-    assert _hits(phrase_win) == 1                # the phrase alone, on page 1
-    assert phrase_win.view.search.hits()[0][0] == 0
+    assert [page for page, _boxes, _snippet in phrase_win.view.search.hits()] == [0]
 
 
-def test_single_word_queries_are_unchanged(phrase_win):
-    """The word/phrase split only bites on multi-word queries — one word still means what it did:
-    substring off, whole word on."""
-    bar = phrase_win.find_bar
-    bar.show_bar()
-    bar._edit.setText("heat")
-    assert _hits(phrase_win) == 2                # inside "heater", both pages
-    bar._word_box.setChecked(True)
-    assert _hits(phrase_win) == 0                # …and not as a whole word anywhere
-
-
-def test_multi_word_hits_come_in_reading_order(phrase_win):
-    """Each word is searched separately, so the hits are re-ordered per page — next/prev must walk
-    the page the way it is read, not all the "heater"s after all the "electric"s."""
-    bar = phrase_win.find_bar
-    bar.show_bar()
-    bar._edit.setText("heater electric")         # query order is irrelevant
-    hits = phrase_win.view.search.hits()
-    assert [page for page, _boxes, _snip in hits] == [0, 0, 1, 1]
-    assert hits[0][1][0][0] < hits[1][1][0][0]   # "electric" before "heater" on page 1
-    assert hits[2][1][0][0] < hits[3][1][0][0]   # …and on page 2
+def test_text_drawn_twice_in_one_place_is_one_hit(qapp, drawn_twice_pdf, tmp_path):
+    qapp.settings = Settings(tmp_path / "vs3.json")
+    w = qapp.open_document(drawn_twice_pdf)
+    assert w.view.search.search("fast car") == 2
+    w.close()
 
 
 def test_an_empty_box_with_both_options_ticked_shows_no_count(phrase_win):

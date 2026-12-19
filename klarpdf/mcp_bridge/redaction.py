@@ -111,8 +111,6 @@ class _QueryStats(TypedDict):
     """One query's counts as ``redact_text`` finds its matches."""
 
     matches: int
-    terms: dict[str, int]
-    phrase: int
     partial: dict[tuple[str, str], _Partial]
 
 # Poppler's extractor. A *different* implementation from the PyMuPDF writer, which is the whole
@@ -458,7 +456,7 @@ def _residual_in_text(text: str, query: str, *, match_case: bool, whole_words: b
     is :func:`_literal_residuals`.
     """
     flat = " ".join(text.split())
-    terms = [query] if whole_words else query.split()
+    terms = search_terms(query, whole_words)
     if not match_case:
         flat, terms = flat.lower(), [term.lower() for term in terms]
     total = 0
@@ -1056,7 +1054,7 @@ def redact_text(
         per_page: dict[int, list[Box]] = {}
         invisible: dict[int, list[tuple[str, HiddenReason, bool]]] = {}
         stats: dict[str, _QueryStats] = {
-            q: {"matches": 0, "terms": {}, "phrase": 0, "partial": {}} for q in all_queries
+            q: {"matches": 0, "partial": {}} for q in all_queries
         }
         for index0 in scope:
             ref = vdoc.ordered[index0]
@@ -1067,18 +1065,12 @@ def redact_text(
             # report its own `matches` — but the text is one piece and gets boxed once.
             added: set[tuple[tuple[float, ...], ...]] = set()
             for one in all_queries:
-                terms = search_terms(one, whole_words)
-                on_page = PageMatches(page, terms)
+                on_page = PageMatches(page, search_terms(one, whole_words))
                 if not on_page:
                     continue
                 if text is None:
                     text = PageText(page, hidden=True)
                 stat = stats[one]
-                if len(terms) > 1 and not whole_words:
-                    # What the caller would have got had they meant the phrase. Costs one more
-                    # reading of pages that already matched, and it is the number that makes an
-                    # over-redaction legible — see `_term_report`.
-                    stat["phrase"] += len(PageMatches(page, [one]).grouped(text))
                 seen: set[tuple[tuple[float, ...], ...]] = set()
                 # Grouped, so a match wrapping a line break is one occurrence — and **every** box it
                 # occupies is redacted. Clearing only the first is what left the tail of the phrase
@@ -1094,7 +1086,6 @@ def redact_text(
                     if match_case and not all(text.matches_case(box, term) for box in boxes):
                         continue
                     stat["matches"] += 1
-                    stat["terms"][term] = stat["terms"].get(term, 0) + 1
                     if not whole:
                         # `whole_words` is off, so this match is being redacted *because* the
                         # caller allowed matching inside longer words. That is legitimate and
@@ -1218,7 +1209,7 @@ def _query_reports(
 
     ``flat`` is **which parameter the caller used, not how many queries survived** — and the
     distinction is the whole of the contract. A ``query`` returns exactly what it always did: the
-    residual fields and any ``query_terms`` at the top level, no ``queries`` list, so no existing
+    residual fields and any ``partial_word_matches`` at the top level, no ``queries`` list, so no existing
     caller has to learn a new shape to keep doing what it was doing. A ``queries`` list always
     returns the list form, *including* when it holds one entry or when duplicates collapsed it to
     one. Branching on the count instead would hand a caller iterating a variable-length list a
@@ -1246,10 +1237,6 @@ def _query_reports(
         report = _no_residual_match(
             written, one, match_case=match_case, whole_words=whole_words,
             scope=scope, password=password,
-        )
-        terms = [one] if whole_words else one.split()
-        report = _merged(
-            report, _term_report(terms, stat["terms"], stat["phrase"], whole_words=whole_words)
         )
         report = _merged(report, _partial_word_report(stat["partial"], whole_words=whole_words))
         warnings += report.pop("warnings", [])
@@ -1283,103 +1270,58 @@ def _query_reports(
     return merged
 
 
-# How many times over the word-list reading has to out-delete the phrase before it is worth saying
-# so. The comparison is the signal, not any one term's share: **share alone is a bad test**, because
-# an ordinary two-word query whose second word is simply commoner ("John Smith", if Smith appears
-# three times as often) reaches any share threshold without anything being wrong. Asking instead
-# "how much more did this remove than the phrase you appear to have typed?" answers the actual
-# question, and it stays quiet in the two cases that must not warn: a query whose phrase never
-# occurs is a deliberate word list, and a query whose phrase accounts for most of the hits is
-# behaving as the caller expects. TC-007 removed 240 where its phrase occurs 9 times — 26x.
-_OVER_REDACTION_FACTOR = 3
-
-
-def _term_report(
-    terms: list[str], counts: dict[str, int], phrase_matches: int, *, whole_words: bool
-) -> RedactionReport:
-    """Per-term match counts, and a warning when the word-list split did most of the deleting.
-
-    **The counterweight to over-redaction**, which had none. Everything else here guards the
-    opposite failure: `residual_matches` and `residual_literal` prove the query is *gone*, and both
-    are silent when a query removed far more than the caller meant. TC-007 hit exactly that — the
-    default word-list mode split `607347469 203 1` into three terms, of which `1` matched every
-    standalone digit in a 22-page document, and the call reported 240 boxes redacted with zero
-    residuals, cross-engine verified, and nothing else to say.
-
-    The asymmetry is worth naming because it is structural, not an oversight: a missed occurrence
-    survives in the output and can be looked for, so it is checkable after the fact. Destroyed
-    content leaves no trace in the output at all — the only record that it was ever there is the
-    source, which this tool never touches. So the moment of the write is the only moment the
-    warning can be given, and the numbers to give it with are already in hand.
-    """
-    if len(terms) < 2 or not counts:
-        return {}
-    total = sum(counts.values())
-    report: RedactionReport = {
-        "query_terms": [{"term": term, "matches": counts.get(term, 0)} for term in terms],
-    }
-    if not whole_words and phrase_matches and total >= phrase_matches * _OVER_REDACTION_FACTOR:
-        top, top_count = max(counts.items(), key=lambda kv: kv[1])
-        report["warnings"] = [
-            f"`whole_words` was not set, so this query was read as {len(terms)} separate words and "
-            f"each was redacted wherever it appeared: {total} occurrences in all, {top_count} of "
-            f"them from the single term {top!r}. The phrase {' '.join(terms)!r} itself occurs only "
-            f"{phrase_matches} time(s), so this removed roughly {total // max(phrase_matches, 1)}x "
-            "more than the phrase you appear to have meant. Re-run with `whole_words: true` if so "
-            "— the input is untouched, so this output can simply be discarded."
-        ]
-    return report
-
-
 def _record_partial(
     bucket: dict[tuple[str, str], _Partial], text: PageText, boxes: tuple[Box, ...], term: str, page: int
 ) -> None:
     """Note that ``term`` was redacted from inside a longer word on ``page``.
 
-    Keyed by (term, enclosing word) so five occurrences of ``Male`` inside ``Female`` report once
-    with a count rather than five times. Only the single-word case is recorded: a hit spanning two
-    page words is a phrase match sitting between them, not a fragment eaten out of one, and
-    reporting it as "inside" a word would be false.
+    Keyed by (term, enclosing words) so five occurrences of ``Male`` inside ``Female`` report once
+    with a count rather than five times.
+
+    A phrase can cut into the word at each of its ends: ``fast car`` in ``superfast cars`` (M211).
+    So the enclosing words are those of the whole match, read line by line when it wraps. A match
+    whose words are not as many as the term's is not recorded: they are not only the match's own.
     """
-    for box in boxes:
-        words = text.match_words(box)
-        if len(words) != 1:
-            continue
-        word = words[0]
-        if word.lower() == term.lower():
-            continue
-        entry = bucket.setdefault((term, word), {"pages": set(), "count": 0})
-        entry["pages"].add(page)
-        entry["count"] += 1
+    words = [word for box in boxes for word in text.match_words(box)]
+    term = " ".join(term.split())
+    inside = " ".join(words)
+    if len(words) != len(term.split()) or inside.lower() == term.lower():
         return
+    entry = bucket.setdefault((term, inside), {"pages": set(), "count": 0})
+    entry["pages"].add(page)
+    entry["count"] += 1
 
 
-def _residue(word: str, term: str) -> str:
-    """What is left of ``word`` once ``term`` is cut out — the ``Fe`` of a redacted ``Female``.
+def _residue(inside: str, term: str) -> str:
+    """What is left of ``inside`` once ``term`` is cut out — the ``Fe`` of a redacted ``Female``,
+    and the ``super s`` of ``superfast cars`` without ``fast car``.
 
     Computed rather than described because the wreckage is the argument: a caller reading "1 match
     fell inside a longer word" may shrug, and the same caller reading that a name now says ``Fe``
     will not. Case-insensitive because ``search_for`` is.
     """
-    at = word.lower().find(term.lower())
-    return word if at < 0 else word[:at] + word[at + len(term):]
+    at = inside.lower().find(term.lower())
+    if at < 0:
+        return inside
+    # What is left at the two ends of a phrase belongs to two words.
+    between = " " if " " in term else ""
+    return f"{inside[:at]}{between}{inside[at + len(term):]}".strip()
 
 
 def _partial_word_report(partial: dict[tuple[str, str], _Partial], *, whole_words: bool) -> RedactionReport:
     """Report the redactions that landed **inside** a longer word (M107).
 
-    The other half of the over-redaction story, and the last of it. :func:`_term_report` catches the
-    caller who meant a phrase and got a word list — TC-007's `1` matching every standalone digit.
-    This catches the caller who meant a word and got a fragment: `redact_text {"query": "Male"}`
-    also eats the `male` inside `Female`, leaving `Fe`, and until now reported `matches: 3`,
+    It catches the caller who meant a word and got a fragment: `redact_text {"query": "Male"}`
+    also eats the `male` inside `Female`, leaving `Fe`, and until M107 reported `matches: 3`,
     `residual_matches: 0`, cross-engine verified, with nothing to suggest a word had been damaged.
 
-    Neither guard could see the other's case. `_term_report` returns early on `len(terms) < 2`, so a
-    one-word query never reached it at all; and every residual field is scoped to the query, which
-    *was* removed exactly as asked — the harm is to a word the caller never mentioned, so nothing
-    that measures the query can find it. `search` does disclose this (the hit's snippet reads
-    `SEEMA Female Married`), and the description tells callers to run it first, but the reply from
-    the write is what gets trusted, and it was silent.
+    Every residual field is scoped to the query, which *was* removed exactly as asked — the harm is
+    to a word the caller never mentioned, so nothing that measures the query can find it. `search`
+    does disclose this (the hit's snippet reads `SEEMA Female Married`), and the description tells
+    callers to run it first, but the reply from the write is what gets trusted, and it was silent.
+
+    A second report, `query_terms`, counted each word of a query when the words were redacted
+    separately. It went with that mode in M211.
 
     Silent when `whole_words` is on, because then a partial match cannot be redacted at all.
     """

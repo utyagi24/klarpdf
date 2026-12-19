@@ -348,6 +348,8 @@ def test_a_query_with_no_word_has_no_term_to_look_for():
         assert search_terms(query, whole_words=False) == []
 
 
-def test_whole_words_looks_for_the_phrase_and_otherwise_for_each_word():
+def test_a_query_of_several_words_is_one_term():
+    """M211. Without ``whole_words``, spaces around it are dropped: MuPDF matches a space at the end
+    of a phrase, so "heater " misses "heater,"."""
     assert search_terms("electric heater", whole_words=True) == ["electric heater"]
-    assert search_terms(" electric  heater ", whole_words=False) == ["electric", "heater"]
+    assert search_terms(" electric  heater ", whole_words=False) == ["electric heater"]
