@@ -1,0 +1,242 @@
+"""Build the review page of docs/redaction-scope.md: one HTML file, with headings that stay in view.
+
+Usage: python tools/redaction_scope_page.py OUT.html
+       python tools/redaction_scope_page.py --index
+
+The Markdown file is the source. This script reads its shape, checks it, and writes the page from
+tools/redaction_scope_page.html. It fails, and writes nothing, if a row's number is out of order, a
+column other than Notes is missing or out of order, a "row N" in the text points past the last
+row, or the index at the top of the file does not list every row in order. --index prints the index
+as it should be, to paste over the old one after a row is added, removed or renamed.
+
+The page has a filter box, a box per column to hide it, and the column headings and the first two
+columns stay in view while the table scrolls.
+"""
+
+from __future__ import annotations
+
+import html
+import re
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCE = ROOT / "docs" / "redaction-scope.md"
+TEMPLATE = Path(__file__).with_name("redaction_scope_page.html")
+
+#: The table's columns after the row number and the item, in order. Only Notes may be left out.
+COLUMNS = ["Selection", "Find", "Find and Redact", "Redact (in the area)", "Flatten", "Sanitize", "Notes"]
+
+BULLET = re.compile(r"^- \*\*(?P<key>.+?):\*\* (?P<text>.*)$")
+NUMBERED = re.compile(r"^1\. \*\*(?P<title>.+?)\*\* (?P<text>.*)$")
+ROW = re.compile(r"^#### (?P<n>\d+)\. (?P<item>.+)$")
+ROW_REF = re.compile(r"\b[Rr]ows? (\d+(?:(?:, | and )\d+)*)")
+INDEX_ROW = re.compile(r"^\| (?P<n>\d+) \| \[(?P<name>.+)\]\(#(?P<slug>[^)]+)\) \| (?P<group>.+) \|$")
+
+
+@dataclass
+class Row:
+    """One row of the table: its group, its item and its cells, keyed by column."""
+
+    group: str
+    number: int
+    item: str
+    cells: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
+class Scope:
+    """Everything the page shows, read from the Markdown file."""
+
+    columns_legend: list[tuple[str, str]] = field(default_factory=list)
+    values_legend: list[tuple[str, str]] = field(default_factory=list)
+    made: list[tuple[str, str]] = field(default_factory=list)
+    still_open: list[tuple[str, str]] = field(default_factory=list)
+    rows: list[Row] = field(default_factory=list)
+    index: list[tuple[int, str, str]] = field(default_factory=list)
+
+
+def parse(text: str) -> tuple[Scope, list[str]]:
+    """Read the Markdown into a Scope, and list every way its shape is wrong."""
+    scope = Scope()
+    errors: list[str] = []
+    section = subsection = ""
+    group = ""
+    row: Row | None = None
+    cell_key = ""
+
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if line.startswith("## "):
+            section, subsection, row = line[3:], "", None
+            continue
+        if line.startswith("### "):
+            subsection = line[4:]
+            if section == "The table":
+                group, row = subsection, None
+            continue
+        if section == "Rows":
+            if match := INDEX_ROW.match(line):
+                scope.index.append((int(match["n"]), match["slug"], match["group"]))
+        elif section == "How to read the table":
+            if match := BULLET.match(line):
+                target = scope.columns_legend if subsection == "Columns" else scope.values_legend
+                target.append((match["key"], match["text"]))
+        elif section == "Decisions":
+            if match := NUMBERED.match(line):
+                target = scope.made if subsection == "Made" else scope.still_open
+                target.append((match["title"], match["text"]))
+        elif section == "The table":
+            if match := ROW.match(line):
+                row = Row(group, int(match["n"]), match["item"])
+                scope.rows.append(row)
+                if row.number != len(scope.rows):
+                    errors.append(f"line {lineno}: row {row.number} should be row {len(scope.rows)}")
+            elif row is not None and (match := BULLET.match(line)):
+                cell_key = match["key"]
+                if cell_key not in COLUMNS:
+                    errors.append(f"line {lineno}: row {row.number} has an unknown column {cell_key!r}")
+                row.cells[cell_key] = match["text"]
+            elif row is not None and line.startswith("  ") and cell_key in row.cells:
+                row.cells[cell_key] += "\n" + line[2:]
+
+    for row in scope.rows:
+        keys = list(row.cells)
+        expected = [c for c in COLUMNS if c in row.cells]
+        missing = [c for c in COLUMNS[:-1] if c not in row.cells]
+        if missing:
+            errors.append(f"row {row.number} is missing {', '.join(missing)}")
+        if keys != expected:
+            errors.append(f"row {row.number} has its columns out of order")
+    every_text = [t for r in scope.rows for t in (r.item, *r.cells.values())]
+    every_text += [f"{a} {b}" for a, b in scope.columns_legend + scope.values_legend + scope.made]
+    for t in every_text:
+        for ref in ROW_REF.finditer(t):
+            for n in re.findall(r"\d+", ref[1]):
+                if not 1 <= int(n) <= len(scope.rows):
+                    errors.append(f"{ref[0]!r} points past the last row, {len(scope.rows)}")
+    if not scope.rows:
+        errors.append("no rows found under '## The table'")
+    expected_index = [(r.number, slug(f"{r.number}. {r.item}"), r.group) for r in scope.rows]
+    if scope.index != expected_index:
+        errors.append("the index under '## Rows' does not match the rows: run with --index and paste its output")
+    return scope, errors
+
+
+def slug(heading: str) -> str:
+    """The anchor GitHub gives a heading: lower case, no punctuation, spaces as hyphens."""
+    return re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
+
+
+def short_name(item: str) -> str:
+    """A row's item without its examples, for the index."""
+    return re.split(r"\. Examples?: ", item, maxsplit=1)[0].rstrip(".")
+
+
+def index_table(scope: Scope) -> str:
+    """The index of rows, as the Markdown table that goes under '## Rows'."""
+    lines = ["| Row | Item | Group |", "| ---: | --- | --- |"]
+    lines += [
+        f"| {r.number} | [{short_name(r.item)}](#{slug(f'{r.number}. {r.item}')}) | {r.group} |" for r in scope.rows
+    ]
+    return "\n".join(lines)
+
+
+def esc(text: str) -> str:
+    """Escape text for HTML."""
+    return html.escape(text, quote=True)
+
+
+def cell(text: str) -> str:
+    """One table cell. Lines that start with "1. " become numbered lists; other lines stay text."""
+    if text == "—":
+        return f'<td class="nil">{esc(text)}</td>'
+    parts: list[str] = []
+    items: list[str] = []
+    plain: list[str] = []
+    for line in text.split("\n"):
+        if not line:
+            continue
+        if line.startswith("1. "):
+            if plain:
+                parts.append("<br>".join(esc(x) for x in plain))
+                plain = []
+            items.append(f"<li>{esc(line[3:])}</li>")
+        else:
+            if items:
+                parts.append(f"<ol>{''.join(items)}</ol>")
+                items = []
+            plain.append(line)
+    if plain:
+        parts.append("<br>".join(esc(x) for x in plain))
+    if items:
+        parts.append(f"<ol>{''.join(items)}</ol>")
+    return f"<td>{''.join(parts)}</td>"
+
+
+def body_rows(rows: list[Row]) -> str:
+    """The table's body: a heading row for each group, then its rows."""
+    out: list[str] = []
+    group = None
+    for row in rows:
+        if row.group != group:
+            group = row.group
+            out.append(
+                f'<tr class="grp" data-g="{esc(group)}"><td colspan="{len(COLUMNS) + 2}" data-l="">'
+                f"<span>{esc(group)}</span></td></tr>"
+            )
+        cells = "".join(cell(row.cells.get(c, "")) for c in COLUMNS)
+        out.append(
+            f'<tr data-g="{esc(row.group)}"><td class="n">{row.number}</td>'
+            f'<td class="it">{esc(row.item)}</td>{cells}</tr>'
+        )
+    return "\n".join(out)
+
+
+def page(scope: Scope) -> str:
+    """The whole HTML page."""
+    toggles = "".join(
+        f'<label><input type="checkbox" id="col{i + 3}" data-c="{i + 3}" checked> {esc(c)}</label>'
+        for i, c in enumerate(COLUMNS)
+    )
+
+    def pairs(items: list[tuple[str, str]], fmt: str) -> str:
+        return "".join(fmt.format(esc(a), esc(b)) for a, b in items)
+
+    return (
+        TEMPLATE.read_text(encoding="utf-8")
+        .replace("{{HEAD}}", "".join(f"<th>{esc(c)}</th>" for c in COLUMNS))
+        .replace("{{ROWS}}", body_rows(scope.rows))
+        .replace("{{TOGGLES}}", toggles)
+        .replace("{{LEGEND}}", pairs(scope.columns_legend, "<dt>{}</dt><dd>{}</dd>"))
+        .replace("{{VALUES}}", pairs(scope.values_legend, "<dt>{}</dt><dd>{}</dd>"))
+        .replace("{{MADE}}", pairs(scope.made, "<li><b>{}</b> {}</li>"))
+        .replace("{{DECISIONS}}", pairs(scope.still_open, "<li><b>{}</b> {}</li>") or "<li>None.</li>")
+        .replace("{{COUNT}}", str(len(scope.rows)))
+        .replace("{{GROUPS}}", str(len({r.group for r in scope.rows})))
+    )
+
+
+def main(argv: list[str]) -> int:
+    """Check the Markdown file and write the page. Returns the exit code."""
+    if len(argv) != 2:
+        print("\n".join(__doc__.strip().splitlines()[2:4]), file=sys.stderr)
+        return 2
+    scope, errors = parse(SOURCE.read_text(encoding="utf-8"))
+    if argv[1] == "--index":
+        print(index_table(scope))
+        return 0
+    if errors:
+        print(f"{SOURCE.relative_to(ROOT)} is not in the expected shape:", file=sys.stderr)
+        for e in errors:
+            print(f"  {e}", file=sys.stderr)
+        return 1
+    out = Path(argv[1])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(page(scope), encoding="utf-8")
+    print(f"wrote {out}: {len(scope.rows)} rows")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

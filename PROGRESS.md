@@ -796,6 +796,13 @@ raising a question again.
   failed run on `main` looks like a defect until someone opens it. **Open question:** leave it, run
   the Mac job only before a release, or keep it out of the run's result?
 
+- **Search and redaction against the scope table** (the owner, 2026-12-17).
+  [`docs/redaction-scope.md`](docs/redaction-scope.md) records what Find, Find and Redact, Redact,
+  Flatten and Sanitize should do with each part of a PDF. The owner decided it in a review that
+  set aside how KlarPDF works today. Several open search and redaction PRs were written before it.
+  **Open question:** which of those PRs and issues still fit the table, and which milestones the
+  rest of it needs.
+
 - **A typo unticks Hidden text** (the owner's retest TC-054, note 2, 2026-12-09). With the find
   bar's Hidden text box ticked, a query that finds no hidden match greys the box out and unticks
   it, by the owner's choice 6 in [M203](docs/milestones/M203.md). So a typo unticks it, and
