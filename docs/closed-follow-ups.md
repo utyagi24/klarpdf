@@ -6,6 +6,9 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **Whole words, with a space at the end of the query, misses some matches** — left as it is (owner,
+  2026-12-19). With Whole words on, "fast car " does not find "fast car,", because the space has to
+  match too. With Whole words off, the spaces are dropped. `docs/milestones/M211.md` §Left as it is.
 - **The over-redaction guard covers the query-split case only, not a single term matching inside a
   longer word** — built in M107 (`docs/milestones/M107.md`), which reports such a match in
   `partial_word_matches`. M211 made a query of several words one phrase, so a query is no longer

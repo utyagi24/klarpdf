@@ -780,11 +780,6 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
-- **Whole words, with a space at the end of the query, misses some matches** (M211, 2026-12-18).
-  With Whole words on, "fast car " does not find "fast car,": the space has to match too. It has
-  always been so, in the app and in the bridge. With Whole words off, the spaces are dropped. Left
-  alone in M211, because the owner asked for Whole words to stay as it is. **Open question for the
-  owner:** drop the spaces with Whole words on too?
 - **Mistakes in the code that no test would notice** (M210.3, 2026-12-18). The review of the tests
   made 5,398 small deliberate mistakes in copies of the code. No test noticed 1,528 of them. Many
   make no difference a reader could see, and nobody has gone through them. They are mostly in how
@@ -816,7 +811,10 @@ raising a question again.
 - **Ticking a find option can leave the match you were on** (TC-054, note 3, 2026-12-09). Ticking
   Match case, Whole words or Hidden text searches again, and the first match at or below the top of
   the window becomes current, even when the match the reader was on is still found. Until M206 it
-  went to match 1 of the document. **Open question:** should a change of option keep the match the
+  went to match 1 of the document. To see it: open the Cisco annual report at Fit Page, go to page
+  78, search for "Net income" and press Next twice, to the third match on the page (14 of 25). Tick
+  Match case. The first match on the page becomes current (6 of 12), and the third is now match 8.
+  **Open question:** should a change of option keep the match the
   reader was on, as an edit does (M203)?
 
 - **Passwords and limits: five things for later** (the owner, 2026-12-06, while deciding M202).
