@@ -517,22 +517,6 @@ def test_an_oversized_stamp_can_then_be_centred_on_the_page(win):
     assert ((x0 + x1) / 2, (y0 + y1) / 2) == pytest.approx((page_w / 2, page_h / 2), abs=1.5)
 
 
-def test_a_size_that_fits_is_placed_exactly_as_typed(win):
-    """Fitting must not become a tax on the normal case."""
-    _click_place(win, PINNED, at=(200, 400))
-    assert _stamps(win)[0].fontsize == 24.0
-
-
-def test_an_auto_fit_stamp_still_needs_a_drag(win):
-    """The click gesture belongs to the pinned size only — `fontsize=0` means "fill the box I drag",
-    so a click has said nothing yet and must stay a stray click."""
-    win._arm_content_mark(TEMPLATE)
-    overlay = win.view.annotations
-    overlay.begin_draw(ArmedTool.STAMP, _scene(win, 100, 300))
-    overlay.finish_draw()
-    assert _stamps(win) == []
-
-
 def test_a_stamp_always_carries_a_real_point_size(win):
     """There is no "fit to box" any more (M69.7) — no box to fit, because there is no drag. A stamp
     composed by the dialog is always sized by its font, so it can be dropped with a click."""

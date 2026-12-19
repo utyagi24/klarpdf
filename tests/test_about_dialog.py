@@ -47,13 +47,6 @@ def test_resource_root_is_repo_root_from_source():
     assert resource_path("LICENSE") == ROOT / "LICENSE"
 
 
-@pytest.mark.parametrize("name", LICENSE_FILES)
-def test_bundled_license_files_exist_and_are_readable(name):
-    assert resource_path(name).is_file(), f"{name} missing from the repo root"
-    text = read_text_resource(name)
-    assert len(text) > 500, f"{name} looks truncated ({len(text)} chars)"
-
-
 def test_license_is_the_agpl_not_a_placeholder():
     """Guard against a LICENSE that got clobbered by a template or a stub."""
     text = read_text_resource("LICENSE")

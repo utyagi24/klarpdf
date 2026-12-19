@@ -118,6 +118,9 @@ def test_reports_one_entry_per_link_with_its_kind_named(linked_pdf):
     assert result["kinds"] == {"goto": 1, "gotor": 1, "uri": 2}
     assert result["pages_scanned"] == [1, 2, 3, 4]
     assert result["more_available"] is False
+    # Almost always 0, so a number here means something. It must be 0 when nothing is wrong.
+    assert result["links_without_action"] == 0
+    assert result["links_with_unresolved_target"] == 0
 
 
 def test_an_internal_jump_resolves_to_a_one_based_target_page(linked_pdf):
@@ -279,31 +282,6 @@ def test_anchor_text_survives_rotation(tmp_path, rotation):
     assert entry["text"] == "ROTATED-ANCHOR"
 
 
-def test_a_link_rect_feeds_search_geometry_on_a_rotated_page(tmp_path):
-    """The hand-off the conversion exists for, asserted rather than reasoned about.
-
-    "Redact every external link on this page" is the tool's own privacy use case, and it is a
-    composition: the rect goes to `redact_regions`, which works unrotated. Comparing against
-    `search_for` on the same words is the check that the two agree.
-    """
-    path = str(tmp_path / "rot90.pdf")
-    doc = fitz.open()
-    page = doc.new_page(width=400, height=700)
-    page.insert_text((72, 100), "ROTATED-ANCHOR", fontsize=12)
-    page.insert_link({"kind": fitz.LINK_URI, "from": fitz.Rect(70, 88, 220, 104),
-                      "uri": "https://example.invalid/rot"})
-    page.set_rotation(90)
-    doc.save(path)
-    doc.close()
-
-    (entry,) = queries.links(path)["links"]
-    doc = fitz.open(path)
-    (hit,) = doc[0].search_for("ROTATED-ANCHOR")
-    doc.close()
-    assert entry["rect"][0] <= hit.x0 and hit.x1 <= entry["rect"][2]
-    assert entry["rect"][1] <= hit.y0 + 1 and hit.y1 <= entry["rect"][3] + 1
-
-
 # ---- a /Link that points nowhere (M138.1) --------------------------------------
 
 
@@ -353,11 +331,6 @@ def test_a_link_with_no_destination_is_counted_so_the_arithmetic_closes(dead_hot
     result = queries.links(dead_hotspot_pdf)
     assert result["links_without_action"] == 1
     assert result["total_links"] + result["links_without_action"] == 2   # the raw /Link count
-
-
-def test_an_ordinary_document_reports_no_action_less_links(linked_pdf):
-    """The common case stays quiet: a number that is almost always 0 must actually be 0."""
-    assert queries.links(linked_pdf)["links_without_action"] == 0
 
 
 def test_none_is_not_offered_as_a_filter_because_it_can_never_match(dead_hotspot_pdf):
@@ -458,11 +431,6 @@ def test_a_target_past_the_last_page_is_not_reported_as_a_page(tmp_path):
     result = queries.links(path)
     for entry in result["links"]:
         assert entry["target_page"] is None or 1 <= entry["target_page"] <= 3
-
-
-def test_an_ordinary_document_reports_no_unresolved_targets(linked_pdf):
-    """The common case stays quiet, so a non-zero value means something."""
-    assert queries.links(linked_pdf)["links_with_unresolved_target"] == 0
 
 
 # ---- `kind` describes the document, not the parse (M138.3) ---------------------

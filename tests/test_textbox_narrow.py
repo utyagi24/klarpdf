@@ -71,14 +71,6 @@ def _first_line_at(path: str) -> tuple[float, float]:
 # ---- the issue's steps -----------------------------------------------------------------------
 
 
-def test_a_narrow_box_saves_its_text_on_one_line(tmp_path):
-    src = write_narrow_textbox(str(tmp_path / "narrow.pdf"))
-    out = str(tmp_path / "nudged.pdf")
-    _nudge(src, out)
-    assert _drawing(out).count(b"Tj") == 1
-    assert _shown(out) == "JANE DOE"
-
-
 def test_a_box_a_save_already_cut_off_gets_its_word_back(tmp_path):
     """The owner's form: the second word was in ``/Contents`` all along, and only the drawing had
     lost it. The drawing shows one line, so the box reads as one line, and a redraw restores it."""
@@ -263,4 +255,3 @@ def test_a_box_at_the_page_edge_still_saves(tmp_path):
     out = str(tmp_path / "nudged.pdf")
     _nudge(path, out)
     assert _drawing(out).count(b"Tj") == 1
-

@@ -68,13 +68,6 @@ def test_clear_recent(tmp_path):
     assert s.recent_files() == []
 
 
-def test_persists_across_instances(tmp_path):
-    path = tmp_path / "vs.json"
-    a = _touch(tmp_path, "a.pdf")
-    Settings(path).add_recent(a)
-    assert Settings(path).recent_files() == [a]
-
-
 def test_recent_and_doc_state_coexist(tmp_path):
     """Adding recents must not clobber per-document view state in the same file."""
     path = tmp_path / "vs.json"

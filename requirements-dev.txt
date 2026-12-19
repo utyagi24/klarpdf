@@ -28,6 +28,8 @@ cryptography==50.0.0
     # via
     #   -r requirements-core.in
     #   pyjwt
+execnet==2.1.2
+    # via pytest-xdist
 h11==0.16.0
     # via
     #   httpcore2
@@ -65,7 +67,9 @@ packaging==26.2
 pathspec==1.1.1
     # via mypy
 pluggy==1.6.0
-    # via pytest
+    # via
+    #   pytest
+    #   pytest-xdist
 pycparser==3.0
     # via cffi
 pydantic==2.13.4
@@ -85,6 +89,10 @@ pypdf==6.21.4
 pyside6-essentials==6.11.1
     # via -r requirements.in
 pytest==9.1.0
+    # via
+    #   -r requirements-dev.in
+    #   pytest-xdist
+pytest-xdist==3.9.0
     # via -r requirements-dev.in
 python-multipart==0.0.32
     # via mcp

@@ -23,7 +23,8 @@ Collaborators: keep changes focused — one PR per logical unit — branched fro
 
 - [ ] I read [CONTRIBUTING.md](../blob/main/CONTRIBUTING.md).
 - [ ] The headless test suite passes locally (`invoke test` / `pytest`).
-- [ ] I added or updated tests where it made sense.
+- [ ] Each new test catches a mistake that no other test catches, and the summary says how many tests
+      I added and how many seconds they take (`CLAUDE.md` §How we work, *A new test earns its place*).
 - [ ] I updated the docs where relevant (status → `PROGRESS.md`, one milestone →
       `docs/milestones/<id>.md`, design across milestones → `PLAN.md`, conventions → `CLAUDE.md`,
       shop window → `README.md`).

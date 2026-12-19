@@ -57,16 +57,6 @@ def _open(qapp, path, zoom=None):
 # ---- the allowance -----------------------------------------------------------
 
 
-def test_ordinary_pages_at_ordinary_zoom_keep_the_full_prefetch(qapp, tmp_path, settings):
-    """"Normal-zoom behaviour unchanged" — a Letter page at 100% is ~1.85 MB, so the allowance buys
-    ~26 pages and the fixed cap of 2 is what binds, exactly as before."""
-    win = _open(qapp, _doc(tmp_path), zoom=1.0)
-    first, last = win.view._visible_range()
-    assert win.view._page_bytes(first) < _PREFETCH_BYTES // 8   # nowhere near the allowance
-    assert win.view._prefetch(first, last) == _PREFETCH
-    win.close()
-
-
 def test_the_band_shrinks_as_the_pages_get_heavier(qapp, tmp_path, settings):
     """The premise, end to end: zooming in makes each page cost more, and the band gives way."""
     win = _open(qapp, _doc(tmp_path))

@@ -20,7 +20,6 @@ re-encoded nothing would be noise on every call.
 from __future__ import annotations
 
 import math
-import os
 
 import pymupdf
 import pytest
@@ -100,6 +99,9 @@ def test_the_reported_sizes_are_the_bytes_actually_in_the_file(doc_with, out):
     embedded stream. It was exact on the JPEG "before" side, which is exactly what hid the error —
     the numbers looked plausible until they were reconciled, and then the total overstated real
     growth by 129 KB with small images running 67–80% high.
+
+    The encodings are the file's own names too. It once said ``to: "png"``, and PDF has no PNG
+    filter: a caller who opens the output must see the filter they were told to expect.
     """
     path = doc_with(pymupdf.Rect(50, 50, 350, 250))
     result = redaction.redact_text(path, "SECRET-VALUE", out)
@@ -108,31 +110,16 @@ def test_the_reported_sizes_are_the_bytes_actually_in_the_file(doc_with, out):
     doc = pymupdf.open(out)
     try:
         page = doc[entry["page"] - 1]
-        streams = {len(doc.xref_stream_raw(img[0])) for img in page.get_images(full=True)}
+        xrefs = [img[0] for img in page.get_images(full=True)]
+        streams = {len(doc.xref_stream_raw(xref)) for xref in xrefs}
+        filters = {doc.xref_get_key(xref, "Filter")[1] for xref in xrefs}
     finally:
         doc.close()
 
     assert entry["bytes_after"] in streams, (
         f"reported {entry['bytes_after']} bytes; the file holds {sorted(streams)}"
     )
-
-
-def test_the_encodings_are_named_as_the_file_names_them(doc_with, out):
-    """`to: "png"` described nothing that exists — PDF has no PNG image filter, and every re-encoded
-    stream in the output is `/FlateDecode`. A caller who opens the output must see the filter they
-    were told to expect."""
-    path = doc_with(pymupdf.Rect(50, 50, 350, 250))
-    entry = redaction.redact_text(path, "SECRET-VALUE", out)["images_recoded"][0]
-
-    assert entry["from"] == "DCTDecode"
-    assert entry["to"] == "FlateDecode"
-
-    doc = pymupdf.open(out)
-    try:
-        page = doc[entry["page"] - 1]
-        filters = {doc.xref_get_key(img[0], "Filter")[1] for img in page.get_images(full=True)}
-    finally:
-        doc.close()
+    assert (entry["from"], entry["to"]) == ("DCTDecode", "FlateDecode")
     assert f"/{entry['to']}" in filters
 
 
@@ -192,12 +179,3 @@ def test_an_image_the_box_never_touches_is_not_reported(doc_with, out):
 
     assert "images_recoded" not in result
     assert recode_warning(result) is None
-
-
-def test_the_source_is_untouched(doc_with, out):
-    path = doc_with(pymupdf.Rect(50, 50, 350, 250))
-    before = open(path, "rb").read()
-    redaction.redact_text(path, "SECRET-VALUE", out)
-
-    assert open(path, "rb").read() == before
-    assert os.path.exists(out)

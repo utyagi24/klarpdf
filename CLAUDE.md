@@ -175,11 +175,27 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   after it has been run once. A green local suite is grounds to push, not proof the change is
   right. Examples: `docs/why-the-rules.md` §Verify the checks.
 
+- **A new test earns its place** (owner, 2026-12-18, M210.4). Every test runs on every pull request
+  and has to be kept up. So before adding one:
+  * **It catches a mistake that no other test catches.** Make that mistake in the code, and run the
+    test files that cover it. For a fix, the mistake is the bug itself. If another test fails too,
+    the new one repeats it: add what is missing to that test instead.
+  * **A test with several values runs a few sets of them, not every mix.** Every value is in at least
+    one set. Check that the sets catch what the full mix catches.
+  * **A core change still has a test on both sides.** The bridge's test checks how the bridge uses the
+    core. It does not repeat the core's cases.
+  * **When a new test makes an old one a repeat, remove the old one** in the same pull request, and
+    name it in the description.
+  * **The pull request says what its tests cost**, such as "Tests: 3 added, 0.4 s". `pytest` with the
+    new tests' names prints both numbers.
+
+  Why: `docs/why-the-rules.md` §New tests.
+
 - **Run the tests for your change locally, and let CI run the full suite** (owner, 2026-09-25 and
   2026-12-04). Run the test files that cover your change. When it reaches the core, that means the
   tests of both surfaces that cover it. Check that each new test fails when the fix is broken.
-  Then push, and wait for CI once in the background, not by polling (about 13 minutes each on
-  Linux and Windows). Do not run the full suite locally before a push, even for a change to the
+  Then push, and wait for CI once in the background, not by polling (about 2 minutes on Linux and
+  3.5 on Windows, M210.1). Do not run the full suite locally before a push, even for a change to the
   core: CI runs it on both systems. Run it locally only to look into a CI failure. Record CI's
   result, not a local count. Send test output to a file and read only the end. Do not hand a test
   run to a separate agent; for many failures, use `pytest -rf --tb=line`. Why:
@@ -305,6 +321,14 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   `get_drawings()` and `get_cdrawings()` give unturned boxes by setting the page's rotation to 0 and
   back, which changes the open document. The app searches the open document, so M201 runs the
   drawing log itself (`PageText._log_near`).
+- **A word drawn at an angle has an upright box far larger than itself** (M208,
+  [#573](https://github.com/utyagi24/klarpdf/issues/573)). `search_for`, `get_text("words")` and
+  every letter's box give the level rectangle around it, which covers the lines the word crosses.
+  So a match's box does not say which letters the match holds. `search_for(..., quads=True)` gives
+  the tilted outline, and even that holds letters of a line the word is drawn over. Search reads a
+  match's own letters after `PageMatches.grouped` (`PageText._note_run`). Two more traps: without
+  `quads`, `search_for` joins two overlapping boxes on one line, and `add_redact_annot` turns any
+  outline into its upright box, so a redaction cannot follow a tilt (#574).
 - **mypy cannot see PyMuPDF's `PDF_` constants, so `klarpdf/` reads them from one file.** PyMuPDF
   copies names such as `PDF_ANNOT_HIGHLIGHT` in with a loop when it is imported, so they exist
   when the code runs and are missing from its types. In `klarpdf/`, import them from
@@ -358,7 +382,8 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   assertion failures.** M88.3 crashed the Ubuntu runner inside `QGraphicsView`'s constructor ~74%
   into the suite while both local platforms ran it green, because the fault was in Qt's C++ and
   surfaced far from its cause. When CI fails and the local suite passes, read the log for
-  `Fatal Python error: Segmentation fault` before assuming a flaky test.
+  `Fatal Python error: Segmentation fault` before assuming a flaky test. The suite is split over
+  processes (M210.1), so the failure also names the test: `worker 'gw2' crashed while running …`.
 - **Find what caused a CI segfault before fixing it.** M88.3 was a lifetime bug. M89 looked the same
   and was the suite running out of memory, with about 107,000 leaked widgets. If the reported test
   moves when you change something unrelated, it is resource exhaustion. Split the change across

@@ -151,19 +151,6 @@ def test_black_text_under_a_highlight_stays_black(win, name, rgb):
     assert over_text == pytest.approx(BLACK, abs=2)
 
 
-def test_yellow_is_no_longer_the_washed_out_measurement(win):
-    """The reported symptom, pinned to the exact numbers from the investigation so a regression
-    reads as itself rather than as 'some colour changed'."""
-    box = _word_box(win)
-    win.vdoc.add_annotation(0, Highlight((box,), color=YELLOW))
-    win.view.annotations.repaint()
-    over_paper, over_text = _sample(win, box)
-    assert over_paper != pytest.approx((255, 240, 156), abs=2)   # the old alpha-110 render
-    assert over_text != pytest.approx((110, 95, 11), abs=2)      # the old olive text
-    assert over_paper == pytest.approx((255, 219, 26), abs=2)
-    assert over_text == pytest.approx(BLACK, abs=2)
-
-
 def test_the_preview_matches_the_saved_pdf(win, tmp_path):
     """The claim that makes this a fidelity bug rather than a taste question: PyMuPDF bakes
     highlights with ``/BM /Multiply``, so before M84 a passage highlighted in KlarPDF looked more

@@ -170,24 +170,13 @@ def test_a_slow_page_is_stretched_while_the_edge_moves(view, qapp, slow, drawing
     width_before = view._pages[0]["w"]
     drawings.clear()
 
-    _step(qapp, view)
+    for _ in range(5):
+        _step(qapp, view, 8)
 
     assert view._pages[0]["w"] > width_before          # the fit zoomed in
     assert drawings == []
     assert _stretched_to_fit(view, 0)
     assert view._settle_timer.isActive()
-
-
-def test_no_step_draws_until_the_edge_rests(view, qapp, slow, drawings):
-    view.fit_width()
-    _settle(qapp, view)
-    drawings.clear()
-
-    for _ in range(5):
-        _step(qapp, view, 8)
-
-    assert drawings == []
-    assert _stretched_to_fit(view, 0)
 
 
 def test_each_step_restarts_the_wait(view, qapp, slow):

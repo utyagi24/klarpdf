@@ -26,7 +26,6 @@ from klarpdf.model.markup_palette import (
     NAME_TOLERANCE,
     PALETTES,
     TEXT_LINE_COLORS,
-    _distance,
     _perceptual_distance,
     as_rgb,
     is_palette_color,
@@ -40,15 +39,6 @@ ACROBAT_RED = (1, 0, 0)
 def test_edge_default_yellow_is_named_yellow_not_orange():
     """The case that motivated the reweighting: a plain distance gets this backwards."""
     assert nearest_name(EDGE_YELLOW, "highlight") == "Yellow"
-
-
-def test_plain_distance_would_have_named_it_orange():
-    """Pins *why* the fix is needed — if this ever stops being true, the bug it fixed is gone too
-    and the module docstring's justification should be re-checked, not just the ceiling."""
-    yellow = dict(HIGHLIGHT_COLORS)["Yellow"]
-    orange = dict(HIGHLIGHT_COLORS)["Orange"]
-    assert _distance(EDGE_YELLOW, orange) < _distance(EDGE_YELLOW, yellow)
-    assert _perceptual_distance(EDGE_YELLOW, yellow) < _perceptual_distance(EDGE_YELLOW, orange)
 
 
 def test_acrobat_default_red_is_still_named_red():

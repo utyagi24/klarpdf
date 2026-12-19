@@ -175,21 +175,6 @@ def test_the_slideshow_keeps_its_own_home_and_end(win, view):
 # ---- M89.2 / M91.4: Space pages, by a page ------------------------------------
 
 
-def test_space_lands_on_the_next_page(deck):
-    """A document opens at Fit Page, where one screenful *is* one page — so one press must put the
-    next page's top exactly under the viewport's, not a viewport height further down."""
-    view = deck.view
-    _key(view, Qt.Key.Key_Space)
-    assert view.verticalScrollBar().value() == _top_of(view, 1)
-
-
-def test_shift_space_lands_on_the_previous_page(deck):
-    view = deck.view
-    view.goto_page(5)
-    _key(view, Qt.Key.Key_Space, SHIFT)
-    assert view.verticalScrollBar().value() == _top_of(view, 4)
-
-
 def test_paging_never_drifts(deck):
     """**The M91.4 regression.** `SliderPageStepAdd` advances by the *viewport height*; the strip
     advances by the *page pitch*, which at Fit Page is one `_PAGE_GAP` less — so every press

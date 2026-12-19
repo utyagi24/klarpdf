@@ -13,8 +13,8 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QApplication
 
+from app import PdfApp
 from ui import icons
 
 # Every icon the toolbar/menus reference (main_window._build_actions) + the app icon.
@@ -38,7 +38,7 @@ ICO_PATH = Path(__file__).resolve().parents[1] / "packaging" / "app" / "klarpdf.
 
 @pytest.fixture(scope="session")
 def qapp():
-    return QApplication.instance() or QApplication([])
+    return PdfApp.instance() or PdfApp([])
 
 
 def test_every_referenced_icon_has_an_svg():

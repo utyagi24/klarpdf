@@ -49,12 +49,6 @@ def test_clicking_the_toggle_opens_then_closes_the_bar(win):
     assert not win._a_find_toggle.isChecked()
 
 
-def test_opening_by_shortcut_lights_the_toggle(win):
-    win._show_find()                             # the Ctrl+F / Edit-menu launcher
-    assert win.find_bar.isVisible()
-    assert win._a_find_toggle.isChecked()        # even though the button was not the opener
-
-
 def test_every_close_path_unlights_the_toggle(win):
     win._show_find()
     assert win._a_find_toggle.isChecked()

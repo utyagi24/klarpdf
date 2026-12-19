@@ -63,6 +63,10 @@ of the phrase legible. Handing hits to `redact_regions` is covered in
   - `partly_shown` (boolean): `true` when part of the match shows and the rest does not. The match
     crosses the edge of the part of the page a viewer shows, the page cuts part of it off, or part
     of it is drawn with no visible ink. Only with `invisible: true`.
+  - `outlines` (array of arrays of arrays of numbers, sometimes): the shape the match covers, when
+    it is drawn at an angle. A box is upright, so the box of a word drawn at an angle also covers
+    text around the word. One entry for each box: four corners `[x, y]`, in order around the shape,
+    starting at the top-left of the text as it reads. Only on a match drawn at an angle.
 - `truncated` (boolean, sometimes): `true` when there were more matches than one reply holds. Only
   then.
 - `total_matches` (integer, sometimes): how many matches there were in all. Only when `truncated` is

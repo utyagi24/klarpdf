@@ -11,8 +11,8 @@ from __future__ import annotations
 import pymupdf as fitz
 import pytest
 from PySide6.QtPrintSupport import QPrinter
-from PySide6.QtWidgets import QApplication
 
+from app import PdfApp
 from klarpdf.model.edit_engine import PyMuPDFEngine
 from klarpdf.model.virtual_document import VirtualDocument
 from viewer.printing import _page_image, render_to_printer, selected_pages
@@ -20,7 +20,7 @@ from viewer.printing import _page_image, render_to_printer, selected_pages
 
 @pytest.fixture(scope="session")
 def qapp():
-    return QApplication.instance() or QApplication([])
+    return PdfApp.instance() or PdfApp([])
 
 
 @pytest.fixture

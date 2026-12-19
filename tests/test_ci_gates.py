@@ -2,12 +2,14 @@
 
 Each test job in `.github/workflows/test.yml` starts by running `.github/scripts/test_gate.sh`,
 which decides whether the job's tests are needed. A job skips when nothing it tests changed in the
-whole pull request, or when nothing it tests changed since the previous commit and the job passed
-there (M193). The bridge's text, `klarpdf/mcp_bridge/text/`, is Markdown but counts as code: the
-server reads it and the tests check it (M179.5).
+whole pull request, or when the pull request changed nothing it tests since its previous commit and
+the job passed there (M193). Code that came in with a merge of `main` does not count (M210.2). The
+bridge's text, `klarpdf/mcp_bridge/text/`, is Markdown but counts as code: the server reads it and
+the tests check it (M179.5).
 
-These tests run the script with stand-ins for `git` and `gh`, so they check what it decides, not how
-it is written. Then they check that every gated job calls it the right way.
+These tests run the script in a small git repository of their own, with a stand-in for `gh`, so they
+check what it decides, not how it is written. Then they check that every gated job calls it the
+right way.
 """
 
 from __future__ import annotations
@@ -25,40 +27,61 @@ ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "test.yml"
 GATE = ROOT / ".github" / "scripts" / "test_gate.sh"
 
-STAND_INS = r"""
-git() {
-    case "$1 $3" in
-        "diff "*...*) if [ -n "$FILES_IN_PR" ]; then printf '%s\n' "$FILES_IN_PR"; fi ;;
-        "diff "*) if [ -n "$FILES_SINCE" ]; then printf '%s\n' "$FILES_SINCE"; fi ;;
-        "cat-file "*) [ "$BEFORE_IS_HERE" = yes ] ;;
-    esac
+BASE = "one\ntwo\nthree\n"
+"""What every file holds where the pull request starts."""
+
+
+class PullRequest:
+    """A small git repository with a ``main`` and a pull request's branch, checked out."""
+
+    def __init__(self, folder: Path, in_pr: list[str]):
+        self.folder = folder
+        self.git("init", "-q", "-b", "main")
+        self.commit({file: BASE for file in (CODE, DOC, TEXT, APP)})
+        self.git("switch", "-q", "-c", "feature")
+        if in_pr:
+            self.commit({file: BASE + "the pull request's\n" for file in in_pr})
+
+    def git(self, *args: str, check: bool = True) -> str:
+        return subprocess.run(["git", *args], cwd=self.folder, check=check, capture_output=True,
+                              text=True, env=GIT_ENV).stdout.strip()
+
+    def commit(self, files: dict[str, str]) -> None:
+        """Write ``files`` and commit them, which also ends a merge. No files is an empty commit."""
+        for file, text in files.items():
+            path = self.folder / file
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", "a commit")
+
+    def change_main(self, files: dict[str, str]) -> None:
+        self.git("switch", "-q", "main")
+        self.commit(files)
+        self.git("switch", "-q", "feature")
+
+    def skips(self, kind: str, before: str = "", previous: str = "success") -> bool:
+        """Whether the gate tells a job of ``kind`` to skip. ``before`` is the pull request's previous
+        commit, empty on its first run, and ``previous`` is how this job ended there."""
+        output = self.folder / ".git" / "output"
+        output.write_text("", encoding="utf-8")
+        subprocess.run(
+            ["bash", "-c", f"gh() {{ echo '{previous}'; }}; export -f gh; bash '{GATE.as_posix()}' {kind}"],
+            cwd=self.folder, check=True, capture_output=True,
+            env={**GIT_ENV, "BASE_SHA": self.git("rev-parse", "main"),
+                 "HEAD_SHA": self.git("rev-parse", "HEAD"), "BEFORE_SHA": before,
+                 "CHECK_NAME": "pytest", "GH_REPO": "owner/repo", "GITHUB_OUTPUT": str(output)},
+        )
+        result = output.read_text(encoding="utf-8").strip()
+        assert result in ("skip=true", "skip=false"), result
+        return result == "skip=true"
+
+
+GIT_ENV = {
+    **os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull,
+    "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@example.com",
+    "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@example.com",
 }
-gh() { printf '%s\n' "$PREVIOUS"; }
-export -f git gh
-"""
-
-
-def gate(tmp_path: Path, kind: str, in_pr: list[str], since: list[str] | None = None, *,
-         before: str = "before", before_is_here: bool = True, previous: str = "success") -> bool:
-    """Whether the gate tells a job of ``kind`` to skip. ``since`` is what changed since the
-    previous commit; ``None`` means this is the pull request's first run."""
-    output = tmp_path / "output"
-    output.write_text("", encoding="utf-8")
-    subprocess.run(
-        ["bash", "-c", STAND_INS + f'bash "{GATE.as_posix()}" {kind}'],
-        env={
-            **os.environ,
-            "FILES_IN_PR": "\n".join(in_pr), "FILES_SINCE": "\n".join(since or []),
-            "BEFORE_SHA": "" if since is None else before, "BEFORE_IS_HERE": "yes" if before_is_here else "no",
-            "PREVIOUS": previous, "BASE_SHA": "base", "HEAD_SHA": "head", "CHECK_NAME": "pytest",
-            "GH_REPO": "owner/repo", "GITHUB_OUTPUT": str(output),
-        },
-        check=True,
-        capture_output=True,
-    )
-    result = output.read_text(encoding="utf-8").strip()
-    assert result in ("skip=true", "skip=false"), result
-    return result == "skip=true"
 
 
 needs_bash = pytest.mark.skipif(
@@ -86,6 +109,7 @@ APP = "main_window.py"
         ("bridge", [APP, DOC], None, {}, True),
         ("bridge", [CODE], None, {}, False),
         ("bridge", [".github/scripts/test_gate.sh"], None, {}, False),
+        ("bridge", ["tests/conftest.py"], None, {}, False),     # its tests use the fixtures there
         # A later commit (M193): skip only when nothing tested changed since a commit that passed.
         ("full", [CODE, DOC], [DOC], {}, True),
         ("full", [CODE, DOC], [DOC], {"previous": "failure"}, False),
@@ -93,7 +117,7 @@ APP = "main_window.py"
         ("full", [CODE, DOC], [DOC], {"previous": "cancelled"}, False),
         ("full", [CODE, DOC], [CODE], {}, False),
         ("full", [CODE, DOC], [TEXT], {}, False),
-        ("full", [CODE, DOC], [DOC], {"before_is_here": False}, False),
+        ("full", [CODE, DOC], [DOC], {"before": "0" * 40}, False),
         ("full", [CODE, DOC], [], {}, False),
         ("bridge", [CODE, APP], [APP], {}, True),
         ("bridge", [CODE, APP], [APP], {"previous": "failure"}, False),
@@ -103,13 +127,75 @@ APP = "main_window.py"
     ids=[
         "readme", "plan-and-milestone", "bridge-readme", "tool-text", "server-text", "readme-and-text",
         "code", "nothing", "bridge-untouched", "bridge-code", "bridge-gate-script",
+        "bridge-fixtures",
         "docs-since-a-pass", "docs-since-a-failure", "docs-since-no-result", "docs-since-a-cancel",
         "code-since", "text-since", "previous-commit-gone", "nothing-since",
         "bridge-app-since-a-pass", "bridge-app-since-a-failure", "bridge-code-since", "bridge-nothing-since",
     ],
 )
 def test_the_gate_skips_only_what_it_should(tmp_path, kind, in_pr, since, options, skips):
-    assert gate(tmp_path, kind, in_pr, since, **options) is skips
+    pr = PullRequest(tmp_path, in_pr)
+    if since is not None:
+        options = {"before": pr.git("rev-parse", "HEAD"), **options}
+        pr.commit({file: BASE + "a later commit's\n" for file in since})
+    assert pr.skips(kind, **options) is skips
+
+
+def _merge_main(pr: PullRequest, resolved: dict[str, str]) -> str:
+    """Merge ``main`` into the pull request, with ``resolved`` as the merged text of those files.
+    Returns the commit before the merge."""
+    before = pr.git("rev-parse", "HEAD")
+    pr.git("merge", "--no-ff", "--no-commit", "main", check=False)   # a conflict is an error to git
+    pr.commit(resolved)
+    return before
+
+
+@needs_bash
+def test_code_that_came_from_main_is_not_the_pull_requests(tmp_path):
+    """#569. `main` brought code, and only a Markdown file conflicted."""
+    pr = PullRequest(tmp_path, [APP, DOC])
+    pr.change_main({CODE: "main's\n" + BASE, DOC: BASE + "main's\n"})
+    before = _merge_main(pr, {DOC: BASE + "main's\nthe pull request's\n"})
+    assert pr.skips("full", before)
+
+
+@needs_bash
+@pytest.mark.parametrize("previous", ["success", "failure"])
+def test_a_merge_of_main_without_a_conflict_skips_after_a_pass(tmp_path, previous):
+    """GitHub's Update branch button. Both sides changed the same code file, in different places. The
+    pull request changed nothing at all here, and a failure before it must still run."""
+    pr = PullRequest(tmp_path, [CODE])
+    pr.change_main({CODE: "main's\n" + BASE})
+    assert pr.skips("full", _merge_main(pr, {}), previous) is (previous == "success")
+
+
+@needs_bash
+def test_code_changed_while_merging_main_runs(tmp_path):
+    pr = PullRequest(tmp_path, [APP, DOC])
+    pr.change_main({CODE: "main's\n" + BASE})
+    assert not pr.skips("full", _merge_main(pr, {APP: BASE + "changed with the merge\n"}))
+
+
+@needs_bash
+def test_giving_up_a_deletion_while_merging_main_runs(tmp_path):
+    """The pull request deleted a file that `main` edited, and the merge keeps `main`'s. Git's own merge
+    leaves the same file there, so comparing the two finds no change."""
+    pr = PullRequest(tmp_path, [APP])
+    pr.git("rm", "-q", CODE)
+    pr.commit({})
+    pr.change_main({CODE: BASE + "main's\n"})
+    before = _merge_main(pr, {})
+    assert (tmp_path / CODE).exists()
+    assert not pr.skips("full", before)
+
+
+@needs_bash
+def test_a_previous_commit_git_cannot_merge_runs(tmp_path):
+    """Here it shares no history with `main`. Git gives no answer, which must not read as no change."""
+    pr = PullRequest(tmp_path, [CODE])
+    before = pr.git("commit-tree", "-m", "a commit", "HEAD^{tree}")
+    pr.commit({DOC: "a later commit's\n"})
+    assert not pr.skips("full", before)
 
 
 GATED_JOBS = {

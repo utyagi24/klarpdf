@@ -97,6 +97,28 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-18 · M210 · CI is faster, and every test earns its place · Done
+
+Done: [M210](docs/milestones/M210.md), in four parts, M210.1 to M210.4.
+
+### 2026-12-12 · M209 · Search and copy use the letters the page shows · Not started
+
+Two parts, one PR each. M209.1: search, copy and `extract_text` use the letters the page shows, as
+Edge and Brave do. Letters the page does not draw are hidden: a tag's replacement text, and an
+invisible copy of the text. The find bar shows one match per place, and a hidden match's snippet is
+its line as the page shows it. *Core, so the app and the bridge.* M209.2: a redaction checks and
+removes the replacement text too. *Core, so the app and the bridge.*
+
+For [#579](https://github.com/utyagi24/klarpdf/issues/579) and the duplicate matches in
+`SpaceX-EUProspectus.pdf`, with the owner's decisions of 2026-12-12. The owner holds M208 until this
+is fixed, so it is built on M208's branch. Design:
+[`docs/milestones/M209.md`](docs/milestones/M209.md).
+
+### 2026-12-12 · M208 · Search reads a match by its own letters · Done
+
+Done: [M208](docs/milestones/M208.md), in two parts, M208.1 and M208.2. Next, by the owner's order
+of 2026-12-11: #574 with #572, then #575.
+
 ### 2026-12-10 · M206 · Search starts where you are reading · Not started
 
 The find bar's search starts at the page in view and reads outward. The first match at or below the
@@ -758,6 +780,21 @@ Questions that still wait for a decision. None of them blocks work. A reproducib
 a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
+
+- **Mistakes in the code that no test would notice** (M210.3, 2026-12-18). The review of the tests
+  made 5,398 small deliberate mistakes in copies of the code. No test noticed 1,528 of them. Many
+  make no difference a reader could see, and nobody has gone through them. They are mostly in how
+  things are drawn: `viewer/annotations.py` (234 of 603), `viewer/pdf_view.py` (192 of 539) and the
+  dialogs. The one gap found in the redaction checks is closed
+  ([M210](docs/milestones/M210.md)). **Open question:** look through the ones in saving, passwords and
+  redaction for real gaps, or leave them?
+
+- **A test run is marked failed when GitHub has no free Mac** (noticed 2026-12-18, during M210). The
+  `installer (macos-latest)` job then never starts, and GitHub cancels it after 15 minutes. This was
+  the only thing wrong in 9 of the 16 failed runs of `test.yml` between 2026-11-18 and 2026-12-18,
+  three of them on `main`. The job is not a required check, so it does not block a merge. But a
+  failed run on `main` looks like a defect until someone opens it. **Open question:** leave it, run
+  the Mac job only before a release, or keep it out of the run's result?
 
 - **Search and redaction against the scope table** (the owner, 2026-12-17).
   [`docs/redaction-scope.md`](docs/redaction-scope.md) records what Find, Find and Redact, Redact,

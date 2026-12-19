@@ -474,9 +474,9 @@ cleanup. The sections below record the **design and rationale**; for what is don
   `klarpdf/mcp_bridge/text/` is read by the server and checked by the tests, so both docs-only gates
   run the suite for it, and the push trigger on `main` uses `paths` with `!**.md` and that folder
   added back, in place of `paths-ignore`. **A later commit reruns only what it needs** (M193): every
-  gated job runs `.github/scripts/test_gate.sh`, which also skips when nothing the job tests changed
-  since the previous commit of the pull request and the job passed there. `tests/test_ci_gates.py`
-  runs that script.
+  gated job runs `.github/scripts/test_gate.sh`, which also skips when the pull request changed nothing
+  the job tests since its previous commit and the job passed there. Code that came in with a merge of
+  `main` is not the pull request's change (M210.2). `tests/test_ci_gates.py` runs that script.
 - **Flip to public (manual; not a PR):** `gh repo edit --visibility public
   --accept-visibility-change-consequences` (the second flag is required), then — in the same sitting —
   enable private vulnerability reporting, secret scanning + push protection, and Dependabot security
@@ -685,7 +685,8 @@ checked in): `A.pdf` with an inserted text layer, a bookmark (`set_toc`), and a 
   duplicate-name outcome is asserted (or `xfail`-documented if the installed PyMuPDF doesn't
   auto-rename), feeding the open item below.
 
-Run with `py -3.12 -m pytest -q` (or `pytest` in the project venv).
+Run with `invoke test`, which splits the suite over the machine's processors (M210.1). `pytest` in the
+project venv runs chosen files.
 
 ### Installer, offline & dependency integrity
 
