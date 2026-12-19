@@ -727,7 +727,8 @@ class SearchResultsPanel(QListWidget):
         ticks (M205.3). A new row arrives ticked. Each page's rows go in at their place in the
         document, so row ``i`` is always hit ``i``. The find bar's search finds earlier pages too
         (M206). Their rows go in above, and the list scrolls by as many, so the rows on screen stay
-        where they are.
+        where they are. With too few rows below them to fill the list, it scrolls as far as it can,
+        and they move down.
         """
         search = search_of(self._view)
         if not self.count():

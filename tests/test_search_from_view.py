@@ -168,6 +168,7 @@ def test_rows_go_in_above_and_the_current_row_stays_where_it_is(qapp, win):
     search = _find(win, "alpha")
     search._step()
     win.find_bar.find_next()
+    panel.setMaximumHeight(6 * panel.sizeHintForRow(0))   # fewer rows than a page has matches
     qapp.processEvents()
     place = panel.visualItemRect(panel.currentItem()).top()
     assert place > 0                   # the second row: one more shows above it
