@@ -97,6 +97,10 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-18 · M211 · A search for several words finds the phrase · Done
+
+Done: [M211](docs/milestones/M211.md).
+
 ### 2026-12-18 · M210 · CI is faster, and every test earns its place · Done
 
 Done: [M210](docs/milestones/M210.md), in four parts, M210.1 to M210.4.
@@ -781,6 +785,11 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Whole words, with a space at the end of the query, misses some matches** (M211, 2026-12-18).
+  With Whole words on, "fast car " does not find "fast car,": the space has to match too. It has
+  always been so, in the app and in the bridge. With Whole words off, the spaces are dropped. Left
+  alone in M211, because the owner asked for Whole words to stay as it is. **Open question for the
+  owner:** drop the spaces with Whole words on too?
 - **Mistakes in the code that no test would notice** (M210.3, 2026-12-18). The review of the tests
   made 5,398 small deliberate mistakes in copies of the code. No test noticed 1,528 of them. Many
   make no difference a reader could see, and nobody has gone through them. They are mostly in how
@@ -1306,19 +1315,6 @@ raising a question again.
   a bug either: an export is a derived artifact and a locked-content copy may legitimately want its
   own protection settings. Needs a decision (carry through / drop with a warning / offer the
   choice), then a milestone. `klarpdf/model/export.py:export_flattened_pdf`.
-
-- **The over-redaction guard covers the query-split case only, not a single term matching inside a
-  longer word** — TC-007 addendum, 2026-08-16, severity medium. M98's `query_terms` warns when
-  word-list mode silently splits a multi-word query; nothing warns when one term matches *inside*
-  another word, which is the older half of the same hazard. Measured on the policy document:
-  `redact_text "Male"` with `whole_words` omitted took three boxes on page 6, one of them inside
-  `Female`, leaving the driver table reading `Fe` — with `residual_matches: 0` and no warning at
-  all. There **is** a tell: `verified_text` lists `"male"` in lowercase beside `"Male"`, and a
-  lowercase fragment under a capitalised query means the match landed inside a longer word. It is
-  easy to miss and nothing says it out loud. The information needed is already computed — `search`
-  returns `Female` as that hit's snippet, so the write path can see the enclosing word too. Closing
-  it symmetrically ("your query was split" / "your term matched inside something else") is the
-  natural shape. Not scheduled. — *WSL*
 
 - **An XFA form's `datasets` packet is still not written, by choice.** M94 reports the mismatch —
   `fill_form` returns `xfa: {present, dynamic, datasets_updated: false}` and a warning — because the

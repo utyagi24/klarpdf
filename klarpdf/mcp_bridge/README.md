@@ -463,7 +463,7 @@ error, never a silent clamp. Every tool takes an optional `password` — see
 | `get_tables` | Tables on the pages you name, as `rows` with each table's `title`, `page` and `bbox` — plus `unread_regions`, naming every region that could not be read and why. Rows come only from what the page draws (a grid, or ruled lines and shaded bands), columns from the white space no text crosses, and every table is checked against its page before it is returned. `pages` is required: reading tables costs far more than `extract_text`. |
 | `get_heading_candidates` | Lines set to stand out from the document's body text — larger, bold, or italic, including a heading that opens a paragraph — with page, `bbox` and a `style` id, plus a table describing each style once. For building bookmarks with `set_outline` when a document has neither an outline nor a linked contents page, or to add sections under an outline that has only chapters. The agent decides what is a heading; `styles` narrows to the ones it chose, and `tables: true` marks lines inside a table `get_tables` returns. |
 | `get_links` | Every link: where it points (`target_page` and `target_top` / `uri` / `file`), its `rect`, and the words under it. The structure a document carries when it has no bookmarks. Link *annotations* only — a URL merely typeset on the page is not one, so pair it with `search` for a privacy sweep. |
-| `search` | Hits with page, snippet, box, and whether the text is `invisible` on the page, and why. `match_case`, `whole_words`. |
+| `search` | Hits with page, snippet, box, and whether the text is `invisible` on the page, and why. Several words are one phrase. `match_case`, `whole_words`. |
 | `extract_text` | Text of named pages, with any text a page holds and does not show kept apart. |
 | `render_page` | One page — or one `clip` region of it — as a PNG image block. |
 | `get_form_fields` | Fillable fields, one entry per occurrence, with each one's checkbox on-state and read-only / required / multiline / max-length. |
@@ -659,9 +659,10 @@ redaction: it lists what actually came out, which is often more than you aimed a
 over a name may take the address under it too. If you are removing **PII rather than blanking an
 area**, search those strings before sending the file on, or use `redact_text`.
 
-Preview with `search` before `redact_text`. Matching is the app's find-bar behaviour, so with
-`whole_words` off a search for "Smith" also matches inside "Smithsonian" — and this tool deletes
-what it finds.
+Preview with `search` before `redact_text`. Matching is the app's find-bar behaviour. A query of
+several words is one phrase: "John Smith" removes the two words together, not every "John" and
+every "Smith". To remove each word wherever it appears, pass them as `queries`. With `whole_words`
+off, a search for "Smith" also matches inside "Smithsonian" — and this tool deletes what it finds.
 
 **`residual_literal` counts occurrences, not spellings.** It is the number of times the query is
 still in the file in a form `whole_words` did not match, with `residual_literal_forms` naming each
@@ -670,10 +671,11 @@ long document, so read the integer as "how much is still there" and the list as 
 
 **When a redaction lands inside a longer word, the reply says so.** That is the one way this tool
 damages text you never asked about: redacting `Male` with `whole_words` off also takes the `male`
-out of `Female`, leaving `Fe`. It is not filtered out, because matching inside longer words is
+out of `Female`, leaving `Fe`. A phrase can do it at either end: redacting `fast car` in
+`superfast cars` leaves `super s`. It is not filtered out, because matching inside longer words is
 exactly what you want for an identifier buried in a machine tag — but it is reported.
-`partial_word_matches` names the term, the word it came out of, and what that word now reads, and a
-warning repeats it. None of the residual checks can find this on their own: they are all scoped to
+`partial_word_matches` names the query, the word or words it came out of, and what is left of them,
+and a warning repeats it. None of the residual checks can find this on their own: they are all scoped to
 the query, and the query *was* removed exactly as asked.
 
 **A redacted file can be larger than its source, and the reply explains why.** Erasing pixels
@@ -697,8 +699,7 @@ choice.** A "word" is a run of characters between spaces, so `220885-1063303` wi
 does not match `<AccountNumber:220885-1063303>` — the entire tag is one word. Machine-readable tags,
 filenames, URLs and `key:value` pairs all have that shape, and a bill that stamps its account number
 into such a tag will keep it through a redaction that looks like it worked. For a query with no
-spaces, `whole_words: false` is both safe (there is no second word to over-match) and the mode that
-finds the value wherever it is embedded.
+spaces, `whole_words: false` is the mode that finds the value wherever it is embedded.
 
 That case is why the reply carries two fields worth reading rather than just a success:
 
@@ -742,12 +743,6 @@ That case is why the reply carries two fields worth reading rather than just a s
   own hits, so text two queries both matched counts twice; `boxes_redacted` counts distinct
   rectangles applied. Neither is "how many identifiers came out": a short query matching inside a
   longer query's match makes two real boxes over one piece of text.
-- **`query_terms`** — the per-term match breakdown when `whole_words` is off and the query has
-  several words, with a warning when one term did most of the deleting and the phrase itself is
-  rare. This is the **over-redaction** counterweight: everything else here proves the query is
-  *gone*, and all of it is silent when a query removed far more than you meant. It is also the only
-  warning you get, because destroyed content leaves no trace in the output — the only record it was
-  ever there is the input, which is never modified.
 
 ## Password-protected PDFs
 

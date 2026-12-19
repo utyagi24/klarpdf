@@ -142,15 +142,22 @@ def _with_outlines(quads: list[fitz.Quad]) -> list[tuple[Box, Quad]]:
 def search_terms(query: str, whole_words: bool) -> list[str]:
     """The terms a search for ``query`` looks for, each found on its own by :class:`PageMatches`.
 
-    With ``whole_words``, the query is one term, a phrase. Without it, each word is a term. A query
-    with no word in it, empty or spaces alone, has no term either way (M203, #537).
+    The query is one term, a phrase: its words together, in order (M211). From M75.1 until M211,
+    each word was a term of its own unless ``whole_words`` was on, so "fast car" found every "fast"
+    and every "car".
+
+    A query with no word in it, empty or spaces alone, has no term (M203, #537).
     ``page.search_for("")`` returns ``None`` rather than an empty list, so an empty phrase made the
     search fail, and a phrase of spaces found the gaps between words.
+
+    MuPDF matches a space at the end of a phrase too, so "fast car " misses "fast car,". Without
+    ``whole_words``, the spaces around the query are dropped. With it, the query is passed on as
+    typed, as it always was.
     """
     words = query.split()
     if not words:
         return []
-    return [query] if whole_words else words
+    return [query if whole_words else " ".join(words)]
 
 
 class PageMatches:

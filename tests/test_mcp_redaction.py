@@ -1077,42 +1077,16 @@ def test_the_boundary_test_reads_the_source_not_the_normalised_stream():
     assert _variant_residuals("ref 99123456789 here", "123-4567", match_case=False) == []
 
 
-def test_over_redaction_is_reported_against_the_phrase_the_caller_meant(policy_pdf, out):
-    """TC-007 FINDING 1. Default mode is a word list, so this query became three words — one of
-    them `1` — and every standalone digit in the document was destroyed while the call reported
-    zero residuals and cross-engine verification. Under-redaction had two checks; over-redaction
-    had none, and it is the harder one to notice: a missed occurrence survives in the output and
-    can be looked for, while destroyed content leaves no trace there at all."""
+def test_a_query_of_several_words_removes_only_the_phrase(policy_pdf, out):
+    """TC-007 FINDING 1. Until M211, the default removed each word of a query on its own. This one
+    became three words, one of them `1`, and every standalone digit in the document was destroyed."""
     result = redaction.redact_text(policy_pdf, "607347469 203 1", out)
 
-    assert result["matches"] > 10
-    terms = {entry["term"]: entry["matches"] for entry in result["query_terms"]}
-    assert terms["1"] > terms["607347469"]
-    warning = "\n".join(result["warnings"])
-    assert "whole_words" in warning and "more than the phrase" in warning
-
-
-def test_a_deliberate_word_list_is_not_warned_about(tmp_path, out):
-    """The signal is "did you mean the phrase?", not "is one term commoner?" — share alone would
-    fire on any two-word query whose second word happens to be more frequent. A query whose phrase
-    never occurs is unambiguously a word list, and must stay quiet."""
-    path = str(tmp_path / "names.pdf")
-    doc = fitz.open()
-    page = doc.new_page()
-    page.insert_text((60, 90), "Smith reported and Jones agreed", fontsize=10)
-    page.insert_text((60, 110), "Smith again, and Smith once more", fontsize=10)
-    doc.save(path)
-    doc.close()
-
-    result = redaction.redact_text(path, "Smith Jones", out)
-    assert result["matches"] == 4                       # it did redact both words everywhere…
-    assert "warnings" not in result                     # …and that is what was asked for
-
-
-def test_phrase_mode_is_never_warned_about_for_over_redaction(policy_pdf, out):
-    result = redaction.redact_text(policy_pdf, "607347469 203 1", out, whole_words=True)
-    assert "query_terms" not in result                  # one term; nothing was split
-    assert not any("whole_words` was not set" in w for w in result.get("warnings", []))
+    with fitz.open(policy_pdf) as before, fitz.open(out) as after:
+        left = after[0].get_text()
+        assert "item 1 of 1, line 1, note 1, page 1" in left
+        assert left.split() == " ".join(before[0].get_text().split()).replace("607347469 203 1", "").split()
+    assert "partial_word_matches" not in result
 
 
 # ---- M98.1 / TC-007 retest: the floor was blunter than the risk ------------------------------

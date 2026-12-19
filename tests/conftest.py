@@ -579,16 +579,20 @@ def write_edge_moved_textbox(path: str, author: str = "klarpdf") -> str:
 # ---- forms as they arrive in the wild (M94, modelled on the SSA-3 of TC-002) ----
 
 
-def cropped_doc(crop: str = "[100 242 400 642]", rotation: int = 0) -> fitz.Document:
+#: What :func:`cropped_doc` writes: one line in the part shown, then three outside it.
+_CROPPED_LINES = ("Shown alpha", "Left bravo", "Below charlie", "Beyond delta")
+
+
+def cropped_doc(
+    crop: str = "[100 242 400 642]", rotation: int = 0, lines: tuple[str, ...] = _CROPPED_LINES
+) -> fitz.Document:
     """A 612 x 792 page that shows only ``crop`` (a PDF ``/CropBox``): from (100, 150) to (400, 550)
-    measured from the top, by default. One line is in the part shown. Three are outside it: left,
-    below, and beyond even the page's right edge (M200, #526)."""
+    measured from the top, by default. The first of ``lines`` is in the part shown. The others are
+    outside it: left, below, and beyond even the page's right edge (M200, #526)."""
     doc = fitz.open()
     page = doc.new_page(width=612, height=792)
-    page.insert_text((150, 200), "Shown alpha", fontsize=11)
-    page.insert_text((20, 100), "Left bravo", fontsize=11)
-    page.insert_text((150, 700), "Below charlie", fontsize=11)
-    page.insert_text((640, 300), "Beyond delta", fontsize=11)
+    for place, line in zip(((150, 200), (20, 100), (150, 700), (640, 300)), lines, strict=False):
+        page.insert_text(place, line, fontsize=11)
     doc.xref_set_key(page.xref, "CropBox", crop)
     doc.xref_set_key(page.xref, "Rotate", str(rotation))
     return fitz.open("pdf", doc.tobytes())
@@ -755,11 +759,24 @@ def unsized_word_doc() -> fitz.Document:
     return fitz.open("pdf", doc.tobytes())
 
 
-def write_hidden_text_pdf(path: str) -> str:
-    """Two pages that hold text they do not show (M200): :func:`cropped_doc`, then
+def write_hidden_text_pdf(path: str, lines: tuple[str, ...] = _CROPPED_LINES) -> str:
+    """Two pages that hold text they do not show (M200): :func:`cropped_doc` with ``lines``, then
     :func:`clipped_doc`."""
-    doc = cropped_doc()
+    doc = cropped_doc(lines=lines)
     doc.insert_pdf(clipped_doc())
+    doc.save(path)
+    doc.close()
+    return path
+
+
+@pytest.fixture
+def drawn_twice_pdf(tmp_path) -> str:
+    """Two lines with "fast car" on each, and both lines drawn again in the same place."""
+    path = str(tmp_path / "drawn_twice.pdf")
+    doc = fitz.open()
+    page = doc.new_page()
+    for line in ("one fast car", "two fast cars") * 2:
+        page.insert_text((72, 100 if line.startswith("one") else 120), line, fontsize=11)
     doc.save(path)
     doc.close()
     return path

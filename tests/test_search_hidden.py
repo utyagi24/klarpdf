@@ -52,6 +52,22 @@ def win(app, tmp_path):
     w.close()
 
 
+@pytest.fixture
+def cash_win(app, tmp_path):
+    """Opens a file with "Cash" on ``lines`` of page 1, and partly cut off on page 2."""
+    opened = []
+
+    def open_with(*lines: str) -> MainWindow:
+        w = MainWindow(app, write_hidden_text_pdf(str(tmp_path / "cash.pdf"), lines), app.settings)
+        opened.append(w)
+        return w
+
+    yield open_with
+    for w in opened:
+        w.undo_stack.setClean()
+        w.close()
+
+
 def _search(win, qapp, query: str, *, hidden: bool = True) -> None:
     """Type ``query`` in the find bar, then tick Hidden text, as a reader would: the box is greyed
     out until a search finds a hidden hit."""
@@ -69,35 +85,38 @@ def _found(win) -> dict[str, object]:
 
 
 def test_find_finds_text_the_page_does_not_show_and_says_why(win):
-    assert win.view.search.search("alpha bravo Cash") == 3
-    assert _found(win) == {"Shown alpha": None, "Left bravo": Hidden(OUTSIDE, partly=False),
-                           "Cash equivalents": Hidden(CLIPPED, partly=True)}   # "sh" shows
+    found = {}
+    for word in ("alpha", "bravo", "Cash"):
+        win.view.search.search(word)
+        found |= _found(win)
+    assert found == {"Shown alpha": None, "Left bravo": Hidden(OUTSIDE, partly=False),
+                     "Cash equivalents": Hidden(CLIPPED, partly=True)}   # "sh" shows
 
 
 def test_the_find_bar_count_says_why(win, qapp):
-    _search(win, qapp, "alpha bravo")
-    # "Left bravo" comes first: it sits above the part shown, and hits go top to bottom.
-    assert win.find_bar._label.text() == "1 of 2 · not shown: outside the page"
+    _search(win, qapp, "o")   # in "Shown alpha", and in the three lines outside the page
+    assert win.find_bar._label.text() == "1 of 4 · 3 not shown"
     win.find_bar.find_next()
-    assert win.find_bar._label.text() == "2 of 2 · 1 not shown"
+    assert win.find_bar._label.text() == "2 of 4 · not shown: outside the page"
 
 
-def test_the_find_bar_says_from_the_first_hit_that_some_are_hidden(win, qapp):
+def test_the_find_bar_says_from_the_first_hit_that_some_are_hidden(cash_win, qapp):
     """The owner tested the first version on the 10-K: "Cash" found 150 hits, and nothing said two
     were cut off until hit 99. The count says so from hit 1 (2026-12-04)."""
+    win = cash_win("Shown Cash")
     win.find_bar.show_bar()
-    win.find_bar._edit.setText("alpha Cash")
+    win.find_bar._edit.setText("Cash")
     qapp.processEvents()
-    assert win.find_bar._label.text() == "1 of 2 · 1 partly shown"   # "sh" of "Cash" shows
+    assert win.find_bar._label.text() == "1 of 2 · 1 partly shown"   # "sh" of the second shows
     win.find_bar.find_next()
     assert win.find_bar._label.text() == "2 of 2 · partly shown: cut off"
 
 
-def test_the_find_bar_counts_hidden_and_partly_shown_hits_apart(win, qapp):
+def test_the_find_bar_counts_hidden_and_partly_shown_hits_apart(cash_win, qapp):
     """TC-048 N1: a hit partly shown is not called "not shown"."""
-    _search(win, qapp, "alpha bravo Cash")
-    win.find_bar.find_next()   # "Left bravo" is hit 1, above the part shown; "Shown alpha" is hit 2
-    assert win.find_bar._label.text() == "2 of 3 · 1 not shown, 1 partly shown"
+    win = cash_win("Shown Cash", "Left Cash")
+    _search(win, qapp, "Cash")
+    assert win.find_bar._label.text() == "1 of 3 · 1 not shown, 1 partly shown"
 
 
 def test_the_find_bar_count_is_plain_when_nothing_is_hidden(win, qapp):
@@ -107,14 +126,15 @@ def test_the_find_bar_count_is_plain_when_nothing_is_hidden(win, qapp):
     assert win.find_bar._label.text() == "1 of 1"
 
 
-def test_a_hidden_row_in_the_list_says_why(win, qapp):
+def test_a_hidden_row_in_the_list_says_why(cash_win, qapp):
+    win = cash_win("Shown Cash")
     win.find_bar.show_bar()
-    win.find_bar._edit.setText("alpha Cash")
+    win.find_bar._edit.setText("Cash")
     win.find_bar._list_btn.setChecked(True)
     qapp.processEvents()
     rows = [win.search_results.item(i) for i in range(win.search_results.count())]
     assert [row.text() for row in rows] == [
-        "p. 1   Shown alpha", "p. 2   Cash equivalents   [partly shown: cut off]"]
+        "p. 1   Shown Cash", "p. 2   Cash equivalents   [partly shown: cut off]"]
     assert "the page cuts part of it off" in rows[1].toolTip()
 
 
@@ -123,22 +143,23 @@ def test_a_hidden_row_in_the_list_says_why(win, qapp):
 
 def test_the_find_bar_leaves_out_hidden_hits_and_says_how_many(win, qapp):
     """The owner's choice (2026-12-09): unticked, the count says how many it left out."""
-    _search(win, qapp, "alpha bravo", hidden=False)
+    _search(win, qapp, "o", hidden=False)
     win.find_bar._list_btn.setChecked(True)
     assert not win.find_bar._hidden_box.isChecked()
     assert win.find_bar._hidden_box.isEnabled()
-    assert win.find_bar._label.text() == "1 of 1 · 1 hidden left out"
+    assert win.find_bar._label.text() == "1 of 1 · 3 hidden left out"
     assert [win.search_results.item(i).text() for i in range(win.search_results.count())] == [
         "p. 1   Shown alpha"]
     win.find_bar._hidden_box.click()
-    assert win.find_bar._label.text() == "1 of 2 · not shown: outside the page"
-    assert win.search_results.count() == 2
+    assert win.find_bar._label.text() == "1 of 4 · 3 not shown"
+    assert win.search_results.count() == 4
 
 
-def test_a_hit_that_partly_shows_is_found_with_hidden_text_unticked(win, qapp):
+def test_a_hit_that_partly_shows_is_found_with_hidden_text_unticked(cash_win, qapp):
     """The owner's choice (2026-12-09): the reader can see part of it. With no hit wholly hidden,
     ticking the box would change nothing, so it is greyed out."""
-    _search(win, qapp, "alpha Cash", hidden=False)
+    win = cash_win("Shown Cash")
+    _search(win, qapp, "Cash", hidden=False)
     assert win.find_bar._label.text() == "1 of 2 · 1 partly shown"
     assert not win.find_bar._hidden_box.isEnabled()
     win.find_bar.find_next()
@@ -157,50 +178,50 @@ def test_a_search_whose_hits_are_all_hidden_says_so(win, qapp):
 
 def test_hidden_text_is_greyed_out_and_unticked_when_nothing_is_hidden(win, qapp):
     """The owner's choice (2026-12-09): greyed out, the box is unticked too."""
-    _search(win, qapp, "alpha bravo")
+    _search(win, qapp, "o")
     assert win.find_bar._hidden_box.isChecked()
     win.find_bar._edit.setText("alpha")
     assert not win.find_bar._hidden_box.isEnabled()
     assert not win.find_bar._hidden_box.isChecked()
-    win.find_bar._edit.setText("alpha bravo")
+    win.find_bar._edit.setText("o")
     assert win.find_bar._hidden_box.isEnabled()
     assert not win.find_bar._hidden_box.isChecked()
-    assert win.find_bar._label.text() == "1 of 1 · 1 hidden left out"
+    assert win.find_bar._label.text() == "1 of 1 · 3 hidden left out"
 
 
 def test_hidden_text_stays_ticked_when_the_bar_closes_and_opens(win, qapp):
     """The owner's choice (2026-12-09): it keeps its setting while the window is open, like Match
     case and Whole words."""
-    _search(win, qapp, "alpha bravo")
+    _search(win, qapp, "o")
     win.find_bar.hide_bar()
     win.find_bar.show_bar()
     assert win.find_bar._hidden_box.isChecked()
-    assert win.find_bar._label.text() == "1 of 2 · not shown: outside the page"
+    assert win.find_bar._label.text() == "1 of 4 · 3 not shown"
 
 
 def test_find_and_redact_lists_hidden_hits_whatever_the_find_bar_says(win, qapp, monkeypatch):
     """The owner's choice (2026-12-09): Find and Redact has no such box, so a redaction removes the
     hidden copies too."""
-    _search(win, qapp, "alpha bravo", hidden=False)
+    _search(win, qapp, "o", hidden=False)
     counts = []
 
     def fake_exec(self):
-        self.query.setText("alpha bravo")
+        self.query.setText("o")
         self.search_button.click()   # typing alone does not search (M205.1)
         counts.append(self.results.count())
         return QDialog.DialogCode.Rejected
 
     monkeypatch.setattr(RedactMatchesDialog, "exec", fake_exec)
     win._redact_matches()
-    assert counts == [2]
+    assert counts == [4]
 
 
 def test_no_highlight_lands_off_the_page(win):
     """A match outside the page has no highlight: drawn, it would cover the gap or the next page."""
-    win.view.search.search("alpha bravo charlie delta")
+    assert win.view.search.search("o") == 4
     page = win.view.page_scene_rect(0)
     items = win.view.search._items
-    assert len(items) == 1                                   # "alpha" alone is on the page
+    assert len(items) == 1                                   # the one in "Shown" alone is on the page
     assert all(page.contains(item.rect()) for item in items)
 
 
@@ -227,24 +248,24 @@ def test_find_and_redact_marks_and_removes_hidden_text(win, monkeypatch, tmp_pat
     counts = []
 
     def fake_exec(self):
-        self.query.setText("alpha bravo")
+        self.query.setText("o")
         self.search_button.click()   # typing alone does not search (M205.1)
         counts.append(self.count_label.text())
         return QDialog.DialogCode.Accepted
 
     monkeypatch.setattr(RedactMatchesDialog, "exec", fake_exec)
     win._redact_matches()
-    assert counts == ["2 matches — untick any you want to keep. Not all of them show on the page: 1 not shown."]
+    assert counts == ["4 matches — untick any you want to keep. Not all of them show on the page: 3 not shown."]
     (mark,) = [a for a in win.vdoc.page_annotations(0) if isinstance(a, Redaction)]
-    assert len(mark.rects) == 2
+    assert len(mark.rects) == 4
     out = str(tmp_path / "redacted.pdf")
     PyMuPDFEngine().materialize(win.vdoc, out)
     import pymupdf as fitz
 
     with fitz.open(out) as saved:
         text = all_text(saved[0])
-    assert "alpha" not in text and "bravo" not in text
-    assert "Shown" in text and "Left" in text
+    assert "o" not in text
+    assert "alpha" in text and "Left" in text
 
 
 def test_a_pending_redaction_outside_the_page_paints_nothing_off_it(win, monkeypatch):

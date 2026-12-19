@@ -6,6 +6,10 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **The over-redaction guard covers the query-split case only, not a single term matching inside a
+  longer word** — built in M107 (`docs/milestones/M107.md`), which reports such a match in
+  `partial_word_matches`. M211 made a query of several words one phrase, so a query is no longer
+  split, and the guard for that case went with it (`docs/milestones/M211.md`).
 - **TC-056 note 2: after the file is read again, the reopened find bar has no current match** —
   kept (owner, 2026-12-10). It searches again as after any edit that changes the matches (#553),
   so the view stays where the reader is and Next starts from the page in view. `main` jumped to the
