@@ -871,6 +871,23 @@ class PdfView(QGraphicsView):
         p = self._pages[page_index]
         return QRectF(p["x"], p["y"], p["w"], p["h"])
 
+    def top_of_view(self) -> tuple[range, float]:
+        """The pages the view's top edge crosses, and how far down them it is, in points (M206).
+
+        One page, or the two pages of a facing row. When the edge lies in the gap above a page, the
+        page below it, with a distance less than 0. Measured on the displayed page, so a zoom does
+        not change it. Where the view stops short at the end of the document, this is the place the
+        reader was sent to, as it is for the current page (M151).
+        """
+        top = self._intended_origin().y()
+        for row in self._layout_rows():
+            page = self._pages[row[0]]
+            # A page showing less than a pixel is passed: goto_page drops the fraction of a pixel,
+            # so the page before the one it goes to can show that much.
+            if any(self._pages[i]["y"] + self._pages[i]["h"] > top + 1 for i in row):
+                return range(row[0], row[-1] + 1), (top - page["y"]) / self.scene_scale
+        return range(0), 0.0
+
     def clamp_to_page(self, page_index: int, box: Box) -> Box:
         """``box`` moved and cut to fit the displayed page, in the same content coordinates.
 

@@ -123,14 +123,9 @@ is fixed, so it is built on M208's branch. Design:
 Done: [M208](docs/milestones/M208.md), in two parts, M208.1 and M208.2. Next, by the owner's order
 of 2026-12-11: #574 with #572, then #575.
 
-### 2026-12-10 · M206 · Search starts where you are reading · Not started
+### 2026-12-10 · M206 · Search starts where you are reading · Done
 
-The find bar's search starts at the page in view and reads outward. The first match at or below the
-top of the view becomes current, and Next and Previous move from it while the count's number grows
-around it. Find and Redact still reads from page 1. *App only.*
-
-From the owner's request after M205, with the owner's three choices of 2026-12-10. Build it after
-M205 is merged. Design: [`docs/milestones/M206.md`](docs/milestones/M206.md).
+Done: [M206](docs/milestones/M206.md).
 
 ### 2026-12-09 · M205 · Search is fast again, and does not freeze the window · Done
 
@@ -818,11 +813,11 @@ raising a question again.
   correcting the typo leaves it unticked: the hidden matches are left out again, and the reader may
   not notice. **Open question:** keep choice 6, or keep the tick while greyed out?
 
-- **Ticking a find option goes back to match 1** (TC-054, note 3, 2026-12-09). Ticking Match case,
-  Whole words or Hidden text searches again, makes match 1 current and moves the page there, even
-  when the match the reader was on is still found. Match case and Whole words have done this since
-  M75. **Open question:** should a change of option keep the reader's place, as an edit now does
-  (M203)?
+- **Ticking a find option can leave the match you were on** (TC-054, note 3, 2026-12-09). Ticking
+  Match case, Whole words or Hidden text searches again, and the first match at or below the top of
+  the window becomes current, even when the match the reader was on is still found. Until M206 it
+  went to match 1 of the document. **Open question:** should a change of option keep the match the
+  reader was on, as an edit does (M203)?
 
 - **Passwords and limits: five things for later** (the owner, 2026-12-06, while deciding M202).
   M202 keeps room for the first two. **Open question:** whether and when to do each.
