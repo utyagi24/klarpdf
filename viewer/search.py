@@ -134,7 +134,8 @@ class _Run:
     whole_word: bool
     include_hidden: bool
     keep_current: bool
-    #: The hit that was current before a search run again, to find again at the end (#553).
+    #: The hit that was current before a search run again, to find again: at the end after an edit
+    #: (#553), and once its page is read after a change of option (M206.1).
     was: tuple[int, str, int, tuple[tuple[float, ...], ...]] | None
     #: The pages, in the order they are read: from page 1, or outward from the reader (M206).
     pages: list[int]
@@ -238,7 +239,7 @@ class SearchController:
 
     def search(self, query: str, case_sensitive: bool = False,
                whole_word: bool = False, include_hidden: bool = True,
-               keep_current: bool = False, from_view: bool = False,
+               keep_current: bool = False, keep_if_found: bool = False, from_view: bool = False,
                on_change: Callable[[], None] | None = None) -> int:
         """Find all matches for ``query``, one page at a time, and select the first.
 
@@ -266,11 +267,15 @@ class SearchController:
         page current without showing it, so the first Next passed it (TC-054 P1). Without
         ``keep_current``, the first hit is current and is brought into view.
 
+        ``keep_if_found`` is for a find option ticked or unticked (M206.1): the current hit stays
+        current if it is still found, and the view stays where it is. If it is not, the first hit is
+        current, as without it.
+
         ``from_view`` reads the pages outward from the top of the view, and the first hit is the
         one nearest the reader (M206, :meth:`_choose_first`). Without it, the pages are read from
         page 1, and the first hit is the first in the document.
         """
-        was = self._current_hit() if keep_current else None
+        was = self._current_hit() if keep_current or keep_if_found else None
         self._steps.stop()
         self._run = None
         self._query = query or ""
@@ -372,7 +377,18 @@ class SearchController:
         the page just read. When those pages are all read and have none, it is the closest hit
         before the top: the last of those found. A search from page 1 has every hit after its top,
         so its first hit is the first in the document.
+
+        With an old hit to keep if it is found again (M206.1), nothing is chosen until its page has
+        been read. If it is gone, the choice is made among all the hits found by then.
         """
+        if run.was is not None:
+            if run.was[0] in run.pages[run.read:]:
+                return
+            kept, run.was = self._find_again(run.was), None
+            if kept >= 0:
+                self._set_current(kept)
+                return
+            new = range(len(self._hits))
         first = next((i for i in new if self._is_after_top(run, i)), -1)
         if first < 0 and self._hits and len(run.pages) - 1 in run.pages[:run.read]:
             first = len(self._hits) - 1
@@ -974,13 +990,14 @@ class FindBar(QWidget):
         else:
             self._run_query()
 
-    def _run_query(self, keep_current: bool = False) -> None:
+    def _run_query(self, keep_current: bool = False, keep_if_found: bool = False) -> None:
         if self.results_panel is not None:
             self.results_panel.clear()   # the rows of the search before; this one's come as found
         search_of(self._view).search(
             self._edit.text(), case_sensitive=self._case_box.isChecked(),
             whole_word=self._word_box.isChecked(), include_hidden=self._hidden_box.isChecked(),
-            keep_current=keep_current, from_view=True, on_change=self._on_progress)
+            keep_current=keep_current, keep_if_found=keep_if_found, from_view=True,
+            on_change=self._on_progress)
         self._update_label()   # "Searching…" from the start, not the count of the search before
 
     def _on_progress(self) -> None:
@@ -1002,9 +1019,10 @@ class FindBar(QWidget):
         """A match option toggled → re-run the live query under the new filters (M75). The label,
         highlights and a visible results panel all refresh through the ordinary ``_run_query`` path;
         an empty field is a cheap no-op search. Not debounced: a deliberate click has no burst to
-        coalesce, so it answers at once."""
+        coalesce, so it answers at once. The match the reader is on stays current if it is still
+        found: the owner's choice (M206.1, 2026-12-19)."""
         self._pending.stop()
-        self._run_query()
+        self._run_query(keep_if_found=True)
 
     def _on_next(self) -> None:
         self.find_next()

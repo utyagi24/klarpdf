@@ -808,15 +808,6 @@ raising a question again.
   correcting the typo leaves it unticked: the hidden matches are left out again, and the reader may
   not notice. **Open question:** keep choice 6, or keep the tick while greyed out?
 
-- **Ticking a find option can leave the match you were on** (TC-054, note 3, 2026-12-09). Ticking
-  Match case, Whole words or Hidden text searches again, and the first match at or below the top of
-  the window becomes current, even when the match the reader was on is still found. Until M206 it
-  went to match 1 of the document. To see it: open the Cisco annual report at Fit Page, go to page
-  78, search for "Net income" and press Next twice, to the third match on the page (14 of 25). Tick
-  Match case. The first match on the page becomes current (6 of 12), and the third is now match 8.
-  **Open question:** should a change of option keep the match the
-  reader was on, as an edit does (M203)?
-
 - **Passwords and limits: five things for later** (the owner, 2026-12-06, while deciding M202).
   M202 keeps room for the first two. **Open question:** whether and when to do each.
   - A box to type an owner password, apart from the opening password: "We should design/implement

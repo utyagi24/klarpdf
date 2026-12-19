@@ -6,6 +6,9 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **Ticking a find option goes back to match 1** (TC-054, note 3, 2026-12-09) — built as M206.1
+  (owner, 2026-12-19: fix it "only if its not a big change"). The match the reader is on stays
+  current when it is still found. `docs/milestones/M206.md`.
 - **Whole words, with a space at the end of the query, misses some matches** — left as it is (owner,
   2026-12-19). With Whole words on, "fast car " does not find "fast car,", because the space has to
   match too. With Whole words off, the spaces are dropped. `docs/milestones/M211.md` §Left as it is.
