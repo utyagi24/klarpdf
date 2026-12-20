@@ -97,6 +97,17 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-19 · M212 · Functional tests: the app and the bridge tested as a user uses them · Not started
+
+Test cases in plain language, in 18 feature groups such as Find, Redaction and Forms, for the app and
+the bridge. Code then runs them: it works the app's real window, and calls the bridge as an agent
+does. They use PDFs we make ourselves, and run on demand. What should happen to each kind of content
+comes from [`docs/redaction-scope.md`](docs/redaction-scope.md). *Tests only: neither the app nor the
+bridge changes.*
+
+The owner reviews the groups first, then each group's cases before its tests are written, starting
+with Find (M212.1). Design: [`docs/milestones/M212.md`](docs/milestones/M212.md).
+
 ### 2026-12-18 · M211 · A search for several words finds the phrase · Done
 
 Done: [M211](docs/milestones/M211.md).
