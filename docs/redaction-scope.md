@@ -98,6 +98,7 @@ the last row, or the index does not list every row in order.
 1. **Checks.** Checks about the words happen in the marking step. A second PDF reader reads the same pages for the same words, and a place it finds that the search did not mark becomes a report. A match inside a longer word is flagged on its mark. A mark that also covers visible text outside its match is flagged, and the flag names that text: for example, a mark that reaches into the next table cell (row 6). The apply step runs one check, with no words: no text is left under any mark, and the text outside the marks is unchanged. To verify, the agent runs mark_text again on the finished file. It should find no marks, except the matches the agent rejected, and the same reports as before. When mark_text finds nothing, it writes no file: it says so, and still lists the reports.
 1. **Partly cut-off text.** If any letter of a match shows, even a sliver, the match counts as shown, labelled "Partly cut off". Find highlights the whole match, and Find and Redact marks the whole match, cut-off letters included. If no letter shows, Find does not match it, and Find and Redact reports it (row 6). This needs no threshold. Each letter is measured by the rectangle around its shape, so a letter can count as shown when only its empty middle crosses the edge. That mistake only ever turns a report into a mark.
 1. **Text attached to a tag goes whole.** When a mark touches any of a tag's content, even in part, the tag's ActualText and the spelled-out form of an abbreviation (such as "Doctor" for "Dr.") are removed. Copy and screen readers then read the letters left on the page. The tag's Alt text is replaced with "Picture, partly redacted" (row 15). This text says what a whole stretch of content reads, and its letters have no place of their own, so the apply step cannot tell which words belong to the part removed. Text with its own place on the page, such as OCR text and content in any layer, needs no such rule: the mark removes whatever lies under it (row 14; the owner, 2026-12-20).
+1. **A tag that points at nothing on the page.** An editor can delete content and leave its tag behind, with ActualText or Alt text that still holds words. A match there has no place for a mark, and nothing to show. So Find does not match it, Find and Redact reports it and advises Sanitize, and Sanitize removes every tag that points at nothing, because such a tag helps no screen reader (row 16; the owner, 2026-12-20).
 1. **The bridge's search follows Find.** It no longer returns text outside the visible page, or text with no letter showing. mark_text reports those (rows 6 and 7). A partly cut-off match is a match labelled "Partly cut off", not an invisible one.
 1. **Hidden layers are out of scope for text redaction.** Content in a layer that is off, including comments and form fields there, is reported, and the user is advised to run Sanitize. A region the user draws still removes whatever lies under it, in every layer (row 13).
 1. **Manual selection.** The user drags across the page to choose text for redaction. It reaches only the page text in the rows marked Yes in the Selection column. It does not reach comments, form fields or screen-reader text. For those, the user uses Find and Redact.
@@ -117,7 +118,6 @@ the last row, or the index does not list every row in order.
 
 ### Still open
 
-1. **A match in a tag that points at nothing on the page (rows 14 and 16).** A tag can outlive what it pointed at, when an editor deletes content without updating the tags. Example: a signature drawn on page 3 has a tag with the ActualText "Signed: John Smith". Someone deletes the drawing in such an editor. The page shows no signature, but the tag still holds the name, and tools that read tags still find it. The search finds it, but there is no place for a mark. A suggestion: Find does not match it, because there is nothing to show; Find and Redact reports it and advises Sanitize; and Sanitize removes tags that point at nothing, because they help no screen reader. Today Sanitize removes only the tags of what it removed itself (row 16), and keeps ActualText (row 14), so nothing would remove this name.
 1. **A match in the text of a comment, or in the note of a highlight (rows 17 and 19).** The note's text does not show on the page, so the only place for a mark is the comment's icon. Applying that mark flattens the comment, which removes it, and then also blacks out the page content under the icon. Two ways out: the mark removes only the comment, or such a match becomes a report with the advice to delete the comment.
 
 ## The table
@@ -282,7 +282,7 @@ the last row, or the index does not list every row in order.
 
   1. The drawn letters say the same thing, as with a ligature. The page match's mark covers it.
   1. The drawing says it differently, such as a signature drawn as shapes. A mark covers the drawing's whole area, labelled "Screen-reader text". The user can remove the mark. A large drawing, such as a whole chart, is blacked out in full, so the mark shows its whole area before the marks are applied.
-  1. The tag points at nothing on the page, so there is no place for a mark. Still open (see Decisions).
+  1. The tag points at nothing on the page, so there is no place for a mark. Find does not match it, and Find and Redact reports it (row 16).
 
 #### 15. Alt text on figures
 
@@ -297,12 +297,12 @@ the last row, or the index does not list every row in order.
 #### 16. Tags that point at removed content
 
 - **Selection:** No
-- **Find:** —
-- **Find and Redact:** —
+- **Find:** No match. A match in such a tag's ActualText or Alt text has no place to show.
+- **Find and Redact:** Report. The message advises Sanitize.
 - **Redact (in the area):** Remove
 - **Flatten:** Point the tags of each comment or form field at the page content Flatten draws for it. Remove the tags of anything it removes without drawing.
-- **Sanitize:** Remove the tags of everything it removed
-- **Notes:** Any operation that removes content must also remove the tags that point at it. Otherwise the screen-reader layer points at nothing, and its ActualText and Alt text can still hold the removed words.
+- **Sanitize:** Remove the tags of everything it removed, and every tag that points at nothing on the page. Such a tag helps no screen reader.
+- **Notes:** Any operation that removes content must also remove the tags that point at it. Otherwise the screen-reader layer points at nothing, and its ActualText and Alt text can still hold the removed words. Some editors delete content and leave its tags behind. Example: a signature drawn on page 3 has a tag with the ActualText "Signed: John Smith". Someone deletes the drawing in such an editor. The page shows no signature, but the tag still holds the name, and tools that read tags still find it.
 
 ### Annotations
 

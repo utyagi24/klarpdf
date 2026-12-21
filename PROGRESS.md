@@ -802,7 +802,7 @@ raising a question again.
   marks each match, and a separate step applies the marks. The bridge gets three tools in place of
   `redact_text` and `redact_regions` (the table's §Decisions). The owner also decided to discard
   the open search and redaction PRs, #570 (M207) and #581 (M209.1), instead of fitting them to the
-  table. **Open questions:** the two under the table's §Still open, which milestones build the new
+  table. **Open questions:** the one under the table's §Still open, which milestones build the new
   way of working, and what becomes of the issues those PRs were for and of M209's roadmap.
 
 - **A typo unticks Hidden text** (the owner's retest TC-054, note 2, 2026-12-09). With the find
