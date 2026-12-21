@@ -2,8 +2,9 @@
 
 This table says what KlarPDF's search and redaction features, Flatten and Sanitize should do with
 each part of a PDF file: what each one finds, removes, keeps or reports. It describes the intended
-behaviour, decided by the owner in a review that ended on 2026-12-17. It does not describe
-what KlarPDF does today, and some of it is not built yet. Use it as the reference when planning,
+behaviour, decided by the owner in a review that ended on 2026-12-17. On 2026-12-20 the owner
+changed how Find and Redact works: it puts a redaction mark on each match, and a separate step
+applies the marks. It does not describe what KlarPDF does today, and some of it is not built yet. Use it as the reference when planning,
 building and testing that work, and check a change in behaviour against it.
 
 **How to change it.** Edit this file. Keep its shape: the review page is built from it, and the
@@ -64,9 +65,9 @@ the last row, or the index does not list every row in order.
 ### Columns
 
 - **Selection:** Whether a mouse drag on the page selects the item's text, in most viewers.
-- **Find:** The search bar. It helps a reader move around the document.
-- **Find and Redact:** The match step of text redaction: what a search for the words to redact finds.
-- **Redact (in the area):** The removal step, shared by region redaction and text redaction. "The area" is the region the user drew, or the box of each line of matched text. Everything at that place is removed, whatever is on top of it.
+- **Find:** The search bar. It helps a reader move around the document. In the bridge, this is the search tool.
+- **Find and Redact:** The marking step of text redaction. It uses the same search as Find and puts a redaction mark on each match. It also looks for the words in places the search skips, and reports them. In the bridge, this is the mark_text tool.
+- **Redact (in the area):** The removal step, shared by region redaction and text redaction. It applies the redaction marks: in the app when the user saves, and in the bridge with the apply_redactions tool. "The area" is each mark: the region the user drew, or the box of each line of a match. Everything at that place is removed, whatever is on top of it.
 - **Flatten:** Draws annotations and form fields into the page content, then removes them as separate objects. What they showed becomes page text. What they did not show, such as the text inside a sticky note, is lost.
 - **Sanitize:** Works on the whole file, one category at a time. It removes what has no place on the visible page. It first looks through the file and lists only the categories it found, each with a tick box set to its default.
 - **Notes:** Why the row is handled this way, with examples.
@@ -74,12 +75,12 @@ the last row, or the index does not list every row in order.
 ### Values in the cells
 
 - **Yes, No:** In the Selection column: whether a mouse drag selects the item's text.
-- **Match:** The search finds the words here and shows them as a result.
-- **Match, labelled "…":** A result shown with a label for where it was found: "Hidden text" (row 3), "Covered text" (row 5), "Screen-reader text" (rows 14 and 15), "Comment", "Text box", "Stamp" or "Form field". Results on the page that can be seen have no label.
+- **Match:** The search finds the words here. Find shows them as a result. Find and Redact puts a mark on them.
+- **Match, labelled "…":** A match shown with a label for where it was found: "Hidden text" (row 3), "Covered text" (row 5), "Partly cut off" (row 6), "Screen-reader text" (row 14), "Comment", "Text box", "Stamp" or "Form field". Matches on the page that can be seen have no label.
 - **No match:** The search does not look here.
 - **Optional match:** The search looks here only if the user turns on a setting.
-- **Report:** Find and Redact does not match the item, but tells the user the words are there. In the app, the preview lists them apart from the matches and says they will not be redacted. Where an item has a place on the page, the preview outlines that place. The message after the redaction repeats the count and advises Sanitize, for example: "Redacted 12 matches. 3 more are still in the file, in places not shown on the page. Run Sanitize to remove them." In the bridge, redact_text's reply lists them apart from the matches, each with its page, its box where it has one, and the kind of place it was found. They are never counted as matches.
-- **Region only:** Text redaction cannot reach the item, because Find and Redact does not match it. Only a region the user draws removes it.
+- **Report:** Find and Redact does not mark the item, but tells the user the words are there. Find does not report. Each report gives the advice for its kind: "Flatten the field" for form data that does not show (row 22), "Draw a region over the picture" for Alt text (row 15), and "Run Sanitize" for everything else. In the app, a list apart from the marks says these will not be redacted. Where an item has a place on the page, the list outlines that place. The message after the redaction repeats the count and the advice, for example: "Redacted 12 matches. 3 more are still in the file, in places not shown on the page. Run Sanitize to remove them." In the bridge, mark_text's reply lists them apart from the marks, each with its page, its box where it has one, the kind of place it was found, and the advice. They are never counted as matches.
+- **Region only:** Text redaction cannot reach the item, because Find and Redact does not mark it. Only a region the user draws removes it.
 - **Remove:** The item is deleted from the file.
 - **As its kind in Page content:** The item follows the Page content row for its kind (row 12).
 - **—:** The operation does nothing to the item.
@@ -89,11 +90,18 @@ the last row, or the index does not list every row in order.
 ### Made
 
 1. **What Find searches.** What mouse selection reaches: page text inside the visible page area, in layers that are on. Also ActualText (row 14), and the text of comments, text boxes, stamps and filled form fields. Where the ActualText differs from the drawn letters, the user may see more than one result for the same place: one from the letters and one from the ActualText. For example, letters that say "Smith" with ActualText "John Smith" give two results for "Smith".
-1. **What Find and Redact searches.** The same as Find, plus Alt text (row 15), and what a form field holds but does not show: a stored value that differs, the choices that are not selected, and export values (row 22).
+1. **What Find and Redact searches.** The same as Find. One search serves both, so they find the same matches. Find shows them, and Find and Redact marks them. Find and Redact also looks for the same words, by the same rules, in the places the search skips, and reports them. Alt text (row 15) and form data that does not show (row 22) are among those places. Personal and confidential data rarely ends up there, and marking matches there would make redaction much more complex (the owner, 2026-12-20).
+1. **Find and Redact marks the matches, and a separate step applies the marks.** Each match gets a redaction mark, the standard kind of PDF mark that Acrobat also reads. A mark records the exact place, so applying the marks does not search again. Keeping the file unchanged between marking and applying is the user's responsibility. In the app, the marks wait on the page, the user removes any they do not want, and saving applies the rest. In the bridge, the agent checks the matches, and no person needs to (the owner, 2026-12-20).
+1. **The bridge has three tools for redaction.** mark_text takes words, and mark_regions takes areas. Each writes a marked copy, and never changes the file it was given. apply_redactions applies the marks in that marked copy, in place. It writes to a temporary file, checks it, and only then replaces the marked copy. If the check fails, the marked copy stays as it was. The three tools replace redact_text and redact_regions. The old names are retired: an agent that expects the text to be gone must never get a marked copy, with every secret still readable and a box drawn around each one. No tool marks and applies in one call, because the agent's chance to drop a wrong match is between the two calls.
+1. **The marking reply, and rejecting a mark.** mark_text's reply gives each mark a lasting ID, its page, its box and the text around it. The text around it shows whether a search for "Smith" also caught "Smithsonian". The reply also lists each form field and comment that applying the marks will flatten, the reports, and how many redaction marks the file held before. apply_redactions takes reject, a list of mark IDs. A rejected mark is deleted: it is neither applied nor left in the file. The reply names each mark it rejected.
+1. **Marks already in the file are applied too.** apply_redactions applies every redaction mark in the file, including marks that another tool made earlier (row 20).
+1. **Checks.** Checks about the words happen in the marking step. A second PDF reader reads the same pages for the same words, and a place it finds that the search did not mark becomes a report. A match inside a longer word is flagged on its mark. A mark that also covers visible text outside its match is flagged, and the flag names that text: for example, a mark that reaches into the next table cell (row 6). The apply step runs one check, with no words: no text is left under any mark, and the text outside the marks is unchanged. To verify, the agent runs mark_text again on the finished file. It should find no marks, except the matches the agent rejected, and the same reports as before. When mark_text finds nothing, it writes no file: it says so, and still lists the reports.
+1. **Partly cut-off text.** If any letter of a match shows, even a sliver, the match counts as shown, labelled "Partly cut off". Find highlights the whole match, and Find and Redact marks the whole match, cut-off letters included. If no letter shows, Find does not match it, and Find and Redact reports it (row 6). This needs no threshold. Each letter is measured by the rectangle around its shape, so a letter can count as shown when only its empty middle crosses the edge. That mistake only ever turns a report into a mark.
+1. **The bridge's search follows Find.** It no longer returns text outside the visible page, or text with no letter showing. mark_text reports those (rows 6 and 7). A partly cut-off match is a match labelled "Partly cut off", not an invisible one.
 1. **Hidden layers are out of scope for text redaction.** Content in a layer that is off, including comments and form fields there, is reported, and the user is advised to run Sanitize. A region the user draws still removes whatever lies under it, in every layer (row 13).
 1. **Manual selection.** The user drags across the page to choose text for redaction. It reaches only the page text in the rows marked Yes in the Selection column. It does not reach comments, form fields or screen-reader text. For those, the user uses Find and Redact.
-1. **Reported matches.** Find and Redact only reports them and advises Sanitize. It does not run Sanitize itself.
-1. **Comments, text boxes and form fields are flattened before redaction.** Redaction never edits them in place, for two reasons. First, the user can already change or delete them by hand, so they do not need Redact for that. Second, a user who chooses Redact anyway wants the result fixed: flattening freezes it, so nobody can change it afterwards. Any one a redaction touches, by area or by a match in its text, is flattened first. The user always confirms first: a warning names each one that would be flattened. Then the redaction runs on page content. The rest of the document is not flattened. One in a layer that is off is never flattened: it is reported, and only Sanitize deals with it (row 13). In the bridge, redact_text refuses until the caller agrees, and its reply lists what would be flattened.
+1. **Reported matches.** Find and Redact only reports them, with the advice for their kind (see Report). It does not run Flatten or Sanitize itself.
+1. **Comments, text boxes and form fields are flattened before redaction.** Redaction never edits them in place, for two reasons. First, the user can already change or delete them by hand, so they do not need Redact for that. Second, a user who chooses Redact anyway wants the result fixed: flattening freezes it, so nobody can change it afterwards. Any one a redaction touches, by area or by a match in its text, is flattened first. The user always confirms first: a warning names each one that would be flattened. Then the redaction runs on page content. The rest of the document is not flattened. One in a layer that is off is never flattened: it is reported, and only Sanitize deals with it (row 13). In the bridge, mark_text's reply lists each one that applying the marks will flatten, and calling apply_redactions counts as agreeing.
 1. **Flatten applies redaction marks that were never applied.** It warns first that it will apply them, and goes ahead only after the user confirms. It never draws one in as a plain box, which would leave the text under it in the file (row 20).
 1. **Flatten does not touch layers.** Content in a layer that is off is left to Sanitize.
 1. **Sanitize works by category, not by search term.** It removes everything in each category the user ticks, whatever the words are. Removing a chosen term is the job of Redact.
@@ -108,7 +116,8 @@ the last row, or the index does not list every row in order.
 
 ### Still open
 
-None.
+1. **ActualText under a mark (row 14).** Applying a mark removes the content under it, and the ActualText of the tags whose content was removed. Two cases need the matched words, which the apply step does not have. First, a mark can remove only part of what a tag covers, such as "Smith" out of "John Smith", and row 14's Redact column then says to replace the matched words in the ActualText. Second, a tag that points at nothing on the page has no place for a mark. A suggestion: remove the ActualText of any tag whose content a mark touches, so copy and screen readers read the letters that are left; and report a match in a tag that points at nothing.
+1. **A match in the text of a comment, or in the note of a highlight (rows 17 and 19).** The note's text does not show on the page, so the only place for a mark is the comment's icon. Applying that mark flattens the comment, which removes it, and then also blacks out the page content under the icon. Two ways out: the mark removes only the comment, or such a match becomes a report with the advice to delete the comment.
 
 ## The table
 
@@ -127,7 +136,7 @@ None.
 
 - **Selection:** Yes
 - **Find:** Match
-- **Find and Redact:** Match. Without it, a scan cannot be redacted by search. The preview marks it like any other match, with no label, because the user sees the same words in the scan.
+- **Find and Redact:** Match. Without it, a scan cannot be redacted by search. It is marked like any other match, with no label, because the user sees the same words in the scan.
 - **Redact (in the area):** Remove the text and blank the scan's pixels
 - **Flatten:** —
 - **Sanitize:** Keep by default. It is the searchable copy of the scan. Removal is an option.
@@ -165,12 +174,18 @@ None.
 #### 6. Text cut off by a clipping path. Examples: a long entry cut off at the edge of a table cell; overflow text in a text box from a design program; text cut away by a tool that "hides" words this way.
 
 - **Selection:** No. Viewers differ for a word that is only partly cut off.
-- **Find:** No match
-- **Find and Redact:** Report. The message advises Sanitize.
-- **Redact (in the area):** Region only. Remove
+- **Find:** No match where no letter of the match shows. If any letter shows, even a sliver: Match, labelled "Partly cut off". The highlight covers the whole match.
+- **Find and Redact:** Report where no letter of the match shows. The message advises Sanitize. If any letter shows: Match, labelled "Partly cut off". The mark covers the whole match, cut-off letters included.
+- **Redact (in the area):** Remove. Text with no letter showing: region only.
 - **Flatten:** —
 - **Sanitize:** Remove
-- **Notes:** A clipping path works like a stencil: only what is inside it is painted. Clipped text is never painted. Covered text (row 5) is painted, then hidden by something on top. To redact clipped text, draw a region over the outline the preview shows where it would appear. The region also removes anything else there, such as the next table cell. Clipped text outside the visible page area cannot be reached this way (row 7).
+- **Notes:** A clipping path works like a stencil: only what is inside it is painted. The file still holds every letter, each with its own place, so the search reads the cut-off letters as surely as any others. Covered text (row 5) is painted, then hidden by something on top. Example: a table cell shows "natural", and the file holds "supernatural".
+
+  1. A search for "supernatural" marks the whole word. The part that shows and the part cut off both go.
+  1. A search for "natural" marks "natural", flagged as part of a longer word. "super" stays in the file.
+  1. A search for "super" is a report, because no letter of it shows.
+
+  Cut-off text often lies under other text, such as the next table cell. A mark or a region over it removes that text too, so the marking step flags such a mark and names the text. To redact text with no letter showing, draw a region over the outline shown for its report. Clipped text outside the visible page area cannot be reached this way (row 7).
 
 #### 7. Content outside the visible page area (CropBox): text, images and drawings
 
@@ -250,7 +265,7 @@ None.
 - **Redact (in the area):** Region only. Remove
 - **Flatten:** —
 - **Sanitize:** Remove
-- **Notes:** A comment or form field in a layer that is off is hidden like any other content in that layer. How region only works here: a region removes everything under it, in every layer, so content in a layer that is off goes too, even if the user never knew it was there. To aim at it, the user draws over the outline that the Find and Redact preview shows for a reported match.
+- **Notes:** A comment or form field in a layer that is off is hidden like any other content in that layer. How region only works here: a region removes everything under it, in every layer, so content in a layer that is off goes too, even if the user never knew it was there. To aim at it, the user draws over the outline Find and Redact shows for its report.
 
 ### Screen-reader layer
 
@@ -258,25 +273,25 @@ None.
 
 - **Selection:** No. But copy uses it in place of the drawn letters you selected.
 - **Find:** Match, both the drawn letters and the ActualText, one result per place. A match found only in the ActualText is labelled "Screen-reader text".
-- **Find and Redact:** Match. The preview lists these apart, under "Screen-reader text".
-- **Redact (in the area):** Remove it from tags whose content was removed. Where it holds a match, replace the matched words with "redacted".
+- **Find and Redact:** As Find. How each match is marked: see Notes.
+- **Redact (in the area):** Remove it from tags whose content was removed. Where it holds a match, replace the matched words with "redacted". Still open: the apply step does not know the words (see Decisions).
 - **Flatten:** —
 - **Sanitize:** Keep. Removing it breaks accessibility.
-- **Notes:** Sanitize keeps this text, so Find and Redact must remove matches from it. Example: a signature drawn as shapes, with ActualText "Signed: John Smith", keeps its ActualText as "Signed: redacted". The check after the redaction searches it again. How the preview marks a match:
+- **Notes:** Sanitize keeps this text, so Find and Redact must reach matches in it. Example: a signature drawn as shapes, with ActualText "Signed: John Smith". A search for "Smith" marks the whole drawing, and applying the mark removes the drawing and its ActualText. Running Find and Redact again on the finished file searches the ActualText again. How a match is marked:
 
   1. The drawn letters say the same thing, as with a ligature. The page match's mark covers it.
-  1. The drawing says it differently, such as a signature drawn as shapes. The preview outlines the drawing as a match, labelled "Screen-reader text", ticked like any other match. The redaction blacks out the drawing's whole area. The user can untick it. A large drawing, such as a whole chart, is blacked out in full, so the preview shows its area before the user confirms.
-  1. The tag points at nothing on the page. The match is listed without a mark.
+  1. The drawing says it differently, such as a signature drawn as shapes. A mark covers the drawing's whole area, labelled "Screen-reader text". The user can remove the mark. A large drawing, such as a whole chart, is blacked out in full, so the mark shows its whole area before the marks are applied.
+  1. The tag points at nothing on the page, so there is no place for a mark. Still open (see Decisions).
 
 #### 15. Alt text on figures
 
 - **Selection:** No
 - **Find:** No match
-- **Find and Redact:** Match. The preview lists these apart, under "Screen-reader text".
-- **Redact (in the area):** Any redaction that touches the picture replaces its Alt text with "Picture, partly redacted". Where the Alt text holds a match, replace the matched words with "redacted".
+- **Find and Redact:** Report. The advice is to draw a region over the picture.
+- **Redact (in the area):** Any redaction that touches the picture replaces its Alt text with "Picture, partly redacted".
 - **Flatten:** —
 - **Sanitize:** Keep
-- **Notes:** The program cannot tell which part of a picture the Alt text describes, so it decides by position: any overlap replaces it. The preview shows the old Alt text first. Sanitize keeps Alt text, so Find and Redact must remove matches from it. Example: "Photo of John Smith signing" becomes "Photo of redacted signing". The preview marks a match by outlining the picture as "Screen-reader text".
+- **Notes:** The program cannot tell which part of a picture the Alt text describes, so it decides by position: any overlap replaces it. The marking step lists each Alt text that applying the marks will replace, with its text. A match in the Alt text itself is only reported, because personal and confidential data rarely ends up there. Sanitize keeps Alt text, so a region over the picture is the way to remove it. Example: the Alt text "Photo of John Smith signing" is reported, and the outline of the photo is shown. A region over the photo replaces the Alt text with "Picture, partly redacted".
 
 #### 16. Tags that point at removed content
 
@@ -315,17 +330,17 @@ None.
 - **Selection:** The mark itself has no text to select. The marked words under it are page content, so they can be selected, as in row 1.
 - **Find:** Note text: as row 17
 - **Find and Redact:** Note text: as row 17
-- **Redact (in the area):** If the redaction touches any of the marked words, remove the mark and its note. If it does not touch them, keep both. The preview lists each note that will be removed, with its text.
+- **Redact (in the area):** If the redaction touches any of the marked words, remove the mark and its note. If it does not touch them, keep both. The marking step lists each note that will be removed, with its text.
 - **Flatten:** Draw the mark into the page. Note text: as row 17, so it is lost.
 - **Sanitize:** Keep the marks. Remove their notes, author names and dates.
 - **Notes:** The note text attached to a mark behaves exactly like a comment (row 17). This row covers what differs: the coloured mark itself, which lies over page text. Many programs copy the marked words into the note, so a match there often repeats a match on the page.
 
 #### 20. Redaction marks from another tool that were never applied
 
-- **Selection:** The mark itself has no text to select. The text under it is page content, so it can be selected, and Find matches it. Most viewers draw an unapplied mark as an outline, so the text still shows, as in row 1. Where the mark is drawn filled, the text is covered, as in row 5, and the preview says so.
+- **Selection:** The mark itself has no text to select. The text under it is page content, so it can be selected, and Find matches it. Most viewers draw an unapplied mark as an outline, so the text still shows, as in row 1. Where the mark is drawn filled, the text is covered, as in row 5, and a match there is labelled "Covered text".
 - **Find:** —
 - **Find and Redact:** —
-- **Redact (in the area):** Apply them, or warn
+- **Redact (in the area):** Apply them, with the marks Find and Redact made. The marking step says how many the file held before.
 - **Flatten:** Warn first that Flatten will apply the redaction marks, and run it only after the user confirms. Then apply them: remove everything under each mark and draw its fill. A mark is never drawn into the page as a plain box.
 - **Sanitize:** Warn. The text under them is still in the file.
 - **Notes:** Flattening one as a plain drawing would draw its black box but leave the text under it in the file. It would look redacted and not be. So Flatten applies it instead.
@@ -346,20 +361,14 @@ None.
 
 - **Selection:** No
 - **Find:** Match, labelled "Form field". It matches what the field shows, not a stored value that differs.
-- **Find and Redact:** Match, labelled "Form field".
+- **Find and Redact:** Match, labelled "Form field", on what the field shows. The mark covers the matched words in the field, and applying the marks flattens the field first.
 
-  It also matches what the field holds but does not show:
+  What the field holds but does not show is reported, with the advice to flatten the field:
 
   1. a stored value that differs from what shows;
   1. a choice that is not selected;
   1. an export value.
-
-  For a match there:
-
-  1. a warning says the match does not show on the page;
-  1. once the user confirms, the field is flattened;
-  1. only what the field showed stays, as page text.
-- **Redact (in the area):** If the area overlaps it or its value holds a match: flatten every copy of the field first, on every page, after a warning the user confirms. Its value becomes page text. Then redact the area as page content. Any part of the value that does not show in the field is not drawn, so it goes.
+- **Redact (in the area):** If a mark overlaps it: flatten every copy of the field first, on every page, after a warning the user confirms. Its value becomes page text. Then redact the area as page content. Any part of the value that does not show in the field is not drawn, so it goes.
 - **Flatten:** Draw what the field shows into the page, then remove the field. It becomes page text. Everything stored in the field goes with it:
 
   1. the stored value and any formatted copy of it;
@@ -391,7 +400,7 @@ None.
 
 - **Selection:** No
 - **Find:** —
-- **Find and Redact:** If a choice or an export value holds a match: as row 22. A blank dropdown still holds its whole choice list.
+- **Find and Redact:** If a choice or an export value holds a match: a report, as row 22. A blank dropdown still holds its whole choice list.
 - **Redact (in the area):** If the area overlaps it: flatten it first, after a warning the user confirms. Then redact the area as page content.
 - **Flatten:** Draw the empty box into the page, then remove the field
 - **Sanitize:** As row 22.
