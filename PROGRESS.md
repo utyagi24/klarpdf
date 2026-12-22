@@ -104,15 +104,15 @@ Builds [`docs/redaction-scope.md`](docs/redaction-scope.md), which the owner dec
 to 2026-12-22. Build in number order. M216 and M217 both need M215, and can go in either order. The
 code is written fresh: nothing is reused from the archived PRs #570 and #581. **Each milestone
 starts with its functional tests**: its test cases, which the owner reviews, then where possible the
-code that runs them and the test PDFs, before the milestone itself (the owner, 2026-12-22). M181
-comes after M217. M181, M187 and M180 name the old redaction tools, and each is updated when it is
-built. Design: [`docs/milestones/M213-M219.md`](docs/milestones/M213-M219.md).
+code that runs them and the test PDFs, before the milestone itself (the owner, 2026-12-22). M212
+comes first: it sets up functional tests for every milestone. M181 comes after M217. M181, M187 and
+M180 name the old redaction tools, and each is updated when it is built. Design:
+[`docs/milestones/M213-M219.md`](docs/milestones/M213-M219.md).
 
 - **M213** · Not started · **One search for Find and Find and Redact** — hidden and covered text
   always searched and labelled, with no Hidden text tick box; screen-reader text found with the
   drawn letters, one result per place; partly cut-off words found whole; the bridge's `search` the
-  same. M213.1 builds what runs the functional tests. For #579, #576 and #571. *Core, app and
-  bridge.*
+  same. For #579, #576 and #571. *Core, app and bridge.*
 - **M214** · Not started · **Reports: the extra look** — the places that hold the words but get no
   mark, each with its kind and advice. For #564. *Core.*
 - **M215** · Not started · **Marks in the core: what each mark covers, and applying them safely** —
@@ -126,6 +126,21 @@ built. Design: [`docs/milestones/M213-M219.md`](docs/milestones/M213-M219.md).
 - **M218** · Not started · **Flatten, as the table says**. *Core, app and bridge.*
 - **M219** · Not started · **Sanitize** — a new command that looks first, then removes the kinds of
   hidden data the reader leaves ticked, with a bridge tool too. *Core, app and bridge.*
+
+### 2026-12-19 · M212 · Functional tests in the development process · Not started
+
+Functional tests check the app and the bridge as a person or an agent uses them. Their cases are
+written in plain language in 18 feature groups, such as Find, Redaction and Forms, and code runs
+them: it works the app's real window, and calls the bridge as an agent does. Two parts, one PR each.
+M212.1: the rules in `CLAUDE.md`, a line in the pull request template, the `functional_tests/`
+folder, and the code and command that run the cases. M212.2: the test PDFs we make ourselves, one
+for each section of the scope table and a long report. *Tests only: neither the app nor the bridge
+changes.*
+
+From the owner's request of 2026-12-19. Planned in PR #593, archived on 2026-12-22, and brought back
+the same day: "I want functional tests to be integrated into our development process." Built before
+M213. From then on, each milestone starts with the cases of the groups it changes. Design:
+[`docs/milestones/M212.md`](docs/milestones/M212.md).
 
 ### 2026-12-18 · M211 · A search for several words finds the phrase · Done
 
