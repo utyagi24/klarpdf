@@ -17,48 +17,54 @@ a single HTML file with headings that stay in view while you scroll:
 python tools/redaction_scope_page.py build/redaction-scope.html
 ```
 
-The build fails if a row's number is out of order, a column is missing, a "row N" points past
-the last row, or the index does not list every row in order.
+**Each row has a lasting name**, such as `clipped-text`, on its Name line. A test case points at a row
+by its name, never by its number, because numbers change when a row is added or removed. Never
+change a name, and never give a removed row's name to another row. A new row gets a new name, in
+lower case, with words joined by hyphens (the owner, 2026-12-22).
+
+The build fails if a row's number is out of order, a name is missing, malformed or used twice, a
+column is missing, a "row N" points past the last row, or the index does not list every row in
+order.
 
 ## Rows
 
-| Row | Item | Group |
-| ---: | --- | --- |
-| 1 | [Visible text](#1-visible-text) | Page content |
-| 2 | [Invisible OCR text over a scan (render mode 3)](#2-invisible-ocr-text-over-a-scan-render-mode-3) | Page content |
-| 3 | [Text that cannot be seen because of how it is drawn](#3-text-that-cannot-be-seen-because-of-how-it-is-drawn-examples-white-text-on-a-white-page-text-in-a-01-pt-font-text-at-font-size-0-or-squeezed-to-zero-width-text-drawn-fully-transparent-opacity-0) | Page content |
-| 4 | [Invisible characters inside text, such as the zero-width space](#4-invisible-characters-inside-text-such-as-the-zero-width-space-example-a-zero-width-space-between-sm-and-ith-in-smith) | Page content |
-| 5 | [Anything covered by another object drawn on top of it](#5-anything-covered-by-another-object-drawn-on-top-of-it-examples-text-under-a-black-box-drawn-as-a-fake-redaction-a-signature-image-under-a-white-rectangle-an-old-chart-under-a-newer-picture-pasted-over-it) | Page content |
-| 6 | [Text cut off by a clipping path](#6-text-cut-off-by-a-clipping-path-examples-a-long-entry-cut-off-at-the-edge-of-a-table-cell-overflow-text-in-a-text-box-from-a-design-program-text-cut-away-by-a-tool-that-hides-words-this-way) | Page content |
-| 7 | [Content outside the visible page area (CropBox): text, images and drawings](#7-content-outside-the-visible-page-area-cropbox-text-images-and-drawings) | Page content |
-| 8 | [Text inside a shared drawing (Form XObject), such as a header on every page](#8-text-inside-a-shared-drawing-form-xobject-such-as-a-header-on-every-page) | Page content |
-| 9 | [Images](#9-images) | Page content |
-| 10 | [Vector graphics](#10-vector-graphics) | Page content |
-| 11 | [Page thumbnail stored in the file (/Thumb)](#11-page-thumbnail-stored-in-the-file-thumb) | Page content |
-| 12 | [Content in a layer that is on](#12-content-in-a-layer-that-is-on-example-a-map-with-a-street-names-layer-turned-on) | Layers (OCG) |
-| 13 | [Content in a layer that is off](#13-content-in-a-layer-that-is-off) | Layers (OCG) |
-| 14 | [ActualText](#14-actualtext) | Screen-reader layer |
-| 15 | [Alt text on figures](#15-alt-text-on-figures) | Screen-reader layer |
-| 16 | [Tags that point at removed content](#16-tags-that-point-at-removed-content) | Screen-reader layer |
-| 17 | [Comments and sticky notes, with their pop-ups](#17-comments-and-sticky-notes-with-their-pop-ups) | Annotations |
-| 18 | [Text boxes (FreeText) and stamps](#18-text-boxes-freetext-and-stamps) | Annotations |
-| 19 | [Highlight, underline and strike-out marks](#19-highlight-underline-and-strike-out-marks) | Annotations |
-| 20 | [Redaction marks from another tool that were never applied](#20-redaction-marks-from-another-tool-that-were-never-applied) | Annotations |
-| 21 | [Embedded media: video, sound and 3D models](#21-embedded-media-video-sound-and-3d-models) | Annotations |
-| 22 | [Visible field, filled](#22-visible-field-filled) | Form fields |
-| 23 | [Visible field, blank](#23-visible-field-blank) | Form fields |
-| 24 | [Hidden field: hidden flag, zero size, or off the page](#24-hidden-field-hidden-flag-zero-size-or-off-the-page) | Form fields |
-| 25 | [XFA form data, an older form format stored apart from the page](#25-xfa-form-data-an-older-form-format-stored-apart-from-the-page) | Form fields |
-| 26 | [Digital signatures and Reader extensions](#26-digital-signatures-and-reader-extensions) | Form fields |
-| 27 | [Bookmarks](#27-bookmarks) | Navigation |
-| 28 | [Links, and references to other files](#28-links-and-references-to-other-files) | Navigation |
-| 29 | [JavaScript and actions, such as an action when the file opens](#29-javascript-and-actions-such-as-an-action-when-the-file-opens) | Navigation |
-| 30 | [Embedded files and attachments, including attachment annotations](#30-embedded-files-and-attachments-including-attachment-annotations) | File level |
-| 31 | [Metadata: document info (title, author, subject), XMP, and metadata attached to pages, images and fonts](#31-metadata-document-info-title-author-subject-xmp-and-metadata-attached-to-pages-images-and-fonts) | File level |
-| 32 | [Embedded search index](#32-embedded-search-index) | File level |
-| 33 | [Private data other apps store (PieceInfo), and review and forms workflow data](#33-private-data-other-apps-store-pieceinfo-and-review-and-forms-workflow-data) | File level |
-| 34 | [Earlier versions kept by incremental saves, and data after the end of the file](#34-earlier-versions-kept-by-incremental-saves-and-data-after-the-end-of-the-file) | File level |
-| 35 | [Unused objects left in the file](#35-unused-objects-left-in-the-file) | File level |
+| Row | Name | Item | Group |
+| ---: | --- | --- | --- |
+| 1 | `visible-text` | [Visible text](#1-visible-text) | Page content |
+| 2 | `ocr-text` | [Invisible OCR text over a scan (render mode 3)](#2-invisible-ocr-text-over-a-scan-render-mode-3) | Page content |
+| 3 | `hidden-text` | [Text that cannot be seen because of how it is drawn](#3-text-that-cannot-be-seen-because-of-how-it-is-drawn-examples-white-text-on-a-white-page-text-in-a-01-pt-font-text-at-font-size-0-or-squeezed-to-zero-width-text-drawn-fully-transparent-opacity-0) | Page content |
+| 4 | `invisible-characters` | [Invisible characters inside text, such as the zero-width space](#4-invisible-characters-inside-text-such-as-the-zero-width-space-example-a-zero-width-space-between-sm-and-ith-in-smith) | Page content |
+| 5 | `covered-content` | [Anything covered by another object drawn on top of it](#5-anything-covered-by-another-object-drawn-on-top-of-it-examples-text-under-a-black-box-drawn-as-a-fake-redaction-a-signature-image-under-a-white-rectangle-an-old-chart-under-a-newer-picture-pasted-over-it) | Page content |
+| 6 | `clipped-text` | [Text cut off by a clipping path](#6-text-cut-off-by-a-clipping-path-examples-a-long-entry-cut-off-at-the-edge-of-a-table-cell-overflow-text-in-a-text-box-from-a-design-program-text-cut-away-by-a-tool-that-hides-words-this-way) | Page content |
+| 7 | `outside-visible-area` | [Content outside the visible page area (CropBox): text, images and drawings](#7-content-outside-the-visible-page-area-cropbox-text-images-and-drawings) | Page content |
+| 8 | `shared-drawing` | [Text inside a shared drawing (Form XObject), such as a header on every page](#8-text-inside-a-shared-drawing-form-xobject-such-as-a-header-on-every-page) | Page content |
+| 9 | `images` | [Images](#9-images) | Page content |
+| 10 | `vector-graphics` | [Vector graphics](#10-vector-graphics) | Page content |
+| 11 | `page-thumbnail` | [Page thumbnail stored in the file (/Thumb)](#11-page-thumbnail-stored-in-the-file-thumb) | Page content |
+| 12 | `layer-on` | [Content in a layer that is on](#12-content-in-a-layer-that-is-on-example-a-map-with-a-street-names-layer-turned-on) | Layers (OCG) |
+| 13 | `layer-off` | [Content in a layer that is off](#13-content-in-a-layer-that-is-off) | Layers (OCG) |
+| 14 | `actualtext` | [ActualText](#14-actualtext) | Screen-reader layer |
+| 15 | `alt-text` | [Alt text on figures](#15-alt-text-on-figures) | Screen-reader layer |
+| 16 | `tags-to-nothing` | [Tags that point at removed content](#16-tags-that-point-at-removed-content) | Screen-reader layer |
+| 17 | `comments` | [Comments and sticky notes, with their pop-ups](#17-comments-and-sticky-notes-with-their-pop-ups) | Annotations |
+| 18 | `text-boxes-and-stamps` | [Text boxes (FreeText) and stamps](#18-text-boxes-freetext-and-stamps) | Annotations |
+| 19 | `highlight-marks` | [Highlight, underline and strike-out marks](#19-highlight-underline-and-strike-out-marks) | Annotations |
+| 20 | `unapplied-redactions` | [Redaction marks from another tool that were never applied](#20-redaction-marks-from-another-tool-that-were-never-applied) | Annotations |
+| 21 | `media` | [Embedded media: video, sound and 3D models](#21-embedded-media-video-sound-and-3d-models) | Annotations |
+| 22 | `field-filled` | [Visible field, filled](#22-visible-field-filled) | Form fields |
+| 23 | `field-blank` | [Visible field, blank](#23-visible-field-blank) | Form fields |
+| 24 | `field-hidden` | [Hidden field: hidden flag, zero size, or off the page](#24-hidden-field-hidden-flag-zero-size-or-off-the-page) | Form fields |
+| 25 | `xfa-data` | [XFA form data, an older form format stored apart from the page](#25-xfa-form-data-an-older-form-format-stored-apart-from-the-page) | Form fields |
+| 26 | `signatures` | [Digital signatures and Reader extensions](#26-digital-signatures-and-reader-extensions) | Form fields |
+| 27 | `bookmarks` | [Bookmarks](#27-bookmarks) | Navigation |
+| 28 | `links` | [Links, and references to other files](#28-links-and-references-to-other-files) | Navigation |
+| 29 | `javascript` | [JavaScript and actions, such as an action when the file opens](#29-javascript-and-actions-such-as-an-action-when-the-file-opens) | Navigation |
+| 30 | `attachments` | [Embedded files and attachments, including attachment annotations](#30-embedded-files-and-attachments-including-attachment-annotations) | File level |
+| 31 | `metadata` | [Metadata: document info (title, author, subject), XMP, and metadata attached to pages, images and fonts](#31-metadata-document-info-title-author-subject-xmp-and-metadata-attached-to-pages-images-and-fonts) | File level |
+| 32 | `search-index` | [Embedded search index](#32-embedded-search-index) | File level |
+| 33 | `app-private-data` | [Private data other apps store (PieceInfo), and review and forms workflow data](#33-private-data-other-apps-store-pieceinfo-and-review-and-forms-workflow-data) | File level |
+| 34 | `earlier-versions` | [Earlier versions kept by incremental saves, and data after the end of the file](#34-earlier-versions-kept-by-incremental-saves-and-data-after-the-end-of-the-file) | File level |
+| 35 | `unused-objects` | [Unused objects left in the file](#35-unused-objects-left-in-the-file) | File level |
 
 ## How to read the table
 
@@ -129,6 +135,7 @@ None.
 
 #### 1. Visible text
 
+- **Name:** `visible-text`
 - **Selection:** Yes
 - **Find:** Match
 - **Find and Redact:** Match
@@ -138,6 +145,7 @@ None.
 
 #### 2. Invisible OCR text over a scan (render mode 3)
 
+- **Name:** `ocr-text`
 - **Selection:** Yes
 - **Find:** Match
 - **Find and Redact:** Match. Without it, a scan cannot be redacted by search. It is marked like any other match, with no label, because the user sees the same words in the scan.
@@ -148,6 +156,7 @@ None.
 
 #### 3. Text that cannot be seen because of how it is drawn. Examples: white text on a white page; text in a 0.1 pt font; text at font size 0, or squeezed to zero width; text drawn fully transparent (opacity 0).
 
+- **Name:** `hidden-text`
 - **Selection:** Yes
 - **Find:** Match, labelled "Hidden text"
 - **Find and Redact:** Match, labelled "Hidden text"
@@ -158,6 +167,7 @@ None.
 
 #### 4. Invisible characters inside text, such as the zero-width space. Example: a zero-width space between "Sm" and "ith" in "Smith".
 
+- **Name:** `invisible-characters`
 - **Selection:** Yes. They are selected and copied with the word around them.
 - **Find:** Ignored when matching, so a search for "Smith" matches the word with one inside it.
 - **Find and Redact:** Ignored when matching, as in Find.
@@ -168,6 +178,7 @@ None.
 
 #### 5. Anything covered by another object drawn on top of it. Examples: text under a black box drawn as a fake redaction; a signature image under a white rectangle; an old chart under a newer picture pasted over it.
 
+- **Name:** `covered-content`
 - **Selection:** Yes, if it is text
 - **Find:** Match if it is text, labelled "Covered text"
 - **Find and Redact:** Match if it is text, labelled "Covered text"
@@ -178,6 +189,7 @@ None.
 
 #### 6. Text cut off by a clipping path. Examples: a long entry cut off at the edge of a table cell; overflow text in a text box from a design program; text cut away by a tool that "hides" words this way.
 
+- **Name:** `clipped-text`
 - **Selection:** No. Viewers differ for a word that is only partly cut off.
 - **Find:** No match where no letter of the match lies in the visible area. If any letter does, even a sliver: Match, labelled "Partly cut off". The highlight covers the whole match.
 - **Find and Redact:** Report where no letter of the match lies in the visible area. The message advises Sanitize. If any letter does: Match, labelled "Partly cut off". The mark covers the whole match, cut-off letters included.
@@ -194,6 +206,7 @@ None.
 
 #### 7. Content outside the visible page area (CropBox): text, images and drawings
 
+- **Name:** `outside-visible-area`
 - **Selection:** No
 - **Find:** No match where no letter of the match lies in the visible area. If any letter does, even a sliver: Match, labelled "Partly cut off", as in row 6. The highlight covers the whole match.
 - **Find and Redact:** Report for text where no letter of the match lies in the visible area. The message advises Sanitize. If any letter does: Match, labelled "Partly cut off". The mark covers the whole match, the letters outside the visible area included.
@@ -204,6 +217,7 @@ None.
 
 #### 8. Text inside a shared drawing (Form XObject), such as a header on every page
 
+- **Name:** `shared-drawing`
 - **Selection:** Yes
 - **Find:** Match
 - **Find and Redact:** Match
@@ -213,6 +227,7 @@ None.
 
 #### 9. Images
 
+- **Name:** `images`
 - **Selection:** No. Some viewers, such as macOS Preview (Live Text), read text from an image as you look at it. That text is not stored in the file.
 - **Find:** —
 - **Find and Redact:** —
@@ -232,6 +247,7 @@ None.
 
 #### 10. Vector graphics
 
+- **Name:** `vector-graphics`
 - **Selection:** No
 - **Find:** —
 - **Find and Redact:** —
@@ -242,6 +258,7 @@ None.
 
 #### 11. Page thumbnail stored in the file (/Thumb)
 
+- **Name:** `page-thumbnail`
 - **Selection:** No
 - **Find:** —
 - **Find and Redact:** —
@@ -254,6 +271,7 @@ None.
 
 #### 12. Content in a layer that is on. Example: a map with a "Street names" layer turned on.
 
+- **Name:** `layer-on`
 - **Selection:** As its kind in Page content
 - **Find:** As its kind in Page content
 - **Find and Redact:** As its kind in Page content
@@ -264,6 +282,7 @@ None.
 
 #### 13. Content in a layer that is off
 
+- **Name:** `layer-off`
 - **Selection:** No
 - **Find:** No match
 - **Find and Redact:** Report. Out of scope for text redaction. The message advises Sanitize.
@@ -276,6 +295,7 @@ None.
 
 #### 14. ActualText
 
+- **Name:** `actualtext`
 - **Selection:** No. But copy uses it in place of the drawn letters you selected.
 - **Find:** Match, both the drawn letters and the ActualText. One result per place, with the drawn letters highlighted. A match found only in the ActualText is labelled "Screen-reader text".
 - **Find and Redact:** As Find. How each match is marked: see Notes.
@@ -290,6 +310,7 @@ None.
 
 #### 15. Alt text on figures
 
+- **Name:** `alt-text`
 - **Selection:** No
 - **Find:** No match
 - **Find and Redact:** Report. The advice is to draw a region over the picture.
@@ -300,6 +321,7 @@ None.
 
 #### 16. Tags that point at removed content
 
+- **Name:** `tags-to-nothing`
 - **Selection:** No
 - **Find:** No match. A match in such a tag's ActualText or Alt text has no place to show.
 - **Find and Redact:** Report. The message advises Sanitize.
@@ -312,6 +334,7 @@ None.
 
 #### 17. Comments and sticky notes, with their pop-ups
 
+- **Name:** `comments`
 - **Selection:** No
 - **Find:** Match, labelled "Comment"
 - **Find and Redact:** Report, labelled "Comment". The note's text does not show on the page, so there is no place for a mark. The advice is to edit or delete the comment.
@@ -322,6 +345,7 @@ None.
 
 #### 18. Text boxes (FreeText) and stamps
 
+- **Name:** `text-boxes-and-stamps`
 - **Selection:** No
 - **Find:** Match, labelled "Text box" or "Stamp"
 - **Find and Redact:** Match, labelled "Text box" or "Stamp"
@@ -332,6 +356,7 @@ None.
 
 #### 19. Highlight, underline and strike-out marks
 
+- **Name:** `highlight-marks`
 - **Selection:** The mark itself has no text to select. The marked words under it are page content, so they can be selected, as in row 1.
 - **Find:** Note text: as row 17
 - **Find and Redact:** Note text: as row 17
@@ -342,6 +367,7 @@ None.
 
 #### 20. Redaction marks from another tool that were never applied
 
+- **Name:** `unapplied-redactions`
 - **Selection:** The mark itself has no text to select. The text under it is page content, so it can be selected, and Find matches it. Most viewers draw an unapplied mark as an outline, so the text still shows, as in row 1. Where the mark is drawn filled, the text is covered, as in row 5, and a match there is labelled "Covered text".
 - **Find:** —
 - **Find and Redact:** —
@@ -352,6 +378,7 @@ None.
 
 #### 21. Embedded media: video, sound and 3D models
 
+- **Name:** `media`
 - **Selection:** No
 - **Find:** —
 - **Find and Redact:** —
@@ -364,6 +391,7 @@ None.
 
 #### 22. Visible field, filled
 
+- **Name:** `field-filled`
 - **Selection:** No
 - **Find:** Match, labelled "Form field". It matches what the field shows, not a stored value that differs.
 - **Find and Redact:** Match, labelled "Form field", on what the field shows. The mark covers the matched words in the field, and applying the marks flattens the field first.
@@ -404,6 +432,7 @@ None.
 
 #### 23. Visible field, blank
 
+- **Name:** `field-blank`
 - **Selection:** No
 - **Find:** —
 - **Find and Redact:** If a choice, an export value or a default value holds a match: a report, as row 22. A blank dropdown still holds its whole choice list.
@@ -413,6 +442,7 @@ None.
 
 #### 24. Hidden field: hidden flag, zero size, or off the page
 
+- **Name:** `field-hidden`
 - **Selection:** No
 - **Find:** No match
 - **Find and Redact:** Report. The message advises Sanitize.
@@ -422,6 +452,7 @@ None.
 
 #### 25. XFA form data, an older form format stored apart from the page
 
+- **Name:** `xfa-data`
 - **Selection:** No
 - **Find:** —
 - **Find and Redact:** Report. The message advises Sanitize.
@@ -432,6 +463,7 @@ None.
 
 #### 26. Digital signatures and Reader extensions
 
+- **Name:** `signatures`
 - **Selection:** No
 - **Find:** —
 - **Find and Redact:** —
@@ -444,6 +476,7 @@ None.
 
 #### 27. Bookmarks
 
+- **Name:** `bookmarks`
 - **Selection:** No
 - **Find:** Optional match. Choosing a result jumps to the bookmark. Acrobat has an "Include bookmarks" setting.
 - **Find and Redact:** Report. A bookmark has no area on the page, so Redact cannot remove it. The message names the bookmark and advises Sanitize, which removes all bookmarks.
@@ -454,6 +487,7 @@ None.
 
 #### 28. Links, and references to other files
 
+- **Name:** `links`
 - **Selection:** No. The link's words on the page can be selected, but not its web address.
 - **Find:** —
 - **Find and Redact:** —
@@ -468,6 +502,7 @@ None.
 
 #### 29. JavaScript and actions, such as an action when the file opens
 
+- **Name:** `javascript`
 - **Selection:** No
 - **Find:** —
 - **Find and Redact:** —
@@ -479,6 +514,7 @@ None.
 
 #### 30. Embedded files and attachments, including attachment annotations
 
+- **Name:** `attachments`
 - **Selection:** No
 - **Find:** —
 - **Find and Redact:** —
@@ -488,6 +524,7 @@ None.
 
 #### 31. Metadata: document info (title, author, subject), XMP, and metadata attached to pages, images and fonts
 
+- **Name:** `metadata`
 - **Selection:** No
 - **Find:** No match
 - **Find and Redact:** Report. The message advises Sanitize, which removes the metadata.
@@ -498,6 +535,7 @@ None.
 
 #### 32. Embedded search index
 
+- **Name:** `search-index`
 - **Selection:** No
 - **Find:** —
 - **Find and Redact:** —
@@ -507,6 +545,7 @@ None.
 
 #### 33. Private data other apps store (PieceInfo), and review and forms workflow data
 
+- **Name:** `app-private-data`
 - **Selection:** No
 - **Find:** —
 - **Find and Redact:** —
@@ -517,6 +556,7 @@ None.
 
 #### 34. Earlier versions kept by incremental saves, and data after the end of the file
 
+- **Name:** `earlier-versions`
 - **Selection:** No
 - **Find:** —
 - **Find and Redact:** —
@@ -527,6 +567,7 @@ None.
 
 #### 35. Unused objects left in the file
 
+- **Name:** `unused-objects`
 - **Selection:** No
 - **Find:** —
 - **Find and Redact:** —

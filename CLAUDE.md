@@ -74,6 +74,8 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
     down. It has two parts. `## Design` says why the milestone exists and how it is built.
     `## Progress` holds the PR details: what the PR did, and a link to it. A part such as M152.1
     goes in its parent's file. A group planned as one, such as M133–M136, has one file, `M133-M136.md`.
+    When each milestone of a group is large, each has a file of its own, and the first holds what
+    they share, as M213 does for M213–M219 (the owner, 2026-12-22).
   * **`docs/releases.md`**: the notes of every release before the current one.
   * **`CLAUDE.md`**: how we work: conventions, gotchas, environment.
   * **`docs/why-the-rules.md`**: the incidents and measurements behind the longer rules in

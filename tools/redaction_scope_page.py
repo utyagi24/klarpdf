@@ -5,9 +5,10 @@ Usage: python tools/redaction_scope_page.py OUT.html
 
 The Markdown file is the source. This script reads its shape, checks it, and writes the page from
 tools/redaction_scope_page.html. It fails, and writes nothing, if a row's number is out of order, a
-column other than Notes is missing or out of order, a "row N" in the text points past the last
-row, or the index at the top of the file does not list every row in order. --index prints the index
-as it should be, to paste over the old one after a row is added, removed or renamed.
+row's lasting name is missing, malformed or used twice, a column other than Notes is missing or out
+of order, a "row N" in the text points past the last row, or the index at the top of the file does
+not list every row in order. --index prints the index as it should be, to paste over the old one
+after a row is added, removed or renamed.
 
 The page has a filter box, a box per column to hide it, and the column headings and the first two
 columns stay in view while the table scrolls.
@@ -31,17 +32,22 @@ COLUMNS = ["Selection", "Find", "Find and Redact", "Redact (in the area)", "Flat
 BULLET = re.compile(r"^- \*\*(?P<key>.+?):\*\* (?P<text>.*)$")
 NUMBERED = re.compile(r"^1\. \*\*(?P<title>.+?)\*\* (?P<text>.*)$")
 ROW = re.compile(r"^#### (?P<n>\d+)\. (?P<item>.+)$")
+#: A row's lasting name: what a test case points at, because row numbers change.
+NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 ROW_REF = re.compile(r"\b[Rr]ows? (\d+(?:(?:, | and )\d+)*)")
-INDEX_ROW = re.compile(r"^\| (?P<n>\d+) \| \[(?P<name>.+)\]\(#(?P<slug>[^)]+)\) \| (?P<group>.+) \|$")
+INDEX_ROW = re.compile(
+    r"^\| (?P<n>\d+) \| `(?P<lasting>[^`]+)` \| \[(?P<name>.+)\]\(#(?P<slug>[^)]+)\) \| (?P<group>.+) \|$"
+)
 
 
 @dataclass
 class Row:
-    """One row of the table: its group, its item and its cells, keyed by column."""
+    """One row of the table: its group, its item, its lasting name and its cells, keyed by column."""
 
     group: str
     number: int
     item: str
+    name: str = ""
     cells: dict[str, str] = field(default_factory=dict)
 
 
@@ -54,7 +60,7 @@ class Scope:
     made: list[tuple[str, str]] = field(default_factory=list)
     still_open: list[tuple[str, str]] = field(default_factory=list)
     rows: list[Row] = field(default_factory=list)
-    index: list[tuple[int, str, str]] = field(default_factory=list)
+    index: list[tuple[int, str, str, str]] = field(default_factory=list)
 
 
 def parse(text: str) -> tuple[Scope, list[str]]:
@@ -77,7 +83,7 @@ def parse(text: str) -> tuple[Scope, list[str]]:
             continue
         if section == "Rows":
             if match := INDEX_ROW.match(line):
-                scope.index.append((int(match["n"]), match["slug"], match["group"]))
+                scope.index.append((int(match["n"]), match["lasting"], match["slug"], match["group"]))
         elif section == "How to read the table":
             if match := BULLET.match(line):
                 target = scope.columns_legend if subsection == "Columns" else scope.values_legend
@@ -92,6 +98,10 @@ def parse(text: str) -> tuple[Scope, list[str]]:
                 scope.rows.append(row)
                 if row.number != len(scope.rows):
                     errors.append(f"line {lineno}: row {row.number} should be row {len(scope.rows)}")
+            elif row is not None and (match := BULLET.match(line)) and match["key"] == "Name":
+                if row.cells or row.name:
+                    errors.append(f"line {lineno}: row {row.number}'s Name must come first, once")
+                row.name, cell_key = match["text"].strip("`"), ""
             elif row is not None and (match := BULLET.match(line)):
                 cell_key = match["key"]
                 if cell_key not in COLUMNS:
@@ -100,7 +110,13 @@ def parse(text: str) -> tuple[Scope, list[str]]:
             elif row is not None and line.startswith("  ") and cell_key in row.cells:
                 row.cells[cell_key] += "\n" + line[2:]
 
+    seen: dict[str, int] = {}
     for row in scope.rows:
+        if not NAME.fullmatch(row.name):
+            errors.append(f"row {row.number} needs a Name in lower case, words joined by hyphens: {row.name!r}")
+        elif row.name in seen:
+            errors.append(f"row {row.number} has the Name {row.name!r} of row {seen[row.name]}")
+        seen.setdefault(row.name, row.number)
         keys = list(row.cells)
         expected = [c for c in COLUMNS if c in row.cells]
         missing = [c for c in COLUMNS[:-1] if c not in row.cells]
@@ -117,7 +133,7 @@ def parse(text: str) -> tuple[Scope, list[str]]:
                     errors.append(f"{ref[0]!r} points past the last row, {len(scope.rows)}")
     if not scope.rows:
         errors.append("no rows found under '## The table'")
-    expected_index = [(r.number, slug(f"{r.number}. {r.item}"), r.group) for r in scope.rows]
+    expected_index = [(r.number, r.name, slug(f"{r.number}. {r.item}"), r.group) for r in scope.rows]
     if scope.index != expected_index:
         errors.append("the index under '## Rows' does not match the rows: run with --index and paste its output")
     return scope, errors
@@ -135,9 +151,10 @@ def short_name(item: str) -> str:
 
 def index_table(scope: Scope) -> str:
     """The index of rows, as the Markdown table that goes under '## Rows'."""
-    lines = ["| Row | Item | Group |", "| ---: | --- | --- |"]
+    lines = ["| Row | Name | Item | Group |", "| ---: | --- | --- | --- |"]
     lines += [
-        f"| {r.number} | [{short_name(r.item)}](#{slug(f'{r.number}. {r.item}')}) | {r.group} |" for r in scope.rows
+        f"| {r.number} | `{r.name}` | [{short_name(r.item)}](#{slug(f'{r.number}. {r.item}')}) | {r.group} |"
+        for r in scope.rows
     ]
     return "\n".join(lines)
 
@@ -188,7 +205,7 @@ def body_rows(rows: list[Row]) -> str:
         cells = "".join(cell(row.cells.get(c, "")) for c in COLUMNS)
         out.append(
             f'<tr data-g="{esc(row.group)}"><td class="n">{row.number}</td>'
-            f'<td class="it">{esc(row.item)}</td>{cells}</tr>'
+            f'<td class="it">{esc(row.item)}<br><code>{esc(row.name)}</code></td>{cells}</tr>'
         )
     return "\n".join(out)
 

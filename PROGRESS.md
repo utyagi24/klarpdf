@@ -106,36 +106,39 @@ code is written fresh: nothing is reused from the archived PRs #570 and #581. **
 starts with its functional tests**: its test cases, which the owner reviews, then where possible the
 code that runs them and the test PDFs, before the milestone itself (the owner, 2026-12-22). M212
 comes first: it sets up functional tests for every milestone. M181 comes after M217. M181, M187 and
-M180 name the old redaction tools, and each is updated when it is built. Design:
-[`docs/milestones/M213-M219.md`](docs/milestones/M213-M219.md).
+M180 name the old redaction tools, and each is updated when it is built. Design: one file for each
+milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
 
 - **M213** · Not started · **One search for Find and Find and Redact** — hidden and covered text
   always searched and labelled, with no Hidden text tick box; screen-reader text found with the
   drawn letters, one result per place; partly cut-off words found whole; the bridge's `search` the
-  same. For #579, #576 and #571. *Core, app and bridge.*
+  same. For #579, #576 and #571. *Core, app and bridge.* [`M213.md`](docs/milestones/M213.md).
 - **M214** · Not started · **Reports: the extra look** — the places that hold the words but get no
-  mark, each with its kind and advice. For #564. *Core.*
+  mark, each with its kind and advice. For #564. *Core.* [`M214.md`](docs/milestones/M214.md).
 - **M215** · Not started · **Marks in the core: what each mark covers, and applying them safely** —
   everything under a mark goes, editable items are flattened then cut, flags and warnings, a clean
-  file, and the checks. For #572 and #574. *Core.*
+  file, and the checks. For #572 and #574. *Core.* [`M215.md`](docs/milestones/M215.md).
 - **M216** · Not started · **Find and Redact in the app, with marks** — marks the reader can remove,
   the reports, the flags and warnings, and saving applies the marks. For #567. *App.*
+  [`M216.md`](docs/milestones/M216.md).
 - **M217** · Not started · **The bridge's redaction tools** — `mark_text`, `mark_regions` and
   `apply_redactions` in place of `redact_text` and `redact_regions`, and a way to read where each
-  picture is. *Bridge.*
+  picture is. *Bridge.* [`M217.md`](docs/milestones/M217.md).
 - **M218** · Not started · **Flatten, as the table says**. *Core, app and bridge.*
+  [`M218.md`](docs/milestones/M218.md).
 - **M219** · Not started · **Sanitize** — a new command that looks first, then removes the kinds of
   hidden data the reader leaves ticked, with a bridge tool too. *Core, app and bridge.*
+  [`M219.md`](docs/milestones/M219.md).
 
 ### 2026-12-19 · M212 · Functional tests in the development process · Not started
 
 Functional tests check the app and the bridge as a person or an agent uses them. Their cases are
 written in plain language in 18 feature groups, such as Find, Redaction and Forms, and code runs
-them: it works the app's real window, and calls the bridge as an agent does. Two parts, one PR each.
-M212.1: the rules in `CLAUDE.md`, a line in the pull request template, the `functional_tests/`
-folder, and the code and command that run the cases. M212.2: the test PDFs we make ourselves, one
-for each section of the scope table and a long report. *Tests only: neither the app nor the bridge
-changes.*
+them: it works the app's real window, and calls the bridge as an agent does. One PR: the rules in
+`CLAUDE.md`, a line in the pull request template, the `functional_tests/` folder, the rules for the
+test PDFs we make ourselves, and the code and command that run the cases, shown on a few. Each
+milestone then makes the test PDFs its cases need, when it writes them. *Tests only: neither the app
+nor the bridge changes.*
 
 From the owner's request of 2026-12-19. Planned in PR #593, archived on 2026-12-22, and brought back
 the same day: "I want functional tests to be integrated into our development process." Built before

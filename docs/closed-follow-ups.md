@@ -13,7 +13,7 @@ means `PROGRESS.md` §Roadmap items.
   and §Replacement text. M209 is Replaced. The roadmap M213–M219 builds the table; #564 and #579,
   the issues #570 and #581 were for, are in it, with their Expected rewritten to the table. M212
   comes back, built first: it makes functional tests part of how every milestone is built, and each
-  milestone starts with its own cases. `docs/milestones/M213-M219.md`.
+  milestone starts with its own cases. `docs/milestones/M213.md`.
 - **Ticking a find option goes back to match 1** (TC-054, note 3, 2026-12-09) — built as M206.1
   (owner, 2026-12-19: fix it "only if its not a big change"). The match the reader is on stays
   current when it is still found. `docs/milestones/M206.md`.
