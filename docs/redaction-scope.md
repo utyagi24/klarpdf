@@ -64,7 +64,7 @@ the last row, or the index does not list every row in order.
 ### Columns
 
 - **Selection:** Whether a mouse drag on the page selects the item's text, in most viewers.
-- **Find:** The search bar, and the bridge's `search` tool. It helps a reader move around the document.
+- **Find:** The search bar. It helps a reader move around the document.
 - **Find and Redact:** The match step of text redaction: what a search for the words to redact finds.
 - **Redact (in the area):** The removal step, shared by region redaction and text redaction. "The area" is the region the user drew, or the box of each line of matched text. Everything at that place is removed, whatever is on top of it.
 - **Flatten:** Draws annotations and form fields into the page content, then removes them as separate objects. What they showed becomes page text. What they did not show, such as the text inside a sticky note, is lost.
@@ -88,9 +88,8 @@ the last row, or the index does not list every row in order.
 
 ### Made
 
-1. **What Find searches.** What mouse selection reaches: page text inside the visible page area, in layers that are on. Also ActualText (row 14), and the text of comments, text boxes, stamps and filled form fields. Where the ActualText differs from the drawn letters, a place gives one result, whichever of the two matches. The drawn letters are highlighted. For example, letters that say "Smith" with ActualText "John Smith" give one result for "Smith" and one for "John Smith", and "Smith" is highlighted both times (the owner, 2026-12-20). Hidden and covered text (rows 3 and 5) is always searched, and each such result has its label. There is no setting to turn it on or off (the owner, 2026-12-20).
+1. **What Find searches.** What mouse selection reaches: page text inside the visible page area, in layers that are on. Also ActualText (row 14), and the text of comments, text boxes, stamps and filled form fields. Where the ActualText differs from the drawn letters, the user may see more than one result for the same place: one from the letters and one from the ActualText. For example, letters that say "Smith" with ActualText "John Smith" give two results for "Smith".
 1. **What Find and Redact searches.** The same as Find, plus Alt text (row 15), and what a form field holds but does not show: a stored value that differs, the choices that are not selected, and export values (row 22).
-1. **The bridge's `search` follows the Find column** (the owner, 2026-12-20). An agent runs it before `redact_text` to see which content on the page a redaction will remove. It does not list what only `redact_text` deals with. Most of that is reported in `redact_text`'s reply, which advises Sanitize. Two things are changed as well, though `search` does not show them: Alt text (row 15), and a form field with a match in something it does not show (rows 22 and 23). The bridge's text for agents says this when the behaviour is built.
 1. **Hidden layers are out of scope for text redaction.** Content in a layer that is off, including comments and form fields there, is reported, and the user is advised to run Sanitize. A region the user draws still removes whatever lies under it, in every layer (row 13).
 1. **Manual selection.** The user drags across the page to choose text for redaction. It reaches only the page text in the rows marked Yes in the Selection column. It does not reach comments, form fields or screen-reader text. For those, the user uses Find and Redact.
 1. **Reported matches.** Find and Redact only reports them and advises Sanitize. It does not run Sanitize itself.
@@ -166,7 +165,7 @@ None.
 #### 6. Text cut off by a clipping path. Examples: a long entry cut off at the edge of a table cell; overflow text in a text box from a design program; text cut away by a tool that "hides" words this way.
 
 - **Selection:** No. Viewers differ for a word that is only partly cut off.
-- **Find:** No match, also for a word that is only partly cut off
+- **Find:** No match
 - **Find and Redact:** Report. The message advises Sanitize.
 - **Redact (in the area):** Region only. Remove
 - **Flatten:** —
@@ -176,7 +175,7 @@ None.
 #### 7. Content outside the visible page area (CropBox): text, images and drawings
 
 - **Selection:** No
-- **Find:** No match, also for a word that is only partly outside the visible area
+- **Find:** No match
 - **Find and Redact:** Report for text. The message advises Sanitize.
 - **Redact (in the area):** — (this content is not on the page as shown, so no region can cover it)
 - **Flatten:** —
@@ -258,7 +257,7 @@ None.
 #### 14. ActualText
 
 - **Selection:** No. But copy uses it in place of the drawn letters you selected.
-- **Find:** Match, both the drawn letters and the ActualText. One result per place, with the drawn letters highlighted. A match found only in the ActualText is labelled "Screen-reader text".
+- **Find:** Match, both the drawn letters and the ActualText, one result per place. A match found only in the ActualText is labelled "Screen-reader text".
 - **Find and Redact:** Match. The preview lists these apart, under "Screen-reader text".
 - **Redact (in the area):** Remove it from tags whose content was removed. Where it holds a match, replace the matched words with "redacted".
 - **Flatten:** —
