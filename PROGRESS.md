@@ -79,11 +79,12 @@ in this form:
 
 - **The date** is the day the roadmap was planned. A milestone built without a plan has a roadmap of
   its own, dated the day it was first written down.
-- **The status** is one of four, and no others:
+- **The status** is one of five, and no others:
   - **Not started**: planned, and nothing merged yet.
   - **In progress**: some of its work is merged, and some is not.
   - **Done**: all of it is merged.
   - **Put off**: the owner chose to postpone it.
+  - **Replaced**: the owner replaced it with another plan, and it will not be built.
 
   When a roadmap's milestones differ, the heading says so after the status, as in
   "Done · M142 put off".
@@ -97,6 +98,53 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-22 · M213–M219 · Find, redaction, Flatten and Sanitize as the scope table says · Not started
+
+Builds [`docs/redaction-scope.md`](docs/redaction-scope.md), which the owner decided from 2026-12-17
+to 2026-12-22. Build in number order. M216 and M217 both need M215, and can go in either order. The
+code is written fresh: nothing is reused from the archived PRs #570 and #581. **Each milestone
+starts with its functional tests**: its test cases, which the owner reviews, then where possible the
+code that runs them and the test PDFs, before the milestone itself (the owner, 2026-12-22). M212
+comes first: it sets up functional tests for every milestone. M181 comes after M217. M181, M187 and
+M180 name the old redaction tools, and each is updated when it is built. Design: one file for each
+milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
+
+- **M213** · Not started · **One search for Find and Find and Redact** — hidden and covered text
+  always searched and labelled, with no Hidden text tick box; screen-reader text found with the
+  drawn letters, one result per place; partly cut-off words found whole; the bridge's `search` the
+  same. For #579, #576 and #571. *Core, app and bridge.* [`M213.md`](docs/milestones/M213.md).
+- **M214** · Not started · **Reports: the extra look** — the places that hold the words but get no
+  mark, each with its kind and advice. For #564. *Core.* [`M214.md`](docs/milestones/M214.md).
+- **M215** · Not started · **Marks in the core: what each mark covers, and applying them safely** —
+  everything under a mark goes, editable items are flattened then cut, flags and warnings, a clean
+  file, and the checks. For #572 and #574. *Core.* [`M215.md`](docs/milestones/M215.md).
+- **M216** · Not started · **Find and Redact in the app, with marks** — marks the reader can remove,
+  the reports, the flags and warnings, and saving applies the marks. For #567. *App.*
+  [`M216.md`](docs/milestones/M216.md).
+- **M217** · Not started · **The bridge's redaction tools** — `mark_text`, `mark_regions` and
+  `apply_redactions` in place of `redact_text` and `redact_regions`, and a way to read where each
+  picture is. *Bridge.* [`M217.md`](docs/milestones/M217.md).
+- **M218** · Not started · **Flatten, as the table says**. *Core, app and bridge.*
+  [`M218.md`](docs/milestones/M218.md).
+- **M219** · Not started · **Sanitize** — a new command that looks first, then removes the kinds of
+  hidden data the reader leaves ticked, with a bridge tool too. *Core, app and bridge.*
+  [`M219.md`](docs/milestones/M219.md).
+
+### 2026-12-19 · M212 · Functional tests in the development process · Not started
+
+Functional tests check the app and the bridge as a person or an agent uses them. Their cases are
+written in plain language in 18 feature groups, such as Find, Redaction and Forms, and code runs
+them: it works the app's real window, and calls the bridge as an agent does. One PR: the rules in
+`CLAUDE.md`, a line in the pull request template, the `functional_tests/` folder, the rules for the
+test PDFs we make ourselves, and the code and command that run the cases, shown on a few. Each
+milestone then makes the test PDFs its cases need, when it writes them. *Tests only: neither the app
+nor the bridge changes.*
+
+From the owner's request of 2026-12-19. Planned in PR #593, archived on 2026-12-22, and brought back
+the same day: "I want functional tests to be integrated into our development process." Built before
+M213. From then on, each milestone starts with the cases of the groups it changes. Design:
+[`docs/milestones/M212.md`](docs/milestones/M212.md).
+
 ### 2026-12-18 · M211 · A search for several words finds the phrase · Done
 
 Done: [M211](docs/milestones/M211.md).
@@ -105,18 +153,14 @@ Done: [M211](docs/milestones/M211.md).
 
 Done: [M210](docs/milestones/M210.md), in four parts, M210.1 to M210.4.
 
-### 2026-12-12 · M209 · Search and copy use the letters the page shows · Not started
+### 2026-12-12 · M209 · Search and copy use the letters the page shows · Replaced
 
-Two parts, one PR each. M209.1: search, copy and `extract_text` use the letters the page shows, as
-Edge and Brave do. Letters the page does not draw are hidden: a tag's replacement text, and an
-invisible copy of the text. The find bar shows one match per place, and a hidden match's snippet is
-its line as the page shows it. *Core, so the app and the bridge.* M209.2: a redaction checks and
-removes the replacement text too. *Core, so the app and the bridge.*
-
-For [#579](https://github.com/utyagi24/klarpdf/issues/579) and the duplicate matches in
-`SpaceX-EUProspectus.pdf`, with the owner's decisions of 2026-12-12. The owner holds M208 until this
-is fixed, so it is built on M208's branch. Design:
-[`docs/milestones/M209.md`](docs/milestones/M209.md).
+Replaced by the owner on 2026-12-22, when the scope table changed most of its design: "I am leaning
+towards discarding anything which is not relevant any more and then create an implementation roadmap
+for the table." Its work becomes part of that roadmap, M213–M219.
+[#579](https://github.com/utyagi24/klarpdf/issues/579) goes with it. PR #581 built M209.1 and was
+archived without being merged. Its branch is kept for reference, and the new code is written fresh.
+The design as decided on 2026-12-12: [`docs/milestones/M209.md`](docs/milestones/M209.md).
 
 ### 2026-12-12 · M208 · Search reads a match by its own letters · Done
 
@@ -794,18 +838,6 @@ raising a question again.
   three of them on `main`. The job is not a required check, so it does not block a merge. But a
   failed run on `main` looks like a defect until someone opens it. **Open question:** leave it, run
   the Mac job only before a release, or keep it out of the run's result?
-
-- **Search and redaction against the scope table** (the owner, 2026-12-17).
-  [`docs/redaction-scope.md`](docs/redaction-scope.md) records what Find, Find and Redact, Redact,
-  Flatten and Sanitize should do with each part of a PDF. The owner decided it in a review that set
-  aside how KlarPDF works today. On 2026-12-20 the owner changed how Find and Redact works: it marks
-  each match, and a separate step applies the marks. The bridge gets three tools in place of
-  `redact_text` and `redact_regions` (the table's §Decisions). On 2026-12-22 the owner archived the
-  open search and redaction PRs, #570 (M207) and #581 (M209.1), and the plan for functional tests,
-  #593 (M212). They are closed without being merged, and their branches are kept, so each can be
-  reopened. **Open questions:** which milestones build the new way of working; what becomes of the
-  issues #570 and #581 were for, and of M209's roadmap; and when M212 is planned again, since its
-  test cases follow the answers given before this table.
 
 - **A typo unticks Hidden text** (the owner's retest TC-054, note 2, 2026-12-09). With the find
   bar's Hidden text box ticked, a query that finds no hidden match greys the box out and unticks

@@ -6,6 +6,14 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **Search and redaction against the scope table** (the owner, 2026-12-17) — decided on 2026-12-22.
+  The open search and redaction PRs #570 and #581, and the plan for functional tests #593 (M212),
+  were archived: closed without being merged, their branches kept. The code is written fresh, and
+  what they found is kept in `CLAUDE.md`'s gotchas and `docs/why-the-rules.md` §Layers that are off
+  and §Replacement text. M209 is Replaced. The roadmap M213–M219 builds the table; #564 and #579,
+  the issues #570 and #581 were for, are in it, with their Expected rewritten to the table. M212
+  comes back, built first: it makes functional tests part of how every milestone is built, and each
+  milestone starts with its own cases. `docs/milestones/M213.md`.
 - **Ticking a find option goes back to match 1** (TC-054, note 3, 2026-12-09) — built as M206.1
   (owner, 2026-12-19: fix it "only if its not a big change"). The match the reader is on stays
   current when it is still found. `docs/milestones/M206.md`.
