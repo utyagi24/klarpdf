@@ -315,6 +315,19 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   they read beyond the words a viewer shows: Poppler 24.02 on WSL reads the whole media box and
   cut-off text, and the `pdftotext` on GitHub's Windows image reads only the visible area. So a
   redaction holds Poppler to the words a viewer shows.
+- **A layer that is off is left out of every reading, not only of the drawing** (M207, #564). MuPDF
+  decides what a layer hides by what the page is read for, and PyMuPDF reads every page for the
+  screen (`"View"`). So `get_text`, `search_for` and `read_page` leave out text in a layer that is
+  off. pypdf reads it, and Poppler does not. Read for no use, every layer counts as on. MuPDF's
+  redaction does remove text in a layer that is off. Details: `docs/why-the-rules.md` §Layers that
+  are off.
+- **MuPDF reads a tag's replacement text in place of the letters the page draws** (M209, #579). A
+  tagged file can give a run of drawn letters a replacement text (ActualText). Unless told
+  `TEXT_IGNORE_ACTUALTEXT`, MuPDF reads the replacement: a page that draws `No. US` reads `Number
+  United States`. It lays the replacement one letter over each drawn letter, and puts the letters
+  left over at a point with no width, so a match there shows nothing and its redaction removes
+  nothing. After a redaction, MuPDF keeps a piece's replacement text in the tags only if, spaces
+  aside, it begins with the drawn letters. Details: `docs/why-the-rules.md` §Replacement text.
 - **Text boxes are measured on the unturned page, and the page's drawing on the page as
   displayed** (M201, [#547](https://github.com/utyagi24/klarpdf/issues/547)). `get_text`,
   `search_for` and every text box read as if `/Rotate` were 0. `page.get_pixmap(clip=…)`, a display

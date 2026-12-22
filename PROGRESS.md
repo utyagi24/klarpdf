@@ -802,13 +802,12 @@ raising a question again.
   `redact_text` and `redact_regions` (the table's §Decisions). On 2026-12-22 the owner archived the
   open search and redaction PRs, #570 (M207) and #581 (M209.1), and the plan for functional tests,
   #593 (M212). They are closed without being merged, and their branches are kept, so each can be
-  reopened. **To reuse** from the archived branches: the reading of text in every layer, and of the
-  text in layers that are off on its own (#570); and the reading of the letters the page draws, with
-  where a tag's replacement text applies (#581, `klarpdf/model/shown_letters.py`). Their search and
-  redaction behaviour is not reused: the table replaces it. M209 is Replaced by the roadmap for the
-  table (the owner, 2026-12-22). **Open questions:** which milestones build the new way of working;
-  what becomes of the issues #570 and #581 were for; and when M212 is planned again, since its test
-  cases follow the answers given before this table.
+  reopened. **Nothing is reused from them**: the new code is written fresh (the owner, 2026-12-22).
+  What they found is kept in CLAUDE.md's gotchas and `docs/why-the-rules.md` §Layers that are off
+  and §Replacement text, and their branches stay on GitHub for reference. M209 is Replaced by the
+  roadmap for the table (the owner, 2026-12-22). **Open questions:** which milestones build the new
+  way of working; what becomes of the issues #570 and #581 were for; and when M212 is planned again,
+  since its test cases follow the answers given before this table.
 
 - **A typo unticks Hidden text** (the owner's retest TC-054, note 2, 2026-12-09). With the find
   bar's Hidden text box ticked, a query that finds no hidden match greys the box out and unticks

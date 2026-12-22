@@ -436,6 +436,66 @@ a rule's short form does not settle a question. The rule in `CLAUDE.md` is the o
   does not yet and declines every table on that file
   ([#352](https://github.com/utyagi24/klarpdf/issues/352)); `extract_text` returns both copies.
 
+## Layers that are off
+
+From M207, built in PR #570 and archived unmerged on 2026-12-22. Its branch,
+`fix/m207-text-in-hidden-layers`, holds the code and `docs/milestones/M207.md`. Measured on PyMuPDF
+1.27.2.3.
+
+- **What the page is read for decides what a layer hides.** PyMuPDF runs every page for `"View"`,
+  the screen, and MuPDF then skips the content of each layer that is off, when it reads as when it
+  draws. The clip plays no part.
+- **Read for no use, every layer counts as on.** MuPDF's rule, in `pdf_is_ocg_hidden`: with no use
+  given, everything is visible. M207 read the page's content this way through MuPDF's own functions.
+  It read the annotations and form fields for `"View"`, as PyMuPDF does, and turned the page to no
+  rotation while reading, as `Page.get_textpage` does, so every letter kept the box it has in the
+  ordinary reading.
+- **Two more kinds of content are hidden for `"View"`:** content marked to show only when a layer is
+  off, and content in a layer meant for another use than viewing (`/Intent /Design`).
+- **MuPDF's redaction removes text in a layer that is off.** Checked with pypdf on
+  `layers_annots.pdf` (TC-055). The black box is drawn outside any layer, so it shows on the page.
+- **Other readers differ.** pypdf reads text in a layer that is off. Poppler's `pdftotext` does not
+  (#564).
+
+## Replacement text
+
+From M209: PR #581 built its first part and was archived unmerged on 2026-12-22. Its branch,
+`feat/m209-1-shown-letters`, holds `klarpdf/model/shown_letters.py`. The findings of its second part
+were never pushed, and are kept here. Measured on PyMuPDF 1.27.2.3.
+
+- **Read in place of the drawn letters.** MuPDF reads a tag's replacement text (ActualText) instead
+  of the letters the page draws, unless `TEXT_IGNORE_ACTUALTEXT` is set. Page 18 of a bank's fee
+  schedule draws `No. US`, and its tags give it `Number United States`. Search did not find `No.
+  US`, and copy gave `Patent Number` (#579). Edge and Brave read the drawn letters.
+- **Where the replacement lands.** MuPDF lays the replacement one letter over each drawn letter,
+  from the first, and puts the letters left over at the end of the piece, at a point with no width.
+  `Number United States` over `No. US` reads `Number` over the six drawn letters and ` United
+  States` at the right edge of `S`. So a match of `United States` had no width, nothing showed when
+  it was clicked, and its redaction removed nothing. Behind `see file`, a match of `123-45-6789` lay
+  over `file`, and the redaction removed `file` and left `see`. The owner decided on 2026-12-13 that
+  a match only in the replacement text covers the whole piece it belongs to, and the scope table
+  keeps this (row 14).
+- **When the replacement is the better reading.** Two cases, both found in the owner's test folder,
+  and both what Edge and Brave read: a drawn letter with no text of its own, which MuPDF reads as
+  `U+FFFD` or flags `FZ_STEXT_UNICODE_IS_CID` (an invoice's hyphens); and a look-alike form of the
+  same letter, such as `⾳` for `音`, the same in Unicode's plain form (NFKC). Take the replacement
+  letter only where it is in the same place as the drawn letter, one for one. A shape that joins
+  letters, such as `ﬁ`, is read as its letters (`TEXT_PRESERVE_LIGATURES` off), the owner's choice
+  of 2026-12-12.
+- **What a redaction does to it.** In the tags, MuPDF keeps a piece's replacement text after a
+  redaction only if, spaces aside, it begins with the piece's drawn letters, and deletes it
+  otherwise. Measured by changing only the tag's text on `replaced_tags.pdf`, with `ATM` removed:
+  `ATM`, `A T M`, `ATMX` and `A T M (ATM)` stayed; `Automated Teller Machine`, `the ATM machine`,
+  `atm`, `MTA`, `AT`, `TM`, `xyz` and `Number United States` were deleted. The tag's number, the
+  piece's place in the content and the order of the tags changed nothing. Replacement text written
+  in the page's content is removed with its piece when every letter of the piece goes, and stays
+  when some stay: redacting `US` alone left `Number United States`. Poppler reads the replacement
+  text on #579's page, so a check with Poppler sees it.
+- **Cost.** Finding replacement text takes a second run of the page. A file with no tags holds it in
+  the page's content, where it is read without a run. Most files hold none, and most that do hold
+  only no-break spaces, on 203 of the Cisco 10-K's 285 pages. Those change nothing a reader searches
+  or copies, so only a page whose replacement text holds more than spaces needs the second run.
+
 ## Cloud commit identity
 
 - **A cloud session commits as `Claude <noreply@anthropic.com>` unless told otherwise, and the
