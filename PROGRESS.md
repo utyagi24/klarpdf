@@ -79,11 +79,12 @@ in this form:
 
 - **The date** is the day the roadmap was planned. A milestone built without a plan has a roadmap of
   its own, dated the day it was first written down.
-- **The status** is one of four, and no others:
+- **The status** is one of five, and no others:
   - **Not started**: planned, and nothing merged yet.
   - **In progress**: some of its work is merged, and some is not.
   - **Done**: all of it is merged.
   - **Put off**: the owner chose to postpone it.
+  - **Replaced**: the owner replaced it with another plan, and it will not be built.
 
   When a roadmap's milestones differ, the heading says so after the status, as in
   "Done · M142 put off".
@@ -105,17 +106,15 @@ Done: [M211](docs/milestones/M211.md).
 
 Done: [M210](docs/milestones/M210.md), in four parts, M210.1 to M210.4.
 
-### 2026-12-12 · M209 · Search and copy use the letters the page shows · Not started
+### 2026-12-12 · M209 · Search and copy use the letters the page shows · Replaced
 
-Two parts, one PR each. M209.1: search, copy and `extract_text` use the letters the page shows, as
-Edge and Brave do. Letters the page does not draw are hidden: a tag's replacement text, and an
-invisible copy of the text. The find bar shows one match per place, and a hidden match's snippet is
-its line as the page shows it. *Core, so the app and the bridge.* M209.2: a redaction checks and
-removes the replacement text too. *Core, so the app and the bridge.*
-
-For [#579](https://github.com/utyagi24/klarpdf/issues/579) and the duplicate matches in
-`SpaceX-EUProspectus.pdf`, with the owner's decisions of 2026-12-12. The owner holds M208 until this
-is fixed, so it is built on M208's branch. Design:
+Replaced by the owner on 2026-12-22, when the scope table changed most of its design: "I am leaning
+towards discarding anything which is not relevant any more and then create an implementation roadmap
+for the table." Its work becomes part of that roadmap, for
+[`docs/redaction-scope.md`](docs/redaction-scope.md), which is being planned.
+[#579](https://github.com/utyagi24/klarpdf/issues/579) goes with it. PR #581 built M209.1 and was
+archived without being merged. Its branch is kept, and its reading of the letters the page draws is
+to be reused. The design as decided on 2026-12-12:
 [`docs/milestones/M209.md`](docs/milestones/M209.md).
 
 ### 2026-12-12 · M208 · Search reads a match by its own letters · Done
@@ -803,9 +802,13 @@ raising a question again.
   `redact_text` and `redact_regions` (the table's §Decisions). On 2026-12-22 the owner archived the
   open search and redaction PRs, #570 (M207) and #581 (M209.1), and the plan for functional tests,
   #593 (M212). They are closed without being merged, and their branches are kept, so each can be
-  reopened. **Open questions:** which milestones build the new way of working; what becomes of the
-  issues #570 and #581 were for, and of M209's roadmap; and when M212 is planned again, since its
-  test cases follow the answers given before this table.
+  reopened. **To reuse** from the archived branches: the reading of text in every layer, and of the
+  text in layers that are off on its own (#570); and the reading of the letters the page draws, with
+  where a tag's replacement text applies (#581, `klarpdf/model/shown_letters.py`). Their search and
+  redaction behaviour is not reused: the table replaces it. M209 is Replaced by the roadmap for the
+  table (the owner, 2026-12-22). **Open questions:** which milestones build the new way of working;
+  what becomes of the issues #570 and #581 were for; and when M212 is planned again, since its test
+  cases follow the answers given before this table.
 
 - **A typo unticks Hidden text** (the owner's retest TC-054, note 2, 2026-12-09). With the find
   bar's Hidden text box ticked, a query that finds no hidden match greys the box out and unticks

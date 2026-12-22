@@ -89,13 +89,13 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   `### <date planned> · <milestones> · <title> · <status>`, and the roadmaps are listed newest
   first.
 
-  A status has one of four values, and no others: **Not started**, **In progress**, **Done** and
-  **Put off**. Every roadmap heading has one. In a roadmap of several milestones, each milestone
+  A status has one of five values, and no others: **Not started**, **In progress**, **Done**,
+  **Put off** and **Replaced**. Every roadmap heading has one. In a roadmap of several milestones, each milestone
   not yet done also has a line with its own status: `- **M178** · Not started · **<title>** — …`.
   A roadmap of one milestone has no such line, because its heading says the same. The items on
-  `PROGRESS.md` §1.0 release readiness use the same four values.
+  `PROGRESS.md` §1.0 release readiness use the same values.
 
-  The status changes at the four moments below. Each one is part of a PR that happens anyway, so
+  The status changes at the five moments below. Each one is part of a PR that happens anyway, so
   nothing waits for a cleanup.
   1. **When a milestone is planned**, in a planning PR: create `docs/milestones/M178.md` with its
      `## Design`. Add its roadmap to `PROGRESS.md` with status Not started. The roadmap says in a
@@ -111,6 +111,9 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
      status Done and a `Done:` line.
   4. **When the owner postpones a milestone**: its status is Put off, and the roadmap gives the
      owner's words and the date.
+  5. **When the owner replaces a milestone with another plan**: its status is Replaced. The roadmap
+     gives the owner's words, the date and what replaces it. The milestone's file stays as it was,
+     as the record of what was decided. A Replaced milestone is not built.
 
   At a release, the release PR moves the previous release's notes from `PROGRESS.md` §Current
   release to the top of `docs/releases.md` (`RELEASE.md` §3 step 2).
