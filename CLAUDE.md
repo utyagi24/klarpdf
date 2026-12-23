@@ -213,6 +213,16 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   * **A functional case earns its place the same way**: it catches a mistake that no other case
     catches. Where a functional case and a unit test catch the same mistakes, the owner decides which
     one goes (M212).
+  * **Functional cases do not replace unit tests** (owner, 2026-12-23). A change to a behaviour also
+    corrects the unit tests that cover it, and adds one where a mistake could get past them, in the
+    same pull request.
+  * **Keep the overlap between the two to a minimum** (owner, 2026-12-23). A unit test checks one
+    piece of code: a rule with its edge values, an error, or a state that is hard to reach from the
+    window. A functional case checks what a person or an agent sees, with steps combined. So a detail
+    is checked in one of them, not in both. Before adding a unit test, make its mistake and run the
+    functional group too. If a case catches it, add the unit test only for the main mistake in that
+    behaviour, because the cases do not run on every pull request yet. The pull request names each
+    unit test that repeats a case.
 
   Why: `docs/why-the-rules.md` §New tests.
 
