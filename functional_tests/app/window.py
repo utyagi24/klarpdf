@@ -21,7 +21,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QPoint, QPointF, QRect, Qt, QTimer
+import pymupdf as fitz
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
     QColor,
@@ -34,7 +35,17 @@ from PySide6.QtGui import (
     QMouseEvent,
 )
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QAbstractItemView, QApplication, QDialog, QListWidget, QMenu, QMessageBox
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QApplication,
+    QDialog,
+    QListWidget,
+    QMenu,
+    QMessageBox,
+    QPlainTextEdit,
+)
+
+from functional_tests.app.find_bar import FindBar
 
 if TYPE_CHECKING:
     from app import PdfApp
@@ -53,12 +64,13 @@ _ACCENT = QColor(0, 120, 215)
 class DialogWatch:
     """Notices any window that opens and waits for an answer, such as a warning.
 
-    A case says which windows it expects. Any other is closed at once, so the run cannot hang on it,
-    and the case fails with its text.
+    A case says which windows it expects, by the button it will click in each (``answer``). Any other
+    is closed at once, so the run cannot hang on it, and the case fails with its text.
     """
 
     def __init__(self) -> None:
         self.unexpected: list[str] = []
+        self._answers: list[str] = []
         self._timer = QTimer()
         self._timer.setInterval(100)
         self._timer.timeout.connect(self._look)
@@ -68,6 +80,12 @@ class DialogWatch:
         dialog = QApplication.activeModalWidget()
         if dialog is None:
             return
+        if self._answers and isinstance(dialog, QMessageBox):
+            buttons = [b for b in dialog.buttons() if b.text().replace("&", "") == self._answers[0]]
+            if buttons:
+                self._answers.pop(0)
+                buttons[0].click()
+                return
         text = dialog.text() if isinstance(dialog, QMessageBox) else ""
         self.unexpected.append(f"{dialog.windowTitle()!r}: {text}".strip())
         if isinstance(dialog, QDialog):
@@ -75,10 +93,16 @@ class DialogWatch:
         else:
             dialog.close()
 
+    def answer(self, button: str) -> None:
+        """Expect the next step to open a window that asks something, and click ``button`` in it."""
+        self._answers.append(button)
+
     def check(self) -> None:
-        """Fail the case if a window opened that it did not expect."""
+        """Fail the case if a window opened that it did not expect, or one it expected did not."""
         found, self.unexpected = self.unexpected, []
+        missing, self._answers = self._answers, []
         assert not found, f"a window opened that the case does not expect: {found}"
+        assert not missing, f"no window opened with the button {missing}"
 
     def stop(self) -> None:
         self._timer.stop()
@@ -123,6 +147,13 @@ class Window:
         self.user = user
         self.qt = qt
         self.path = path
+        self.find_bar = FindBar(self)
+
+    def step_done(self) -> None:
+        """Wait after a step, as a person does. An edit can make an open find bar search again, page
+        by page, so wait for that too: how long it takes depends on the computer."""
+        self.user.step_done()
+        self.find_bar.wait_until_searched()
 
     # ---- menus and keys -------------------------------------------------------------------
 
@@ -153,7 +184,7 @@ class Window:
         item = self._menu_item(path)
         assert item.isEnabled(), f"{path} cannot be chosen"
         item.trigger()
-        self.user.step_done()
+        self.step_done()
 
     def can_choose(self, path: str) -> bool:
         """Whether a menu item can be chosen, or is greyed out."""
@@ -170,11 +201,103 @@ class Window:
         combination = QKeySequence(keys)[0]
         target = self.qt.focusWidget() or self.qt
         QTest.keyClick(target, combination.key(), combination.keyboardModifiers())
-        self.user.step_done()
+        self.step_done()
+
+    def type(self, text: str) -> None:
+        """Type ``text`` where the keyboard is, such as a form field just clicked."""
+        target = self.qt.focusWidget()
+        assert target is not None, "nothing in the window takes what is typed"
+        QTest.keyClicks(target, text)
+        self.step_done()
 
     def save(self) -> None:
         """Save with Ctrl+S."""
         self.press("Ctrl+S")
+
+    # ---- the page ------------------------------------------------------------------------------
+
+    def go_to_page(self, number: int) -> None:
+        """Type a page number in the page box in the toolbar, and press Enter."""
+        box = self.qt.page_widget.field
+        QTest.mouseClick(box, Qt.MouseButton.LeftButton)
+        box.selectAll()
+        QTest.keyClicks(box, str(number))
+        QTest.keyClick(box, Qt.Key.Key_Return)
+        self.step_done()
+        assert self.page_shown() == number, f"the page box shows {self.page_shown()}, not {number}"
+
+    def page_shown(self) -> int:
+        """The number in the page box in the toolbar."""
+        return int(self.qt.page_widget.field.text())
+
+    def scrolled_to(self) -> int:
+        """How far down the document the window is scrolled. It stays the same if the page does not
+        move."""
+        return self.qt.view.verticalScrollBar().value()
+
+    @contextmanager
+    def sheet(self, position: int) -> Iterator[Sheet]:
+        """The page at ``position``, to tell which place on it a place on screen is."""
+        ref = self.qt.vdoc.ordered[position - 1]
+        with fitz.open(self.path) as doc:
+            page = doc[ref.source_page_index]
+            if ref.rotation_override is not None:
+                page.set_rotation(ref.rotation_override)
+            yield Sheet(page, self.qt.view.page_scene_rect(position - 1))
+
+    def page_at(self, place: QPointF) -> int | None:
+        """The position of the page that is at a place in the main view, or None in a gap."""
+        for number in range(1, len(self.qt.vdoc.ordered) + 1):
+            if self.qt.view.page_scene_rect(number - 1).adjusted(-1, -1, 1, 1).contains(place):
+                return number
+        return None
+
+    def _on_screen(self, position: int, x: float, y: float) -> QPoint:
+        """Where a place on a page is in the window. ``x`` and ``y`` are in points on the unturned
+        page. The place has to be on screen, as a person can only click what shows."""
+        with self.sheet(position) as sheet:
+            spot = self.qt.view.mapFromScene(sheet.to_scene(x, y))
+        assert self.qt.view.viewport().rect().contains(spot), f"that place on page {position} is not on screen"
+        return spot
+
+    def shows(self, position: int, area: fitz.Rect) -> bool:
+        """Whether all of an area of a page is on screen."""
+        view = self.qt.view
+        with self.sheet(position) as sheet:
+            corners = [view.mapFromScene(sheet.to_scene(p.x, p.y)) for p in (area.tl, area.br)]
+        return all(view.viewport().rect().contains(c) for c in corners)
+
+    def click_on_page(self, position: int, x: float, y: float) -> None:
+        """Click a place on a page."""
+        QTest.mouseClick(self.qt.view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                         self._on_screen(position, x, y))
+        self.step_done()
+
+    def double_click_on_page(self, position: int, x: float, y: float) -> None:
+        """Double-click a place on a page."""
+        spot = self._on_screen(position, x, y)
+        QTest.mouseDClick(self.qt.view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, spot)
+        self.step_done()
+
+    def drag_on_page(self, position: int, start: tuple[float, float], end: tuple[float, float]) -> None:
+        """Press on one place on a page, move to another, and let go."""
+        viewport, none = self.qt.view.viewport(), Qt.KeyboardModifier.NoModifier
+        first, last = self._on_screen(position, *start), self._on_screen(position, *end)
+        QTest.mousePress(viewport, Qt.MouseButton.LeftButton, none, first)
+        QTest.mouseMove(viewport, (first + last) / 2)
+        QTest.mouseMove(viewport, last)
+        QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, none, last)
+        self.step_done()
+
+    def open_note(self) -> OpenNote | None:
+        """The note open over the page, or None."""
+        notes = [n for n in self.qt.view.findChildren(QPlainTextEdit) if n.isVisible()]
+        assert len(notes) <= 1, f"{len(notes)} notes are open"
+        if not notes:
+            return None
+        marked = [s.cursor.selectedText() for s in notes[0].extraSelections()
+                  if 15 <= s.format.background().color().hue() <= 45]  # orange, whichever shade
+        return OpenNote(notes[0].toPlainText(), marked)
 
     # ---- the Pages tab ----------------------------------------------------------------------
 
@@ -192,7 +315,7 @@ class Window:
         to the pages already chosen."""
         modifier = Qt.KeyboardModifier.ControlModifier if ctrl else Qt.KeyboardModifier.NoModifier
         QTest.mouseClick(self.qt.thumbs.viewport(), Qt.MouseButton.LeftButton, modifier, self._row_centre(position))
-        self.user.step_done()
+        self.step_done()
 
     def drag_selected_pages(self, onto: Window, *, below: int | None = None, above: int | None = None) -> Held:
         """Drag the pages chosen in the Pages tab, and drop them in ``onto``'s Pages tab, just below
@@ -229,7 +352,7 @@ class Window:
                                    Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
                 QApplication.sendEvent(viewport, move)
         assert held, "the press and the move did not start a drag"
-        self.user.step_done()
+        self.step_done()
         return held[0]
 
     # ---- what the window shows ---------------------------------------------------------------
@@ -264,6 +387,41 @@ class Window:
         """The shape of the page at ``position`` in the main view: "tall" or "wide"."""
         rect = self.qt.view.page_scene_rect(position - 1)
         return "wide" if rect.width() > rect.height() else "tall"
+
+
+class Sheet:
+    """A page in the main view. It turns a place on screen into a place on the page, and back.
+
+    The place on the page is in points on the unturned page, as PyMuPDF gives the place of text. The
+    turn is worked out here with PyMuPDF, and not with the app's own code, so a case can check where
+    the app draws.
+    """
+
+    def __init__(self, page: fitz.Page, on_screen: QRectF) -> None:
+        #: The page's number in the file, counting from 1.
+        self.number = page.number + 1
+        self._page = page
+        self._left, self._top = on_screen.left(), on_screen.top()
+        self._scale = on_screen.width() / page.rect.width
+
+    def to_points(self, place: QPointF) -> tuple[float, float]:
+        """A place in the main view, as a place on the unturned page."""
+        shown = fitz.Point((place.x() - self._left) / self._scale, (place.y() - self._top) / self._scale)
+        point = shown * self._page.derotation_matrix
+        return point.x, point.y
+
+    def to_scene(self, x: float, y: float) -> QPointF:
+        """A place on the unturned page, as a place in the main view."""
+        shown = fitz.Point(x, y) * self._page.rotation_matrix
+        return QPointF(self._left + shown.x * self._scale, self._top + shown.y * self._scale)
+
+
+@dataclass(frozen=True)
+class OpenNote:
+    """A note open over the page: its text, and the parts of it marked in orange."""
+
+    text: str
+    marked: list[str]
 
 
 def _turn_of_text(image: QImage) -> int:
