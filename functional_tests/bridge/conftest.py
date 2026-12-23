@@ -74,6 +74,12 @@ class Agent:
         reply: dict[str, Any] = json.loads(text)
         return reply
 
+    def settings_of(self, tool: str) -> set[str]:
+        """The names of the settings ``tool`` takes, as the bridge lists them to an agent."""
+        listed = asyncio.run_coroutine_threadsafe(self._session.list_tools(), self._loop)
+        tools = {t.name: t for t in listed.result(timeout=CALL_TIME_LIMIT_S).tools}
+        return set(tools[tool].input_schema["properties"])
+
     def close(self) -> None:
         self._loop.call_soon_threadsafe(self._stop.set)
         self._done.result(timeout=30)

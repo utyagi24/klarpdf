@@ -187,6 +187,8 @@ page 19.
 4. Untick both. You stay on page 19: "4 of 4". Click Next: page 11, "1 of 4".
 5. Tick Whole words. "otters" is no longer a match, so you go to the next one from there, on page 13:
    "1 of 3".
+6. Go to page 9, and search for "heron". It is on that page twice: "2 of 6". Click Next: "3 of 6", the
+   lower one. Tick Match case. You stay on the lower one, "3 of 6", although the other is on screen too.
 
 ## FIND-11: Editing pages while the find bar is open (app)
 
@@ -509,11 +511,15 @@ Scope table: `alt-text`, `tags-to-nothing`, `media`, `xfa-data`, `bookmarks`, `l
 
 ## FIND-30: More matches than one reply holds (bridge, not built yet)
 
-Call `search` on `long-report.pdf` for "e". There are 12,253 matches, more than one reply holds. The reply
-gives the first 500, and `truncated` is `true`. `total_matches` is 12253. `note` says how to narrow the
-search, and names only settings that `search` has.
+Call `search` on `long-report.pdf` twice. Each time there are more matches than one reply holds:
 
-Today, `note` says to name the pages you care about, and `search` has no setting for that.
+1. For "e". There are 12,253 matches.
+2. For "the", with `whole_words`. There are 3,615.
+
+Each reply gives the first 500, and `truncated` is `true`. `total_matches` is 12253, and then 3615. `note`
+says how to narrow the search, and names only settings that `search` has.
+
+Today, in step 2, `note` says to name the pages you care about, and `search` has no setting for that.
 
 ## FIND-31: Where a word ends, with Whole words (app and bridge, not built yet)
 

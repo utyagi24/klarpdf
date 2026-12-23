@@ -23,9 +23,9 @@ import hashlib
 import os
 import shutil
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
 import pytest
 
@@ -33,6 +33,8 @@ from functional_tests.case_documents import SURFACES, read_all
 
 if TYPE_CHECKING:
     from functional_tests.other_readers import Reading
+
+_T = TypeVar("_T")
 
 HERE = Path(__file__).resolve().parent
 PDFS = HERE / "pdfs"
@@ -97,7 +99,9 @@ class _Run:
                 dropped.append(item)
                 continue
             if surface in case.not_built:
-                item.add_marker(pytest.mark.xfail(reason="not built yet", strict=False))
+                # Only a check that fails means "not built yet". Any other error is a fault in the
+                # test, or a crash, and fails the run.
+                item.add_marker(pytest.mark.xfail(reason="not built yet", strict=False, raises=AssertionError))
             self.tests[item.nodeid] = (surface, name)
             kept.append(item)
         if dropped:
@@ -252,6 +256,12 @@ def other_programs(request: pytest.FixtureRequest) -> Callable[[Path], list[Read
         return readings
 
     return read
+
+
+def only(found: Sequence[_T], what: str) -> _T:
+    """The one thing in ``found``. Fails the case, saying how many there are, if it is not one."""
+    assert len(found) == 1, f"there are {len(found)} of these, not one: {what}"
+    return found[0]
 
 
 def fingerprint(path: Path) -> str:

@@ -1,0 +1,250 @@
+"""What each Find case should find, for the app's tests and the bridge's (M213).
+
+The two should give the same matches, so both check against these tables. Each is the table of the case
+with its name in ``cases/FIND.md``. A row with nothing but its search word means: one match, with no
+label, and the highlight covers that word.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+MATCH_CASE = "Match case"
+WHOLE_WORDS = "Whole words"
+
+HIDDEN = "Hidden text"
+COVERED = "Covered text"
+CUT_OFF = "Partly cut off"
+SCREEN_READER = "Screen-reader text"
+COMMENT = "Comment"
+TEXT_BOX = "Text box"
+STAMP = "Stamp"
+FORM_FIELD = "Form field"
+
+#: For ``Row.covers``: the page draws no letters there to compare with, such as in a comment.
+NO_LETTERS = ""
+
+
+@dataclass(frozen=True)
+class Row:
+    """One search, and what it should find."""
+
+    search: str
+    matches: int = 1
+    #: The label of every match, or None for no label.
+    label: str | None = None
+    #: The options ticked.
+    ticked: tuple[str, ...] = ()
+    #: The letters under each match's highlight, if they are not the words searched for.
+    covers: str | None = None
+    #: The same in the app, where it differs: a highlight stops at the edge of the page.
+    covers_in_app: str | None = None
+    #: The text of each match, in List All and in the bridge's ``snippet``, where the case gives it.
+    text: str | None = None
+
+    def __str__(self) -> str:
+        return f"{self.search!r}" + (f" with {' and '.join(self.ticked)}" if self.ticked else "")
+
+
+#: The five matches of "fast car", by a piece of the text around each.
+FAST_CARS = (
+    "The fast car won the race.",
+    "Two superfast cars came second.",
+    "FAST CAR was painted on",  # List All ends a long line here, with "…"
+    "such a fast car before that day.",
+    "Was it the (fast car)? It was.",
+)
+
+#: What to search for, with which options, and which of ``FAST_CARS`` are found, counting from 1.
+#: "car fast" is not one of them, so its row has none.
+FIND_01 = (
+    ("fast car", (), (1, 2, 3, 4, 5)),
+    ("fast car", (WHOLE_WORDS,), (1, 3, 4, 5)),
+    ("fast car", (MATCH_CASE,), (1, 2, 4, 5)),
+    ("fast car", (MATCH_CASE, WHOLE_WORDS), (1, 4, 5)),
+    ("FAST CAR", (MATCH_CASE,), (3,)),
+)
+
+FIND_02 = (
+    Row("  fast   car  ", 5, covers="fast car"),
+    Row("  fast   car  ", 4, covers="fast car", ticked=(WHOLE_WORDS,)),
+)
+
+#: ``covers`` is the split word as the page shows it, with its hyphen. The hyphen itself need not be
+#: highlighted.
+_SPLIT = (
+    Row("automobile", covers="auto-mobile"),
+    Row("auto-mobile"),
+    Row("telephone", covers="tele-phone"),
+    Row("tele-phone"),
+    Row("Smith-Jones", 2),
+    Row("SmithJones", covers="Smith-Jones"),
+    Row("part-time"),
+    Row("parttime", 0),
+    Row("newspaper", 0),
+)
+FIND_03_WORDS = tuple(
+    Row(r.search, r.matches, covers=r.covers, ticked=ticked) for ticked in ((), (WHOLE_WORDS,)) for r in _SPLIT
+)
+#: The words of ``FIND_03_WORDS`` that are split over two lines wherever they are found.
+ON_TWO_LINES = ("automobile", "auto-mobile", "telephone", "tele-phone", "SmithJones")
+FIND_03_PHRASES = (
+    Row("fire", text="The fire door was shut."),
+    Row("fire", text="The fire door was shut.", ticked=(WHOLE_WORDS,)),
+)
+
+FIND_04 = (Row("John SMITH", text="John SMITH said", ticked=(MATCH_CASE,)),)
+
+FIND_05_PHRASES = (
+    Row("ZX4471", 2, ticked=(WHOLE_WORDS,)),
+    Row("ZX4471old", 1, HIDDEN, ticked=(WHOLE_WORDS,)),
+    Row("old", 0, ticked=(WHOLE_WORDS,)),
+    Row("old", 1, HIDDEN),
+)
+FIND_05_PAGE_CONTENT = (
+    Row("HALF", ticked=(MATCH_CASE, WHOLE_WORDS)),
+    Row("HALFWORD", 1, COVERED, ticked=(MATCH_CASE, WHOLE_WORDS)),
+    Row("natural", ticked=(WHOLE_WORDS,)),
+    Row("supernatural", 1, CUT_OFF, ticked=(WHOLE_WORDS,)),
+    Row("super", 0, ticked=(WHOLE_WORDS,)),
+    Row("220885-10", ticked=(WHOLE_WORDS,)),
+    Row("220885-1063303", 1, CUT_OFF, ticked=(WHOLE_WORDS,), covers_in_app="220885-10"),
+    Row("63303", 0, ticked=(WHOLE_WORDS,)),
+)
+
+FIND_15 = (
+    Row("VISIBLEWORD"),
+    Row("WHITEWORD", 1, HIDDEN),
+    Row("BANNERWORD"),
+    Row("DARKWORD", 1, HIDDEN),
+    Row("CLEARWORD", 1, HIDDEN),
+    Row("GHOSTWORD", 1, HIDDEN),
+    Row("TINYWORD", 1, HIDDEN),
+    Row("ZEROWORD", 1, HIDDEN, covers=NO_LETTERS),
+    Row("NARROWWORD", 1, HIDDEN, covers=NO_LETTERS),
+)
+#: The two words with no size of their own, and the line of the page each is on.
+FIND_15_NO_SIZE = (("ZEROWORD", "In letters of size 0"), ("NARROWWORD", "Squeezed to no width"))
+
+FIND_16 = tuple(
+    Row(word, ticked=ticked)
+    for ticked in ((), (MATCH_CASE, WHOLE_WORDS))
+    for word in ("SPACEWORD", "JOINERWORD", "UNJOINEDWORD", "GLUEDWORD")
+)
+
+FIND_17 = (
+    Row("ROOMYWORD", 1, COVERED),
+    Row("TIGHTWORD", 1, COVERED),
+    Row("BLANKWORD", 1, COVERED),
+    Row("PHOTOWORD", 1, COVERED),
+    Row("HALFWORD", 1, COVERED),
+    Row("FRAMEDWORD"),
+)
+
+FIND_18 = (
+    Row("CUTWORD", 0),
+    Row("SNIPWORD", 1, CUT_OFF),
+    Row("supernatural", 1, CUT_OFF),
+    Row("natural"),
+    Row("super", 0),
+    Row("OUTSIDEWORD", 0),
+    Row("EDGEWORD", 1, CUT_OFF, covers_in_app="EDGE"),
+    Row("220885-1063303", 1, CUT_OFF, covers_in_app="220885-10"),
+    Row("220885-10"),
+    Row("63303", 0),
+)
+
+FIND_20 = (
+    Row("SCANWORD"),
+    # The scan's text lies over the ordinary text, so each highlight covers both.
+    Row("TWICEWORD", 2, covers="TWICEWORD TWICEWORD"),
+    Row("PIXELWORD", 0),
+    Row("SHAPEWORD", 0),
+)
+
+#: The five matches of "WORD" in layers.pdf, and the label of each.
+FIND_21 = {"PLAINWORD": None, "ONWORD": None, "SCREENWORD": None, "SHADEDWORD": COVERED, "BAREWORD": None}
+
+_PATENT = "Patent No. US 8,301"
+FIND_22 = (
+    Row("No. US", text=_PATENT),
+    Row("Patent No. US 8,301", text=_PATENT),
+    Row("United States", 1, SCREEN_READER, covers="No. US", text=_PATENT),
+    Row("Patent Number", 1, SCREEN_READER, covers="Patent No. US", text=_PATENT),
+    Row("DRAWNWORD", text="DRAWNWORD"),
+    Row("SPOKENWORD", 1, SCREEN_READER, covers="DRAWNWORD", text="DRAWNWORD"),
+    Row("123-45-6789", 1, SCREEN_READER, covers="see file", text="see file"),
+    Row("see file", text="see file"),
+    Row("Doctor", 1, SCREEN_READER, covers="Dr. Lee", text="Dr. Lee"),
+    Row("firm", text="firmWORD"),
+    Row("Smith", 1, SCREEN_READER, covers=NO_LETTERS, text="Signed: John Smith"),
+    Row("INLINEWORD", 1, SCREEN_READER, covers="abbr.", text="abbr."),
+)
+#: The three matches of "WORD" in screen-reader.pdf: the letters each covers, and its label. They are in
+#: DRAWNWORD, in "firmWORD" and in INLINEWORD.
+FIND_22_WORD = [("WORD", None), ("WORD", None), ("abbr.", SCREEN_READER)]
+
+FIND_23 = (
+    Row("NOTEWORD", 1, COMMENT, covers=NO_LETTERS, text="Ask Priya about the NOTEWORD figure."),
+    Row("REPLYWORD", 1, COMMENT, covers=NO_LETTERS, text="The REPLYWORD figure is right."),
+    Row("MARKEDWORD"),
+    Row("REMARKWORD", 1, COMMENT, covers="MARKEDWORD", text="Check the REMARKWORD here."),
+)
+#: The labels of the two matches of "ECHOWORD". Both cover the underlined word.
+FIND_23_ECHO = [None, COMMENT]
+
+FIND_24 = (
+    Row("TYPEDWORD", 1, TEXT_BOX, covers=NO_LETTERS),
+    Row("SHOWNWORD", 1, TEXT_BOX, covers=NO_LETTERS),
+    Row("STALEWORD", 0),
+    Row("STAMPWORD", 1, STAMP, covers=NO_LETTERS),
+    Row("COVEREDWORD", 1, COVERED),
+    Row("OUTLINEDWORD"),
+    Row("FILLEDWORD", 1, COVERED),
+)
+
+#: The six matches of "WORD" in form-fields.pdf: the page, and the word each shows. All have the label
+#: "Form field".
+FIND_25_WORD = [(1, "CHOSENWORD"), (1, "FIELDWORD"), (1, "LISTWORD"), (1, "ROWWORD"), (1, "SHOWNWORD"),
+                (2, "FIELDWORD")]
+FIND_25 = (
+    Row("$1,000", 1, FORM_FIELD, covers=NO_LETTERS),
+    Row("1000.4375", 0),
+)
+
+FIND_27 = {
+    "annotations.pdf": (
+        Row("noteword figure", 1, COMMENT, ticked=(WHOLE_WORDS,), covers=NO_LETTERS),
+        Row("noteword figure", 0, ticked=(MATCH_CASE,)),
+        Row("REMARK", 1, COMMENT, ticked=(MATCH_CASE,), covers="MARKEDWORD"),
+        Row("REMARK", 0, ticked=(WHOLE_WORDS,)),
+        Row("typedword", 1, TEXT_BOX, ticked=(WHOLE_WORDS,), covers=NO_LETTERS),
+        Row("typedword", 0, ticked=(MATCH_CASE,)),
+    ),
+    "form-fields.pdf": (
+        Row("CHOSEN", 1, FORM_FIELD, ticked=(MATCH_CASE,), covers=NO_LETTERS),
+        Row("CHOSEN", 0, ticked=(WHOLE_WORDS,)),
+    ),
+    "screen-reader.pdf": (
+        Row("united states", 1, SCREEN_READER, ticked=(WHOLE_WORDS,), covers="No. US"),
+        Row("united states", 0, ticked=(MATCH_CASE,)),
+        Row("United State", 0, ticked=(WHOLE_WORDS,)),
+    ),
+}
+
+FIND_29_WHOLE_FILE = (Row("WORD", covers="WORD", text="PAGEWORD"),)
+FIND_29_SCREEN_READER = (Row("ALTWORD", 0), Row("LOSTWORD", 0))
+
+#: The ten forms of ZX4471, and which of them Whole words finds.
+FIND_31 = {
+    "ZX4471": True,
+    "ZX4471.": True,
+    "(ZX4471)": True,
+    "ZX4471-old": True,
+    "old-ZX4471": True,
+    "ZX4471/old": True,
+    "<Ref:ZX4471-9>": True,
+    "a@ZX4471.com": True,
+    "ZX4471_old": False,
+    "ZX4471old": False,
+}
