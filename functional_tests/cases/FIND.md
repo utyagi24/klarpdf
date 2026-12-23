@@ -100,15 +100,20 @@ Today, it is "John SMITH said John SMITH said" ([#576](https://github.com/utyagi
 
 ## FIND-05: Letters that do not show do not make a word longer (app and bridge, not built yet)
 
-Scope table: `hidden-text`, `clipped-text`, `outside-visible-area`
+Scope table: `hidden-text`, `covered-content`, `clipped-text`, `outside-visible-area`
 
 Tick Whole words.
 
 1. Open `phrases.pdf`, and look at page 2. It shows "ZX4471" twice: in "Reference ZX4471 applies.", and
    alone on a line. The word "old", in white, follows the second one at once, and a reader cannot see it.
    Search for "ZX4471". You should see 2 matches, and neither has a label.
-2. Search for "ZX4471old". You should see one match, labelled "Hidden text".
-3. Open `page-content.pdf`, and look at page 3. It shows "natural", and the "super" before it is cut off.
+2. Search for "ZX4471old". You should see one match, labelled "Hidden text". Search for "old". You should
+   see "No results": the letters before it show, so it is inside a longer word. Untick Whole words. You
+   should see one match, labelled "Hidden text". Tick Whole words again.
+3. Open `page-content.pdf`, and look at page 2. It shows "HALF", and a white box covers the "WORD" after
+   it. Tick Match case too, and search for "HALF". You should see one match, with no label. Search for
+   "HALFWORD". You should see one match, labelled "Covered text". Untick Match case.
+4. Look at page 3. It shows "natural", and the "super" before it is cut off.
    It shows "Account 220885-10", and the rest of the number is outside the page. Search for each of these:
 
    | Search for | Matches | Label |
@@ -122,8 +127,8 @@ Tick Whole words.
 
    These are the same results as with Whole words off, in FIND-18.
 
-Today, step 1 finds only the first ([#571](https://github.com/utyagi24/klarpdf/issues/571)). In step 3,
-"natural" and "220885-10" are not found.
+Today, step 1 finds only the first ([#571](https://github.com/utyagi24/klarpdf/issues/571)). In steps
+3 and 4, "HALF", "natural" and "220885-10" are not found.
 
 ## FIND-06: A word drawn at an angle, on a turned page (app and bridge)
 

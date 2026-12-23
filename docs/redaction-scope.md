@@ -160,12 +160,12 @@ None.
 
 - **Name:** `hidden-text`
 - **Selection:** Yes
-- **Find:** Match, labelled "Hidden text"
+- **Find:** Match, labelled "Hidden text", even if only some of its letters are hidden (the owner, 2026-12-22). If none is: Match, with no label. Example: the page shows "ZX4471", and white text "old" follows it at once. A search for "ZX4471" matches, with no label. A search for "ZX4471old" matches, labelled "Hidden text". The results are the same with Whole words on, because hidden letters do not count when deciding where a word ends (the owner, 2026-12-23). A search for "old" matches, labelled "Hidden text", but not with Whole words on, because the letters before it show.
 - **Find and Redact:** Match, labelled "Hidden text"
 - **Redact (in the area):** Remove. A matched letter is removed as a letter, whatever its size. A letter with no width has a box with no width, which an area can miss.
 - **Flatten:** —
 - **Sanitize:** Remove. Acrobat calls this "hidden text".
-- **Notes:** Nothing covers this text. It is hidden by its own colour, size or transparency. A match with only some of its letters hidden gets the same label (the owner, 2026-12-22). With Whole words on, hidden letters do not count when deciding where a word ends. So "ZX4471" with "old" after it in white matches both "ZX4471" and "ZX4471old" (the owner, 2026-12-23).
+- **Notes:** Nothing covers this text. It is hidden by its own colour, size or transparency.
 
 #### 4. Invisible characters inside text, such as the zero-width space. Example: a zero-width space between "Sm" and "ith" in "Smith".
 
@@ -182,12 +182,12 @@ None.
 
 - **Name:** `covered-content`
 - **Selection:** Yes, if it is text
-- **Find:** Match if it is text, labelled "Covered text"
+- **Find:** Match if it is text, labelled "Covered text", even if only some of its letters are covered (the owner, 2026-12-22). If none is: Match, with no label. Example: the file holds "HALFWORD", and a white box covers "WORD". A search for "HALF" matches, with no label. A search for "HALFWORD" matches, labelled "Covered text". The results are the same with Whole words on, because covered letters do not count when deciding where a word ends (the owner, 2026-12-23). A search for "WORD" matches, labelled "Covered text", but not with Whole words on, because the letters before it show.
 - **Find and Redact:** Match if it is text, labelled "Covered text"
 - **Redact (in the area):** Remove
 - **Flatten:** —
 - **Sanitize:** Remove the covered object. Acrobat calls this "overlapping objects". It must also catch text covered by an object in another layer, when both layers are on.
-- **Notes:** The object underneath would show if the top one were taken away. The object on top can also be an annotation, such as a filled box drawn as a comment or a filled redaction mark that was never applied (row 20). A match with only some of its letters covered gets the same label (the owner, 2026-12-22). With Whole words on, covered letters do not count when deciding where a word ends, as in row 3.
+- **Notes:** The object underneath would show if the top one were taken away. The object on top can also be an annotation, such as a filled box drawn as a comment or a filled redaction mark that was never applied (row 20).
 
 #### 6. Text cut off by a clipping path. Examples: a long entry cut off at the edge of a table cell; overflow text in a text box from a design program; text cut away by a tool that "hides" words this way.
 
