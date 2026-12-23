@@ -65,35 +65,35 @@ def occurrences_in(path: str, needle: str) -> int:
 def test_residual_literal_counts_occurrences_not_spellings(pages_of, out):
     """The TC-011 case, shrunk. Two spellings, three occurrences each: the answer is 6, not 2."""
     path = pages_of(
-        ("Starship flies", "the Starship's engines", "a Starship-enabled mission"),
-        ("Starship again", "the Starship's crew", "a Starship-enabled flight"),
-        ("Starship thrice", "the Starship's tanks", "a Starship-enabled test"),
+        ("Starship flies", "the Starships engines", "a Starship_enabled mission"),
+        ("Starship again", "the Starships crew", "a Starship_enabled flight"),
+        ("Starship thrice", "the Starships tanks", "a Starship_enabled test"),
     )
     result = redaction.redact_text(path, "Starship", out, whole_words=True)
 
     assert result["residual_literal"] == 6
-    assert occurrences_in(out, "Starship's") + occurrences_in(out, "Starship-enabled") == 6
+    assert occurrences_in(out, "Starships") + occurrences_in(out, "Starship_enabled") == 6
 
 
 def test_residual_literal_names_each_spelling_with_its_own_count_and_pages(pages_of, out):
     path = pages_of(
-        ("Starship flies", "the Starship's engines"),
-        ("Starship again", "the Starship's crew"),
-        ("Starship thrice", "a Starship-enabled test"),
+        ("Starship flies", "the Starships engines"),
+        ("Starship again", "the Starships crew", "the Starships deck"),
+        ("Starship thrice", "a Starship_enabled test"),
     )
     result = redaction.redact_text(path, "Starship", out, whole_words=True)
     forms = {entry["as_written"]: entry for entry in result["residual_literal_forms"]}
 
-    assert forms["Starship's"]["count"] == 2
-    assert forms["Starship's"]["pages"] == [1, 2]
-    assert forms["Starship-enabled"]["count"] == 1
-    assert forms["Starship-enabled"]["pages"] == [3]
+    assert forms["Starships"]["count"] == 3
+    assert forms["Starships"]["pages"] == [1, 2]
+    assert forms["Starship_enabled"]["count"] == 1
+    assert forms["Starship_enabled"]["pages"] == [3]
 
 
 def test_the_warning_reports_times_and_spellings_as_different_numbers(pages_of, out):
     """The old wording said "in 2 place(s)" for two spellings. Both numbers are now stated, and
     labelled as what they are."""
-    path = pages_of(("Starship one", "the Starship's a", "the Starship's b"))
+    path = pages_of(("Starship one", "the Starships a", "the Starships b"))
     result = redaction.redact_text(path, "Starship", out, whole_words=True)
     warning = next(w for w in result["warnings"] if "literally" in w)
 
@@ -106,10 +106,10 @@ def test_two_extraction_engines_do_not_double_count(pages_of, out):
     """The literal scan reads PyMuPDF *and* Poppler when Poppler is installed, so the same page is
     extracted twice. Summing across `extracted` would report 4 where 2 remain — the same defect
     this milestone fixes, pointing the other way."""
-    path = pages_of(("Starship one", "the Starship's a", "the Starship's b"))
+    path = pages_of(("Starship one", "the Starships a", "the Starships b"))
     result = redaction.redact_text(path, "Starship", out, whole_words=True)
 
-    assert result["residual_literal"] == occurrences_in(out, "Starship's") == 2
+    assert result["residual_literal"] == occurrences_in(out, "Starships") == 2
 
 
 def test_a_clean_redaction_still_reports_zero_and_no_forms(pages_of, out):

@@ -396,7 +396,8 @@ def _literal_residuals(text: str, query: str, *, match_case: bool) -> list[str]:
     ``whole_words: true`` cleared the two plain occurrences and left the two inside
     ``<AccountNumber:220885-1063303>``, which neither the matcher nor its "independent" verifier
     could see — so the tool reported ``residual_matches: 0``, ``cross_engine_verified: true``, and
-    handed back a file with the account number still in it.
+    handed back a file with the account number still in it. Whole words finds that one since M213, because
+    a colon ends a word. The check stays for what the search may miss next.
 
     **Reported, never fatal**, and that is not timidity — a literal scan cannot be a leak test.
     Redacting whole-word ``Smith`` out of ``Smith and Smithsonian`` correctly leaves
@@ -588,9 +589,9 @@ def _no_residual_match(
             f"{len(survivors)} spelling(s) that "
             f"`whole_words: {str(whole_words).lower()}` does not match: {shown}{more}. "
             + (
-                "Each is inside a longer unbroken run of characters — a machine-readable tag, an "
-                "identifier, a filename — which whole-word matching treats as a different word. If "
-                "any of those is the value you meant to remove, re-run with `whole_words: false`."
+                "In each, a letter, a digit or an underscore touches it, as in an identifier or a file "
+                "name, so whole-word matching reads a longer word. If any of those is the value you "
+                "meant to remove, re-run with `whole_words: false`."
                 if whole_words
                 else "This is expected when the query is a substring of a longer word that was "
                 "meant to survive. Check each one before sending the file on."
