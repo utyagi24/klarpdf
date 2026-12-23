@@ -105,18 +105,6 @@ def test_reopening_after_a_page_is_deleted_searches_again(win, monkeypatch):
     assert win.view.search.position() == (1, 2 * (PAGES - 1))   # the same hit, now on page 1
 
 
-def test_hidden_text_the_bar_unticked_keeps_the_hits(win, monkeypatch):
-    """Hidden text is unticked by the bar after a search that found no hidden hit (M203). The
-    kept hits are still the answer, as such a search finds the same with the box on or off."""
-    _find(win)
-    win.find_bar._hidden_box.setChecked(True)
-    assert not win.find_bar._hidden_box.isChecked()   # no hidden hit: unticked again (M203)
-    win.find_bar.hide_bar()
-    searches = _searches(win, monkeypatch)
-    win.find_bar.show_bar()
-    assert searches == []
-
-
 def test_no_highlight_is_painted_while_the_bar_is_closed(win):
     """The view paints the search's highlights again after every rebuild, a zoom for one."""
     _find(win)
@@ -162,7 +150,7 @@ def _read_pages(win, monkeypatch) -> list[int]:
     pages: list[int] = []
     real = win.view.search._read_page
     monkeypatch.setattr(win.view.search, "_read_page",
-                        lambda index, run: (pages.append(index), real(index, run))[1])
+                        lambda index: (pages.append(index), real(index))[1])
     return pages
 
 

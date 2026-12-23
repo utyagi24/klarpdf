@@ -1,7 +1,7 @@
 """A page's drawn letters, one by one: what each is, where it is, and how it is painted (M213).
 
-The search reads a page through this. It holds every letter the page draws, whether a viewer shows it or
-not, and in the order MuPDF reads them. The letters are the drawn ones. Where a tag gives other words for
+The search reads a page through this. It holds every letter the page draws, or one part of it, whether a viewer
+shows it or not, and in the order MuPDF reads them. The letters are the drawn ones. Where a tag gives other words for
 them, those are left out (``TEXT_IGNORE_ACTUALTEXT``, #579), and :mod:`klarpdf.model.tag_words` reads them.
 
 :class:`~klarpdf.model.page_text.PageText` answers another question: which text is under a box.
@@ -15,13 +15,15 @@ from typing import TYPE_CHECKING
 
 import pymupdf as fitz
 
-from klarpdf.model.page_text import box_outline, read_page
+from klarpdf.model.page_text import box_outline, read_page, shown_area
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Iterable, Iterator
 
+    from klarpdf.model.page_parts import Part
     from klarpdf.model.tuples import Box, Point, Quad
 
+_mupdf = fitz.mupdf
 #: The drawn letters, as ``extract_text`` reads them, but never the words a tag gives instead.
 _DRAWN = fitz.TEXTFLAGS_TEXT | fitz.TEXT_IGNORE_ACTUALTEXT
 #: How far a line's direction may be from level or upright, as a sine, before it counts as tilted. It only
@@ -30,7 +32,7 @@ _LEVEL = 1e-3
 
 
 class PageLetters:
-    """The letters of ``page``.
+    """The letters of ``page``, or of one ``part`` of it (:mod:`klarpdf.model.page_parts`).
 
     ``everything`` reads the text outside the visible area and the text the page cuts off too, as
     :func:`~klarpdf.model.page_text.read_page` does. ``inks`` gives each letter the box of its ink, in
@@ -39,15 +41,18 @@ class PageLetters:
     A letter is known by its number: its place in :attr:`chars`, :attr:`boxes` and the rest.
     """
 
-    def __init__(self, page: fitz.Page, *, everything: bool = True, inks: bool = False) -> None:
+    def __init__(self, page: fitz.Page, part: Part | None = None, *, everything: bool = True,
+                 inks: bool = False) -> None:
         self.page = page
+        self.part = part
         #: What a letter reads as in a line of text, where a tag gives one letter for that one letter: some
         #: fonts call a dash or a bracket by another letter's name (:mod:`klarpdf.model.tag_words`).
         self.read_as: dict[int, str] = {}
         #: A tag has corrected some of :attr:`chars`, so :meth:`text` is not the page's letters any more.
         self.mended = False
         flags = _DRAWN | (fitz.TEXT_ACCURATE_BBOXES if inks else 0)
-        self._textpage = read_page(page, flags, everything=everything)
+        self._textpage = (read_page(page, flags, everything=everything) if part is None
+                          else _read_part(part, flags, everything=everything))
 
     def text(self) -> str:
         """All the letters as one string. MuPDF writes it, so it is far quicker than :attr:`chars`."""
@@ -123,6 +128,17 @@ class PageLetters:
                 quads.append(quads[-1] if quads and quad[0] == quad[1] else quad)   # as in _Read._add
             lines.append(quads)
         return lines
+
+
+def _read_part(part: Part, flags: int, *, everything: bool) -> fitz.TextPage:
+    """One reading of ``part``, as :func:`~klarpdf.model.page_text.read_page` reads a page."""
+    area = fitz.INFINITE_RECT() if everything else fitz.Rect(shown_area(part.page))
+    textpage = _mupdf.FzStextPage(_mupdf.FzRect(area.x0, area.y0, area.x1, area.y1))
+    options = _mupdf.FzStextOptions(flags & ~fitz.TEXT_MEDIABOX_CLIP if everything else flags)
+    device = _mupdf.fz_new_stext_device(textpage, options)
+    part.draw(device)
+    _mupdf.fz_close_device(device)
+    return fitz.TextPage(textpage)
 
 
 class _Read:

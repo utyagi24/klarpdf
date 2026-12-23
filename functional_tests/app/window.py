@@ -289,15 +289,26 @@ class Window:
         QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, none, last)
         self.step_done()
 
-    def open_note(self) -> OpenNote | None:
-        """The note open over the page, or None."""
+    def _note(self) -> QPlainTextEdit | None:
         notes = [n for n in self.qt.view.findChildren(QPlainTextEdit) if n.isVisible()]
         assert len(notes) <= 1, f"{len(notes)} notes are open"
-        if not notes:
+        return notes[0] if notes else None
+
+    def open_note(self) -> OpenNote | None:
+        """The note open over the page, or None."""
+        note = self._note()
+        if note is None:
             return None
-        marked = [s.cursor.selectedText() for s in notes[0].extraSelections()
+        marked = [s.cursor.selectedText() for s in note.extraSelections()
                   if 15 <= s.format.background().color().hue() <= 45]  # orange, whichever shade
-        return OpenNote(notes[0].toPlainText(), marked)
+        return OpenNote(note.toPlainText(), marked)
+
+    def click_in_note(self) -> None:
+        """Click in the note open over the page."""
+        note = self._note()
+        assert note is not None, "no note is open"
+        QTest.mouseClick(note.viewport(), Qt.MouseButton.LeftButton, pos=note.viewport().rect().center())
+        self.step_done()
 
     # ---- the Pages tab ----------------------------------------------------------------------
 

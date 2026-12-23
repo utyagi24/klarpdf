@@ -24,6 +24,7 @@ import pymupdf as fitz
 import pytest
 
 from app import PdfApp
+from klarpdf.model import page_letters
 from klarpdf.model.page_text import PageText, boxes_touch, shares_line
 from store.settings import Settings
 from viewer import search as search_mod
@@ -114,9 +115,9 @@ def test_match_case_never_calls_get_textbox(dense_win, monkeypatch):
 
 def test_a_page_is_read_as_often_for_320_hits_as_for_one(dense_win, monkeypatch):
     """The property that makes the cost O(page) instead of O(page × hits)."""
-    real = fitz.Page.get_textpage
+    real = page_letters._read_part
     calls = []
-    monkeypatch.setattr(fitz.Page, "get_textpage", lambda self, *a, **kw: calls.append(self) or real(self, *a, **kw))
+    monkeypatch.setattr(page_letters, "_read_part", lambda part, *a, **kw: calls.append(part) or real(part, *a, **kw))
 
     dense_win.find_bar.show_bar()
     dense_win.find_bar._case_box.setChecked(True)

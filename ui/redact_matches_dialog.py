@@ -177,7 +177,7 @@ class RedactMatchesDialog(QDialog):
         search_of(self._view).search(
             self.query.text(),
             case_sensitive=self.case_sensitive.isChecked(),
-            whole_word=self.whole_word.isChecked(),
+            whole_word=self.whole_word.isChecked(), to_redact=True,
             on_change=self._on_progress,
         )
         self._on_progress()   # "Searching…" from the start
@@ -198,7 +198,7 @@ class RedactMatchesDialog(QDialog):
         self.select_none_button.setEnabled(not running)
         self._sync_mark()
         if count:
-            summary = search.hidden_summary()
+            summary = search.unseen_summary()
             # Text the page does not show is found too (M200), and each row says why.
             unseen = f" Not all of them show on the page: {summary}." if summary else ""
             self.count_label.setText(f"{count} match{'es' if count != 1 else ''} — "

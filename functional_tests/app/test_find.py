@@ -495,6 +495,9 @@ def test_comments_and_the_notes_of_highlights(user: User, copy_pdf: CopyPdf) -> 
     assert note is not None and (note.text, note.marked) == ("Ask Priya about the NOTEWORD figure.", ["NOTEWORD"])
     icon = fitz.Rect(330, 98, 346, 114)  # where the page shows the sticky note
     assert [h.on_screen and _around(h.corners, icon) for h in bar.current()] == [True], "the icon is highlighted"
+    window.click_in_note()
+    window.click_on_page(1, 200, 700)  # empty
+    assert window.open_note() is None, "clicking away closes it"
     assert not window.can_choose("Edit ▸ Undo"), "opening a note changes nothing"
 
 

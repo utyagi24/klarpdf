@@ -21,23 +21,45 @@ angle (#573), a change of letter size (#576) and white text beside a word (#571)
 The page is spelled out once more, with those words in place of the letters they stand for
 (:mod:`klarpdf.model.tag_words`). A match there covers all the letters its tag stands for. What the scope
 table wants is in ``docs/redaction-scope.md``, row 14.
+
+**Where a match is** (M213.3). :meth:`Search.among` reads the page itself, each mark and each form field apart
+(:mod:`klarpdf.model.page_parts`), and the text of comments. Each match has the label the scope table gives it:
+"Text box", "Comment", "Hidden text" and so on. :meth:`Search.on` still reads the page and all on it as one, and no
+comments. ``redact_text`` and the bridge's ``search`` use that until M217 and M213.4.
 """
 
 from __future__ import annotations
 
 import re
 from functools import cached_property
-from typing import TYPE_CHECKING, NamedTuple
+from itertools import accumulate
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
 import pymupdf as fitz
 
-from klarpdf.model.letters_shown import LettersShown
+from klarpdf.model.hidden_text import CLIPPED, COVERED, NO_INK, OUTSIDE
+from klarpdf.model.letters_shown import Drawings, LettersShown
 from klarpdf.model.page_letters import PageLetters, box_outline
-from klarpdf.model.spelling import SOFT_HYPHEN, SPLIT, is_word_char, lower, spelled, squeezed, stands_alone, word_beside
+from klarpdf.model.page_parts import PageParts
+from klarpdf.model.page_text import shown_area
+from klarpdf.model.spelling import (
+    SOFT_HYPHEN,
+    SPLIT,
+    is_word_char,
+    lower,
+    spelled,
+    squeezed,
+    stands_alone,
+    word_beside,
+    written_out,
+)
 from klarpdf.model.tag_words import tag_words
 
 if TYPE_CHECKING:  # named in annotations only
-    from klarpdf.model.hidden_text import Hidden
+    from collections.abc import Iterable, Iterator
+
+    from klarpdf.model.hidden_text import Hidden, MatchReason
+    from klarpdf.model.page_parts import Comment, Part, PartKind
     from klarpdf.model.tag_words import TagWords
     from klarpdf.model.tuples import Box, Quad
 
@@ -45,6 +67,27 @@ _SNIPPET_WORDS = 4   # context words kept either side of a match in a snippet
 
 #: Where a character of a spelled-out page comes from no letter: a space between two lines.
 _NOWHERE = -1
+
+
+#: What a match is labelled, where it is not ordinary text the reader can see (scope table, "Values in the
+#: cells"). The last two are for text with no letter in the part of the page a viewer shows. Find leaves that out, and
+#: Find and Redact marks it until M216 reports it.
+Label = Literal["Hidden text", "Covered text", "Partly cut off", "Screen-reader text", "Comment", "Text box", "Stamp",
+                "Form field", "Cut off", "Outside the page"]
+_LABEL_OF_PART: dict[PartKind, Label] = {"text box": "Text box", "stamp": "Stamp", "field": "Form field"}
+_LABEL_OF_REASON: dict[MatchReason, Label] = {
+    NO_INK: "Hidden text", COVERED: "Covered text", CLIPPED: "Partly cut off", OUTSIDE: "Partly cut off"}
+
+
+class InComment(NamedTuple):
+    """Where in a comment a match is."""
+
+    #: The lasting ID of the mark the comment is on.
+    mark_id: str
+    text: str
+    #: The match is ``text[start:end]``.
+    start: int
+    end: int
 
 
 class Found(NamedTuple):
@@ -63,7 +106,13 @@ class Found(NamedTuple):
     #: Neither end is inside a longer word, whether or not that word shows.
     whole: bool
     #: It is in the words a tag gives screen readers, and the page does not draw it.
-    in_tag: bool
+    in_tag: bool = False
+    #: ``None`` for ordinary text the reader can see.
+    label: Label | None = None
+    #: Some of it lies in the part of the page a viewer shows, and is not cut off.
+    in_view: bool = True
+    #: The comment it is in, whose text the page does not show. Its boxes are those of the mark.
+    comment: InComment | None = None
 
 
 class Search:
@@ -88,25 +137,77 @@ class Search:
         return not self._empty
 
     def on(self, page: fitz.Page, frame: Box | None = None) -> list[Found]:
-        """Every match on ``page``, in reading order, whether the reader can see it or not.
+        """Every match on ``page``, in reading order, whether the reader can see it or not. Its marks and form
+        fields are read with it, as one, and its comments are not.
 
         ``frame`` is the part of the page the reader sees, when that is smaller than the page's visible
         area: the app's crop that is not saved yet (M48).
         """
         if self._empty:
             return []
-        letters = PageLetters(page)
+        return self._in_letters(PageLetters(page), Drawings(PageParts(page)), frame)
+
+    def among(self, parts: PageParts, frame: Box | None = None) -> list[Found]:
+        """Every match in the ``parts`` of a page, each read apart, and in its comments. ``frame`` is as in :meth:`on`.
+
+        The matches in the page itself are in reading order. Each other one comes before the first of those that is
+        lower on the page.
+        """
+        if self._empty:
+            return []
+        drawings = Drawings(parts)
+        over = [part for part in parts.parts if part.kind != "page"]
+        if over and not self._can_be_in("".join(PageLetters(part.page, part).text() for part in over)):
+            over = []
+        on_page: list[Found] = []
+        beside: list[Found] = []
+        for part in [*(part for part in parts.parts if part.kind == "page"), *over]:
+            found = self._in_letters(PageLetters(part.page, part), drawings, frame)
+            (on_page if part.kind == "page" else beside).extend(found)
+        shown = shown_area(parts.page) if frame is None else frame
+        for part, comment in parts.comments():
+            beside += self._in_comment(part, comment, shown)
+        return _in_place(on_page, beside, parts.page)
+
+    def _can_be_in(self, text: str) -> bool:
+        return self._needle in squeezed(text)
+
+    def _in_letters(self, letters: PageLetters, drawings: Drawings, frame: Box | None) -> list[Found]:
         tags = tag_words(letters)
         # Most pages hold no match. Whether this one can is asked of its text as one string, which takes
         # MuPDF a tenth of a millisecond. Reading the letters one by one takes far longer.
-        if not tags and not letters.mended and self._needle not in squeezed(letters.text()):
+        if not tags and not letters.mended and not self._can_be_in(letters.text()):
             return []
-        shown = LettersShown(letters, frame)
+        shown = LettersShown(letters, frame, drawings)
         finds = _Finds(letters, shown)
         self._search(_Spelling.of_page(letters), finds, shown)
         for together in _apart(tags):
             self._search(_Spelling.of_page(letters, together), finds, shown)
         return finds.in_order()
+
+    def _in_comment(self, part: Part, comment: Comment, shown: Box) -> Iterator[Found]:
+        """The matches in the text of a comment, whose mark lies at least partly in ``shown``."""
+        if not self._can_be_in(comment.text) or not any(_meets(box, shown) for box, _outline in comment.shapes):
+            return
+        spelling = _Spelling.of_text(comment.text)
+        for start, end in self._matches(spelling):
+            first, last = spelling.at[start], spelling.at[end - 1]
+            yield Found(
+                boxes=tuple(box for box, _outline in comment.shapes),
+                outlines=tuple(outline for _box, outline in comment.shapes),
+                snippet=_windowed((written_out(ch), first <= i <= last) for i, ch in enumerate(comment.text)),
+                hidden=None,
+                words=_words_around(spelling.exact, start, end),
+                whole=stands_alone(spelling.exact, start, end),
+                label="Comment",
+                comment=InComment(part.mark_id(), comment.text, first, last + 1),
+            )
+
+    def _matches(self, spelling: _Spelling) -> list[tuple[int, int]]:
+        """Where ``spelling`` holds a match, by its own text alone: with ``whole_words``, every letter beside a match
+        counts."""
+        return [match.span() for match in self._pattern.finditer(spelling.exact if self._match_case else spelling.lower)
+                if not self._whole_words or stands_alone(spelling.exact, *match.span())]
 
     def in_text(self, text: str) -> int:
         """How many matches ``text`` holds, read as a page is: line by line, with the same rules.
@@ -114,11 +215,7 @@ class Search:
         For a check on text another program read from a page. It does not say which letters show, so with
         ``whole_words`` every letter beside a match counts.
         """
-        if self._empty:
-            return 0
-        spelling = _Spelling.of_text(text)
-        return sum(not self._whole_words or stands_alone(spelling.exact, *match.span())
-                   for match in self._pattern.finditer(spelling.exact if self._match_case else spelling.lower))
+        return 0 if self._empty else len(self._matches(_Spelling.of_text(text)))
 
     def _search(self, spelling: _Spelling, finds: _Finds, shown: LettersShown) -> None:
         """Add to ``finds`` each match in ``spelling`` that the options keep."""
@@ -139,7 +236,8 @@ class _Spelling:
     def __init__(self, tags: tuple[TagWords, ...] = ()) -> None:
         self.tags = tags
         self._chars: list[str] = []
-        #: The letter each character came from, or :data:`_NOWHERE`, or ``-2 - n`` for tag ``n``.
+        #: The letter each character came from, or :data:`_NOWHERE`, or ``-2 - n`` for tag ``n``. In a plain text, a
+        #: letter is known by its place there.
         self.at: list[int] = []
 
     @classmethod
@@ -151,8 +249,10 @@ class _Spelling:
     @classmethod
     def of_text(cls, text: str) -> _Spelling:
         spelling = cls()
-        for line in text.splitlines():
-            spelling._write(line, _NOWHERE)
+        lines = text.splitlines(keepends=True)
+        for start, line in zip(accumulate(map(len, lines), initial=0), lines, strict=False):
+            for i, ch in enumerate(line.splitlines()[0], start):
+                spelling._write(ch, i)
             spelling._end_line()
         return spelling
 
@@ -248,40 +348,81 @@ class _Finds:
             return
         self._places.add(place)
         self._taken.update(letters)
+        # A label for the part a match is in stands, whether it shows or not, so those letters need no drawing.
+        label = _LABEL_OF_PART.get(page.part.kind) if page.part else None
+        hidden = self._shown.hidden(letters) if letters and not label else None
+        in_view = not letters or self._shown.in_view(letters)
+        if not label and tags:
+            label = "Screen-reader text"
+        elif hidden:
+            label = _LABEL_OF_REASON[hidden.reason]
+        if not in_view and hidden:
+            label = "Outside the page" if hidden.reason == OUTSIDE else "Cut off"
         found = Found(
             boxes=tuple(box for box, _outline in shapes),
             outlines=tuple(outline for _box, outline in shapes),
             snippet=" ".join(self._line(run) for run in page.runs(letters)) or tags[0].words,
-            hidden=self._shown.hidden(letters) if letters else None,
+            hidden=hidden,
             words=_words_around(spelling.exact, start, end),
             whole=stands_alone(spelling.exact, start, end),
             in_tag=bool(tags),
+            label=label,
+            in_view=in_view,
         )
         order = (0, letters[0]) if letters else (1, len(self._found))
         self._found.append((order, found))
 
     def _line(self, run: list[int]) -> str:
-        """The line ``run`` is on, windowed to ±``_SNIPPET_WORDS`` around it, with an ellipsis on each side
-        that was cut. Joined letters read as the letters they join."""
-        words: list[str] = []
-        matched: list[int] = []
-        word = ""
+        """The line ``run`` is on, with a few words either side of it. Joined letters read as the letters they
+        join, and quotes stay as the page has them."""
         first, last = run[0], run[-1]
-        for i in [*self._letters.line_of(first), None]:
-            text = " " if i is None else spelled(self._letters.read_as.get(i, self._letters.chars[i]))
-            if not text.isspace():
-                word += text
-            elif word:
-                words.append(word)
-                word = ""
-            if i is not None and first <= i <= last and not text.isspace():
-                matched.append(len(words))
-        lo, hi = max(0, matched[0] - _SNIPPET_WORDS), min(len(words), matched[-1] + 1 + _SNIPPET_WORDS)
-        return ("… " if lo else "") + " ".join(words[lo:hi]) + (" …" if hi < len(words) else "")
+        return _windowed((written_out(self._letters.read_as.get(i, self._letters.chars[i])), first <= i <= last)
+                         for i in self._letters.line_of(first))
 
     def in_order(self) -> list[Found]:
         """The matches in reading order. One that stands for a drawing comes last: it has no letters."""
         return [found for _order, found in sorted(self._found, key=lambda entry: entry[0])]
+
+
+def _windowed(letters: Iterable[tuple[str, bool]]) -> str:
+    """The words of ``letters``, windowed to ±``_SNIPPET_WORDS`` around those that hold a letter of the match, with an
+    ellipsis on each side that was cut. Each letter says whether it is the match's."""
+    words: list[str] = []
+    matched: list[int] = []
+    word = ""
+    for text, in_match in [*letters, (" ", False)]:
+        if not text.isspace():
+            word += text
+        elif word:
+            words.append(word)
+            word = ""
+        if in_match and not text.isspace():
+            matched.append(len(words))
+    lo, hi = max(0, matched[0] - _SNIPPET_WORDS), min(len(words), matched[-1] + 1 + _SNIPPET_WORDS)
+    return ("… " if lo else "") + " ".join(words[lo:hi]) + (" …" if hi < len(words) else "")
+
+
+def _in_place(on_page: list[Found], beside: list[Found], page: fitz.Page) -> list[Found]:
+    """The matches of the page itself, in their order, with each of ``beside`` before the first of them that starts
+    below its middle. So Next goes down the page, and a word comes before a note on it."""
+    turn = page.rotation_matrix
+
+    def place(found: Found) -> tuple[float, float, float]:
+        box = fitz.Rect(found.boxes[0]) * turn
+        return ((box.y0 + box.y1) / 2, box.x0, box.y0)
+
+    beside = sorted(beside, key=place)
+    placed: list[Found] = []
+    for found in on_page:
+        while beside and place(beside[0])[0] < place(found)[2]:
+            placed.append(beside.pop(0))
+        placed.append(found)
+    return placed + beside
+
+
+def _meets(box: Box, area: Box) -> bool:
+    """Does ``box`` touch ``area``? A mark can have a box with no size, at the page's very corner."""
+    return box[0] <= area[2] and area[0] <= box[2] and box[1] <= area[3] and area[1] <= box[3]
 
 
 def _apart(tags: tuple[TagWords, ...]) -> list[tuple[TagWords, ...]]:

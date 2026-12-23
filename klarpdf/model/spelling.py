@@ -22,13 +22,22 @@ _HYPHENS = frozenset("-\u2010\u2011")
 #: One shape that joins several letters, and the letters.
 _JOINED = {"\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl",
            "\ufb05": "st", "\ufb06": "st"}
+#: Curly quotes, low quotes and Hebrew ones, and the straight one the keyboard has for each. Chrome and Firefox
+#: read these the same way (#601).
+_QUOTES = {**dict.fromkeys("\u2018\u2019\u201a\u201b\u05f3", "'"),
+           **dict.fromkeys("\u201c\u201d\u201e\u201f\u05f4", '"')}
 #: In a page spelled out as one text: the end of a line that ends in a word's hyphen. Every other line ends in
 #: a space.
 SPLIT = "\n"
 
 
 def spelled(ch: str) -> str:
-    """``ch`` as a search reads it: nothing for a character that takes no room and does not show, the
+    """``ch`` as a search reads it: as :func:`written_out`, with a straight quote for a curly one."""
+    return _QUOTES.get(ch) or written_out(ch)
+
+
+def written_out(ch: str) -> str:
+    """``ch`` in a line of text: nothing for a character that takes no room and does not show, the
     letters of a joined shape, a plain hyphen, and a plain space for any other space."""
     if ch in _NOT_SHOWN:
         return ""
@@ -47,7 +56,7 @@ def lower(text: str) -> str:
     return "".join(one if len(one := ch.lower()) == 1 else ch for ch in text)
 
 
-_SQUEEZE = str.maketrans({**dict.fromkeys([*_NOT_SHOWN, *_HYPHENS, SOFT_HYPHEN]), **_JOINED})
+_SQUEEZE = str.maketrans({**dict.fromkeys([*_NOT_SHOWN, *_HYPHENS, SOFT_HYPHEN]), **_JOINED, **_QUOTES})
 
 
 def squeezed(text: str) -> str:

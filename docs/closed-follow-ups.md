@@ -6,6 +6,12 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **A typo unticks Hidden text** (the owner's retest TC-054, note 2, 2026-12-09) — closed by M213.3 on
+  2026-12-23. The find bar has no Hidden text box any more: hidden text is always found, and labelled.
+  `docs/milestones/M213.md`.
+- **What the app calls dark text on a dark ground** (noticed 2026-12-06, while building M201) — closed by
+  M213.3 on 2026-12-23. The label is "Hidden text", and the row's tooltip says that the text has the
+  colour of what is behind it. `docs/milestones/M213.md`.
 - **When the cases run by hand are run** (M212, 2026-12-22) — decided the same day: they are
   advisory. The owner: "We cannot reliably track "by hand" runs after every change. So it can remain
   advisory." Nothing requires a person to run one after a change. The run lists them.

@@ -31,18 +31,28 @@ def _constant(name: str) -> int:
 
 
 # Annotation kinds: ``Annot.type[0]``.
+PDF_ANNOT_TEXT: Final = _constant("PDF_ANNOT_TEXT")
 PDF_ANNOT_LINK: Final = _constant("PDF_ANNOT_LINK")
 PDF_ANNOT_FREE_TEXT: Final = _constant("PDF_ANNOT_FREE_TEXT")
 PDF_ANNOT_LINE: Final = _constant("PDF_ANNOT_LINE")
 PDF_ANNOT_SQUARE: Final = _constant("PDF_ANNOT_SQUARE")
 PDF_ANNOT_CIRCLE: Final = _constant("PDF_ANNOT_CIRCLE")
+PDF_ANNOT_POLYGON: Final = _constant("PDF_ANNOT_POLYGON")
+PDF_ANNOT_POLY_LINE: Final = _constant("PDF_ANNOT_POLY_LINE")
 PDF_ANNOT_HIGHLIGHT: Final = _constant("PDF_ANNOT_HIGHLIGHT")
 PDF_ANNOT_UNDERLINE: Final = _constant("PDF_ANNOT_UNDERLINE")
 PDF_ANNOT_SQUIGGLY: Final = _constant("PDF_ANNOT_SQUIGGLY")
 PDF_ANNOT_STRIKE_OUT: Final = _constant("PDF_ANNOT_STRIKE_OUT")
+PDF_ANNOT_REDACT: Final = _constant("PDF_ANNOT_REDACT")
+PDF_ANNOT_STAMP: Final = _constant("PDF_ANNOT_STAMP")
+PDF_ANNOT_CARET: Final = _constant("PDF_ANNOT_CARET")
 PDF_ANNOT_INK: Final = _constant("PDF_ANNOT_INK")
 PDF_ANNOT_POPUP: Final = _constant("PDF_ANNOT_POPUP")
 PDF_ANNOT_WIDGET: Final = _constant("PDF_ANNOT_WIDGET")
+
+# Annotation flags: bits of ``Annot.flags``.
+PDF_ANNOT_IS_HIDDEN: Final = _constant("PDF_ANNOT_IS_HIDDEN")
+PDF_ANNOT_IS_NO_VIEW: Final = _constant("PDF_ANNOT_IS_NO_VIEW")
 
 # Line endings: ``Annot.line_ends``.
 PDF_ANNOT_LE_NONE: Final = _constant("PDF_ANNOT_LE_NONE")

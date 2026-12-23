@@ -26,6 +26,8 @@ from tests.conftest import respelled_doc, spoken_doc
     ("automobile", "auto-\nmobile", 1),
     ("-5", "minus -\n5", 0),                   # a dash with no word before it splits none
     ("3.5", "315", 0),
+    ("\"don't\"", "\u201edon\u2019t\u201f", 1),   # a straight quote finds a curly one, whatever its shape (#601)
+    ("5'", "5\u2032", 0),                    # a prime is not a quote
 ])
 def test_how_characters_are_read(query, text, times):
     assert Search(query).in_text(text) == times

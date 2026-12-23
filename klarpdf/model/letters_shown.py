@@ -18,6 +18,9 @@ difference to what the reader sees: it is covered.
 Text that is not painted at all, as a scan's text layer is, is never called covered. Over a scan, the reader
 sees the same words in the picture, and it has no label (scope table, row 2).
 
+**Text can cover text** (M213.3). A word can lie wholly under the large letters of a watermark. So a letter that
+shows nothing is covered when something showed there before the last text was drawn over it.
+
 **Most letters need no drawing.** Paint that stands out from white, on the bare page, shows. Drawing every
 letter of every match made ``search`` two to two and a half times slower on large files (M201), and on a page
 with a box under all its text, a drawing for each match made it 3.6 times slower (#558). So the page is drawn
@@ -34,12 +37,13 @@ import pymupdf as fitz
 
 from klarpdf.model.hidden_text import CLIPPED, COVERED, NO_INK, OUTSIDE, Hidden, MatchReason
 from klarpdf.model.page_letters import PageLetters
+from klarpdf.model.page_parts import PageParts
 from klarpdf.model.page_text import boxes_touch, shown_area
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Sequence
 
-    from klarpdf.model.tuples import Box
+    from klarpdf.model.tuples import Box, Point
 
 _mupdf = fitz.mupdf
 _CONTRAST = 12  # a spread below this in every colour, where a letter is drawn: nothing shows
@@ -66,21 +70,27 @@ class LettersShown:
     """Which of ``letters`` the reader can see. Each is judged once, when it is first asked about.
 
     ``frame`` is the part of the page the reader sees, when that is smaller than the page's visible area:
-    the app's crop that is not saved yet (M48).
+    the app's crop that is not saved yet (M48). ``drawings`` are of all the page shows, so that the letters of
+    one part of it are judged with what lies over them.
     """
 
-    def __init__(self, letters: PageLetters, frame: Box | None = None) -> None:
+    def __init__(self, letters: PageLetters, frame: Box | None = None, drawings: Drawings | None = None) -> None:
         self._letters = letters
-        self._page = letters.page
         self._frame = frame
+        self._drawings = drawings or Drawings(PageParts(letters.page))
+        self._page = self._drawings.page
         #: ``True`` for a letter that shows, ``None`` for one with no pixel to judge, or the reason.
         self._verdicts: dict[int, _Verdict] = {}
-        self._drawings: dict[tuple[bool, int | None], _Drawing] = {}
 
     def reason(self, letter: int) -> MatchReason | None:
         """Why the reader cannot see ``letter``, or ``None``."""
         verdict = self._judge([letter])[0]
         return verdict if isinstance(verdict, str) else None
+
+    def in_view(self, letters: Sequence[int]) -> bool:
+        """Does any of ``letters`` lie in the part of the page a viewer shows, and is not cut off? (scope table,
+        "Partly cut-off text")"""
+        return any(self._cut(i) is None for i in letters if not self._letters.chars[i].isspace())
 
     def hidden(self, letters: Sequence[int]) -> Hidden | None:
         """Why a match of ``letters`` cannot be seen, and whether part of it shows. ``None`` when all of it can.
@@ -131,7 +141,7 @@ class LettersShown:
     def _kept(self) -> set[tuple[float, ...]] | None:
         """Where the letters are in the reading that leaves out what a viewer does not show, or ``None`` when
         that one leaves nothing out. Nearly every page: comparing the two texts settles it."""
-        shown = PageLetters(self._page, everything=False)
+        shown = PageLetters(self._letters.page, self._letters.part, everything=False)
         if len(shown.text()) == len(self._letters.text()):
             return None
         return {_place(shown, i) for i in range(len(shown.chars))}
@@ -148,7 +158,7 @@ class LettersShown:
         One more reading of the page. It gives the same letters in the same order, which is how each is paired
         with its ink. If the two ever disagree, each letter is judged by its own box.
         """
-        inks = PageLetters(self._page, inks=True)
+        inks = PageLetters(self._letters.page, self._letters.part, inks=True)
         same = len(inks.chars) == len(self._letters.chars)
         return inks.boxes if same else self._letters.boxes
 
@@ -159,14 +169,13 @@ class LettersShown:
 
         What is under a letter is the page, white, or a picture or a shape drawn there. So a letter is drawn
         when its paint could not change white by :data:`_CONTRAST` in some colour: pale, see-through, or not
-        painted at all. And it is drawn when a picture or a shape lies under it or over it: only the drawing
-        knows that colour. Anything else is paint that stands out from white, on the bare page, and shows.
+        painted at all. And it is drawn when a picture, a shape or more text lies under it or over it: only the
+        drawing knows that colour. Anything else is paint that stands out from white, on the bare page, and shows.
         """
         if not self._stands_out(letter):
             return True
-        x0, y0, x1, y1 = self._turned(letter)   # the log is of the page as displayed
-        return any(a0 < x1 and x0 < a1 and b0 < y1 and y0 < b1
-                   for band in self._bands(y0, y1) for _n, (a0, b0, a1, b1) in self._log[0].get(band, ()))
+        place = self._turned(letter)   # the log is of the page as displayed
+        return self._drawings.any_shape_near(place) or len(self._drawings.texts_at(_middle(place))) > 1
 
     def _stands_out(self, letter: int) -> bool:
         """Does the letter's own paint stand out from a white page?"""
@@ -176,7 +185,7 @@ class LettersShown:
 
     def _look(self, letters: list[int]) -> None:
         """Judge ``letters`` on the page's drawing."""
-        flat = set(self._drawing().flat([(i, self._pixels(i)) for i in letters]))
+        flat = set(self._drawings.of().flat([(i, self._pixels(i)) for i in letters]))
         for i in letters:
             self._verdicts[i] = self._why_unseen(i) if i in flat else self._why_covered(i) or True
 
@@ -190,60 +199,31 @@ class LettersShown:
         ink, area = self._inks[letter], self._area
         if not (area[0] <= ink[0] and area[1] <= ink[1] and ink[2] <= area[2] and ink[3] <= area[3]):
             return OUTSIDE
-        return self._why_covered(letter) or NO_INK
+        return self._why_covered(letter) or (COVERED if self._under_text(letter) else NO_INK)
+
+    def _under_text(self, letter: int) -> bool:
+        """Did something show where ``letter`` is, before the last text was drawn there? Then that text covers it, as
+        a watermark's large letters can (M213.3)."""
+        texts = self._drawings.texts_at(_middle(self._turned(letter)))
+        place = [(letter, self._pixels(letter))]
+        return self._letters.paints[letter][1] > 0 and any(
+            not self._drawings.of(until=n).flat(place) for n in texts[:-1])
 
     def _why_covered(self, letter: int) -> MatchReason | None:
         """:data:`COVERED` when something drawn later hides ``letter``, :data:`NO_INK` when it would not show
         without that either, and ``None`` when nothing drawn later is over it, or it shows through."""
         if self._letters.paints[letter][1] == 0:
             return None   # not painted, so nothing is covered
-        at, over, under = self._around(letter)
+        at, over, under = self._drawings.around(_middle(self._turned(letter)))
         if not over:
             return None
         pixels = self._pixels(letter)
-        if self._drawing().differs(self._drawing(text=False), pixels):
+        if self._drawings.of().differs(self._drawings.of(text=False), pixels):
             return None
         if not under:
             return COVERED if self._stands_out(letter) else NO_INK
-        then, bare = self._drawing(until=at), self._drawing(text=False, until=at)
+        then, bare = self._drawings.of(until=at), self._drawings.of(text=False, until=at)
         return COVERED if then.differs(bare, pixels) else NO_INK
-
-    def _around(self, letter: int) -> tuple[int, bool, bool]:
-        """Which call of the page's drawing paints ``letter``, and whether a picture or a shape is drawn over
-        its middle after it, and under it before it."""
-        x0, y0, x1, y1 = self._turned(letter)
-        x, y = (x0 + x1) / 2, (y0 + y1) / 2
-        shapes, texts = ([n for n, (a0, b0, a1, b1) in log.get(self._bands(y, y).start, ())
-                          if a0 <= x <= a1 and b0 <= y <= b1] for log in self._log)
-        at = min(texts, default=-1)
-        return at, any(n > at for n in shapes), any(n < at for n in shapes)
-
-    def _bands(self, y0: float, y1: float) -> range:
-        """The bands of :attr:`_log`'s index that the heights ``y0`` to ``y1`` meet. Only the page's own
-        bands: the letters judged are on the page, and a shape can have a box with no end."""
-        height = self._page.rect.height
-        top = math.floor(min(max(y0, 0.0), height) / _LOG_BAND)
-        return range(top, max(top, math.floor(min(max(y1, 0.0), height) / _LOG_BAND)) + 1)
-
-    @cached_property
-    def _log(self) -> tuple[dict[int, list[tuple[int, Box]]], dict[int, list[tuple[int, Box]]]]:
-        """What the page draws, by band: its pictures and shapes, and its text. Each with its number in the
-        order the page draws, and its box (M201).
-
-        From one run of the page through PyMuPDF's drawing log: the same one ``page.get_bboxlog()`` gives.
-        That method turns the page to no rotation and back to read it, which changes the open document,
-        and the app's find bar searches the open document. Run here, the log is of the page as displayed.
-        """
-        entries: list[tuple[str, Box]] = []
-        device = fitz.JM_new_bbox_device(entries, False)
-        _mupdf.fz_run_page(self._page.this, device, _mupdf.FzMatrix(), _mupdf.FzCookie())
-        _mupdf.fz_close_device(device)
-        shapes: dict[int, list[tuple[int, Box]]] = {}
-        texts: dict[int, list[tuple[int, Box]]] = {}
-        for n, (kind, box) in enumerate(entries):
-            for band in self._bands(box[1], box[3]):
-                (texts if kind.endswith("text") else shapes).setdefault(band, []).append((n, box))
-        return shapes, texts
 
     @cached_property
     def _turn(self) -> tuple[float, float, float, float, float, float]:
@@ -270,15 +250,90 @@ class LettersShown:
         pixels = (math.ceil(x0 * _ZOOM), math.ceil(y0 * _ZOOM), math.floor(x1 * _ZOOM), math.floor(y1 * _ZOOM))
         return pixels if pixels[0] < pixels[2] and pixels[1] < pixels[3] else None
 
-    def _drawing(self, *, text: bool = True, until: int | None = None) -> _Drawing:
+
+class Drawings:
+    """The drawings of a page, all it shows and less some of it, and what it draws where. Each is made once, for
+    all the letters judged with it."""
+
+    def __init__(self, parts: PageParts) -> None:
+        self.page = parts.page
+        self._parts = parts
+        self._rect = parts.page.rect
+        self._made: dict[tuple[bool, int | None], _Drawing] = {}
+
+    def of(self, *, text: bool = True, until: int | None = None) -> _Drawing:
         """The page's drawing. With ``text`` off, without its text. With ``until``, only what is drawn up to
         that call."""
         key = (text, until)
-        if key not in self._drawings:
-            whole = text and until is None
-            shown = self._page.get_displaylist() if whole else _without(self._page, text=text, until=until)
-            self._drawings[key] = _Drawing(shown, self._page.rect)
-        return self._drawings[key]
+        if key not in self._made:
+            self._made[key] = _Drawing(self._record(text=text, until=until), self._rect)
+        return self._made[key]
+
+    def _record(self, *, text: bool, until: int | None) -> fitz.DisplayList:
+        """The page's drawing as MuPDF records it, without its text, when ``text`` is off, and without what is
+        drawn after call ``until``."""
+        drawing = fitz.DisplayList(self.page.this.fz_bound_page())
+        into = _mupdf.fz_new_list_device(drawing.this)
+        if text and until is None:
+            self._parts.draw(into)
+        else:
+            device = _Without(into.m_internal, text=text, until=until)
+            self._parts.draw(device)
+            _mupdf.fz_close_device(device)
+        _mupdf.fz_close_device(into)
+        return drawing
+
+    def any_shape_near(self, box: Box) -> bool:
+        """Does a picture or a shape touch ``box``, on the page as displayed?"""
+        x0, y0, x1, y1 = box
+        return any(a0 < x1 and x0 < a1 and b0 < y1 and y0 < b1
+                   for band in self._bands(y0, y1) for _n, (a0, b0, a1, b1) in self._log[0].get(band, ()))
+
+    def around(self, point: Point) -> tuple[int, bool, bool]:
+        """Which call of the page's drawing paints the letter with its middle at ``point``, and whether a picture
+        or a shape is drawn there after it, and before it."""
+        shapes, texts = (self._at(point, log) for log in self._log)
+        at = min(texts, default=-1)
+        return at, any(n > at for n in shapes), any(n < at for n in shapes)
+
+    def texts_at(self, point: Point) -> list[int]:
+        """The calls of the page's drawing that draw text at ``point``, in order."""
+        return self._at(point, self._log[1])
+
+    def _at(self, point: Point, log: dict[int, list[tuple[int, Box]]]) -> list[int]:
+        x, y = point
+        return [n for n, (a0, b0, a1, b1) in log.get(self._bands(y, y).start, ()) if a0 <= x <= a1 and b0 <= y <= b1]
+
+    def _bands(self, y0: float, y1: float) -> range:
+        """The bands of :attr:`_log`'s index that the heights ``y0`` to ``y1`` meet. Only the page's own
+        bands: the letters judged are on the page, and a shape can have a box with no end."""
+        height = self._rect.height
+        top = math.floor(min(max(y0, 0.0), height) / _LOG_BAND)
+        return range(top, max(top, math.floor(min(max(y1, 0.0), height) / _LOG_BAND)) + 1)
+
+    @cached_property
+    def _log(self) -> tuple[dict[int, list[tuple[int, Box]]], dict[int, list[tuple[int, Box]]]]:
+        """What the page draws, by band: its pictures and shapes, and its text. Each with its number in the
+        order the page draws, and its box (M201).
+
+        From one run of the page through PyMuPDF's drawing log: the same one ``page.get_bboxlog()`` gives.
+        That method turns the page to no rotation and back to read it, which changes the open document,
+        and the app's find bar searches the open document. Run here, the log is of the page as displayed.
+        """
+        entries: list[tuple[str, Box]] = []
+        device = fitz.JM_new_bbox_device(entries, False)
+        self._parts.draw(device)
+        _mupdf.fz_close_device(device)
+        shapes: dict[int, list[tuple[int, Box]]] = {}
+        texts: dict[int, list[tuple[int, Box]]] = {}
+        for n, (kind, box) in enumerate(entries):
+            for band in self._bands(box[1], box[3]):
+                (texts if kind.endswith("text") else shapes).setdefault(band, []).append((n, box))
+        return shapes, texts
+
+
+def _middle(box: Box) -> Point:
+    return ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
 
 
 def _place(letters: PageLetters, letter: int) -> tuple[float, ...]:
@@ -384,18 +439,6 @@ def _at_page_size(pixels: _Pixels) -> _Pixels:
     """The pixels of the page at its own size that lie wholly inside ``pixels``."""
     x0, y0, x1, y1 = pixels
     return (-(-x0 // _ZOOM), -(-y0 // _ZOOM), x1 // _ZOOM, y1 // _ZOOM)
-
-
-def _without(page: fitz.Page, *, text: bool, until: int | None) -> fitz.DisplayList:
-    """``page``'s drawing without part of it: without its text, when ``text`` is off, and without what is drawn
-    after call ``until``."""
-    drawing = fitz.DisplayList(page.this.fz_bound_page())
-    into = _mupdf.fz_new_list_device(drawing.this)
-    device = _Without(into.m_internal, text=text, until=until)
-    _mupdf.fz_run_page(page.this, device, _mupdf.FzMatrix(), _mupdf.FzCookie())
-    _mupdf.fz_close_device(device)
-    _mupdf.fz_close_device(into)
-    return drawing
 
 
 class _Without(_mupdf.FzDevice2):  # type: ignore[name-defined]  # MuPDF's classes have no types

@@ -30,6 +30,8 @@ KEEP: dict[tuple[str, str], str] = {
         "the argument Qt passes to startDrag; the override builds its own drag and ignores it",
     ("ui/popup_closer.py", "eventFilter"):
         "QObject override: Qt calls it for every event once the filter is installed on the app",
+    ("viewer/note_editor.py", "cursor"):
+        "a field of Qt's ExtraSelection: Qt reads which letters of the note to mark",
     # ---- called by MuPDF, by name, as it runs a page through a device (M213) ---------------------
     **dict.fromkeys(
         [("klarpdf/model/letters_shown.py", name) for name in ("end_mask", "begin_tile")],

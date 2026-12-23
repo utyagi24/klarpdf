@@ -112,8 +112,8 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
 - **M213** · In progress · **One search for Find and Find and Redact** — hidden and covered text
   always searched and labelled, with no Hidden text tick box; screen-reader text found with the
   drawn letters, one result per place; partly cut-off words found whole; the bridge's `search` the
-  same. For #579, #576, #571 and #601. M213.1, the functional cases for Find, and M213.2, the search in the
-  core, are done. *Core, app and bridge.* [`M213.md`](docs/milestones/M213.md).
+  same. For #579, #576, #571 and #601. M213.1, the functional cases for Find, M213.2, the search in the
+  core, and M213.3, the find bar, are done. *Core, app and bridge.* [`M213.md`](docs/milestones/M213.md).
 - **M214** · Not started · **Reports: the extra look** — the places that hold the words but get no
   mark, each with its kind and advice. For #564. *Core.* [`M214.md`](docs/milestones/M214.md).
 - **M215** · Not started · **Marks in the core: what each mark covers, and applying them safely** —
@@ -819,7 +819,7 @@ raising a question again.
   to CI later: "We can define a GH action which we could integrate with our CI later." No unit test
   goes until then. The first group, organizing pages, runs in 7 s on WSL. Each milestone's Progress
   lists the unit tests its cases make redundant: 14 in [M212](docs/milestones/M212.md) for organizing
-  pages, and 29 in [M213](docs/milestones/M213.md) for Find. **Open question:** when to run them in
+  pages, and 35 in [M213](docs/milestones/M213.md) for Find. **Open question:** when to run them in
   CI, and whether they then block a merge. After that, which of the listed unit tests go.
 
 - **Mistakes in the code that no test would notice** (M210.3, 2026-12-18). The review of the tests
@@ -836,12 +836,6 @@ raising a question again.
   three of them on `main`. The job is not a required check, so it does not block a merge. But a
   failed run on `main` looks like a defect until someone opens it. **Open question:** leave it, run
   the Mac job only before a release, or keep it out of the run's result?
-
-- **A typo unticks Hidden text** (the owner's retest TC-054, note 2, 2026-12-09). With the find
-  bar's Hidden text box ticked, a query that finds no hidden match greys the box out and unticks
-  it, by the owner's choice 6 in [M203](docs/milestones/M203.md). So a typo unticks it, and
-  correcting the typo leaves it unticked: the hidden matches are left out again, and the reader may
-  not notice. **Open question:** keep choice 6, or keep the tick while greyed out?
 
 - **Passwords and limits: five things for later** (the owner, 2026-12-06, while deciding M202).
   M202 keeps room for the first two. **Open question:** whether and when to do each.
@@ -871,12 +865,6 @@ raising a question again.
   Latin-1, so a character such as `€` gives the wrong answer. The save then stops and says to open
   the file with its password to open (`tests/test_lock_changed.py`). **Open question:** add PDF's
   encoding table (about 40 characters) so it works?
-
-- **What the app calls dark text on a dark ground** (noticed 2026-12-06, while building M201).
-  Since M201, `search` finds it as it finds white text on the white page, with the same reason,
-  `no_visible_ink`. The owner chose to name it in `redact_text`'s warning (2026-12-07), and M201
-  does: "white on white, dark on dark, transparent, or painted over". The app's find bar still says
-  `not shown: white on white or covered`. **Open question:** name it there too?
 
 - **`redact_text`'s warning names one word per page** (the owner's black-box test TC-051, note 1,
   2026-12-06). When several words removed from a page could not be seen, the warning counts them

@@ -6,21 +6,26 @@ scrolling each into view. :class:`FindBar` is the small UI (text field + Match c
 toggles (M75) + prev/next/close + List All) MainWindow shows on Ctrl+F; :class:`SearchResultsPanel`
 is the M47 doc-wide hit list
 (page + snippet, click-to-jump) that appears only on List All — and is the reviewable-hit-list
-surface M64 (search & redact) later extends with checkboxes.
+surface M64 (search & redact) later extends with checkboxes. What each should find is in
+``docs/redaction-scope.md``.
 
 **The matches come from the core's search**, :class:`klarpdf.model.find_text.Search` (M213), which the
-bridge's ``search`` and ``redact_text`` use too. It gives each match its boxes, its line, and why the
-reader cannot see it. Live typing is debounced (``SEARCH_DEBOUNCE_MS``, M78.7).
+bridge's ``search`` and ``redact_text`` use too. It gives each match its boxes, its line and its
+label. Live typing is debounced (``SEARCH_DEBOUNCE_MS``, M78.7).
 
-**It finds text the page does not show, and says why** (M200, #526). A file can hold text outside
-the part of the page a viewer shows, text the page cuts off, and white-on-white text. Other programs
-read all three, so Find and Redact always finds them. The find bar finds them when its **Hidden
-text** box is ticked (M203, #532). Unticked, it leaves out every match the page does not show at
-all, and its count says how many it left out; a match that partly shows is still found. Each hidden
-hit says why it cannot be seen: in the bar's count, and on its row in the list. On any other hit,
-the bar's count says how many hits are hidden.
-:mod:`klarpdf.model.letters_shown` says how a hidden match is told from a shown one. A highlight is
-drawn only where it falls on the page, so a hit outside the page shows none.
+**The find bar looks through what the reader sees** (M213.3): the page's text, text boxes, stamps,
+form fields and comments, with the changes not saved yet (:mod:`viewer.edited_page`). A match that is
+not ordinary text on the page has a label: in the bar while it is the current one, and at the end of
+its row in the list. Hidden and covered text is always found, because other programs read it (M200,
+#526). A match with no letter in the part of the page a viewer shows is left out. Until M213 a
+**Hidden text** box turned hidden text on (M203, #532), and text boxes and form fields were left out.
+
+**Find and Redact looks through less, until M216**: the page's text and its stamps, as the file has
+them. It marks what it finds, and no mark can remove a comment or a text box not saved yet. It keeps
+the matches with no letter in view, so that they are removed too.
+
+**A comment that holds the current match is open**, with the match marked in it. The main window
+opens and closes it, whenever :attr:`SearchController.on_current` says the current match changed.
 
 **A search reads one page at a time** (M205.3, #558). After each page the window handles any
 clicks and keys that are waiting, so it stays usable while a search runs. Each page's hits are
@@ -46,8 +51,9 @@ from there when the bar opens again. Both are the owner's choices (2026-12-10).
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
+from collections import Counter
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QHideEvent, QKeyEvent, QPolygonF, QShowEvent
@@ -66,48 +72,40 @@ from PySide6.QtWidgets import (
 )
 
 from klarpdf.model.find_text import Search
-from klarpdf.model.hidden_text import CLIPPED, COVERED, NO_INK, OUTSIDE, Hidden, MatchReason
+from klarpdf.model.form_fields import NewField
+from klarpdf.model.page_parts import PageParts
 from klarpdf.model.page_text import is_tilted
-from klarpdf.model.pymupdf_constants import PDF_ANNOT_FREE_TEXT
+from viewer.edited_page import edited_page
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
 
-    import pymupdf as fitz
-
-    from klarpdf.model.tuples import Box, Quad
+    from klarpdf.model.find_text import Found, InComment, Label
+    from klarpdf.model.page_edits import PageEdit
+    from klarpdf.model.tuples import Box
     from viewer.pdf_view import PdfView
 
 _HIT = QColor(255, 235, 59, 90)        # all matches: translucent yellow
 _CURRENT = QColor(255, 138, 0, 150)    # current match: stronger orange
 
-#: Why a hit cannot be seen, in a few words for the find bar's count and the list's rows (M200).
-_REASON_WORDS: dict[MatchReason, str] = {
-    OUTSIDE: "outside the page",
-    CLIPPED: "cut off",
-    NO_INK: "white on white or covered",
+#: What each label means, for a row's tooltip.
+_LABEL_SENTENCES: dict[Label, str] = {
+    "Hidden text": "The file holds this text, but at least part of it does not show: it has the colour of what is "
+                   "behind it, or it is transparent or too small.",
+    "Covered text": "The file holds this text, but at least part of it is under something else on the page.",
+    "Partly cut off": "The file holds this text, but the page shows only part of it.",
+    "Screen-reader text": "The page shows something else here. The file gives these words to screen readers.",
+    "Comment": "This is in the comment on a mark, not on the page itself.",
+    "Text box": "This is in a text box.",
+    "Stamp": "This is in a stamp.",
+    "Form field": "This is in a form field.",
+    "Cut off": "The file holds this text, but the page cuts it off.",
+    "Outside the page": "The file holds this text, but it lies outside the part of the page a viewer shows.",
 }
-
-#: The same, in a sentence, for a row's tooltip: the hit wholly hidden, then partly shown.
-_REASON_SENTENCES: dict[MatchReason, tuple[str, str]] = {
-    OUTSIDE: ("The file holds this text, but it lies outside the part of the page a viewer shows.",
-              "The file holds this text, but part of it lies outside the part of the page a viewer "
-              "shows."),
-    CLIPPED: ("The file holds this text, but the page cuts it off.",
-              "The file holds this text, but the page cuts part of it off."),
-    NO_INK: ("The file holds this text, but nothing shows where it is drawn: white on white, "
-             "transparent, or covered.",
-             "The file holds this text, but nothing shows where part of it is drawn: white on white, "
-             "transparent, or covered."),
-}
-_REASON_WORDS[COVERED] = _REASON_WORDS[NO_INK]   # until each match has a label of its own (M213.3)
-_REASON_SENTENCES[COVERED] = _REASON_SENTENCES[NO_INK]
-
-
-def hidden_label(hidden: Hidden) -> str:
-    """A hidden hit in a few words: ``not shown: cut off``, or ``partly shown: cut off`` when part
-    of it shows (TC-048 N1)."""
-    return f"{'partly shown' if hidden.partly else 'not shown'}: {_REASON_WORDS[hidden.reason]}"
+#: The labels of text the reader does not see, or not all of it, and how the count sums them up.
+_UNSEEN: dict[Label, str] = {
+    "Hidden text": "hidden", "Covered text": "covered", "Partly cut off": "partly cut off", "Cut off": "cut off",
+    "Outside the page": "outside the page"}
 
 #: Live search-as-you-type is coalesced over this idle gap (ms). Read at call time so tests can
 #: set it to 0 for a synchronous search — see :meth:`FindBar._on_text`.
@@ -119,16 +117,35 @@ SEARCH_DEBOUNCE_MS = 250
 SEARCH_IN_STEPS = True
 
 
+class _Hit(NamedTuple):
+    """One match, and the page it is on."""
+
+    page_index: int
+    found: Found
+
+
+class _Place(NamedTuple):
+    """Where a hit is, so that it can be found again in another reading of the document: the file and the page it
+    comes from, its boxes, and its place in a comment."""
+
+    page_index: int
+    source_id: str
+    source_page: int
+    boxes: tuple[tuple[float, ...], ...]
+    comment: tuple[str, int] | None
+
+    def same_place(self, other: _Place) -> bool:
+        return self[1:] == other[1:]
+
+
 @dataclass
 class _Run:
     """A search that has pages left to read (M205.3)."""
 
-    looking_for: Search
-    include_hidden: bool
     keep_current: bool
     #: The hit that was current before a search run again, to find again: at the end after an edit
     #: (#553), and once its page is read after a change of option (M206.1).
-    was: tuple[int, str, int, tuple[tuple[float, ...], ...]] | None
+    was: _Place | None
     #: The pages, in the order they are read: from page 1, or outward from the reader (M206).
     pages: list[int]
     #: The pages at the top of the view when the search started, and how far down them the top was,
@@ -151,8 +168,8 @@ def _outward(start: int, count: int) -> list[int]:
     return order
 
 
-def _page_of(hit: tuple[int, tuple[Box, ...], str]) -> int:
-    return hit[0]
+def _page_of(hit: _Hit) -> int:
+    return hit.page_index
 
 
 def _rounded(box: Box) -> tuple[float, ...]:
@@ -160,39 +177,22 @@ def _rounded(box: Box) -> tuple[float, ...]:
     return tuple(round(v, 2) for v in box)
 
 
-def _overlay_text_rects(page: fitz.Page) -> list[fitz.Rect]:
-    """The page's **text-bearing overlays** — FreeText annotations (typed boxes, ours and foreign)
-    and form-field widgets. Search excludes hits landing on these so it returns the page's printed
-    *content-stream* text only, the way Preview and Edge do (PLAN §Future enhancements → Direction A):
-    a typed text box or a filled field is never a search hit. Markup annotations (highlight /
-    underline / strikeout) are deliberately **absent** — they add no text of their own and sit *over*
-    real content, so a hit under one is a genuine content hit that must survive."""
-    rects = [a.rect for a in (page.annots() or []) if a.type[0] == PDF_ANNOT_FREE_TEXT]
-    rects.extend(w.rect for w in (page.widgets() or []))
-    return rects
-
-
-def _center_in_any(box: Box, rects: list[fitz.Rect]) -> bool:
-    """Is ``box``'s centre inside any of ``rects``? Centre rather than full containment because a
-    FreeText / widget appearance often paints a hair above its ``/Rect`` (the hit box overhangs the
-    top), so strict containment would miss it — and the centre is the same test :class:`PageText`
-    uses to decide which box owns a character."""
-    cx = (box[0] + box[2]) / 2.0
-    cy = (box[1] + box[3]) / 2.0
-    return any(r.x0 <= cx <= r.x1 and r.y0 <= cy <= r.y1 for r in rects)
-
-
 class SearchController:
     def __init__(self, view: PdfView) -> None:
         self._view = view
-        self._hits: list[tuple[int, tuple[Box, ...], str]] = []   # (page_index, boxes, snippet)
-        self._hidden: list[Hidden | None] = []   # why each hit cannot be seen, or None
-        # Each hit's outline on each line, tilted with a word drawn at an angle (M208.2).
-        self._outlines: list[tuple[Quad, ...]] = []
-        self._left_out = 0   # hits the page does not show at all, left out of the list (M203)
+        self._hits: list[_Hit] = []
         self._pages: list[tuple[str, int, Box | None]] | None = []   # the pages it read (#553)
+        # The marks on each page it has read so far, and the answers in the form fields then (M213.3).
+        self._marks: dict[int, tuple[PageEdit, ...]] = {}
+        self._answers: dict[str, object] = {}
         self._idx = -1
-        self._items: list[QAbstractGraphicsShapeItem] = []
+        # How many hits have each label, counted as they come: the find bar says it after every page (M213.3).
+        self._labels: Counter[Label | None] = Counter()
+        # Called when another match is current, or none is, for the main window to open the comment
+        # it is in (M213.3). Called with ``False`` when it is the same match, and its page was read again.
+        self.on_current: Callable[[bool], None] | None = None
+        # Called with the hits taken out because their page was read again, for the list's rows (M213.3).
+        self.on_dropped: Callable[[range], None] | None = None
         # Each hit's highlights, one for each line of it on the page, so a new current hit
         # changes two colours rather than painting every hit again (M205.3).
         self._items_of: list[list[QAbstractGraphicsShapeItem]] = []
@@ -200,8 +200,10 @@ class SearchController:
         # once, at their place among those it has (M206).
         self._found_on: list[int] = []
         self._query = ""
-        # Match case, Whole words and Hidden text, as the last search ran with them (M205.4).
-        self._options: tuple[bool, bool, bool] | None = None
+        # What the last search looks for, and Match case and Whole words, as it ran with them (M205.4).
+        self._looking_for = Search("")
+        self._to_redact = False
+        self._options: tuple[bool, bool] | None = None
         # The highlights are on the page. The find bar takes them off when it closes, and keeps
         # the hits to show again when it opens (M205.4).
         self._visible = True
@@ -216,7 +218,7 @@ class SearchController:
         self._on_change: Callable[[], None] | None = None
 
     def search(self, query: str, case_sensitive: bool = False,
-               whole_word: bool = False, include_hidden: bool = True,
+               whole_word: bool = False, to_redact: bool = False,
                keep_current: bool = False, keep_if_found: bool = False, from_view: bool = False,
                on_change: Callable[[], None] | None = None) -> int:
         """Find all matches for ``query``, one page at a time, and select the first.
@@ -232,9 +234,8 @@ class SearchController:
         end may sit inside a longer word, so "fast car" finds "superfast cars". On, neither may.
         ``case_sensitive`` keeps the matches with the same capitals.
 
-        ``include_hidden`` off leaves out every hit the page does not show at all, and counts them
-        in :meth:`left_out` (M203, #532). A hit that partly shows is kept: the reader can see it.
-        Find and Redact keeps them all, so that a redaction removes the hidden copies too.
+        ``to_redact`` is Find and Redact's search (the module's docstring): only the page's text and its
+        stamps, as the file has them, and the matches with no letter in view too.
 
         ``keep_current`` is for a search run again after an edit (#553): the view stays where it is,
         and the hit that was current stays current if it is still found (:meth:`_find_again`).
@@ -255,28 +256,34 @@ class SearchController:
         self._steps.stop()
         self._run = None
         self._query = query or ""
-        self._hits = []
-        self._hidden = []
-        self._outlines = []
-        self._found_on = []
-        self._left_out = 0
+        self._forget_hits()
         self._pages = self._page_keys()
-        self._idx = -1
+        self._answers = self._view._vdoc.form_values
         self._on_change = on_change
-        self._options = (case_sensitive, whole_word, include_hidden)
+        self._options = (case_sensitive, whole_word)
+        self._to_redact = to_redact
         self._visible = True
         self._paused = False
-        self._clear_items()
-        looking_for = Search(self._query, match_case=case_sensitive, whole_words=whole_word)
-        if not looking_for:   # an empty query matches nothing (#537)
+        self._looking_for = Search(self._query, match_case=case_sensitive, whole_words=whole_word)
+        if not self._looking_for:   # an empty query matches nothing (#537)
             self._done()
             return 0
         top_pages, top = self._view.top_of_view() if from_view else (range(0), 0.0)
         count = self._view._vdoc.page_count
         pages = _outward(top_pages.start, count) if top_pages else list(range(count))
-        self._run = _Run(looking_for, include_hidden, keep_current, was, pages, top_pages, top)
+        self._run = _Run(keep_current, was, pages, top_pages, top)
         self._read_on()
         return len(self._hits)
+
+    def _forget_hits(self) -> None:
+        self._clear_items()
+        self._hits = []
+        self._labels.clear()
+        self._items_of = []
+        self._found_on = []
+        self._marks = {}
+        self._idx = -1
+        self._current_changed()
 
     def _read_on(self) -> None:
         """Read the pages left: one each time the event loop runs, or all of them now when
@@ -291,21 +298,17 @@ class SearchController:
         """Has the search pages left to read? (M205.3)"""
         return self._run is not None
 
-    def holds(self, query: str, case_sensitive: bool, whole_word: bool, include_hidden: bool) -> bool:
+    def holds(self, query: str, case_sensitive: bool, whole_word: bool) -> bool:
         """Are the hits the answer to this search, as it would run now? (M205.4)
 
         Yes when the last search was for the same query with the same options, read every page or
-        was stopped when the find bar closed, and nothing since has changed what it finds: no page
-        added, removed, moved or cropped, and the file not read again (:meth:`pages_changed`). A
-        mark or a rotation changes no hit (#553). Hidden text makes no difference to a search that
-        found no hidden hit, so it is compared only when one was found: the find bar unticks the
-        box after such a search (M203).
+        was stopped when the find bar closed, and nothing since has changed which pages there are: no
+        page added, removed, moved or cropped, and the file not read again (:meth:`pages_changed`). A
+        rotation changes no hit (#553). What a mark changes, :meth:`catch_up` puts right.
         """
-        if (self._run is not None and not self._paused) or not self._query or self._options is None:
+        if (self._run is not None and not self._paused) or not self._query or self._to_redact:
             return False
-        case, words, hidden = self._options
-        return (query == self._query and (case, words) == (case_sensitive, whole_word)
-                and (hidden == include_hidden or self.hidden_found() == 0)
+        return (query == self._query and self._options == (case_sensitive, whole_word)
                 and not self.pages_changed())
 
     def hide_highlights(self) -> None:
@@ -316,6 +319,7 @@ class SearchController:
         self._paused = self._run is not None
         self._visible = False
         self._clear_items()
+        self._current_changed()
 
     def show_highlights(self) -> None:
         """Put the highlights of the kept hits back on the page, and carry on with a search the
@@ -335,7 +339,7 @@ class SearchController:
         if run.read < len(run.pages):
             page_index = run.pages[run.read]
             run.read += 1
-            new = self._read_page(page_index, run) if page_index < self._view._vdoc.page_count else range(0)
+            new = self._read_page(page_index) if page_index < self._view._vdoc.page_count else range(0)
             self._paint(new)
             if self._idx < 0 and not run.keep_current and not run.moved:
                 self._choose_first(run, new)
@@ -365,52 +369,100 @@ class SearchController:
                 return
             new = range(len(self._hits))
         first = next((i for i in new if self._is_after_top(run, i)), -1)
-        if first < 0 and self._hits and len(run.pages) - 1 in run.pages[:run.read]:
+        if first < 0 and self._hits and self._view._vdoc.page_count - 1 in run.pages[:run.read]:
             first = len(self._hits) - 1
         if first >= 0:
-            self._set_current(first)
-            self._reveal()
+            self._set_current(first, reveal=True)
 
     def _is_after_top(self, run: _Run, index: int) -> bool:
         """Does hit ``index`` start at or below the top of the view the search started from?"""
-        page_index, boxes, _snippet = self._hits[index]
+        page_index, found = self._hits[index]
         if page_index not in run.top_pages:
             return page_index >= run.top_pages.stop
-        box = self._view.clamp_to_page(page_index, boxes[0])   # where _reveal goes
+        box = self._view.clamp_to_page(page_index, found.boxes[0])   # where the view goes to show it
         down = self._view.scene_rect_for_box(page_index, box).top() - self._view.page_scene_rect(page_index).top()
         return down / self._view.scene_scale >= run.top
 
-    def _read_page(self, page_index: int, run: _Run) -> range:
+    def _read_page(self, page_index: int) -> range:
         """Put the hits on page ``page_index`` at their place among those found, in reading order,
         and return where they are."""
         ref = self._view._vdoc.ordered[page_index]
-        page = self._view._vdoc.sources[ref.source_id][ref.source_page_index]
+        self._marks[page_index] = ref.annotations
+        if self._to_redact:
+            page = self._view._vdoc.sources[ref.source_id][ref.source_page_index]
+            parts = PageParts(page, searched=("page", "stamp", "mark"))
+        else:
+            parts = edited_page(self._view, page_index)
         # A crop not yet saved shows less of the page than the file does (M48).
-        matches = run.looking_for.on(page, ref.crop_override)
-        overlay_rects = _overlay_text_rects(page) if matches else []  # typed boxes / fields — excluded below
-        hits: list[tuple[int, tuple[Box, ...], str]] = []
-        reasons: list[Hidden | None] = []
-        outlines: list[tuple[Quad, ...]] = []
-        for found in matches:
-            if any(_center_in_any(b, overlay_rects) for b in found.boxes):
-                continue    # a text box / form-field hit, not the printed page (Direction A)
-            if not run.include_hidden and found.hidden is not None and not found.hidden.partly:
-                self._left_out += 1
-                continue
-            hits.append((page_index, found.boxes, found.snippet))
-            reasons.append(found.hidden)
-            outlines.append(found.outlines)
-        if not hits:
+        hits = [_Hit(page_index, found) for found in self._looking_for.among(parts, ref.crop_override)
+                if found.in_view or self._to_redact]
+        old = self.hits_on(page_index)
+        if hits == self._hits[old.start:old.stop]:   # none, or a page read again that finds the same
             return range(0)
-        at = bisect_right(self._hits, page_index, key=_page_of)
+        was = self._current_hit() if self._idx in old else None
+        self._drop(page_index, old)
+        at = old.start
         self._hits[at:at] = hits
-        self._hidden[at:at] = reasons
-        self._outlines[at:at] = outlines
+        self._labels.update(hit.found.label for hit in hits)
         self._items_of[at:at] = [[] for _ in hits]
-        self._found_on.append(page_index)
+        if hits:
+            self._found_on.append(page_index)
         if self._idx >= at:   # the current hit stays the same one, and its number goes up (M206)
             self._idx += len(hits)
+        if was is not None:
+            self._idx = self._find_again(was)
+            if self._run is not None:
+                self._run.moved = True   # if it is gone, the search does not go to another
+            self._current_changed(moved=self._idx < 0)
         return range(at, at + len(hits))
+
+    def _drop(self, page_index: int, gone: range) -> None:
+        """Take ``gone``, the hits of page ``page_index``, out, and their highlights off the page. If the current
+        hit is one of them, none is current."""
+        if not gone:
+            return
+        self._remove_items(item for i in gone for item in self._items_of[i])
+        self._labels.subtract(hit.found.label for hit in self._hits[gone.start:gone.stop])
+        del self._hits[gone.start:gone.stop], self._items_of[gone.start:gone.stop]
+        self._found_on.remove(page_index)
+        if self._idx in gone:
+            self._idx = -1
+        elif self._idx >= gone.stop:
+            self._idx -= len(gone)
+        if self.on_dropped is not None:
+            self.on_dropped(gone)
+
+    def catch_up(self, on_change: Callable[[], None]) -> None:
+        """Read again each page whose marks or form fields were changed since it was read (M213.3).
+
+        A text box, a note, a filled field and what covers a word are all searched, so an edit to one can
+        change the hits, and Undo can change them back. A page keeps its hits until it is read, and after that if
+        they are the same. The current hit stays current if it is still there. The first page is read at once,
+        so an edit to one page never says "Searching…". The rest are read as a search reads them, as an edit can
+        change every page of a long document: a watermark does.
+        """
+        vdoc = self._view._vdoc
+        changed = {index for index, marks in self._marks.items() if vdoc.ordered[index].annotations is not marks}
+        if vdoc.form_values != self._answers:
+            self._answers = vdoc.form_values
+            changed |= {index for index in self._marks if self._has_fields(index)}
+        if not changed or self._to_redact:
+            return
+        if self._run is not None:
+            left = self._run.pages[self._run.read:]
+            self._run.pages += sorted(changed.difference(left))
+            return
+        self._on_change = on_change
+        self._run = _Run(False, None, sorted(changed), range(0), 0.0, moved=True)
+        self._step()
+        if self._run is not None:
+            self._read_on()
+
+    def _has_fields(self, page_index: int) -> bool:
+        """Is there a form field on page ``page_index``, in the file or placed on it since?"""
+        ref = self._view._vdoc.ordered[page_index]
+        page = self._view._vdoc.sources[ref.source_id][ref.source_page_index]
+        return page.first_widget is not None or any(isinstance(mark, NewField) for mark in ref.annotations)
 
     def _done(self) -> None:
         """The search has read every page: find the old current hit again, and say so to the
@@ -427,27 +479,28 @@ class SearchController:
         if self._on_change is not None:
             self._on_change()
 
-    def _current_hit(self) -> tuple[int, str, int, tuple[tuple[float, ...], ...]] | None:
-        """The current hit as its page index, the file and page it comes from, and its boxes:
-        what :meth:`_find_again` looks for. ``None`` with no current hit, or after the file was
-        read again, when the same place may hold other text."""
-        if self._idx < 0 or self._pages is None:
-            return None
-        page_index, boxes, _snippet = self._hits[self._idx]
-        source_id, source_page, _crop = self._pages[page_index]
-        return page_index, source_id, source_page, tuple(_rounded(box) for box in boxes)
+    def _current_hit(self) -> _Place | None:
+        """Where the current hit is: what :meth:`_find_again` looks for. ``None`` with no current hit,
+        or after the file was read again, when the same place may hold other text."""
+        return self._place(self._hits[self._idx]) if self._idx >= 0 and self._pages is not None else None
 
-    def _find_again(self, was: tuple[int, str, int, tuple[tuple[float, ...], ...]] | None) -> int:
+    def _place(self, hit: _Hit) -> _Place:
+        assert self._pages is not None
+        source_id, source_page, _crop = self._pages[hit.page_index]
+        comment = hit.found.comment
+        return _Place(hit.page_index, source_id, source_page, tuple(_rounded(box) for box in hit.found.boxes),
+                      (comment.mark_id, comment.start) if comment else None)
+
+    def _find_again(self, was: _Place | None) -> int:
         """The index of the hit at the same place on the same page of the same file as ``was``, or
         -1. Compared, not guessed: a page keeps its file and page through every edit, and its text
         does not move. The one nearest the old place wins when a page appears twice."""
         if was is None or self._pages is None:
             return -1
-        old_index, source_id, source_page, boxes = was
-        found = [i for i, (page_index, hit_boxes, _snippet) in enumerate(self._hits)
-                 if self._pages[page_index][:2] == (source_id, source_page)
-                 and tuple(_rounded(box) for box in hit_boxes) == boxes]
-        return min(found, key=lambda i: abs(self._hits[i][0] - old_index), default=-1)
+        found = [i for i, hit in enumerate(self._hits)
+                 if self._pages[hit.page_index][:2] == (was.source_id, was.source_page)
+                 and self._place(hit).same_place(was)]
+        return min(found, key=lambda i: abs(self._hits[i].page_index - was.page_index), default=-1)
 
     def _page_keys(self) -> list[tuple[str, int, Box | None]]:
         """Each page as the file it comes from, its page in that file, and its crop."""
@@ -469,14 +522,16 @@ class SearchController:
         differ on the same pages. The next :meth:`pages_changed` says yes, once (#553)."""
         self._pages = None
 
-    def hits(self) -> list[tuple[int, tuple[Box, ...], str]]:
-        """Every hit as ``(page_index, boxes, snippet)`` in document order (M47 results panel).
+    def hits(self, at: range | None = None) -> list[tuple[int, tuple[Box, ...], str]]:
+        """Every hit as ``(page_index, boxes, snippet)`` in document order (M47 results panel), or those ``at``
+        some places among them.
 
         ``boxes`` is a tuple of one box per line the match occupies — normally one, and two when
         the match wraps a line break. It is a *match*, not a rectangle: the count, next/prev and
         the results panel all speak in occurrences.
         """
-        return list(self._hits)
+        hits = self._hits if at is None else self._hits[at.start:at.stop]
+        return [(page_index, found.boxes, found.snippet) for page_index, found in hits]
 
     def found_on(self) -> list[int]:
         """The pages with hits, in the order they were read: a caller that keeps how many it has
@@ -488,29 +543,21 @@ class SearchController:
         return range(bisect_left(self._hits, page_index, key=_page_of),
                      bisect_right(self._hits, page_index, key=_page_of))
 
-    def hidden(self, index: int) -> Hidden | None:
-        """Why hit ``index`` cannot be seen on the page, and whether part of it shows; ``None`` when
-        all of it can be seen (M200)."""
-        return self._hidden[index] if 0 <= index < len(self._hidden) else None
+    def label(self, index: int) -> Label | None:
+        """What hit ``index`` is labelled, or ``None`` for ordinary text the reader can see."""
+        return self._hits[index].found.label if 0 <= index < len(self._hits) else None
 
-    def hidden_summary(self) -> str:
-        """How many hits the page does not show, in a few words: ``2 not shown``, ``2 partly
-        shown``, or ``1 not shown, 1 partly shown``. Empty when there are none (M200)."""
-        wholly = sum(hidden is not None and not hidden.partly for hidden in self._hidden)
-        partly = sum(hidden is not None and hidden.partly for hidden in self._hidden)
-        return ", ".join(f"{count} {words}" for count, words in
-                         ((wholly, "not shown"), (partly, "partly shown")) if count)
+    def unseen_summary(self) -> str:
+        """How many hits the reader does not see, or not all of, in a few words: ``2 hidden, 1 covered``.
+        Empty when there are none (M200)."""
+        return ", ".join(f"{self._labels[label]} {words}" for label, words in _UNSEEN.items() if self._labels[label])
 
-    def left_out(self) -> int:
-        """How many hits the page does not show at all the last search left out (M203)."""
-        return self._left_out
-
-    def hidden_found(self) -> int:
-        """How many hits the page does not show at all the last search found, whether it listed
-        them or left them out (M203). The find bar's Hidden text box changes nothing without
-        them."""
-        listed = sum(hidden is not None and not hidden.partly for hidden in self._hidden)
-        return listed + self._left_out
+    def current_comment(self) -> tuple[int, InComment] | None:
+        """The page and the comment the current hit is in, if it is in one and the hits are on the page."""
+        if self._idx < 0 or not self._visible:
+            return None
+        page_index, found = self._hits[self._idx]
+        return (page_index, found.comment) if found.comment else None
 
     def position(self) -> tuple[int, int]:
         """``(current_index, total)`` — current is -1 when there are no hits, and after a search
@@ -537,8 +584,7 @@ class SearchController:
         if self._hits and self._visible:
             if self._idx < 0:
                 page = self._view.current_page
-                self._go(next((i for i, (page_index, _boxes, _snippet) in enumerate(self._hits)
-                               if page_index >= page), 0))
+                self._go(next((i for i, hit in enumerate(self._hits) if hit.page_index >= page), 0))
             else:
                 self._go((self._idx + 1) % len(self._hits))
 
@@ -550,8 +596,7 @@ class SearchController:
         if self._hits and self._visible:
             if self._idx < 0:
                 page = self._view.current_page
-                before = [i for i, (page_index, _boxes, _snippet) in enumerate(self._hits)
-                          if page_index < page]
+                before = [i for i, hit in enumerate(self._hits) if hit.page_index < page]
                 self._go(before[-1] if before else len(self._hits) - 1)
             else:
                 self._go((self._idx - 1) % len(self._hits))
@@ -561,13 +606,12 @@ class SearchController:
         hit alone: it no longer makes its first hit current, or finds the old one again."""
         if self._run is not None:
             self._run.moved = True
-        self._set_current(index)
-        self._reveal()
+        self._set_current(index, reveal=True)
 
-    def _set_current(self, index: int) -> None:
+    def _set_current(self, index: int, *, reveal: bool = False) -> None:
         """Make hit ``index`` current, or none with -1, and change the colour of the two hits
         whose colour changes. Painting every hit again took half a second for each Next with
-        15,474 hits, and as long at the end of a search (M205.3)."""
+        15,474 hits, and as long at the end of a search (M205.3). ``reveal`` brings it into view."""
         old, self._idx = self._idx, index
         try:
             for i, colour in ((old, _HIT), (index, _CURRENT)):
@@ -575,6 +619,16 @@ class SearchController:
                     item.setBrush(QBrush(colour))
         except RuntimeError:   # a scene rebuilt without its highlights painted again
             self.repaint()
+        if reveal:
+            page_index, found = self._hits[index]
+            # A wrapped match starts on line 1. A match outside the page is brought to the page's edge
+            # nearest it, rather than to the gap or the next page (M200).
+            self._view.ensure_box_visible(page_index, self._view.clamp_to_page(page_index, found.boxes[0]))
+        self._current_changed()
+
+    def _current_changed(self, *, moved: bool = True) -> None:
+        if self.on_current is not None:
+            self.on_current(moved)
 
     def clear(self) -> None:
         self._steps.stop()
@@ -584,31 +638,26 @@ class SearchController:
         self._options = None
         self._visible = True
         self._paused = False
-        self._hits = []
-        self._hidden = []
-        self._outlines = []
-        self._found_on = []
-        self._left_out = 0
         self._pages = []
-        self._idx = -1
-        self._clear_items()
+        self._forget_hits()
 
-    def _reveal(self) -> None:
-        page_index, boxes, _snippet = self._hits[self._idx]
-        # A wrapped match starts on line 1. A match outside the page is brought to the page's edge
-        # nearest it, rather than to the gap or the next page (M200).
-        self._view.ensure_box_visible(page_index, self._view.clamp_to_page(page_index, boxes[0]))
+    @property
+    def _items(self) -> list[QAbstractGraphicsShapeItem]:
+        """Every highlight on the page, in the order of the hits."""
+        return [item for items in self._items_of for item in items]
 
     def _clear_items(self) -> None:
+        self._remove_items(self._items)
+        self._items_of = [[] for _ in self._hits]
+
+    def _remove_items(self, items: Iterable[QAbstractGraphicsShapeItem]) -> None:
         scene = self._view.scene()
-        for item in self._items:
+        for item in items:
             try:
                 if item.scene() is scene:
                     scene.removeItem(item)
             except RuntimeError:
                 pass  # already destroyed by scene.clear() during a rebuild
-        self._items.clear()
-        self._items_of = [[] for _ in self._hits]
 
     def repaint(self) -> None:
         self._clear_items()
@@ -623,10 +672,10 @@ class SearchController:
         scene = self._view.scene()
         page_count = len(self._view._pages)
         for i in indices:
-            page_index, boxes, _snippet = self._hits[i]
+            page_index, found = self._hits[i]
             if page_index >= page_count:
                 continue  # a structural edit shrank the doc; these stale hits are about to be cleared
-            for box, outline in zip(boxes, self._outlines[i], strict=True):   # one per line
+            for box, outline in zip(found.boxes, found.outlines, strict=True):   # one per line
                 # Only the part on the page: a match outside it must not paint the gap or the
                 # next page (M200).
                 page_rect = self._view.page_scene_rect(page_index)
@@ -651,7 +700,6 @@ class SearchController:
                 item.setPen(QColor(0, 0, 0, 0))
                 item.setZValue(9)
                 scene.addItem(item)
-                self._items.append(item)
                 self._items_of[i].append(item)
 
 
@@ -709,8 +757,7 @@ class SearchResultsPanel(QListWidget):
         if not self.count():
             self._listed = 0   # cleared for a new search
         found_on = search.found_on()
-        # New rows go in at the top or at the bottom, as the pages read are always next to each other.
-        # So every row on screen moves by as many as go in above the first of them.
+        # Every row on screen moves by as many as go in above the first of them.
         first = self.itemAt(0, 0)
         row_before = self.row(first) if first is not None else 0
         # In document order, each page's hits are at the place their rows go: those before them
@@ -726,18 +773,25 @@ class SearchResultsPanel(QListWidget):
         if idx >= 0 and self.currentRow() != idx:
             self.setCurrentRow(idx)
 
+    def drop(self, rows: range) -> None:
+        """Take out ``rows``, those of a page whose hits changed, and keep the rows on screen where they are."""
+        top = self.verticalScrollBar().value()
+        for _ in rows:
+            self.takeItem(rows.start)
+        self._listed -= 1
+        self.doItemsLayout()   # or the row at the top is still read from the old layout
+        self.verticalScrollBar().setValue(top - sum(row < top for row in rows))
+
     def _insert_rows(self, search: SearchController, indices: range) -> None:
         """A row for each of the hits at ``indices``, at the same place in the list."""
-        hits = search.hits()
-        for i in indices:
-            page_index, _boxes, snippet = hits[i]
-            hidden = search.hidden(i)
-            label = f"p. {page_index + 1}   {snippet}"
+        for i, (page_index, _boxes, snippet) in zip(indices, search.hits(indices), strict=True):
+            label = search.label(i)
+            text = f"p. {page_index + 1}   {snippet}"
             tip = f"Page {page_index + 1}"
-            if hidden is not None:   # say why it cannot be seen (M200)
-                label += f"   [{hidden_label(hidden)}]"
-                tip += f". {_REASON_SENTENCES[hidden.reason][hidden.partly]}"
-            item = QListWidgetItem(label)
+            if label is not None:   # where it is, or why it cannot be seen
+                text += f"   [{label}]"
+                tip += f". {_LABEL_SENTENCES[label]}"
+            item = QListWidgetItem(text)
             item.setToolTip(tip)
             if self._checkable:
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
@@ -799,10 +853,6 @@ class FindBar(QWidget):
     panel all follow without retyping. A query of several words is a phrase either way
     (see :meth:`SearchController.search`).
 
-    **Hidden text** (M203, #532) adds the hits the page does not show at all. It starts unticked,
-    and keeps its setting while the window is open, like the other two. It is greyed out, and
-    unticked, when the search found no such hits: the owner's choice (2026-12-09).
-
     Previous / Next / List All are disabled while the search has no hits — see
     :meth:`_sync_controls`.
 
@@ -829,10 +879,6 @@ class FindBar(QWidget):
         self._word_box = QCheckBox("Whole words")
         self._word_box.setToolTip("On: find the text only as whole words\n"
                                   "Off: find it inside longer words too")
-        self._hidden_box = QCheckBox("Hidden text")
-        self._hidden_box.setToolTip("Also find text the file holds but the page does not show:\n"
-                                    "outside the page, cut off, white on white, or covered.\n"
-                                    "Text that partly shows is always found.")
         self._prev_btn = QPushButton("Previous")
         self._next_btn = QPushButton("Next")
         self._list_btn = QPushButton("List All")
@@ -848,7 +894,6 @@ class FindBar(QWidget):
         layout.addWidget(self._edit, 1)
         layout.addWidget(self._case_box)
         layout.addWidget(self._word_box)
-        layout.addWidget(self._hidden_box)
         layout.addWidget(self._label)
         layout.addWidget(self._prev_btn)
         layout.addWidget(self._next_btn)
@@ -863,7 +908,6 @@ class FindBar(QWidget):
         self._edit.returnPressed.connect(self._on_next)
         self._case_box.toggled.connect(self._on_options_changed)
         self._word_box.toggled.connect(self._on_options_changed)
-        self._hidden_box.toggled.connect(self._on_options_changed)
         self._prev_btn.clicked.connect(self._on_prev)
         self._next_btn.clicked.connect(self._on_next)
         self._list_btn.toggled.connect(self._on_list_toggled)
@@ -876,6 +920,7 @@ class FindBar(QWidget):
         its rows chooses a hit (#531)."""
         self.results_panel = panel
         panel.hitChosen.connect(self._update_label)
+        search_of(self._view).on_dropped = self._on_dropped
 
     def show_bar(self) -> None:
         was_open = not self.isHidden()
@@ -890,9 +935,9 @@ class FindBar(QWidget):
         # again, and keeps the current hit if it is still found (#553). The owner's choices
         # (2026-12-10), in place of searching again every time (M47, 2026-07-18).
         search = search_of(self._view)
-        if search.holds(self._edit.text(), self._case_box.isChecked(),
-                        self._word_box.isChecked(), self._hidden_box.isChecked()):
+        if search.holds(self._edit.text(), self._case_box.isChecked(), self._word_box.isChecked()):
             search.show_highlights()
+            search.catch_up(self._on_progress)   # with the marks made while the bar was closed
             self._update_label()
         else:
             self._run_query(keep_current=True)
@@ -917,18 +962,24 @@ class FindBar(QWidget):
         self._update_label()
 
     def refresh_after_edit(self) -> None:
-        """After an edit, run the bar's search again if the pages changed under it: a page added,
-        removed or moved, a crop, or the file read again (#553). The page stays where it is, and
-        the current hit is the first on or after the page the reader is on: the owner's choice
-        (2026-12-09). After a rotation or a mark, or with no search, nothing changes.
+        """After an edit, bring the hits up to date.
+
+        If the pages changed under the search, it runs again: a page added, removed or moved, a crop, or
+        the file read again (#553). The page stays where it is, and the current hit is the first on or
+        after the page the reader is on: the owner's choice (2026-12-09). If only marks or form fields
+        changed, only their pages are read again (M213.3). After a rotation, nothing changes.
 
         A closed bar searches nothing: when it opens, it checks whether its hits are still the
         answer (M205.4, :meth:`show_bar`).
         """
-        if self.isHidden() or not search_of(self._view).pages_changed():
+        if self.isHidden():
             return
-        self._pending.stop()
-        self._run_query(keep_current=True)
+        search = search_of(self._view)
+        if search.pages_changed():
+            self._pending.stop()
+            self._run_query(keep_current=True)
+        else:
+            search.catch_up(self._on_progress)
 
     def flush_pending_search(self) -> None:
         """Run a debounced query now, if one is waiting."""
@@ -954,22 +1005,18 @@ class FindBar(QWidget):
             self.results_panel.clear()   # the rows of the search before; this one's come as found
         search_of(self._view).search(
             self._edit.text(), case_sensitive=self._case_box.isChecked(),
-            whole_word=self._word_box.isChecked(), include_hidden=self._hidden_box.isChecked(),
+            whole_word=self._word_box.isChecked(),
             keep_current=keep_current, keep_if_found=keep_if_found, from_view=True,
             on_change=self._on_progress)
         self._update_label()   # "Searching…" from the start, not the count of the search before
 
+    def _on_dropped(self, rows: range) -> None:
+        if self.results_panel is not None and self._list_btn.isChecked():
+            self.results_panel.drop(rows)
+
     def _on_progress(self) -> None:
         """The search read a page, or ended (M205.3): the count, the list and the buttons follow
         the hits found so far."""
-        search = search_of(self._view)
-        if not search.running() and not search.hidden_found() and self._hidden_box.isChecked():
-            # Greyed out, the box is unticked too: the owner's choice (2026-12-09). Only once the
-            # search has ended, as a hidden hit may still be found. Without the signal, as the
-            # search it would run again has just run.
-            blocked = self._hidden_box.blockSignals(True)
-            self._hidden_box.setChecked(False)
-            self._hidden_box.blockSignals(blocked)
         if self.results_panel is not None and self._list_btn.isChecked():
             self.results_panel.extend()  # a live panel follows the query as it is typed
         self._update_label()
@@ -1001,15 +1048,10 @@ class FindBar(QWidget):
         rather than clickable no-ops, which is the same rule as the outline tab that only exists
         when the document has one. The list panel goes with them: an empty band under the bar says
         nothing the "No results" label doesn't, and it returns (still listing) the moment the query
-        matches again.
-
-        Hidden text is greyed out when the search found no hit the page hides, as ticking it would
-        change nothing (M203)."""
-        search = search_of(self._view)
-        _idx, total = search.position()
+        matches again."""
+        _idx, total = search_of(self._view).position()
         for button in (self._prev_btn, self._next_btn, self._list_btn):
             button.setEnabled(total > 0)
-        self._hidden_box.setEnabled(search.hidden_found() > 0)
         if self.results_panel is not None:
             self.results_panel.setVisible(self._list_btn.isChecked() and total > 0)
 
@@ -1023,19 +1065,10 @@ class FindBar(QWidget):
     def _update_label(self) -> None:
         search = search_of(self._view)
         idx, total = search.position()
-        notes = []
-        if total:
-            # Text the page does not show (M200). On a hidden hit, why; on any other, or with none
-            # current (M203), how many hits are hidden, so the reader knows from the first hit, not
-            # only on reaching one. The owner's choice (2026-12-04), after the first version said
-            # nothing until then.
-            hidden, summary = search.hidden(idx), search.hidden_summary()
-            if hidden is not None:
-                notes.append(hidden_label(hidden))
-            elif summary:
-                notes.append(summary)
-        if search.left_out():   # Hidden text unticked: say how many it left out (M203)
-            notes.append(f"{search.left_out()} hidden left out")
+        # The current hit's label. On a hit with none, or with no hit current (M203), how many hits the
+        # reader does not see, so they know from the first hit, not only on reaching one. The owner's
+        # choice (2026-12-04), after the first version said nothing until then.
+        note = search.label(idx) or search.unseen_summary()
         if idx >= 0:
             count = f"{idx + 1} of {total}"   # the total grows while the search runs (M205.3)
         elif total:   # none current after an edit (M203)
@@ -1044,7 +1077,7 @@ class FindBar(QWidget):
             count = "Searching…"   # nothing found yet is not "No results" (M205.3)
         else:
             count = "No results" if self._edit.text() else ""
-        self._label.setText(" · ".join([count, *notes]))
+        self._label.setText(f"{count} · {note}" if note else count)
         self._sync_controls()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:

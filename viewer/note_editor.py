@@ -8,12 +8,16 @@ the current zoom, and carries a formatting bar — even though it reuses that ed
 routing and the reading-key guards of M89 therefore behave here exactly as they already do there,
 because they are properties of that idiom rather than of either editor.
 
-Two consequences of "collect text, hand it back" shape the widget:
+Three things shape the widget:
 
 * **It is anchored, not placed.** The popup sits just under the marked passage in *viewport*
   coordinates at a fixed pixel size, so it stays legible at any zoom instead of shrinking with the
   page — and it never covers the text being annotated (it is flipped above the passage when there
   is no room below).
+* **Find opens it too** (M213.3). When the find bar's match is in a comment, the popup opens at the
+  match, with the match in orange, and the find bar keeps the keyboard. A popup that never had the
+  keyboard cannot lose it, so it stays open until Find closes it, or the reader clicks in it and
+  carries on as in any other note.
 * **It wears its host's colour** (owner rule 3), washed pale enough to type on. A note on a red
   underline is red; the colour is the one visible tie between the popup and the mark it belongs to.
 """
@@ -24,8 +28,8 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QRect, Qt, QTimer
-from PySide6.QtGui import QColor, QFocusEvent, QKeyEvent
-from PySide6.QtWidgets import QPlainTextEdit, QWidget
+from PySide6.QtGui import QColor, QFocusEvent, QKeyEvent, QTextCursor
+from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QWidget
 
 if TYPE_CHECKING:  # named in annotations only
     from klarpdf.model.tuples import Box, Color
@@ -34,6 +38,7 @@ if TYPE_CHECKING:  # named in annotations only
 # Fixed viewport-pixel size: a note is a remark, not a document, and a popup that scaled with zoom
 # would be unreadable on a fit-page view and absurd at 400%.
 _W, _H = 240, 96
+_FOUND = QColor(255, 176, 77)   # the match in a note: the find bar's orange, pale enough to read through
 _GAP = 6            # between the passage and the popup, so the mark stays visible while typing
 
 
@@ -103,6 +108,7 @@ class NoteEditor:
         self._anchor: Box = (0.0, 0.0, 0.0, 0.0)   # the marked passage, in page points
         self._on_commit: Callable[[str], object] | None = None
         self._committing = False    # re-entry guard: committing drops focus, which commits again
+        self._by_find = False       # the find bar opened it, and closes it again
         self._target: object = None  # the mark this popup belongs to, for the click-to-toggle check
         # Where the popup that closed during the **current** event dispatch was anchored, as
         # ``(page_index, anchor)``. Clicking an open note's badge takes focus off the popup, so the
@@ -172,7 +178,7 @@ class NoteEditor:
 
     def open_on(self, page_index: int, anchor: Box, text: str, color: Color,
                 on_commit: Callable[[str], object] | None = None, *, read_only: bool = False,
-                placeholder: str = "Note…", target: object = None) -> None:
+                placeholder: str = "Note…", target: object = None, found: tuple[int, int] | None = None) -> None:
         """Open the popup over the passage at ``anchor`` (page points), pre-filled with ``text``.
 
         ``on_commit(text)`` is called once, with the text as typed — including empty, which is how
@@ -182,6 +188,9 @@ class NoteEditor:
         ``/Contents`` until the mark is adopted (M90.4). It is the *same* popup deliberately: one
         surface for reading a note means a reader never has to learn where a remark will appear
         based on who wrote it. There is no commit callback, so nothing can be saved by accident.
+
+        ``found`` is where the find bar's match is in ``text``. The popup opens there, with the match
+        marked, and does not take the keyboard.
         """
         self.close()
         self._page = page_index
@@ -206,8 +215,37 @@ class NoteEditor:
         self._popup = popup
         self.reposition()
         popup.show()
+        self._by_find = found is not None
+        if found is not None:
+            self._mark_match(popup, text, found)
+            return
         popup.setFocus()
         popup.moveCursor(popup.textCursor().MoveOperation.End)
+
+    @staticmethod
+    def _mark_match(popup: _NotePopup, text: str, found: tuple[int, int]) -> None:
+        """Show the match at ``found`` in ``text`` in orange, and scroll to it."""
+        start, end = (len(text[:at].encode("utf-16-le")) // 2 for at in found)   # Qt counts so: an emoji is two
+        match = popup.textCursor()
+        match.setPosition(start)
+        popup.setTextCursor(match)   # so that the reader who clicks in it starts at the match
+        match.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+        marked = QTextEdit.ExtraSelection()
+        marked.cursor = match
+        marked.format.setBackground(_FOUND)
+        popup.setExtraSelections([marked])
+        popup.centerCursor()
+
+    def close_found(self) -> bool:
+        """Close the popup the find bar opened, and say whether it was open. If the reader is typing in it, keep
+        what they typed."""
+        if self._popup is None or not self._by_find:
+            return False
+        if self._popup.hasFocus():
+            self.commit()
+        else:
+            self.close()
+        return True
 
     def close(self, popup: _NotePopup | None = None, *, from_focus_out: bool = False) -> None:
         """Drop the popup without committing (Esc, or a caller tearing the view down).
@@ -244,10 +282,13 @@ class NoteEditor:
     def _commit(self, popup: _NotePopup | None = None, *, from_focus_out: bool = False) -> None:
         text = self.text
         on_commit = self._on_commit
-        if self._committing or on_commit is None:
+        if self._committing:
             return
         if popup is not None and popup is not self._popup:
             return          # an outgoing widget's focus-out — not this popup's commit
+        if on_commit is None:   # another program's comment: nothing to save, but it closes the same way
+            self.close(from_focus_out=from_focus_out)
+            return
         self._committing = True
         try:
             self.close(from_focus_out=from_focus_out)

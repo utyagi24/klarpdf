@@ -1,17 +1,11 @@
-"""Search returns the page's printed content-stream text only (PLAN §Future enhancements →
-Direction A). Offscreen GUI.
+"""What the find bar searches besides the page's own text, and what an edit does to its hits. Offscreen GUI.
 
-PyMuPDF's ``search_for`` pulls FreeText annotation text **and** AcroForm field values into its
-text layer alongside real body text; Preview and Edge search neither. So search now drops any hit
-landing on a FreeText annotation (our text boxes or foreign) or a form-field widget, keeping only
-the printed content. This is what resolves the owner-reported trio: a typed text box is never a
-hit (live or baked), so a saved-then-reopened box isn't found and a *moved* one no longer matches
-its stale baked location.
+A text box and a form field are searched, and say so (M213.3, the owner's choice, 2026-12-22). Until then
+search left them out (M61), as Preview and Edge do.
 
-Markup annotations (highlight / underline / strikeout) add no text and sit *over* real content, so
-a hit beneath one stays findable. And a content-only edit (a highlight) no longer blanks the
-results list. Nor does a rotation, which moves no hit (#553). A page added, removed or moved, a crop,
-or Revert changes the hits, and the find bar searches again.
+An edit that changes only marks or form fields keeps every hit it does not touch: the list must not go
+blank, and the current hit stays. Nor does a rotation move a hit (#553). A page added, removed or moved,
+a crop, or Revert changes the hits, and the find bar searches again.
 """
 
 from __future__ import annotations
@@ -105,7 +99,7 @@ def multipage_pdf(tmp_path):
     return _pdf(tmp_path, "multi.pdf", build)
 
 
-# ---- what search excludes ----------------------------------------------------
+# ---- what search reads ----------------------------------------------------
 
 
 def test_body_text_is_found(opener, overlay_pdf):
@@ -114,17 +108,11 @@ def test_body_text_is_found(opener, overlay_pdf):
     assert win.view.search.search("charlie") == 1
 
 
-def test_text_box_content_is_not_found(opener, overlay_pdf):
-    """A FreeText annotation's text — our text boxes and foreign ones alike. This is the trio's
-    root: a typed box never becomes a hit, so save+reopen and move-to-another-page both behave."""
+@pytest.mark.parametrize(("word", "label"), [("delta", "Text box"), ("foxtrot", "Form field")])
+def test_text_boxes_and_form_fields_are_found_and_say_so(opener, overlay_pdf, word, label):
     win = opener(overlay_pdf)
-    assert win.view.search.search("delta") == 0
-    assert win.view.search.search("echo") == 0
-
-
-def test_form_field_value_is_not_found(opener, overlay_pdf):
-    win = opener(overlay_pdf)
-    assert win.view.search.search("foxtrot") == 0
+    assert win.view.search.search(word) == 1
+    assert win.view.search.label(0) == label
 
 
 def test_highlighted_body_text_stays_findable(opener, highlighted_pdf):
@@ -139,14 +127,18 @@ def test_highlighted_body_text_stays_findable(opener, highlighted_pdf):
 
 def test_a_content_edit_keeps_the_results(opener, multipage_pdf):
     """A highlight (content-only) leaves every hit where it was — the results list must persist,
-    not blank (the owner-reported #1)."""
+    not blank (the owner-reported #1). Its page is read again, and gives the same hits, so nothing is
+    painted again and no row is made again (M213.3)."""
     win = opener(multipage_pdf)
-    assert win.view.search.search("alpha") == 3
+    _find(win, "alpha")
+    win.find_bar._list_btn.setChecked(True)
+    row = win.search_results.item(0)
     ref = win.vdoc.ordered[0]
     page = win.vdoc.sources[ref.source_id][ref.source_page_index]
     rects = tuple(tuple(r) for r in page.search_for("alpha"))
     win.undo_stack.push(AddAnnotationCommand(win.vdoc, 0, Highlight(rects=rects)))
-    assert win.view.search.position()[1] == 3   # kept, not cleared
+    assert win.view.search.position() == (0, 3)   # kept, not cleared
+    assert win.search_results.item(0) is row
 
 
 def _find(win, query: str) -> None:
@@ -318,7 +310,7 @@ def test_a_crop_searches_again_and_leaves_out_what_it_hides(opener, multipage_pd
     _find(win, "alpha")
     assert win.find_bar._label.text() == "1 of 3"
     win.undo_stack.push(CropPagesCommand(win.vdoc, [2], (0.0, 200.0, 595.0, 842.0)))   # cuts "alpha"
-    assert win.find_bar._label.text() == "1 of 2 · 1 hidden left out"
+    assert win.find_bar._label.text() == "1 of 2"
 
 
 def test_revert_searches_again_once(opener, multipage_pdf, monkeypatch):
