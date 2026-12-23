@@ -10,8 +10,6 @@ a crop, or Revert changes the hits, and the find bar searches again.
 
 from __future__ import annotations
 
-import os
-
 import pymupdf as fitz
 import pytest
 
@@ -24,6 +22,7 @@ from edit_commands import (
     RotatePagesCommand,
 )
 from klarpdf.model.page_edits import Highlight, Redaction
+from klarpdf.util.atomic import atomic_replace
 from store.settings import Settings
 
 
@@ -350,7 +349,7 @@ def test_a_file_changed_on_disk_and_read_again_searches_again(opener, multipage_
     doc.new_page().insert_text((72, 100), "bravo", fontsize=14)
     doc.save(win.path + ".new")
     doc.close()
-    os.replace(win.path + ".new", win.path)
+    atomic_replace(win.path + ".new", win.path)   # a virus scanner on Windows can hold a new file for a moment
     searches = _count_searches(win, monkeypatch)
     win._reload_external()
     assert searches == ["alpha"]
