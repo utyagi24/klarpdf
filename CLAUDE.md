@@ -206,13 +206,27 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
     one set. Check that the sets catch what the full mix catches.
   * **A core change still has a test on both sides.** The bridge's test checks how the bridge uses the
     core. It does not repeat the core's cases.
-  * **When a new test makes an old one a repeat, remove the old one** in the same pull request, and
-    name it in the description.
+  * **When a new unit test makes an old one a repeat, remove the old one** in the same pull request,
+    and name it in the description.
   * **The pull request says what its tests cost**, such as "Tests: 3 added, 0.4 s". `pytest` with the
     new tests' names prints both numbers.
   * **A functional case earns its place the same way**: it catches a mistake that no other case
-    catches. Where a functional case and a unit test catch the same mistakes, the owner decides which
-    one goes (M212).
+    catches.
+  * **Functional cases do not replace unit tests** (owner, 2026-12-23). A change to a behaviour also
+    corrects the unit tests that cover it, and adds one where a mistake could get past them, in the
+    same pull request.
+  * **Keep the overlap between the two to a minimum** (owner, 2026-12-23). A unit test checks one
+    piece of code: a rule with its edge values, an error, or a state that is hard to reach from the
+    window. A functional case checks what a person or an agent sees, with steps combined. So a detail
+    is checked in one of them, not in both. Before adding a unit test, make its mistake and run the
+    functional group too. If a case catches it, add the unit test only for the main mistake in that
+    behaviour, because the cases do not run on every pull request yet.
+  * **Name the unit tests that are redundant now** (owner, 2026-12-23). A unit test is redundant when
+    functional cases that pass check everything it checks. Read the test to see that, and make its main
+    mistake to see a case catch it. The pull request that adds or builds the cases names each redundant
+    unit test, new or old, in its description. The milestone's file lists each one with the case that
+    repeats it. **None is removed until the functional tests run in CI** (M212, decision 16). Then the
+    owner decides which go.
 
   Why: `docs/why-the-rules.md` §New tests.
 

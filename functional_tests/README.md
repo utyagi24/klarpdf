@@ -148,6 +148,9 @@ many searches lists all its differences at once, and does not stop at the first.
 purpose*). Break the code the way a real defect would, run the case, and see it fail with a message
 that says what is wrong. Then put the code back.
 
+**Then name the unit tests the case makes redundant**, in the pull request and in the milestone's file.
+None is removed yet. The rule is in [`CLAUDE.md`](../CLAUDE.md), *A new test earns its place*.
+
 ## Test PDFs
 
 The rules and what each file holds: [`pdfs/README.md`](pdfs/README.md).

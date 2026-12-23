@@ -817,9 +817,10 @@ raising a question again.
 - **Functional tests in CI, and the unit tests they repeat** (M212, 2026-12-22). For now they run
   by hand: `invoke functional`, or the `functional` workflow started by hand. The owner will join them
   to CI later: "We can define a GH action which we could integrate with our CI later." No unit test
-  goes until then. The first group, organizing pages, runs in 7 s on WSL, and its cases repeat 14
-  unit tests, listed in [M212](docs/milestones/M212.md)'s Progress. **Open question:** when to run
-  them in CI, and whether they then block a merge. After that, which of the 14 unit tests go.
+  goes until then. The first group, organizing pages, runs in 7 s on WSL. Each milestone's Progress
+  lists the unit tests its cases make redundant: 14 in [M212](docs/milestones/M212.md) for organizing
+  pages, and 21 in [M213](docs/milestones/M213.md) for Find. **Open question:** when to run them in
+  CI, and whether they then block a merge. After that, which of the listed unit tests go.
 
 - **Mistakes in the code that no test would notice** (M210.3, 2026-12-18). The review of the tests
   made 5,398 small deliberate mistakes in copies of the code. No test noticed 1,528 of them. Many
