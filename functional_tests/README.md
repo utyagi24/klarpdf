@@ -21,7 +21,11 @@ invoke functional --surface app --show     # the app's windows on screen, to wat
 Or with pytest itself: `pytest functional_tests --group PAGES --surface app`. The ordinary test run
 never reaches this folder, and none of `tests/conftest.py` applies here.
 
-They run on demand. They do not run on CI, and they do not block a merge (decision 5).
+They run when someone starts them, not on every pull request, and they do not block a merge
+(decision 14). The `functional` workflow runs them on GitHub, on Linux and on Windows, when started
+from the Actions tab or with `gh workflow run functional.yml --ref <branch> -f group=PAGES`. The owner
+plans to join it to CI later. Until then, no unit test is removed because a case repeats it
+(decision 16).
 
 The app's windows are drawn where nobody sees them, so a run needs no display. To watch the app's
 cases, add `--show`. The windows then open on your screen, and each step waits 0.7 seconds, so you
@@ -47,7 +51,8 @@ No test yet: none
 Problems in the case documents and tests: none
 ```
 
-* **Run by hand**: cases a person runs. They have no test.
+* **Run by hand**: cases a person runs. They have no test. They are advisory: nothing requires a
+  person to run them after a change (decision 15).
 * **Not built yet**: cases for something planned and not built. Their failure is expected, and does
   not fail the run.
 * **Passes now, though marked not built yet**: the thing was built. Take the mark off the case.

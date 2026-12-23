@@ -6,6 +6,10 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **When the cases run by hand are run** (M212, 2026-12-22) — decided the same day: they are
+  advisory. The owner: "We cannot reliably track "by hand" runs after every change. So it can remain
+  advisory." Nothing requires a person to run one after a change. The run lists them.
+  `docs/milestones/M212.md`, decision 15.
 - **Search and redaction against the scope table** (the owner, 2026-12-17) — decided on 2026-12-22.
   The open search and redaction PRs #570 and #581, and the plan for functional tests #593 (M212),
   were archived: closed without being merged, their branches kept. The code is written fresh, and

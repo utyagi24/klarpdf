@@ -813,16 +813,12 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
-- **Functional tests on every pull request, and the unit tests they repeat** (M212, 2026-12-22).
-  The functional tests run on demand, and do not block a merge, until the owner has seen how they run
-  (decision 5 in [M212](docs/milestones/M212.md)). The first group, organizing pages, runs in 7 s on
-  WSL. Its cases repeat 14 unit tests, listed in M212's Progress. **Open question:** run the
-  functional tests on CI, and should they block a merge? Then, which of the 14 unit tests go?
-
-- **When the cases run by hand are run** (M212, 2026-12-22). A case that needs a person, such as
-  PAGES-08 (how a drag looks, and what Edge shows), is marked *by hand* and has no test. Nothing says
-  when a person runs it. **Open question:** at each release, with the hand checks in `RELEASE.md` §4,
-  or when a change touches its feature?
+- **Functional tests in CI, and the unit tests they repeat** (M212, 2026-12-22). For now they run
+  by hand: `invoke functional`, or the `functional` workflow started by hand. The owner will join them
+  to CI later: "We can define a GH action which we could integrate with our CI later." No unit test
+  goes until then. The first group, organizing pages, runs in 7 s on WSL, and its cases repeat 14
+  unit tests, listed in [M212](docs/milestones/M212.md)'s Progress. **Open question:** when to run
+  them in CI, and whether they then block a merge. After that, which of the 14 unit tests go.
 
 - **Mistakes in the code that no test would notice** (M210.3, 2026-12-18). The review of the tests
   made 5,398 small deliberate mistakes in copies of the code. No test noticed 1,528 of them. Many

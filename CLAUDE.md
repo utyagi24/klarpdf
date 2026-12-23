@@ -170,9 +170,9 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   session that changes a feature reviews that feature's cases and updates them, as it does its unit
   tests. For a feature that has been there for some time, start with hard cases: values past the
   limits, and steps combined. Run the groups a change touches with `invoke functional --group PAGES`.
-  The run does the app's cases first, then the bridge's. It runs on demand, and does not block a
-  merge. How to write and run them: `functional_tests/README.md`. The decisions:
-  `docs/milestones/M212.md`.
+  The run does the app's cases first, then the bridge's. It runs by hand, or in the `functional`
+  workflow started by hand, and does not block a merge. Cases marked *by hand* are advisory. How to
+  write and run them: `functional_tests/README.md`. The decisions: `docs/milestones/M212.md`.
 - **Every non-trivial change belongs to a milestone, and its PR fills in the milestone's file**
   (`docs/milestones/<id>.md`). For a planned milestone, the file exists and the PR adds `## Progress`.
   For an unplanned one, the PR creates the file (*Where things live*, above). Non-trivial means it changes how the app behaves or how it is built; a typo fix is not.
