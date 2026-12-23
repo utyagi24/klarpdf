@@ -2,8 +2,8 @@
 
 The app runs in this process, so a test can press its keys and read its window. Its windows are not
 on screen: Qt draws them where nobody sees them (``offscreen``), so the run needs no display and
-works in WSL and on CI. To watch a run instead, set ``QT_QPA_PLATFORM`` to the system's own, such as
-``wayland`` or ``xcb`` on WSL, or ``windows``.
+works in WSL and on CI. With ``--show``, they are on screen, and each step waits ``SHOW_PAUSE_MS`` so a
+person can follow it. ``functional_tests/conftest.py`` chooses which, before the app starts.
 
 Each case starts as the app does on a first start: its settings are new and empty, in the case's own
 folder, so the sidebar is hidden and no recent files are listed. The person's own settings are never
@@ -13,10 +13,6 @@ read or changed.
 from __future__ import annotations
 
 import gc
-import os
-
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
 from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -25,6 +21,7 @@ import pytest
 from PySide6.QtCore import QEvent, QStandardPaths
 
 from functional_tests.app.window import DialogWatch, User
+from functional_tests.conftest import SHOW_PAUSE_MS
 
 if TYPE_CHECKING:
     from app import PdfApp
@@ -40,7 +37,7 @@ def qt_app() -> PdfApp:
 
 
 @pytest.fixture
-def user(qt_app: PdfApp, tmp_path: Path) -> Iterator[User]:
+def user(qt_app: PdfApp, tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[User]:
     """A person at the app, as on a first start. After the case, every window it opened is gone."""
     from store.settings import Settings
 
@@ -48,7 +45,7 @@ def user(qt_app: PdfApp, tmp_path: Path) -> Iterator[User]:
     qt_app.page_clipboard = []
     qt_app.object_clipboard = []
     watch = DialogWatch()
-    yield User(qt_app, watch)
+    yield User(qt_app, watch, SHOW_PAUSE_MS if request.config.getoption("--show") else 0)
     watch.stop()
     _destroy_windows(qt_app)
     watch.check()

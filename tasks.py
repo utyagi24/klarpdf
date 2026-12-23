@@ -9,6 +9,7 @@ Thin orchestration only: each task shells out to the existing authoritative scri
     invoke --list                      # every task + its one-line description
     invoke test                        # headless suite
     invoke functional --group PAGES    # functional tests: the app's cases, then the bridge's
+    invoke functional --show           # the same, with the app's windows on screen
     invoke lint                        # Ruff and mypy, as the `lint` and `typecheck` CI jobs run them
     invoke typecheck                   # mypy alone, as Windows and as Linux
     invoke audit                       # scan the locks for known advisories
@@ -77,9 +78,10 @@ def test(c):
     help={
         "group": "a feature group, such as PAGES. Give it again for more. Leave it out for all of them.",
         "surface": "app or bridge, to run only that side's cases",
+        "show": "show the app's windows on screen, and pause after each step to follow it",
     },
 )
-def functional(c, group=None, surface=None):
+def functional(c, group=None, surface=None, show=False):
     """Run the functional tests (M212): KlarPDF used as a person or an agent uses it.
 
     The app's cases run first, then the bridge's. The report at the end gives each case's result and
@@ -89,6 +91,8 @@ def functional(c, group=None, surface=None):
     options = "".join(f" --group {name}" for name in group or ())
     if surface:
         options += f" --surface {surface}"
+    if show:
+        options += " --show"
     c.run(f'"{PY}" -m pytest functional_tests{options}', echo=True, pty=not IS_WIN)
 
 

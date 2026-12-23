@@ -5,6 +5,7 @@ Run it with ``invoke functional``, or with pytest itself::
     pytest functional_tests                    # every group, the app's cases, then the bridge's
     pytest functional_tests --group PAGES      # one group; give --group again for more
     pytest functional_tests --surface bridge   # only the bridge's cases; or --surface app
+    pytest functional_tests --show             # the app's windows on screen, a pause after each step
 
 The ordinary test run never reaches this folder, and none of ``tests/conftest.py`` applies here: no
 instant search, no zoom without its pause. A functional test uses KlarPDF as it ships.
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import faulthandler
 import hashlib
+import os
 import shutil
 import time
 from collections.abc import Callable, Iterator
@@ -34,6 +36,9 @@ PDFS = HERE / "pdfs"
 #: A case that runs longer than this is stuck, most often on a window nobody can see. The run then
 #: stops, and prints where each thread was.
 CASE_TIME_LIMIT_S = 300
+
+#: With ``--show``, how long the app waits after each step, so a person can follow it.
+SHOW_PAUSE_MS = 700
 
 
 class _Run:
@@ -177,10 +182,18 @@ def pytest_addoption(parser: pytest.Parser) -> None:
                       help="run only this feature group, such as PAGES. Give it again for more.")
     options.addoption("--surface", choices=SURFACES, default=None,
                       help="run only the app's cases, or only the bridge's.")
+    options.addoption("--show", action="store_true", default=False,
+                      help="show the app's windows on screen, and pause after each step to follow it.")
 
 
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "case(name): the case in functional_tests/cases/ this test runs")
+    # Where Qt draws the app's windows. It is read when the app starts, after this. Off screen, unless
+    # the run is asked to show them: then on the system's own display.
+    if not config.getoption("--show"):
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    elif os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+        del os.environ["QT_QPA_PLATFORM"]
     config.pluginmanager.register(_Run(config), _PLUGIN)
 
 

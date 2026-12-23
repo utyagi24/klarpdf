@@ -15,6 +15,7 @@ in [M212](../docs/milestones/M212.md).
 invoke functional                          # every group: the app's cases, then the bridge's
 invoke functional --group PAGES            # one group; give --group again for more
 invoke functional --surface bridge         # only the bridge's cases; or --surface app
+invoke functional --surface app --show     # the app's windows on screen, to watch each step
 ```
 
 Or with pytest itself: `pytest functional_tests --group PAGES --surface app`. The ordinary test run
@@ -22,8 +23,10 @@ never reaches this folder, and none of `tests/conftest.py` applies here.
 
 They run on demand. They do not run on CI, and they do not block a merge (decision 5).
 
-The app's windows are drawn where nobody sees them, so a run needs no display. To watch one, set
-`QT_QPA_PLATFORM` to the system's own first, such as `wayland` or `xcb` on WSL.
+The app's windows are drawn where nobody sees them, so a run needs no display. To watch the app's
+cases, add `--show`. The windows then open on your screen, and each step waits 0.7 seconds, so you
+can follow it. A case then takes about 10 seconds instead of 1.5. Leave the mouse and keyboard
+alone while it runs. `--show` was tried on WSL, with Wayland and with X11, and not yet on Windows.
 
 ## Read the report
 

@@ -76,20 +76,30 @@ def settle(ms: int = SETTLE_MS) -> None:
 
 
 class User:
-    """A person using the app: opens files, and works each window."""
+    """A person using the app: opens files, and works each window.
 
-    def __init__(self, app: PdfApp, watch: DialogWatch) -> None:
+    ``pause_ms`` is how long to wait after each step on top of ``SETTLE_MS``. It is 0 unless the run
+    shows its windows (``--show``), so a person watching can follow each step.
+    """
+
+    def __init__(self, app: PdfApp, watch: DialogWatch, pause_ms: int = 0) -> None:
         self.app = app
         self.watch = watch
+        self.pause_ms = pause_ms
 
     def open(self, path: Path) -> Window:
         """Open ``path``, as a double-click in File Explorer or File ▸ Open does."""
         qt = self.app.open_document(str(path))
         assert qt is not None, f"{path.name} did not open"
         qt.resize(1100, 900)
-        settle()
-        self.watch.check()
+        self.step_done()
         return Window(self, qt, path)
+
+    def step_done(self) -> None:
+        """Wait after a step, as a person does, and fail the case if a window opened that it does
+        not expect."""
+        settle(SETTLE_MS + self.pause_ms)
+        self.watch.check()
 
 
 class Window:
@@ -129,8 +139,7 @@ class Window:
         item = self._menu_item(path)
         assert item.isEnabled(), f"{path} cannot be chosen"
         item.trigger()
-        settle()
-        self.user.watch.check()
+        self.user.step_done()
 
     def can_choose(self, path: str) -> bool:
         """Whether a menu item can be chosen, or is greyed out."""
@@ -141,14 +150,13 @@ class Window:
 
         It goes where the keyboard is: the part of the window last clicked.
         """
+        self.qt.raise_()
         self.qt.activateWindow()
-        settle(0)
+        QTest.qWaitForWindowActive(self.qt, 2000)
         combination = QKeySequence(keys)[0]
-        focus = QApplication.focusWidget()
-        target = focus if focus is not None and focus.window() is self.qt else self.qt
+        target = self.qt.focusWidget() or self.qt
         QTest.keyClick(target, combination.key(), combination.keyboardModifiers())
-        settle()
-        self.user.watch.check()
+        self.user.step_done()
 
     def save(self) -> None:
         """Save with Ctrl+S."""
@@ -170,8 +178,7 @@ class Window:
         to the pages already chosen."""
         modifier = Qt.KeyboardModifier.ControlModifier if ctrl else Qt.KeyboardModifier.NoModifier
         QTest.mouseClick(self.qt.thumbs.viewport(), Qt.MouseButton.LeftButton, modifier, self._row_centre(position))
-        settle()
-        self.user.watch.check()
+        self.user.step_done()
 
     def drag_selected_pages(self, onto: Window, *, below: int | None = None, above: int | None = None) -> None:
         """Drag the pages chosen in the Pages tab, and drop them in ``onto``'s Pages tab, just below
@@ -195,8 +202,7 @@ class Window:
                 move = QMouseEvent(QMouseEvent.Type.MouseMove, at, QPointF(viewport.mapToGlobal(at.toPoint())),
                                    Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
                 QApplication.sendEvent(viewport, move)
-        settle()
-        self.user.watch.check()
+        self.user.step_done()
 
     # ---- what the window shows ---------------------------------------------------------------
 
