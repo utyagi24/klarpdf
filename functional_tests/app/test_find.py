@@ -220,8 +220,8 @@ def test_next_and_previous_while_the_search_runs(user: User, copy_pdf: CopyPdf) 
     first, now = (int(count.partition(" of ")[0]) for count in (before, at_once))
     assert now - first == 2, f"each click acts at once: {before}, then {at_once}"
     bar.wait_until_searched()
-    assert bar.count() == "5921 of 12528"
-    assert int(at_once.rpartition(" of ")[2]) < 12528, "the count grew while the search ran"
+    assert bar.count() == "6545 of 14095"
+    assert int(at_once.rpartition(" of ")[2]) < 14095, "the count grew while the search ran"
     assert bar.current_page() == 15
     from_the_top = sorted(bar.highlights(page=15), key=lambda h: (round(h.corners[0][1]), h.corners[0][0]))
     assert [h.current for h in from_the_top].index(True) == 2, "the third from the top of page 15"
@@ -342,7 +342,7 @@ def test_list_all_and_a_search_that_finds_nothing(user: User, copy_pdf: CopyPdf)
     bar.click("List All")
     rows = bar.rows()
     assert [row.page for row in rows] == [4, 9, 9, 17, 21, 28]
-    assert rows[0].text == "A heron stood on the slipway."
+    assert rows[0].text == "A heron stood on the slipway. …"
     assert bar.chosen_row() == 4
 
     bar.click_row(2)

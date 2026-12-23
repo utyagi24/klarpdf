@@ -1,7 +1,7 @@
 # The functional tests' PDFs
 
 The cases in [`../cases/`](../cases/) use these files. We make them ourselves, with
-[`make_pdfs.py`](make_pdfs.py), and keep them here (M212):
+[`make_pdfs.py`](make_pdfs.py) and [`documents.py`](documents.py), and keep them here (M212):
 
 * **Only files we make.** A document such as a company's annual report is not ours to publish. Once
   added, it stays in the repository's history for good. A case can name a public document as an extra
@@ -56,13 +56,69 @@ Made for M213. Three pages, US Letter, on how characters are read and where a wo
 
 ## long-report.pdf
 
-Made for M213. Thirty pages, US Letter, each with 45 lines of made-up text. Each page shows "Page 1" to
-"Page 30" at the top, and has a bookmark of that name. The header, "Meridian Quarterly Review", is stored
-once, and every page shows it.
+Made for M213. Thirty pages, US Letter, each with paragraphs of made-up text down to its foot. A sentence runs
+on from line to line, and a paragraph can go on over the page. Each page shows "Page 1" to "Page 30" at the
+top, and has a bookmark of that name. The header, "Meridian Quarterly Review", is stored once, and every page
+shows it.
 
 Words to search for, and their pages: "heron" on 4, 9 (twice), 17, 21 and 28; "lantern" on 2, 5 and 8;
 "kestrel" on 15 (near the top and near the foot) and 16; "otters" on 11, "otter" on 13 and 19, "Otter"
-on 14. The letter "e" is in the file 12,528 times.
+on 14. The letter "e" is in the file 14,095 times, and the word "the" 4,017 times.
+
+## annual-report.pdf
+
+Made for M213, to look like a report people read. Three pages, US Letter. `documents.py` makes it.
+
+* **Page 1: an article in two columns.** Its lines have both edges straight. In the left column, each line is one
+  piece of text with its spaces stretched, as Word writes it. In the right column, each word is put down on its
+  own, with no space in the file between them, as LaTeX writes it.
+  * "tidal barrier commission" is there twice. The first is on one line. The second starts at the foot of the left
+    column, and ends at the top of the right one.
+  * "findings" is split at the end of a line, as "find-" and "ings".
+  * "coastal pilots" are the last words of the page, and "association" is the first word of page 2.
+* **Page 2: pictures.** A photograph with white words on it, a caption under it, and a paragraph beside it. White
+  words on a dark blue panel. Then, under the heading "Pictures over the words":
+  * a photograph lies over the middle of two lines of a paragraph. It covers "Pelican Dredging" and "Northgate" of
+    "Northgate Stone". "Ashdown Marine" and "Quayside Electrical" can be read beside it;
+  * a red seal covers the small "e" of "Eleanor" and the "it" of "Whitcombe". The middle of the seal is
+    see-through;
+  * a pale yellow strip lies over "Saltmarsh", which can still be read through it.
+* **Page 3: small print.** The heading "STATEMENT OF ACCOUNTS" with its letters spaced out. A paragraph whose first
+  letter is three lines tall. "revenue" with a small raised 2 after it, for the note at the foot of the page. "Meridian
+  Star" half in italics and half in bold. Names with accents: José Álvarez, Zoë Müller, Jürgen Strauß, Łucja Żak and
+  René Fauché. In that last name, the file stores each accent as a character of its own. A long dash, a minus
+  sign, and a space and a hyphen that never end a line. Words in Russian, Greek, Japanese and Hebrew. A list of three
+  points, each over two lines.
+
+## tables.pdf
+
+Made for M213. Three pages, US Letter. `documents.py` makes it.
+
+* **Page 1: two tables with lines.** In "Income and spending", some items and remarks run over two or three lines of
+  their cell. The heading "Year ended 31 March" is over two columns, in white on dark blue. Some amounts are in
+  brackets. In "Berths, by quay":
+  * three headings are turned on their side;
+  * "Fish quay and icehouse" is too long for its cell. The next cell covers "ouse";
+  * "Ashdown Marine Engineering Limited" and "Fishermen's Cooperative of Lower Meridian" are cut off at the edge of
+    their cells. The page shows "Ashdown Marine Engineering L", and "Fishermen's Cooperative of Low" with only half
+    of the "w".
+* **Pages 2 and 3: one long table with no lines.** 58 payments, with dots from each name to its invoice number, and
+  every second row on grey. "Harbour Lamps and Signal Company" is on two lines. The dots, the invoice, the date and
+  the amount come between the two in the file.
+
+## scanned-letter.pdf
+
+Made for M213. One typed letter, scanned four times: a page-size picture with specks on it, a little askew. The pages
+look the same. They differ in the text the file keeps with the picture.
+
+| Page | The text in the file |
+| --- | --- |
+| 1 | Over the picture, and not painted, as most programs that read scans store it. Two words are misread: "modern" as "modem", and "eleven" as "e1even" |
+| 2 | Painted, and under the picture |
+| 3 | None. It is only a picture |
+| 4 | As on page 1, with nothing misread. The file stores the page on its side |
+
+The account number is 5520-7713-0846. The names are Whitcombe, Abernathy and Penhaligon.
 
 ## The PDFs for the scope table
 
@@ -71,11 +127,123 @@ Six PDFs, made for M213, hold the kinds of content in the scope table,
 WORD, so a search for "WORD" shows everything a feature sees in that file. On most pages, the left of
 each line says what is on its right. The cases for Redaction, Flatten and Sanitize can use them too.
 
-| File | What it holds |
+### page-content.pdf
+
+**Page 1: how text is drawn**
+
+| Word | What it is |
 | --- | --- |
-| `page-content.pdf` | Page 1: text hidden by its colour, its size or how it is drawn, and words with an invisible character inside. Page 2: text under boxes and a picture. Page 3: text cut off, and text outside the page. Its paper is 792 points wide, and the page shows the left 612. Page 4: a scan with its text, ordinary text with a scan's text over it, a picture of a word, and a word drawn as shapes |
-| `layers.pdf` | Text, boxes, a text box and a note in four layers: on, off, for the screen only, and for paper only |
-| `screen-reader.pdf` | A page with tags for screen readers. Some of them say something else than the letters on the page. One describes a picture, and one points at nothing |
-| `annotations.pdf` | A sticky note with a reply, a highlight and an underline with notes, two text boxes, a stamp, a filled box, and two redaction marks never applied |
-| `form-fields.pdf` | Two pages of form fields: filled, out of date, formatted, too short, a password field, two dropdowns, a list, a blank field and a hidden one |
-| `whole-file.pdf` | PAGEWORD on the page, and 18 words elsewhere in the file: in its details, a bookmark, a link, an attached file, a script, a video, place names, page labels, form data, other programs' data, an earlier version, and a part nothing uses |
+| VISIBLEWORD | Ordinary text |
+| WHITEWORD | White on the white page |
+| BANNERWORD | White on a dark banner. It can be read |
+| DARKWORD | Black on a black box |
+| CLEARWORD | Fully see-through |
+| GHOSTWORD | Set not to be painted, with no scan behind it |
+| TINYWORD, ZEROWORD | In letters of 0.1 point, and of size 0 |
+| NARROWWORD | Squeezed to no width |
+| SPACEWORD, JOINERWORD, UNJOINEDWORD, GLUEDWORD | Ordinary text, each with a different invisible character inside |
+
+**Page 2: text under something else**
+
+| Word | What it is |
+| --- | --- |
+| ROOMYWORD | Under a black box |
+| TIGHTWORD | Under a black box just as tall as the letters |
+| BLANKWORD | Under a white box |
+| PHOTOWORD | Under a picture |
+| HALFWORD | A white box covers "WORD". The page shows "HALF" |
+| FRAMEDWORD | Inside a frame, which covers nothing |
+
+**Page 3: text cut off, and text outside the page.** The paper is 792 points wide, and the page shows its left 612.
+The file holds every word whole:
+
+| In the file | What the page shows | Why |
+| --- | --- | --- |
+| CUTWORD | Nothing | All of it is cut off |
+| SNIPWORD | WORD | Its first half is cut off |
+| supernatural | natural | "super" is cut off |
+| OUTSIDEWORD | Nothing | It is past the right edge of the page |
+| EDGEWORD | EDGE | "WORD" is past the right edge |
+| Account 220885-1063303 | Account 220885-10 | "63303" is past the right edge |
+
+**Page 4: scans, pictures and shapes**
+
+| Word | What it is |
+| --- | --- |
+| SCANWORD | A scan, with the text a program read from it |
+| TWICEWORD | Ordinary text, with a scan's text over it |
+| PIXELWORD | A picture. No program can read it as text |
+| SHAPEWORD | Drawn shapes that look like letters |
+
+### layers.pdf
+
+| Word | What it is |
+| --- | --- |
+| PLAINWORD | In no layer |
+| ONWORD, OFFWORD | In a layer that is on, and in one that is off |
+| SCREENWORD, PAPERWORD | In a layer for the screen only, and in one for paper only |
+| SHADEDWORD | Under a black box in the layer that is on |
+| BAREWORD | Under a black box in the layer that is off, so it can be read |
+| BOXEDWORD, MUTEDWORD | A text box and a sticky note, both in the layer that is off |
+
+### screen-reader.pdf
+
+A page with tags for screen readers. Some of them say something else than the page shows.
+
+| The tag says | What the page shows |
+| --- | --- |
+| Number United States | No. US |
+| SPOKENWORD | DRAWNWORD |
+| 123-45-6789 | see file |
+| Doctor Lee | Dr. Lee |
+| firmWORD | The same, with "fi" as one joined shape |
+| Signed: John Smith | A signature drawn as lines |
+| INLINEWORD | abbr. This one is written in the page itself, not in the tags |
+| Photo of the ALTWORD bridge | A blue box. The tag describes a picture |
+| Signed: LOSTWORD | Nothing. The tag points at nothing on the page |
+
+### annotations.pdf
+
+| Word | What it is |
+| --- | --- |
+| NOTEWORD, REPLYWORD | A sticky note, and the reply to it |
+| MARKEDWORD, REMARKWORD | Highlighted text, and the note of the highlight |
+| ECHOWORD | Underlined text. The note of the underline says the same word |
+| TYPEDWORD | A text box |
+| SHOWNWORD, STALEWORD | A text box that shows the first. The file also keeps the second, an older copy of its text |
+| STAMPWORD | A stamp |
+| COVEREDWORD | Under a filled box drawn as a comment |
+| OUTLINEDWORD, FILLEDWORD | Under two redaction marks never applied, one shown as an outline and one filled |
+
+### form-fields.pdf
+
+| Word | What it is |
+| --- | --- |
+| FIELDWORD | One text field, shown on both pages |
+| SHOWNWORD, STOREDWORD | A field that shows the first, an old answer, and stores the second |
+| $1,000 | A field that stores 1000.4375 |
+| OVERFLOWWORD | The end of an answer too long for its field |
+| SECRETWORD | A password field. The page shows stars |
+| CHOSENWORD, EXPORTWORD, OTHERWORD | A dropdown: the choice made, the code stored for it, and a choice not made |
+| UNPICKEDWORD | A dropdown with no choice made |
+| LISTWORD, ROWWORD, BELOWWORD | A list: the row chosen, a row that shows, and a row further down |
+| NAMEWORD, TIPWORD, DEFAULTWORD | A blank field: its name, its tip and its default answer |
+| HIDDENWORD | A hidden field |
+
+### whole-file.pdf
+
+PAGEWORD is on page 1. The other words are elsewhere in the file:
+
+| Word | Where it is |
+| --- | --- |
+| TITLEWORD, AUTHORWORD, KEYWORDWORD, XMPWORD | The file's details |
+| BOOKMARKWORD | A bookmark |
+| LINKWORD | The address of a web link |
+| ATTACHEDWORD, LEAFWORD, INSIDEWORD | An attached file: its name, its description and its contents |
+| SCRIPTWORD | A script |
+| VIDEOWORD | The name of a video |
+| DESTWORD, LABELWORD | The names of a place in the file, and of its pages |
+| XFAWORD | Form data in an older format |
+| INDEXWORD, PRIVATEWORD | Search data, and another program's data |
+| EARLIERWORD | An earlier version of page 1 |
+| UNUSEDWORD | A part of the file that nothing uses |
