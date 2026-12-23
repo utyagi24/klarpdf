@@ -1,0 +1,487 @@
+# FIND: Find
+
+Finding text. In the app, this is the find bar: Ctrl+F opens it, and Esc closes it. It has a box to type
+in, the tick boxes Match case and Whole words, the count, and the buttons Previous, Next and List All.
+In the bridge, it is the `search` tool, with `match_case` and `whole_words`. Both should give the same
+matches.
+
+Find and Redact runs the same search, but its cases are in the Redaction group.
+
+**What a match looks like in the app.** Every match is highlighted in yellow, and the current one in
+orange. The count says which match is current, such as "4 of 6". List All opens a list under the find
+bar, with one row for each match: its page, and the text around it.
+
+**Labels.** Some matches are not text a reader can see on the page. Each of those has a label that says
+what it is: "Hidden text", "Covered text", "Partly cut off", "Screen-reader text", "Comment",
+"Text box", "Stamp", "Form field" or "Bookmark". In the app, the label is beside the count while that
+match is current, and at the end of its row in List All. In the bridge, it is the hit's `label`. A match
+with no label is ordinary text that shows on the page. The scope table,
+[`docs/redaction-scope.md`](../../docs/redaction-scope.md), decides what is found and which label it
+gets.
+
+**The test PDFs.** [`pdfs/README.md`](../pdfs/README.md) says what each one holds. In the PDFs made for
+the scope table, each kind of content holds a word of its own that ends in WORD. For example, WHITEWORD
+is white text on the white page. So one search for "WORD" shows everything Find sees in that file.
+
+Unless a case says otherwise, Match case and Whole words are not ticked, and a case starts with the file
+newly opened. "Go to page 12" means: type 12 in the page box in the toolbar, and press Enter.
+
+Find has been in the app and the bridge for a long time, so its cases start with hard ones (decision 12
+in [M212](../../docs/milestones/M212.md)). They were written for M213. A line that starts with "Today"
+says what happens before M213 builds the case. It goes when the case is built.
+
+## FIND-01: One phrase, with each option (app and bridge)
+
+Open `phrases.pdf`. Search for each of these:
+
+| Search for | Options | Matches |
+| --- | --- | ---: |
+| fast car | none | 5 |
+| fast car | Whole words | 4 |
+| fast car | Match case | 4 |
+| fast car | both | 3 |
+| FAST CAR | Match case | 1 |
+| car fast | none | 1 |
+
+The first search finds these five:
+
+1. "The fast car won the race."
+2. "Two superfast cars came second.", where the phrase is inside longer words. Whole words leaves it
+   out.
+3. "FAST CAR was painted on the door." Match case leaves it out.
+4. "such a fast", with "car before that day." on the next line. It is one match, highlighted on both
+   lines. In the bridge, it is one hit with two boxes.
+5. "Was it the (fast car)? It was." Whole words keeps it, because brackets are not part of a word.
+
+It does not find "The fast red car", "A fast-car club", or the "fast" at the end of page 1 with the
+"car" at the start of page 2.
+
+## FIND-02: Extra spaces make no difference (app and bridge, not built yet)
+
+Open `phrases.pdf`. Type two spaces, "fast", three spaces, "car" and two spaces.
+
+You should see 5 matches, as for "fast car". Tick Whole words: 4 matches, as in FIND-01.
+
+Today, Whole words gives 3. It misses "(fast car)?", because it also looks for the space after "car".
+
+## FIND-03: A word split over two lines, and joined letters (app and bridge, not built yet)
+
+Open `phrases.pdf`, and look at page 2.
+
+1. Search for "automobile". The page shows "auto-" at the end of one line and "mobile" at the start of
+   the next. You should see one match, highlighted on both lines. The same with Whole words.
+2. Search for "fire". In "The fire door was shut.", the page draws "fi" as one joined shape. You should
+   see one match. The same with Whole words. Its text in List All, and in the bridge's `snippet`, reads
+   "The fire door was shut."
+
+Today, neither is found.
+
+## FIND-04: A match in two letter sizes shows its line once (app and bridge, not built yet)
+
+Open `phrases.pdf`. Tick Match case, and search for "John SMITH". On page 2, "John" is smaller than
+"SMITH said".
+
+You should see one match. Its text in List All, and in the bridge's `snippet`, is "John SMITH said".
+
+Today, it is "John SMITH said John SMITH said" ([#576](https://github.com/utyagi24/klarpdf/issues/576)).
+
+## FIND-05: White text that touches a word does not hide the word (app and bridge, not built yet)
+
+Open `phrases.pdf`. Tick Whole words, and search for "ZX4471". Page 2 shows it twice: in "Reference
+ZX4471 applies.", and alone on a line. White text, "-old", follows the second one, and a reader cannot
+see it.
+
+You should see 2 matches, and neither has a label.
+
+Today, only the first is found ([#571](https://github.com/utyagi24/klarpdf/issues/571)).
+
+## FIND-06: A word drawn at an angle, on a turned page (app and bridge)
+
+Page 3 of `phrases.pdf` is stored turned a quarter turn. It shows three lines that each read "John Smith,
+account 4417-9902-5531", with a large grey "SAMPLE" drawn at an angle across them.
+
+1. Tick Match case and Whole words, and search for "John Smith". You should see 3 matches, one on each
+   line.
+2. Search for "SAMPLE" with the same options. You should see one match. Its text is "SAMPLE", and not a
+   line it crosses. In the app, its highlight tilts with the word and covers only the word. In the
+   bridge, the hit has `outlines`, the tilted shape.
+3. In the app, choose Edit ▸ Rotate Left. The count is still "1 of 1", and the highlight still covers the
+   word, now turned with the page. Choose Edit ▸ Undo. Revert to Saved, in the File menu, cannot be
+   chosen: searching changed nothing in the document.
+
+In the bridge, the file is unchanged.
+
+## FIND-07: The search starts where you are reading (app)
+
+Open `long-report.pdf`. "heron" is on pages 4, 9 (twice), 17, 21 and 28.
+
+1. Go to page 12, and search for "heron". You should go to page 17, and the count is "4 of 6".
+2. Click Previous three times. You go to page 9, page 9 again, and page 4: "3 of 6", "2 of 6" and
+   "1 of 6".
+3. Click Previous again. You go to the last match, on page 28: "6 of 6". Click Next. You are back on page
+   4: "1 of 6".
+4. Close the find bar. Go to page 20, and search for "lantern". It is on pages 2, 5 and 8 only, all of
+   them before page 20. You should go to the closest, on page 8: "3 of 3". Click Next: page 2, "1 of 3".
+
+## FIND-08: A match already on screen does not move the page (app)
+
+Open `long-report.pdf`. Choose View ▸ Fit Width, so a page is taller than the window. Go to page 15.
+Click the page, and press Page Down. "kestrel" is near the top of page 15, now above the window, and near
+its foot, now on screen. It is also on page 16.
+
+Search for "kestrel". You should see "2 of 3", with the match near the foot of page 15 in orange. The page
+does not move. Click Next: page 16, "3 of 3". Click Next: the match near the top of page 15, "1 of 3".
+
+## FIND-09: Next and Previous while the search is still running (app)
+
+Open `long-report.pdf`. Go to page 15, and search for "e". There are 12,253 of them, so the search takes a
+second or two. As soon as the count shows a number, click Next three times, then Previous once.
+
+Each click should act at once. The count keeps growing while the search runs, and the match you are on
+stays the same. When the search ends, you are still on page 15, on the third "e" from its top, and the
+count is "5793 of 12253".
+
+## FIND-10: Changing an option keeps the match you are on (app)
+
+Open `long-report.pdf`. It has "otters" on page 11, "otter" on page 13, "Otter" on page 14 and "otter" on
+page 19.
+
+1. Go to page 11, and search for "otter". You should see "1 of 4". Click Next: page 13, "2 of 4".
+2. Tick Whole words. You stay on the match on page 13, the page does not move, and the count is "1 of 3".
+3. Tick Match case. You stay there: "1 of 2". Click Next: page 19, "2 of 2".
+4. Untick both. You stay on page 19: "4 of 4". Click Next: page 11, "1 of 4".
+5. Tick Whole words. "otters" is no longer a match, so you go to the next one from there, on page 13:
+   "1 of 3".
+
+## FIND-11: Editing pages while the find bar is open (app)
+
+Open `long-report.pdf`, and choose View ▸ Sidebar. Go to page 12, and search for "heron". You are on page
+17: "4 of 6".
+
+1. In the Pages tab, click page 9, and choose Edit ▸ Delete Pages. Page 9 held two matches. You should see
+   "2 of 4", and the match on "Page 17" is still the current one.
+2. Choose Edit ▸ Undo. The count is "4 of 6" again.
+3. Click page 17, and choose Edit ▸ Rotate Right. The count stays "4 of 6", and the highlight still covers
+   "heron" on the turned page.
+4. Click page 28, and drag it above page 1. Its match is now the first in the document, so the count is
+   "5 of 6". Click Next twice: the match on "Page 21", "6 of 6", and then the one on "Page 28", now the
+   first page, "1 of 6".
+5. Click page 1, which shows "Page 28", and choose Edit ▸ Delete Pages. The current match is gone, so the
+   count is "5 matches", with none of them current. Click Next: the match on "Page 4", "1 of 5".
+
+## FIND-12: Close the find bar, edit, and open it again (app)
+
+Open `long-report.pdf`, and choose View ▸ Sidebar. Go to page 12, and search for "heron". You see
+"4 of 6".
+
+1. Press Esc. The find bar closes, and no match is highlighted. Go to page 2. Press Ctrl+F. The box still
+   says "heron", the matches are highlighted again, the count is "4 of 6", and the window stays on page 2.
+2. Press Esc. In the Pages tab, click page 4, and press Delete. Press Ctrl+F. One match is gone, and the
+   current one is the same: "3 of 5".
+
+## FIND-13: List All, and a search that finds nothing (app)
+
+Open `long-report.pdf`. Go to page 12, search for "heron", and click List All.
+
+1. You should see six rows, in the order of the pages: 4, 9, 9, 17, 21 and 28. The fourth is chosen. The
+   first reads "A heron stood on the slipway."
+2. Click the second row. You go to page 9, and the count is "2 of 6".
+3. Press the Down key three times. The fifth row is chosen, and the page does not move. Press Enter: you
+   go to page 21, "5 of 6". Click Next: page 28, "6 of 6", and the sixth row is chosen.
+4. Type "n" after "heron". You should see "No results". The list is gone, and Previous, Next and List All
+   cannot be clicked. Press Backspace: the list and the six matches are back.
+5. Empty the box. There is no count, and nothing is highlighted. Type three spaces: "No results".
+
+## FIND-14: A header that every page shares (app and bridge)
+
+Scope table: `visible-text`, `shared-drawing`
+
+Open `long-report.pdf`, and search for "Meridian". The file holds its header once, and all 30 pages show
+it. You should see 30 matches, one on each page.
+
+## FIND-15: Text hidden by how it is drawn (app and bridge, not built yet)
+
+Scope table: `visible-text`, `hidden-text`
+
+Open `page-content.pdf`, and look at page 1. The left of each line says how the text on its right is
+drawn. Search for each word:
+
+| Search for | How it is drawn | Matches | Label |
+| --- | --- | ---: | --- |
+| VISIBLEWORD | Ordinary text | 1 | none |
+| WHITEWORD | White on the white page | 1 | Hidden text |
+| BANNERWORD | White on a dark banner, where it shows | 1 | none |
+| DARKWORD | Black on a black box | 1 | Hidden text |
+| CLEARWORD | Fully see-through | 1 | Hidden text |
+| GHOSTWORD | Not painted, as the text behind a scan is, but with no scan there | 1 | Hidden text |
+| TINYWORD | In letters 0.1 point high | 1 | Hidden text |
+| ZEROWORD | In letters of size 0 | 1 | Hidden text |
+| NARROWWORD | Squeezed to no width | 1 | Hidden text |
+
+Each match takes you to its place on the page, although nothing shows there. In the app, there is no
+Hidden text tick box: these words are always found.
+
+Today, the app finds hidden text only with the Hidden text box ticked. TINYWORD is found with no label.
+ZEROWORD and NARROWWORD are not found at all.
+
+## FIND-16: Invisible characters inside a word (app and bridge, not built yet)
+
+Scope table: `invisible-characters`
+
+On page 1 of `page-content.pdf`, four words each have a character inside them that takes no room and
+does not show. Search for SPACEWORD, JOINERWORD, UNJOINEDWORD and GLUEDWORD, as the page shows them.
+
+You should see one match for each, with no label. It is the same with Match case and Whole words ticked.
+
+Today, none of the four is found.
+
+## FIND-17: Text covered by something (app and bridge, not built yet)
+
+Scope table: `covered-content`
+
+Open `page-content.pdf`, and look at page 2. Search for each word:
+
+| Search for | What covers it | Matches | Label |
+| --- | --- | ---: | --- |
+| ROOMYWORD | A black box | 1 | Covered text |
+| TIGHTWORD | A black box just as tall as the letters | 1 | Covered text |
+| BLANKWORD | A white box | 1 | Covered text |
+| PHOTOWORD | A picture of many colours | 1 | Covered text |
+| HALFWORD | A white box, over its second half only | 1 | Covered text |
+| FRAMEDWORD | Nothing: it is inside a frame | 1 | none |
+
+Today, TIGHTWORD and PHOTOWORD are found as if they showed on the page.
+
+## FIND-18: Text cut off, and text that runs off the page (app and bridge, not built yet)
+
+Scope table: `clipped-text`, `outside-visible-area`
+
+Open `page-content.pdf`, and look at page 3. Search for each of these:
+
+| Search for | What the page shows | Matches | Label |
+| --- | --- | ---: | --- |
+| CUTWORD | Nothing: all of it is cut off | 0 | |
+| SNIPWORD | "WORD": its first half is cut off | 1 | Partly cut off |
+| supernatural | "natural" | 1 | Partly cut off |
+| natural | "natural" | 1 | none |
+| super | Nothing | 0 | |
+| OUTSIDEWORD | Nothing: it is outside the page | 0 | |
+| EDGEWORD | "EDGE": the rest runs off the page | 1 | Partly cut off |
+| 220885-1063303 | "Account 220885-10" | 1 | Partly cut off |
+| 220885-10 | "Account 220885-10" | 1 | none |
+| 63303 | Nothing | 0 | |
+
+The highlight of SNIPWORD and of "supernatural" covers the whole word, the part cut off included. The
+highlight of EDGEWORD goes up to the edge of the page. In the bridge, the boxes cover the whole word.
+
+Today, the bridge finds CUTWORD, "super", OUTSIDEWORD and "63303" too, and so does the app with the
+Hidden text box ticked.
+
+## FIND-19: Cropping a page while the find bar is open (app)
+
+Scope table: `outside-visible-area`
+
+Open `long-report.pdf`. Go to page 4, and search for "heron". You see "1 of 6". The match is in the upper
+half of page 4.
+
+Choose Tools ▸ Crop Pages, drag over the lower half of page 4, and choose This Page. The match on page 4 no
+longer shows, so the count starts with "5 matches", and none of them is current. Click Next: page 9,
+"1 of 5". Choose Edit ▸ Undo. You stay on that match, and the count is "2 of 6".
+
+## FIND-20: Scans, pictures and drawn shapes (app and bridge)
+
+Scope table: `ocr-text`, `images`, `vector-graphics`
+
+Open `page-content.pdf`, and look at page 4. Search for each word:
+
+| Search for | What it is | Matches |
+| --- | --- | ---: |
+| SCANWORD | A scan, with the text a program read from it | 1 |
+| TWICEWORD | Ordinary text, with a scan's text over it | 2 |
+| PIXELWORD | A picture, with no text a program can read | 0 |
+| SHAPEWORD | Drawn shapes that look like letters | 0 |
+
+None of the matches has a label.
+
+## FIND-21: Layers that are on and off (app and bridge, not built yet)
+
+Scope table: `layer-on`, `layer-off`, `covered-content`
+
+A layer is a group of content that can be shown or hidden. Open `layers.pdf`, and search for "WORD".
+You should see these 5 matches:
+
+| Match | Where it is | Label |
+| --- | --- | --- |
+| PLAINWORD | In no layer | none |
+| ONWORD | In a layer that is on | none |
+| SCREENWORD | In a layer that shows on screen and not on paper | none |
+| SHADEDWORD | Under a box in the layer that is on | Covered text |
+| BAREWORD | Under a box in the layer that is off, so it shows | none |
+
+These four are in layers that do not show on screen, and are not found: OFFWORD, PAPERWORD, the text box
+BOXEDWORD and the note MUTEDWORD.
+
+Today, the bridge finds these five, and says SHADEDWORD does not show, but not that it is covered. The app
+finds SHADEDWORD only with the Hidden text box ticked.
+
+## FIND-22: Text given to screen readers (app and bridge, not built yet)
+
+Scope table: `actualtext`
+
+A PDF can give screen readers other words than the letters on the page. Open `screen-reader.pdf`. Its
+first line shows "Patent No. US 8,301", and gives screen readers "Number United States" in place of
+"No. US". Search for each of these:
+
+| Search for | Matches | Label | What is highlighted |
+| --- | ---: | --- | --- |
+| No. US | 1 | none | "No. US" |
+| Patent No. US 8,301 | 1 | none | The whole line |
+| United States | 1 | Screen-reader text | "No. US" |
+| Patent Number | 1 | Screen-reader text | "Patent No. US" |
+| DRAWNWORD | 1 | none | "DRAWNWORD" |
+| SPOKENWORD, given in place of DRAWNWORD | 1 | Screen-reader text | "DRAWNWORD" |
+| 123-45-6789, given in place of "see file" | 1 | Screen-reader text | "see file" |
+| see file | 1 | none | "see file" |
+| Doctor, the full form given for "Dr. Lee" | 1 | Screen-reader text | "Dr. Lee" |
+| firm, where the page draws "fi" as one shape | 1 | none | "firm" |
+| Smith, given for a signature drawn as a line | 1 | Screen-reader text | The whole signature |
+| INLINEWORD, given in place of "abbr." | 1 | Screen-reader text | "abbr." |
+
+Then search for "WORD". You should see 3 matches. DRAWNWORD and SPOKENWORD are the same place, so
+together they are one match, with no label.
+
+The text of each match, in List All and in the bridge's `snippet`, is the line as the page shows it. The
+signature has no letters, so its text is what screen readers get: "Signed: John Smith".
+
+Today, only the words given to screen readers are found, with no label. "No. US" is not found
+([#579](https://github.com/utyagi24/klarpdf/issues/579)). "United States" is found, but nothing is
+highlighted. "Doctor" is not found.
+
+## FIND-23: Comments, and the notes of highlights (app and bridge, not built yet)
+
+Scope table: `comments`, `highlight-marks`
+
+Open `annotations.pdf`. Search for each word:
+
+| Search for | Where it is | Matches | Label |
+| --- | --- | ---: | --- |
+| NOTEWORD | In a sticky note | 1 | Comment |
+| REPLYWORD | In a reply to that note | 1 | Comment |
+| MARKEDWORD | On the page, highlighted | 1 | none |
+| REMARKWORD | In the highlight's note | 1 | Comment |
+| ECHOWORD | On the page, underlined, and again in the underline's note | 2 | none, and Comment |
+
+The text of a Comment match is the comment's own text, such as "Ask Priya about the NOTEWORD figure." It
+takes you to the note's icon, or to the marked words, and highlights that.
+
+Today, the text of a comment is not found.
+
+## FIND-24: Text boxes, stamps, and marks that cover text (app and bridge, not built yet)
+
+Scope table: `text-boxes-and-stamps`, `covered-content`, `unapplied-redactions`
+
+Open `annotations.pdf`. Search for each word:
+
+| Search for | Where it is | Matches | Label |
+| --- | --- | ---: | --- |
+| TYPEDWORD | In a text box | 1 | Text box |
+| SHOWNWORD | In a text box, as the page shows it | 1 | Text box |
+| STALEWORD | In the plain copy the same box keeps, which does not show | 0 | |
+| STAMPWORD | In a stamp | 1 | Stamp |
+| COVEREDWORD | On the page, under a filled box drawn as a comment | 1 | Covered text |
+| OUTLINEDWORD | On the page, under a redaction mark that shows as an outline | 1 | none |
+| FILLEDWORD | On the page, under a redaction mark that shows filled | 1 | Covered text |
+
+Today, the app does not find the text boxes. The bridge finds them, and both find the stamp, with no
+label.
+
+## FIND-25: Form fields (app and bridge, not built yet)
+
+Scope table: `field-filled`, `field-blank`, `field-hidden`
+
+Open `form-fields.pdf`, and search for "WORD". You should see these 6 matches, each labelled "Form
+field":
+
+* FIELDWORD, on page 1 and on page 2: the same field is on both.
+* SHOWNWORD, in a field that shows an old answer.
+* CHOSENWORD, the choice made in a dropdown.
+* LISTWORD and ROWWORD, the two rows a list shows.
+
+Search for "$1,000": 1 match, labelled "Form field".
+
+Everything else is stored in the fields and does not show, so it is not found: STOREDWORD, the newer
+answer of the field that shows an old one; "1000.4375", the value behind "$1,000"; OVERFLOWWORD, past the
+edge of a field too short for it; SECRETWORD, in a field that shows stars; OTHERWORD and EXPORTWORD, in
+the dropdown; UNPICKEDWORD, in a dropdown with no choice made; BELOWWORD, further down the list;
+DEFAULTWORD, TIPWORD and NAMEWORD, the default, the tip and the name of a blank field; and HIDDENWORD, in
+a hidden field.
+
+Today, the app does not find what the fields show. With the Hidden text box ticked, it finds only
+OVERFLOWWORD and BELOWWORD, which do not show. The bridge finds all eight, with no label.
+
+## FIND-26: What you add is found before you save it (app, not built yet)
+
+Scope table: `comments`, `text-boxes-and-stamps`, `field-filled`
+
+Open `form-fields.pdf`. No page holds "pelican".
+
+1. On page 1, type "pelican" in the field beside "A blank field with a default, a tip and a name". On
+   page 2, add a text box that says "pelican" (Tools ▸ Add Text Box), and a note that says "pelican"
+   (Tools ▸ Note).
+2. Search for "pelican". You should see 3 matches, labelled "Form field", "Text box" and "Comment".
+3. Change the text box to say "puffin". The count goes to 2 matches. Choose Edit ▸ Undo: 3 matches.
+4. Save with Ctrl+S. There are still 3 matches, with the same labels.
+
+Today, none of the three is found.
+
+## FIND-27: Match case and Whole words work on every kind of match (app and bridge, not built yet)
+
+Scope table: `comments`, `text-boxes-and-stamps`, `field-filled`, `actualtext`
+
+| File | Search for | Options | Matches | Label |
+| --- | --- | --- | ---: | --- |
+| `annotations.pdf` | noteword figure | Whole words | 1 | Comment |
+| `annotations.pdf` | noteword figure | Match case | 0 | |
+| `annotations.pdf` | REMARK | Match case | 1 | Comment |
+| `annotations.pdf` | REMARK | Whole words | 0 | |
+| `annotations.pdf` | typedword | Whole words | 1 | Text box |
+| `annotations.pdf` | typedword | Match case | 0 | |
+| `form-fields.pdf` | CHOSEN | Match case | 1 | Form field |
+| `form-fields.pdf` | CHOSEN | Whole words | 0 | |
+| `screen-reader.pdf` | united states | Whole words | 1 | Screen-reader text |
+| `screen-reader.pdf` | united states | Match case | 0 | |
+| `screen-reader.pdf` | United State | Whole words | 0 | |
+
+## FIND-28: Bookmarks, when you ask for them (app, not built yet)
+
+Scope table: `bookmarks`
+
+Open `whole-file.pdf`. It has the bookmark "Contents", and under it "About the BOOKMARKWORD", which goes
+to page 2.
+
+Search for "BOOKMARKWORD". You should see "No results". Tick Bookmarks, in the find bar. You should see
+one match, labelled "Bookmark", and the window goes to page 2. Untick it: "No results" again. Close the
+app and open the file again: Bookmarks is not ticked.
+
+The bridge has no such option. An agent reads bookmarks with `get_outline`.
+
+## FIND-29: Words in the file that Find leaves alone (app and bridge)
+
+Scope table: `alt-text`, `tags-to-nothing`, `media`, `xfa-data`, `bookmarks`, `links`, `javascript`, `attachments`, `metadata`, `search-index`, `app-private-data`, `earlier-versions`, `unused-objects`
+
+1. Open `whole-file.pdf`, and search for "WORD". You should see one match: PAGEWORD, on page 1. The file
+   holds 18 other such words, and Find does not look for them: in its title, author, keywords and other
+   details; in a bookmark; in the address of a web link; in the name, the description and the contents of
+   an attached file; in a script; in a video; in the names of places and pages; in form data, search data
+   and private data kept for other programs; in an earlier version of the page; and in a part of the file
+   that nothing uses.
+2. Open `screen-reader.pdf`. Search for "ALTWORD", in the description of a picture, and for "LOSTWORD",
+   in a tag that points at nothing on the page. Neither is found.
+
+## FIND-30: More matches than one reply holds (bridge, not built yet)
+
+Call `search` on `long-report.pdf` for "e". There are 12,253 matches, more than one reply holds. The reply
+gives the first 500, and `truncated` is `true`. `total_matches` is 12253. `note` says how to narrow the
+search, and names only settings that `search` has.
+
+Today, `note` says to name the pages you care about, and `search` has no setting for that.

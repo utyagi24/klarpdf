@@ -98,7 +98,7 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
-### 2026-12-22 · M213–M219 · Find, redaction, Flatten and Sanitize as the scope table says · Not started
+### 2026-12-22 · M213–M219 · Find, redaction, Flatten and Sanitize as the scope table says · In progress
 
 Builds [`docs/redaction-scope.md`](docs/redaction-scope.md), which the owner decided from 2026-12-17
 to 2026-12-22. Build in number order. M216 and M217 both need M215, and can go in either order. The
@@ -109,10 +109,11 @@ comes first: it sets up functional tests for every milestone. M181 comes after M
 M180 name the old redaction tools, and each is updated when it is built. Design: one file for each
 milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
 
-- **M213** · Not started · **One search for Find and Find and Redact** — hidden and covered text
+- **M213** · In progress · **One search for Find and Find and Redact** — hidden and covered text
   always searched and labelled, with no Hidden text tick box; screen-reader text found with the
   drawn letters, one result per place; partly cut-off words found whole; the bridge's `search` the
-  same. For #579, #576 and #571. *Core, app and bridge.* [`M213.md`](docs/milestones/M213.md).
+  same. For #579, #576 and #571. M213.1, the functional cases for Find, came first. *Core, app and
+  bridge.* [`M213.md`](docs/milestones/M213.md).
 - **M214** · Not started · **Reports: the extra look** — the places that hold the words but get no
   mark, each with its kind and advice. For #564. *Core.* [`M214.md`](docs/milestones/M214.md).
 - **M215** · Not started · **Marks in the core: what each mark covers, and applying them safely** —
