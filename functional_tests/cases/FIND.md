@@ -67,15 +67,27 @@ Today, Whole words gives 3. It misses "(fast car)?", because it also looks for t
 
 ## FIND-03: A word split over two lines, and joined letters (app and bridge, not built yet)
 
-Open `phrases.pdf`, and look at page 2.
+1. Open `words.pdf`, and look at page 1. Some of its words are split at the end of a line. Search for each
+   of these, with Whole words off and then on. The count is the same both times:
 
-1. Search for "automobile". The page shows "auto-" at the end of one line and "mobile" at the start of
-   the next. You should see one match, highlighted on both lines. The same with Whole words.
-2. Search for "fire". In "The fire door was shut.", the page draws "fi" as one joined shape. You should
-   see one match. The same with Whole words. Its text in List All, and in the bridge's `snippet`, reads
-   "The fire door was shut."
+   | Search for | What the page shows | Matches |
+   | --- | --- | ---: |
+   | automobile | "auto-", and "mobile" on the next line | 1 |
+   | auto-mobile | The same | 1 |
+   | telephone | "tele-", and "phone" on the next line. The file marks this hyphen as there only because the line ended | 1 |
+   | tele-phone | The same | 1 |
+   | Smith-Jones | "Smith-", and "Jones" on the next line. Further down, "Smith-Jones" on one line | 2 |
+   | SmithJones | The same. Only the split one matches | 1 |
+   | part-time | "part-time" on one line | 1 |
+   | parttime | The same | 0 |
+   | newspaper | "news-" at the end of page 1, and "paper" at the start of page 2 | 0 |
 
-Today, neither is found.
+   A split word is one match, highlighted on both lines. In the bridge, it is one hit with two boxes.
+2. Open `phrases.pdf`, and look at page 2. In "The fire door was shut.", the page draws "fi" as one joined
+   shape. Search for "fire". You should see one match. The same with Whole words. Its text in List All,
+   and in the bridge's `snippet`, reads "The fire door was shut."
+
+Today, no split word is found, and "fire" is not found.
 
 ## FIND-04: A match in two letter sizes shows its line once (app and bridge, not built yet)
 
@@ -86,15 +98,20 @@ You should see one match. Its text in List All, and in the bridge's `snippet`, i
 
 Today, it is "John SMITH said John SMITH said" ([#576](https://github.com/utyagi24/klarpdf/issues/576)).
 
-## FIND-05: White text that touches a word does not hide the word (app and bridge, not built yet)
+## FIND-05: Letters that do not show do not make a word longer (app and bridge, not built yet)
 
-Open `phrases.pdf`. Tick Whole words, and search for "ZX4471". Page 2 shows it twice: in "Reference
-ZX4471 applies.", and alone on a line. White text, "-old", follows the second one, and a reader cannot
-see it.
+Tick Whole words.
 
-You should see 2 matches, and neither has a label.
+1. Open `phrases.pdf`, and look at page 2. It shows "ZX4471" twice: in "Reference ZX4471 applies.", and
+   alone on a line. The word "old", in white, follows the second one at once, and a reader cannot see it.
+   Search for "ZX4471". You should see 2 matches, and neither has a label.
+2. Search for "ZX4471old". You should see one match, labelled "Hidden text".
+3. Open `page-content.pdf`, and look at page 3. It shows "natural", and the "super" before it is cut off.
+   It shows "Account 220885-10", and the rest of the number is outside the page. Search for "natural",
+   and then for "220885-10". You should see one match for each, with no label.
 
-Today, only the first is found ([#571](https://github.com/utyagi24/klarpdf/issues/571)).
+Today, step 1 finds only the first ([#571](https://github.com/utyagi24/klarpdf/issues/571)), and step 3
+finds nothing.
 
 ## FIND-06: A word drawn at an angle, on a turned page (app and bridge)
 
@@ -480,3 +497,26 @@ gives the first 500, and `truncated` is `true`. `total_matches` is 12253. `note`
 search, and names only settings that `search` has.
 
 Today, `note` says to name the pages you care about, and `search` has no setting for that.
+
+## FIND-31: Where a word ends, with Whole words (app and bridge, not built yet)
+
+Open `words.pdf`, and look at page 2. It shows "ZX4471" in ten forms, one on each line. Search for
+"ZX4471". You should see 10 matches. Tick Whole words. You should see 8 matches:
+
+| The page shows | With Whole words |
+| --- | --- |
+| ZX4471 | Found |
+| ZX4471. | Found |
+| (ZX4471) | Found |
+| ZX4471-old | Found |
+| old-ZX4471 | Found |
+| ZX4471/old | Found |
+| <Ref:ZX4471-9> | Found |
+| a@ZX4471.com | Found |
+| ZX4471_old | Not found |
+| ZX4471old | Not found |
+
+Each match highlights "ZX4471" only. Then search for "Smith", still with Whole words. You should see 2
+matches, both on page 1, in "Smith-Jones".
+
+Today, Whole words finds only the first three forms, and one "Smith".

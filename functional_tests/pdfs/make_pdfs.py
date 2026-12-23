@@ -205,15 +205,13 @@ def phrases(path: Path) -> None:
 
     page = doc.new_page(width=_WIDTH, height=_HEIGHT)
     page.insert_text((72, 60), "car is the first word on this page.", fontsize=14)
-    page.insert_text((72, 120), "The driver of the new auto-", fontsize=14)
-    page.insert_text((72, 137), "mobile was late again.", fontsize=14)
     _resource(page, "Font", "Lig", _font_with_joined_letters(doc))
     _add_content(page, f"BT /Lig 14 Tf 72 {_HEIGHT - 190} Td (The \001re door was shut.) Tj ET")
     page.insert_text((72, 240), "John ", fontsize=12)
     page.insert_text((72 + _long("John ", 12), 240), "SMITH said", fontsize=16)
     page.insert_text((72, 300), "Reference ZX4471 applies.", fontsize=14)
     page.insert_text((72, 340), "ZX4471", fontsize=14)
-    page.insert_text((72 + _long("ZX4471"), 340), "-old", fontsize=14, color=_WHITE)
+    page.insert_text((72 + _long("ZX4471"), 340), "old", fontsize=14, color=_WHITE)
 
     page = doc.new_page(width=_HEIGHT, height=_WIDTH)
     page.set_rotation(90)
@@ -232,6 +230,52 @@ def _font_with_joined_letters(doc: fitz.Document) -> str:
     doc.update_object(xref, """<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica
 /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [1 /fi] >> >>""")
     return f"{xref} 0 R"
+
+
+def words(path: Path) -> None:
+    """Two pages on where a word ends: words split at the end of a line, and one value, ZX4471, with other
+    characters around it."""
+    doc = fitz.open()
+
+    page = doc.new_page(width=_WIDTH, height=_HEIGHT)
+    page.insert_text((72, 72), "Words split at the end of a line", fontsize=16)
+    _resource(page, "Font", "Soft", _font_with_a_soft_hyphen(doc))
+    y = 120
+    for line in ("The driver of the new auto-", "mobile was late again.",
+                 "Nobody answered the tele\001", "phone that morning.", "The speaker was a well-",
+                 "known writer.", "The claim was signed by Mary Smith-",
+                 "Jones on Monday.", "Mary Smith-Jones paid the fee.", "She found a part-time job in the spring."):
+        if "\001" in line:
+            _add_content(page, f"BT /Soft 14 Tf 72 {_HEIGHT - y} Td ({line}) Tj ET")
+        else:
+            page.insert_text((72, y), line, fontsize=14)
+        y += 40 if line.endswith(".") else 17
+    page.insert_text((72, 750), "He was still reading the news-", fontsize=14)
+
+    page = doc.new_page(width=_WIDTH, height=_HEIGHT)
+    page.insert_text((72, 60), "paper when the train came in.", fontsize=14)
+    for row, text in enumerate(("ZX4471", "ZX4471.", "(ZX4471)", "ZX4471-old", "old-ZX4471", "ZX4471/old",
+                                "<Ref:ZX4471-9>", "a@ZX4471.com", "ZX4471_old", "ZX4471old")):
+        page.insert_text((72, 120 + 34 * row), text, fontsize=14)
+    _save(doc, path)
+
+
+def _font_with_a_soft_hyphen(doc: fitz.Document) -> str:
+    """Helvetica, with the code \\001 for a hyphen that reads as a soft hyphen: one that is there only
+    because the line ended."""
+    cmap = doc.get_new_xref()
+    doc.update_object(cmap, "<<>>")
+    doc.update_stream(cmap, b"""/CIDInit /ProcSet findresource begin 12 dict begin begincmap
+/CMapName /Soft def /CMapType 2 def
+1 begincodespacerange <00> <FF> endcodespacerange
+1 beginbfchar <01> <00AD> endbfchar
+1 beginbfrange <20> <7E> <0020> endbfrange
+endcmap end end""")
+    font = doc.get_new_xref()
+    doc.update_object(font, f"""<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica
+/Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [1 /hyphen] >>
+/ToUnicode {cmap} 0 R >>""")
+    return f"{font} 0 R"
 
 
 #: The long report's ordinary sentences. None holds a word a case searches for.
@@ -618,6 +662,7 @@ def whole_file(path: Path) -> None:
 _FILES = {
     "six-pages.pdf": six_pages,
     "phrases.pdf": phrases,
+    "words.pdf": words,
     "long-report.pdf": long_report,
     "page-content.pdf": page_content,
     "layers.pdf": layers,

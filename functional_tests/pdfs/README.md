@@ -36,11 +36,20 @@ Made for M213, for the cases in [`FIND.md`](../cases/FIND.md). Three pages, US L
 * Page 1: nine sentences with "fast" and "car": together, inside longer words, in capitals, the other way
   round, over two lines, with a word or a hyphen between them, and in brackets. The last word of the page
   is "fast".
-* Page 2: its first word is "car". Then "auto-" and "mobile" on two lines; "fire", with "fi" drawn as one
-  joined shape; "John SMITH said" in two letter sizes; and "ZX4471" twice, the second with "-old" after it
-  in white.
+* Page 2: its first word is "car". Then "fire", with "fi" drawn as one joined shape; "John SMITH said" in
+  two letter sizes; and "ZX4471" twice, the second with "old" right after it in white.
 * Page 3: the file stores it turned a quarter turn, and it looks upright. Three lines read "John Smith,
   account 4417-9902-5531", with a large grey "SAMPLE" drawn at an angle across them.
+
+## words.pdf
+
+Made for M213. Two pages, US Letter, on where a word ends.
+
+* Page 1: "automobile", "telephone", "well-known" and "Mary Smith-Jones", each split at the end of a line.
+  The hyphen in "telephone" is a soft hyphen: the file marks it as there only because the line ended.
+  Then "Mary Smith-Jones" and "part-time", each on one line. The last word of the page is "news-".
+* Page 2: its first word is "paper". Then "ZX4471" in ten forms, one on each line, such as "ZX4471-old",
+  "<Ref:ZX4471-9>" and "ZX4471old".
 
 ## long-report.pdf
 
