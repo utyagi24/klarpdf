@@ -426,8 +426,8 @@ Scope table: `comments`, `text-boxes-and-stamps`, `field-filled`
 Open `form-fields.pdf`. No page holds "pelican".
 
 1. On page 1, type "pelican" in the field beside "A blank field with a default, a tip and a name". On
-   page 2, add a text box that says "pelican" (Tools ▸ Add Text Box), and a note that says "pelican"
-   (Tools ▸ Note).
+   page 2, add a text box that says "pelican" (Tools ▸ Add Text Box). Then choose Tools ▸ Note, select
+   "The same field again" at the top of the page, and type "pelican" as the note.
 2. Search for "pelican". You should see 3 matches, labelled "Form field", "Text box" and "Comment".
 3. Change the text box to say "puffin". The count goes to 2 matches. Choose Edit ▸ Undo: 3 matches.
 4. Save with Ctrl+S. There are still 3 matches, with the same labels.
