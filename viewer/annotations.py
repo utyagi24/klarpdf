@@ -79,6 +79,7 @@ from klarpdf.model.page_edits import (
     textbox_origin,
     translate_mark,
 )
+from klarpdf.model.pymupdf_constants import PDF_ANNOT_TEXT
 from klarpdf.model.tuples import Box, Color, Point
 from viewer.blend import MultiplyPixmapItem, MultiplyRectItem
 from viewer.markup_style import MarkupStyle
@@ -976,6 +977,9 @@ class AnnotationOverlay:
         ``free_placed_only`` skips text markup (M82) — the *drag* callers pass it, so a highlight is
         transparent to a press. Filtering inside the loop rather than at the result matters: a
         sticky note lying under an Edge highlight is still the mark the press meant.
+
+        A mark that does not show on screen is never under the pointer (M213.3). Acrobat keeps hidden ones on
+        top of a note, and a click or a drag took hold of those instead.
         """
         from klarpdf.model.foreign_annots import is_free_placed
 
@@ -983,13 +987,18 @@ class AnnotationOverlay:
         if page_index is None or local is None:
             return None
         for annot in reversed(self.foreign_annotations(page_index)):
-            if free_placed_only and not is_free_placed(annot):
+            if not annot.on_screen or (free_placed_only and not is_free_placed(annot)):
                 continue
             x0, y0, x1, y1 = annot.rect
             if (x0 - _HIT_PAD <= local.x() <= x1 + _HIT_PAD
                     and y0 - _HIT_PAD <= local.y() <= y1 + _HIT_PAD):
                 return page_index, annot
         return None
+
+    def sticky_note_at(self, scene_pt: QPointF) -> tuple[int, ForeignAnnot] | None:
+        """The ``(page_index, ForeignAnnot)`` of another program's sticky note whose icon is at ``scene_pt``."""
+        hit = self.foreign_annotation_at(scene_pt, free_placed_only=True)
+        return hit if hit is not None and hit[1].kind == PDF_ANNOT_TEXT else None
 
     def begin_foreign_move(self, scene_pt: QPointF) -> bool:
         """Press on a **free-placed** foreign annotation → start dragging it (M67). True if it

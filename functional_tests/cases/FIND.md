@@ -162,12 +162,12 @@ does not move. Click Next: page 16, "3 of 3". Click Next: the match near the top
 
 ## FIND-09: Next and Previous while the search is still running (app)
 
-Open `long-report.pdf`. Go to page 15, and search for "e". There are 12,528 of them, so the search takes a
+Open `long-report.pdf`. Go to page 15, and search for "e". There are 14,095 of them, so the search takes a
 second or two. As soon as the count shows a number, click Next three times, then Previous once.
 
 Each click should act at once. The count keeps growing while the search runs, and the match you are on
 stays the same. When the search ends, you are still on page 15, on the third "e" from its top, and the
-count is "5921 of 12528".
+count is "6545 of 14095".
 
 ## FIND-10: Changing an option keeps the match you are on (app)
 
@@ -214,7 +214,7 @@ Open `long-report.pdf`, and choose View ▸ Sidebar. Go to page 12, and search f
 Open `long-report.pdf`. Go to page 12, search for "heron", and click List All.
 
 1. You should see six rows, in the order of the pages: 4, 9, 9, 17, 21 and 28. The fourth is chosen. The
-   first reads "A heron stood on the slipway."
+   first reads "A heron stood on the slipway. …"
 2. Click the second row. You go to page 9, and the count is "2 of 6".
 3. Press the Down key three times. The fifth row is chosen, and the page does not move. Press Enter: you
    go to page 21, "5 of 6". Click Next: page 28, "6 of 6", and the sixth row is chosen.
@@ -495,10 +495,10 @@ Scope table: `alt-text`, `tags-to-nothing`, `media`, `xfa-data`, `bookmarks`, `l
 
 Call `search` on `long-report.pdf` twice. Each time there are more matches than one reply holds:
 
-1. For "e". There are 12,528 matches.
-2. For "the", with `whole_words`. There are 3,615.
+1. For "e". There are 14,095 matches.
+2. For "the", with `whole_words`. There are 4,017.
 
-Each reply gives the first 500, and `truncated` is `true`. `total_matches` is 12528, and then 3615. `note`
+Each reply gives the first 500, and `truncated` is `true`. `total_matches` is 14095, and then 4017. `note`
 says how to narrow the search, and names only settings that `search` has.
 
 Today, in step 2, `note` says to name the pages you care about, and `search` has no setting for that.
@@ -547,3 +547,131 @@ The keyboard types straight quotes, and most documents show curly ones
    quotes, and for ‘lessor’ with its quotes. You should see 2 matches each time.
 3. Tick Match case and Whole words, and do step 1 again. The counts are the same. Then search for "baker".
    You should see 2 matches, in "baker’s" and "baker's": an apostrophe ends a word, curly or straight.
+
+## FIND-33: Paragraphs, columns and coloured backgrounds (app and bridge)
+
+Open `annual-report.pdf`, and look at pages 1 and 2. Search for each of these:
+
+| Search for | What the page shows | Matches |
+| --- | --- | ---: |
+| tidal barrier commission | Once on one line. Once with "tidal" at the foot of the left column, and "barrier commission" at the top of the right one | 2 |
+| Trade was better than anyone expected. The ferry carried more people than in any year since the bridge was built, and the fish market took on nine more stalls. | Two sentences in the left column, over four lines | 1 |
+| The letter praised the survey and asked two questions about money. | One sentence in the right column, over two lines | 1 |
+| outer wall at dusk | White words on a photograph | 1 |
+| the Trust owes nothing | White words on a dark blue panel | 1 |
+
+None of the matches has a label. The second "tidal barrier commission" is one match, highlighted in both columns.
+Each long search is one match, and all of its words are highlighted, on every line. Where the words of a line stand
+far apart, the gaps between them may be left white. In the bridge, each match is one hit with several boxes.
+
+## FIND-34: Pictures over part of the words (app and bridge, not built yet in the bridge)
+
+Scope table: `covered-content`
+
+Open `annual-report.pdf`, and look at the lower half of page 2. Search for each of these:
+
+| Search for | What the page shows | Label |
+| --- | --- | --- |
+| Pelican Dredging | Nothing: a photograph covers it | Covered text |
+| Northgate Stone | "Stone". The photograph covers "Northgate" | Covered text |
+| Ashdown Marine | The words, just before the photograph | none |
+| Quayside Electrical | The words, over two lines, after the photograph and before it | none |
+| Eleanor Whitcombe | The name, with a red seal over three of its letters | Covered text |
+| treasurer | The word, beside the seal | none |
+| Saltmarsh | The word, through a pale yellow strip | none |
+
+You should see one match each time.
+
+## FIND-35: Tables (app and bridge, not built yet in the bridge)
+
+Scope table: `clipped-text`, `covered-content`
+
+Open `tables.pdf`. Search for each of these:
+
+| Search for | What the page shows | Matches | Label |
+| --- | --- | ---: | --- |
+| Deferred income released from the harbour school grant | One item, over three lines of its cell | 1 | none |
+| Pelican Dredging and Ashdown Marine | The end of a remark, over two lines of its cell | 1 | none |
+| Repairs to the outer wall (2,340) (415) Paid to Northgate Stone, Pelican Dredging and Ashdown Marine | A whole row: the item, two amounts, and a remark over three lines | 1 | none |
+| Year ended 31 March | A heading in white on dark blue | 1 | none |
+| Waiting list | A heading turned on its side | 1 | none |
+| Quay Berths let Berths free Waiting list Tenant | A row of headings. The three in the middle are turned on their side | 1 | none |
+| (1,204) | "1,204" in one row, and "(1,204)" in another | 1 | none |
+| Fish quay | "Fish quay and iceh": the next cell covers the rest | 1 | none |
+| Fish quay and icehouse | The same | 1 | Covered text |
+| Ashdown Marine Engineering | "Ashdown Marine Engineering L": the edge of the cell cuts off the rest | 1 | none |
+| Ashdown Marine Engineering Limited | The same | 1 | Partly cut off |
+| INV-4338 | An invoice number, in the first row of page 3 | 1 | none |
+| Harbour Lamps | The first line of a name, nine times on pages 2 and 3 | 9 | none |
+| Harbour Lamps and Signal Company | The whole name, over two lines. Dots, an invoice, a date and an amount come between them | 0 | |
+
+An item over several lines is one match, highlighted on each line, and the amounts beside it are not. The highlight
+of "Waiting list" stands upright, over the words. In the row of headings, the highlights of "Quay" and "Tenant" lie
+flat, and the three between them stand upright.
+
+Now drag over the row of "Repairs to the outer wall", from its first word to its last, "Marine". Copy it, and paste it
+into the search box. It has a line end after each cell, and after each line of the remark. You should see the same one
+match, highlighted in all four columns. Do the same with the row of headings, from "Quay" to "Tenant". In the bridge,
+send the same texts with their line ends.
+
+The last search finds nothing because the file writes each printed line from left to right. Firefox and Chrome read
+the lines in the same order.
+
+## FIND-36: A scanned letter (app and bridge, not built yet in the bridge)
+
+Scope table: `ocr-text`, `images`, `covered-content`
+
+Open `scanned-letter.pdf`. The same letter is on each of its four pages, as a picture. Search for each of these:
+
+| Search for | Page 1 | Page 2 | Page 3 | Page 4 |
+| --- | --- | --- | --- | --- |
+| 5520-7713-0846 | Match | Match, "Covered text" | No match | Match |
+| account number is 5520-7713-0846 | Match | Match, "Covered text" | No match | Match |
+| Penhaligon | Match | Match, "Covered text" | No match | Match |
+| modern | No match | Match, "Covered text" | No match | Match |
+
+* On page 1, the highlight lies over the words in the picture, though the scan is a little askew. The second search is
+  over two lines, and both are highlighted. The page shows "modern", but the program that read the scan wrote "modem".
+  So "modern" is not found there, and "modem" is found once.
+* On page 2, the file has the text under the picture, painted in the ordinary way. KlarPDF cannot read a picture, so
+  it cannot tell that the picture shows the same words.
+* Page 3 is only a picture.
+* The file stores page 4 on its side. The page looks upright, and so do the highlights.
+
+## FIND-37: Accents, dashes and other alphabets (app and bridge)
+
+Open `annual-report.pdf`, and look at page 3. Search for each of these. You should see one match each time:
+
+| Search for | What the page shows |
+| --- | --- |
+| José Álvarez | The name |
+| Jose Alvarez | The same name, "José Álvarez". A search takes no notice of accents |
+| ZOË MÜLLER | "Zoë Müller" |
+| René Fauché | The name. The file stores each of its accents as a character of its own, after the letter |
+| Rene Fauche | The same name |
+| Strauß | The name. "Strauss" does not find it: "ß" is a letter, and not an accent |
+| 2024-2029 | "2024–2029", with a longer dash than the keyboard types |
+| -5 degrees | "−5 degrees", with a minus sign |
+| co-operative | "co‑operative", with a hyphen that never ends a line |
+| порт одесса | "Порт Одесса", in Russian |
+| Πειραιά | The same, in Greek |
+| 東京 | The start of "東京港湾局", in Japanese |
+| חיפה | The same, in Hebrew, which is read from right to left |
+
+Each highlight covers the words searched for, with their accents. Then search for "Strauss". You should see "No
+results", and the bridge gives no hits. Tick Match case: "ZOË MÜLLER" and "порт одесса" are not found now, and the
+others still are.
+
+## FIND-38: A heading with its letters spaced out (app and bridge)
+
+Some documents put a space between the letters of a heading. Open `annual-report.pdf`, and look at the top of page 3.
+The heading is "S T A T E M E N T  O F  A C C O U N T S". Tick Match case, and search for each of these:
+
+| Search for | Matches | With Whole words too |
+| --- | ---: | ---: |
+| STATEMENT OF ACCOUNTS | 1 | 1 |
+| ACCOUNTS | 1 | 1 |
+| S T A T E M E N T | 1 | 1 |
+| STATE | 1 | 0 |
+
+Each highlight covers the letters searched for. "STATE" is only a part of the word "STATEMENT".

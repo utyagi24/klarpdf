@@ -118,7 +118,7 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
   mark, each with its kind and advice. For #564. *Core.* [`M214.md`](docs/milestones/M214.md).
 - **M215** · Not started · **Marks in the core: what each mark covers, and applying them safely** —
   everything under a mark goes, editable items are flattened then cut, flags and warnings, a clean
-  file, and the checks. For #572 and #574. *Core.* [`M215.md`](docs/milestones/M215.md).
+  file, and the checks. For #572, #574 and #605. *Core.* [`M215.md`](docs/milestones/M215.md).
 - **M216** · Not started · **Find and Redact in the app, with marks** — marks the reader can remove,
   the reports, the flags and warnings, and saving applies the marks. For #567. *App.*
   [`M216.md`](docs/milestones/M216.md).
@@ -819,8 +819,17 @@ raising a question again.
   to CI later: "We can define a GH action which we could integrate with our CI later." No unit test
   goes until then. The first group, organizing pages, runs in 7 s on WSL. Each milestone's Progress
   lists the unit tests its cases make redundant: 14 in [M212](docs/milestones/M212.md) for organizing
-  pages, and 35 in [M213](docs/milestones/M213.md) for Find. **Open question:** when to run them in
+  pages, and 45 in [M213](docs/milestones/M213.md) for Find. **Open question:** when to run them in
   CI, and whether they then block a merge. After that, which of the listed unit tests go.
+
+- **Add and edit a sticky note** (the owner, 2026-12-23, while testing M213.3). KlarPDF can put a note
+  on a highlight, an underline or a strikeout, but not on a place of the page by itself. Another program's
+  sticky note opens with a click since M213, read-only. The owner: "until we add the full support for adding
+  notes without HUS, can we atleast just support opening, closing and optionally editing it?", and then
+  "no need for editing support for now". Editing needs a new kind of change in the core, one that keeps the note's icon, author
+  and replies. [M194](docs/milestones/M194.md) does not cover it: that is for notes on a mark. **Open
+  question:** which milestone adds it. [#606](https://github.com/utyagi24/klarpdf/issues/606) and
+  [#607](https://github.com/utyagi24/klarpdf/issues/607), about notes with replies, belong with it.
 
 - **Mistakes in the code that no test would notice** (M210.3, 2026-12-18). The review of the tests
   made 5,398 small deliberate mistakes in copies of the code. No test noticed 1,528 of them. Many

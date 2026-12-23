@@ -7,7 +7,7 @@ label, and the highlight covers that word.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 MATCH_CASE = "Match case"
 WHOLE_WORDS = "Whole words"
@@ -270,4 +270,87 @@ FIND_32_STEPS = (
     ((), FIND_32),
     ((), FIND_32_COPIED),
     ((MATCH_CASE, WHOLE_WORDS), {**FIND_32, "baker": _BAKERS}),
+)
+
+FIND_33 = (
+    Row("tidal barrier commission", 2),
+    Row("Trade was better than anyone expected. The ferry carried more people than in any year since the "
+        "bridge was built, and the fish market took on nine more stalls."),
+    Row("The letter praised the survey and asked two questions about money."),
+    Row("outer wall at dusk"),
+    Row("the Trust owes nothing"),
+)
+
+FIND_34 = (
+    Row("Pelican Dredging", label=COVERED),
+    Row("Northgate Stone", label=COVERED),
+    Row("Ashdown Marine"),
+    Row("Quayside Electrical"),
+    Row("Eleanor Whitcombe", label=COVERED),
+    Row("treasurer"),
+    Row("Saltmarsh"),
+)
+
+#: Two rows of the tables in ``tables.pdf``, line by line, as the reader copies them.
+FIND_35_ROW = ("Repairs to the outer wall", "(2,340)", "(415)", "Paid to Northgate Stone,", "Pelican Dredging and",
+               "Ashdown Marine")
+FIND_35_HEADINGS = ("Quay", "Berths let", "Berths free", "Waiting list", "Tenant")
+#: Which of the headings are turned on their side.
+FIND_35_TURNED = [False, True, True, True, False]
+FIND_35 = (
+    Row("Deferred income released from the harbour school grant"),
+    Row("Pelican Dredging and Ashdown Marine"),
+    Row(" ".join(FIND_35_ROW)),
+    Row("Year ended 31 March"),
+    Row("Waiting list"),
+    Row(" ".join(FIND_35_HEADINGS)),
+    Row("(1,204)"),
+    Row("Fish quay"),
+    Row("Fish quay and icehouse", label=COVERED),
+    Row("Ashdown Marine Engineering"),
+    Row("Ashdown Marine Engineering Limited", label=CUT_OFF),
+    Row("INV-4338"),
+    Row("Harbour Lamps", 9),
+    Row("Harbour Lamps and Signal Company", 0),
+)
+#: The rows of FIND-35 that are over several lines, and how many.
+FIND_35_LINES = {"Deferred income released from the harbour school grant": 3, "Pelican Dredging and Ashdown Marine": 2}
+
+#: What each search in ``scanned-letter.pdf`` finds: the page of each match, and its label.
+FIND_36 = {
+    "5520-7713-0846": {1: None, 2: COVERED, 4: None},
+    "account number is 5520-7713-0846": {1: None, 2: COVERED, 4: None},
+    "Penhaligon": {1: None, 2: COVERED, 4: None},
+    "modern": {2: COVERED, 4: None},
+    "modem": {1: None},
+}
+
+_ACCENT = "\N{COMBINING ACUTE ACCENT}"
+FIND_37 = (
+    Row("José Álvarez"),
+    Row("Jose Alvarez", covers="José Álvarez"),
+    Row("ZOË MÜLLER", covers="Zoë Müller"),
+    Row("René Fauché", covers=f"Rene{_ACCENT} Fauche{_ACCENT}"),
+    Row("Rene Fauche", covers=f"Rene{_ACCENT} Fauche{_ACCENT}"),
+    Row("Strauß"),
+    Row("2024-2029", covers="2024\N{EN DASH}2029"),
+    Row("-5 degrees", covers="\N{MINUS SIGN}5 degrees"),
+    Row("co-operative", covers="co\N{NON-BREAKING HYPHEN}operative"),
+    Row("порт одесса", covers="Порт Одесса"),
+    Row("Πειραιά"),
+    Row("東京"),
+    Row("חיפה"),
+    Row("Strauss", 0),
+)
+#: The same with Match case ticked. Two of the rows are written in other capitals than the page.
+FIND_37_MATCH_CASE = tuple(
+    replace(row, ticked=(MATCH_CASE,), matches=0 if row.search in ("ZOË MÜLLER", "порт одесса") else row.matches)
+    for row in FIND_37
+)
+
+FIND_38 = tuple(
+    Row(search, matches, ticked=ticked)
+    for ticked, part_of_a_word in (((MATCH_CASE,), 1), ((MATCH_CASE, WHOLE_WORDS), 0))
+    for search, matches in (("STATEMENT OF ACCOUNTS", 1), ("ACCOUNTS", 1), ("S T A T E M E N T", 1),
+                            ("STATE", part_of_a_word))
 )

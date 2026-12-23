@@ -69,6 +69,7 @@ if TYPE_CHECKING:  # named in annotations only: each of these modules imports th
 
     from PySide6.QtWidgets import QMenu
 
+    from klarpdf.model.foreign_annots import ForeignAnnot
     from klarpdf.model.virtual_document import PageRef
     from viewer.annotations import AnnotationOverlay
     from viewer.form_fill import FormFiller
@@ -283,7 +284,7 @@ class PdfView(QGraphicsView):
     cropDragged = Signal(int, tuple)  # an armed CROP drag finished: (page_index, content box) — M48
     foreignMoved = Signal(int, object, float, float)  # a foreign annotation was dragged — M67
     foreignAdopt = Signal(int, object)  # a foreign annotation was double-clicked — M68
-    noteGlyphClicked = Signal(int, object)  # an on-page note badge was clicked: (page, mark) — M90.2
+    noteGlyphClicked = Signal(int, object)  # an on-page note badge or sticky note was clicked: (page, mark) — M90.2
     externalLinkClicked = Signal(str)  # a web link was clicked — MainWindow hands it to the browser (M149)
 
     def __init__(self, vdoc: VirtualDocument, parent: QWidget | None = None) -> None:
@@ -391,6 +392,8 @@ class PdfView(QGraphicsView):
         # mouse (M175). ``None`` while a button is down and once the pointer leaves the page area.
         # Set before the scene, since any scroll from here on asks for them.
         self._hover_pos: QPoint | None = None
+        # The sticky note the button is held down on, and where it went down (`_press_note`).
+        self._pressed_note: tuple[QPoint, tuple[int, ForeignAnnot]] | None = None
         self._hover_timer = QTimer(self)
         self._hover_timer.setSingleShot(True)
         self._hover_timer.setInterval(_HOVER_SETTLE_MS)
@@ -1004,6 +1007,7 @@ class PdfView(QGraphicsView):
         # A held button is a drag, not a hover: a scroll during it must not change the pointer.
         # The next move with no button held puts the pointer's place back (M175).
         self._hover_pos = None
+        self._pressed_note = None
         # Slideshow (M78): a left click advances one slide — the projector gesture — and nothing
         # else in the view (selection, forms, links) is reachable until Esc exits.
         if self.slideshow and event.button() == Qt.MouseButton.LeftButton:
@@ -1087,6 +1091,7 @@ class PdfView(QGraphicsView):
                 elif hit is not None:
                     self.annotations.begin_move(scene_pt)  # group move if a member, else this mark
                 else:
+                    self._press_note(scene_pt, event)
                     self.annotations.begin_marquee(scene_pt, add=ctrl)
                 event.accept()
                 return
@@ -1113,6 +1118,7 @@ class PdfView(QGraphicsView):
                 # A foreign annotation (M67) — tried after our own marks, so an editable mark
                 # always wins a spot they share.
                 if self.annotations is not None and self.annotations.begin_foreign_move(scene_pt):
+                    self._press_note(scene_pt, event)
                     event.accept()
                     return
                 # The press wasn't on a free-placed mark → drop a lingering object selection
@@ -1137,8 +1143,36 @@ class PdfView(QGraphicsView):
                 if self.selection is not None and self.selection.begin(scene_pt):
                     event.accept()
                     return
+            if self._mode == InteractionMode.GRAB:
+                self._press_note(scene_pt, event)
         # GRAB (and any unhandled click) → QGraphicsView; ScrollHandDrag pans in GRAB mode.
         super().mousePressEvent(event)
+
+    def _press_note(self, scene_pt: QPointF, event: QMouseEvent) -> None:
+        """Remember a press on another program's sticky note (M213.3).
+
+        The press can be the start of a drag, so the note opens when the button is let go
+        (:meth:`_clicked_note`). A press on the icon of an open note takes the keyboard from the note, which closes
+        it. That click has done its work, so it does not open the note again.
+        """
+        hit = self.annotations.sticky_note_at(scene_pt) if self.annotations is not None else None
+        if self.annotations is None or hit is None:
+            return
+        notes = self.annotations.notes
+        if not notes.consume_just_closed(notes.key_for(*hit)):
+            self._pressed_note = (event.position().toPoint(), hit)
+
+    def _clicked_note(self, event: QMouseEvent) -> tuple[int, ForeignAnnot] | None:
+        """The sticky note the button was pressed on, if it is let go before it counts as a drag."""
+        pressed, self._pressed_note = self._pressed_note, None
+        if pressed is None:
+            return None
+        start, note = pressed
+        if (event.position().toPoint() - start).manhattanLength() >= QApplication.startDragDistance():
+            return None
+        if self.annotations is not None and self.annotations.moving_foreign:
+            self.annotations.update_move(self.mapToScene(start))   # the hand shook: the note stays where it was
+        return note
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:
         if self.slideshow:
@@ -1203,8 +1237,17 @@ class PdfView(QGraphicsView):
                 event.accept()
                 return
             # Double-click a *foreign* mark → offer to adopt it into the editable model (M68).
-            # After our own text boxes, so re-editing one still wins.
+            # After our own text boxes, so re-editing one still wins. A sticky note has no model to be
+            # adopted into: a double-click opens it, as a click does (M213.3).
             if self.annotations is not None:
+                note = self.annotations.sticky_note_at(scene_pt)
+                if note is not None:
+                    notes = self.annotations.notes
+                    notes.consume_just_closed(notes.key_for(*note))   # this press closed what the first click opened
+                    if not notes.is_open:
+                        self.noteGlyphClicked.emit(*note)
+                    event.accept()
+                    return
                 foreign = self.annotations.foreign_annotation_at(scene_pt)
                 if foreign is not None:
                     self.foreignAdopt.emit(*foreign)
@@ -1257,6 +1300,12 @@ class PdfView(QGraphicsView):
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        note = self._clicked_note(event)
+        self._finish_press(event)
+        if note is not None:
+            self.noteGlyphClicked.emit(*note)
+
+    def _finish_press(self, event: QMouseEvent) -> None:
         if self.cropping:
             self.finish_crop_drag()
             if self._armed is ArmedTool.CROP:

@@ -19,9 +19,11 @@ deliberate single act.
 
 from __future__ import annotations
 
+import pymupdf as fitz
 import pytest
-from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
+from PySide6.QtTest import QTest
 
 from app import PdfApp
 from klarpdf.model.page_edits import (
@@ -874,8 +876,6 @@ def test_double_clicking_an_unnoted_row_writes_a_first_note(sidebar_win):
 def reviewed_pdf(tmp_path) -> str:
     """What a reviewer's tool leaves behind: a commented highlight, an uncommented underline, and
     a commented sticky note (which draws its own icon into the page)."""
-    import pymupdf as fitz
-
     path = str(tmp_path / "reviewed.pdf")
     doc = fitz.open()
     page = doc.new_page()
@@ -955,6 +955,55 @@ def test_a_second_click_on_a_foreign_badge_closes_its_comment(reviewed_win):
     assert notes.is_open
     win._note_mark(page_index, _glyphs(win)[0][1])   # the mark read again: an equal one, not the same object
     assert not notes.is_open
+
+
+def _sticky(win):
+    (mark,) = (a for a in win.view.annotations.foreign_annotations(0) if a.contents == "a loose remark")
+    return mark
+
+
+def _drag_the_icon(win, dx: int, dy: int) -> None:
+    """Press on the sticky note's icon, move the mouse by this many pixels, and let go."""
+    viewport, left, none = win.view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+    start = win.view.mapFromScene(win.view.scene_rect_for_box(0, _sticky(win).rect).center())
+    QTest.mousePress(viewport, left, none, start)
+    QTest.mouseMove(viewport, start + QPoint(dx, dy))
+    QTest.mouseRelease(viewport, left, none, start + QPoint(dx, dy))
+
+
+def test_dragging_a_sticky_note_moves_it_and_a_shaky_click_opens_it(reviewed_win):
+    """One press starts both. A hand that shakes by a pixel must open the note, not move it (M213.3)."""
+    win = reviewed_win
+    notes, before = win.view.annotations.notes, _sticky(win).rect
+    _drag_the_icon(win, 40, 30)
+    moved = _sticky(win).rect
+    assert moved != before and not notes.is_open
+
+    _drag_the_icon(win, 2, 1)
+    assert _sticky(win).rect == moved
+    assert (notes.is_open, notes.text) == (True, "a loose remark")
+
+
+def test_a_hidden_note_on_top_of_a_sticky_note_is_not_in_the_way(qapp, reviewed_pdf, tmp_path):
+    """Acrobat keeps a review status, such as "Accepted", as a hidden note in the same place. The press took hold of
+    that one, so dragging the icon moved nothing that shows (M213.3)."""
+    path = str(tmp_path / "status.pdf")
+    with fitz.open(reviewed_pdf) as doc:
+        page = doc[0]
+        status = page.add_text_annot(fitz.Point(300, 300), "Accepted set by Alice")
+        status.set_flags(fitz.PDF_ANNOT_IS_HIDDEN)
+        doc.save(path)
+    qapp.settings = Settings(tmp_path / "vs.json")
+    win = qapp.open_document(path)
+    try:
+        before = _sticky(win).rect
+        _drag_the_icon(win, 40, 30)
+        assert _sticky(win).rect != before
+        _drag_the_icon(win, 0, 0)
+        assert win.view.annotations.notes.text == "a loose remark"
+    finally:
+        win.undo_stack.setClean()
+        win.close()
 
 
 def test_a_foreign_row_reads_like_one_of_ours(reviewed_win):

@@ -36,6 +36,7 @@ import pymupdf as fitz
 
 from klarpdf.model.mark_ids import mark_id_of, page_mark_ids, write_mark_id
 from klarpdf.model.page_edits import KLARPDF_AUTHOR, AdditiveMark
+from klarpdf.model.page_parts import Part
 from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_CIRCLE,
     PDF_ANNOT_FREE_TEXT,
@@ -83,6 +84,9 @@ class ForeignAnnot:
     rect: tuple[float, float, float, float]
     contents: str
     author: str
+    #: False for a mark that is hidden, or whose layer is off. Acrobat hides a note for each review status, such as
+    #: "Accepted set by Priya", in the same place as the note it is about.
+    on_screen: bool = True
 
     def bounding_rect(self) -> tuple[float, float, float, float]:
         """Its box — so ``mark_bounds`` and the viewer's outline helper work on it unchanged."""
@@ -244,6 +248,7 @@ def read_foreign_annotations(page: fitz.Page) -> tuple[ForeignAnnot, ...]:
                 rect=(rect.x0, rect.y0, rect.x1, rect.y1),
                 contents=info.get("content", ""),
                 author=(info.get("title") or "").strip(),
+                on_screen=Part("mark", page, annot.this).on_screen,
             )
         )
     return tuple(found)

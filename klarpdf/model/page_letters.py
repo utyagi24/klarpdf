@@ -176,10 +176,13 @@ class _Read:
         """Add a letter. ``joined``: it can be part of the shape of the letter before it.
 
         A font can spell one shape as several letters: the ``fi`` of ``first``. MuPDF gives the first of them the
-        whole shape, and puts the others at its right edge, with no width. Each is where the shape is.
+        whole shape, and puts the others at its right edge, with no width. Each is where the shape is. An accent
+        stored as a character of its own has no width either, and can stand just past its letter's edge. Its box
+        reaches that far, or a redaction leaves the accent in the file.
         """
         if joined and (box[0] == box[2] or box[1] == box[3]):
-            box, origin = self.boxes[-1], self.origins[-1]
+            (x0, y0, x1, y1), (x, y) = self.boxes[-1], origin
+            box, origin = (min(x0, x), min(y0, y), max(x1, x), max(y1, y)), self.origins[-1]
         self.chars.append(char)
         self.boxes.append(box)
         self.origins.append(origin)

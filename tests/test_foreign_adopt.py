@@ -329,15 +329,21 @@ def test_adopting_a_moved_mark_keeps_it_where_it_was_put(win):
     assert [a for a in win.vdoc.page_annotations(0) if isinstance(a, ForeignMove)] == []
 
 
-def test_an_unmodeled_type_is_declined_with_an_explanation(win, monkeypatch):
+def test_an_unmodeled_type_is_declined_with_an_explanation(app, adopt_pdf, monkeypatch):
+    """A stamp. A sticky note opens instead (M213.3, NOTE-01)."""
     from PySide6.QtWidgets import QMessageBox
 
+    with fitz.open(adopt_pdf) as doc:
+        _foreign(doc[0], "stamp", (300, 200, 400, 240))
+        doc.saveIncr()
+    win = MainWindow(app, adopt_pdf, app.settings)
     seen = {}
     monkeypatch.setattr(QMessageBox, "information",
                         staticmethod(lambda *a, **k: seen.setdefault("text", a[2])))
-    note = next(a for a in win.view.annotations.foreign_annotations(0) if a.kind_name == "Text")
-    assert win._adopt_foreign_annotation(0, note) is False
+    stamp = next(a for a in win.view.annotations.foreign_annotations(0) if a.kind_name == "Stamp")
+    assert win._adopt_foreign_annotation(0, stamp) is False
     assert "can't edit" in seen["text"]
+    win.close()
 
 
 def test_the_degrade_warning_gates_the_adoption(win, monkeypatch, tmp_path):

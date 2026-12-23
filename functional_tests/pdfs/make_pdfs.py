@@ -12,15 +12,17 @@ from __future__ import annotations
 
 import random
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pymupdf as fitz
+from documents import HEIGHT as _HEIGHT
+from documents import WIDTH as _WIDTH
+from documents import add_content as _add_content
+from documents import annual_report, draw_lines, scanned_letter, tables, wrap
 
 HERE = Path(__file__).resolve().parent
-
-#: US Letter, in points, upright.
-_WIDTH, _HEIGHT = 612, 792
 
 
 def _label(page: fitz.Page, lines: list[tuple[str, float]], turn: int) -> None:
@@ -101,17 +103,6 @@ def _around(at: tuple[float, float], width: float, above: float = 19, below: flo
 
 def _long(text: str, size: float = 14) -> float:
     return float(fitz.get_text_length(text, fontsize=size))
-
-
-def _add_content(page: fitz.Page, content: str) -> None:
-    """Add drawing instructions to the end of ``page``'s content. Its y grows upwards from the foot."""
-    doc = page.parent
-    xref = doc.get_new_xref()
-    doc.update_object(xref, "<<>>")
-    doc.update_stream(xref, content.encode("latin-1"))
-    page.wrap_contents()  # so nothing the content before it set up carries on
-    first = page.get_contents()
-    doc.xref_set_key(page.xref, "Contents", "[" + " ".join(f"{n} 0 R" for n in [*first, xref]) + "]")
 
 
 def _resource(page: fitz.Page, kind: str, name: str, value: str) -> None:
@@ -324,24 +315,41 @@ _PLANTED = {
 
 
 def long_report(path: Path) -> None:
-    """Thirty pages of text, for where a search starts and how it moves. The header is one drawing that
-    every page shares."""
+    """Thirty pages of paragraphs, for where a search starts and how it moves. A paragraph can go on over the
+    page. The header is one drawing that every page shares."""
     pick = random.Random(213)
     header = fitz.open()
     header.new_page(width=_WIDTH, height=60).insert_text((72, 40), "Meridian Quarterly Review", fontsize=10,
                                                          color=_GREY)
     doc = fitz.open()
+    width = _WIDTH - 144
+    planted = dict(_PLANTED)
+    rest: list[str] = []  # the lines of a paragraph that found no room on the page before
     for number in range(1, 31):
         page = doc.new_page(width=_WIDTH, height=_HEIGHT)
         page.insert_text((72, 84), f"Page {number}", fontsize=20)
-        for line in range(1, 46):
-            text = _PLANTED.get((number, line)) or (
-                f"{pick.choice(_SUBJECTS)} {pick.choice(_VERBS)} {pick.choice(_OBJECTS)} {pick.choice(_ENDS)}.")
-            page.insert_text((72, 100 + line * 14.5), text, fontsize=10)
         page.show_pdf_page(fitz.Rect(0, 0, _WIDTH, 60), header, 0, overlay=False)  # one copy for all pages
-        page.clean_contents()  # one part in place of 47, a tenth of the size
+        line = 1
+        while line <= 45:
+            lines = rest or wrap(_sentences(pick, planted, number, line, width), width, "helv", 10)
+            here, rest = lines[:46 - line], lines[46 - line:]
+            draw_lines(page, (72, 100 + line * 14.5), here, width, 14.5, "helv", 10, ends=not rest)
+            line += len(here) + (0 if rest else 1)
+        page.clean_contents()  # one part in place of a dozen
+    assert not planted, f"no room for {planted}"
     doc.set_toc([[1, f"Page {number}", number] for number in range(1, 31)])
     _save(doc, path)
+
+
+def _sentences(pick: random.Random, planted: dict[tuple[int, int], str], page: int, line: int, width: float) -> str:
+    """A paragraph that starts at ``line``. A planted sentence goes in where the text reaches its line."""
+    text = ""
+    for _ in range(pick.randint(4, 9)):
+        reached = line + len(wrap(text, width, "helv", 10)) - 1
+        due = next((at for at in planted if at[0] == page and at[1] <= reached), None)
+        text += " " + (planted.pop(due) if due else
+                       f"{pick.choice(_SUBJECTS)} {pick.choice(_VERBS)} {pick.choice(_OBJECTS)} {pick.choice(_ENDS)}.")
+    return text
 
 
 def page_content(path: Path) -> None:
@@ -671,7 +679,7 @@ def whole_file(path: Path) -> None:
 
 
 #: Each file, and what makes it.
-_FILES = {
+_FILES: dict[str, Callable[[Path], None]] = {
     "six-pages.pdf": six_pages,
     "phrases.pdf": phrases,
     "words.pdf": words,
@@ -682,6 +690,9 @@ _FILES = {
     "annotations.pdf": annotations,
     "form-fields.pdf": form_fields,
     "whole-file.pdf": whole_file,
+    "annual-report.pdf": lambda path: _save(annual_report(), path),
+    "tables.pdf": lambda path: _save(tables(), path),
+    "scanned-letter.pdf": lambda path: _save(scanned_letter(), path),
 }
 
 

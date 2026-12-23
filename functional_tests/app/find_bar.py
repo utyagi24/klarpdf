@@ -65,9 +65,19 @@ class Highlight:
     #: Whether all of it is inside the window.
     on_screen: bool
 
+    def left(self) -> float:
+        """Its left edge."""
+        return min(x for x, _y in self.corners)
+
     def right(self) -> float:
         """Its right edge."""
         return max(x for x, _y in self.corners)
+
+    def width(self) -> float:
+        return self.right() - self.left()
+
+    def height(self) -> float:
+        return max(y for _x, y in self.corners) - min(y for _x, y in self.corners)
 
 
 class FindBar:
@@ -94,15 +104,18 @@ class FindBar:
         return self._box.text()
 
     def search_for(self, text: str) -> None:
-        """Press Ctrl+F, type ``text`` in place of what the box holds, and wait for the search."""
-        self.window.press("Ctrl+F")
-        QTest.keyClicks(self._box, text)
-        self._wait_for_the_search()
+        """Press Ctrl+F, type ``text`` in place of what the box holds, and wait for the search. Text that
+        the keyboard has no keys for, such as a curly quote, is pasted."""
+        if text.isascii():
+            self.window.press("Ctrl+F")
+            QTest.keyClicks(self._box, text)
+            self._wait_for_the_search()
+        else:
+            QGuiApplication.clipboard().setText(text)
+            self.paste()
 
-    def paste(self, text: str) -> None:
-        """Press Ctrl+F, paste ``text`` in place of what the box holds, and wait for the search. For what a
-        keyboard has no key for, such as a curly quote."""
-        QGuiApplication.clipboard().setText(text)
+    def paste(self) -> None:
+        """Press Ctrl+F, paste what was copied in place of what the box holds, and wait for the search."""
         self.window.press("Ctrl+F")
         self.window.press("Ctrl+V")
         self._wait_for_the_search()

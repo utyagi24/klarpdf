@@ -54,6 +54,8 @@ if TYPE_CHECKING:
 #: How long a person waits after each step for the window to settle, in milliseconds. The app
 #: rebuilds its pages on a short timer after an edit.
 SETTLE_MS = 60
+#: How long a click holds the button down, and how long passes between the two clicks of a double-click.
+HELD_MS = 30
 
 _LABEL = re.compile(r"\bPage (\d+)\b")
 
@@ -269,14 +271,23 @@ class Window:
 
     def click_on_page(self, position: int, x: float, y: float) -> None:
         """Click a place on a page."""
-        QTest.mouseClick(self.qt.view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
-                         self._on_screen(position, x, y))
+        self._click(self._on_screen(position, x, y))
         self.step_done()
+
+    def _click(self, spot: QPoint, *, second: bool = False) -> None:
+        """Press the button at ``spot`` in the main view, and let go a moment later. The window does its work in
+        between, as it does when a person clicks. ``second`` is the second click of a double-click."""
+        viewport, left, none = self.qt.view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+        (QTest.mouseDClick if second else QTest.mousePress)(viewport, left, none, spot)
+        settle(HELD_MS)
+        QTest.mouseRelease(viewport, left, none, spot)
 
     def double_click_on_page(self, position: int, x: float, y: float) -> None:
         """Double-click a place on a page."""
         spot = self._on_screen(position, x, y)
-        QTest.mouseDClick(self.qt.view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, spot)
+        self._click(spot)
+        settle(HELD_MS)
+        self._click(spot, second=True)
         self.step_done()
 
     def drag_on_page(self, position: int, start: tuple[float, float], end: tuple[float, float]) -> None:

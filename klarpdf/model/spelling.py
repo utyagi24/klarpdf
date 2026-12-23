@@ -6,7 +6,9 @@ these. Two rules for what a word is would be worse than one.
 
 from __future__ import annotations
 
+import re
 import unicodedata
+from functools import lru_cache
 
 #: Characters that take no room and do not show: the zero-width space, joiners, marks that change the direction
 #: of the text, and the others Unicode calls ignorable. A search reads past them (scope table, row 4). The soft
@@ -22,18 +24,48 @@ _HYPHENS = frozenset("-\u2010\u2011")
 #: One shape that joins several letters, and the letters.
 _JOINED = {"\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl",
            "\ufb05": "st", "\ufb06": "st"}
-#: Curly quotes, low quotes and Hebrew ones, and the straight one the keyboard has for each. Chrome and Firefox
-#: read these the same way (#601).
-_QUOTES = {**dict.fromkeys("\u2018\u2019\u201a\u201b\u05f3", "'"),
-           **dict.fromkeys("\u201c\u201d\u201e\u201f\u05f4", '"')}
+#: What the keyboard types for a character it does not have: a straight quote for curly quotes, low quotes and Hebrew
+#: ones, as Chrome and Firefox read them (#601), and a hyphen for the dash of ``2024\u20132029`` and the minus sign. The
+#: list stays this short on purpose (the owner, 2026-12-23).
+_TYPED_AS = {**dict.fromkeys("\u2018\u2019\u201a\u201b\u05f3", "'"),
+             **dict.fromkeys("\u201c\u201d\u201e\u201f\u05f4", '"'),
+             **dict.fromkeys("\u2013\u2212", "-")}
 #: In a page spelled out as one text: the end of a line that ends in a word's hyphen. Every other line ends in
 #: a space.
 SPLIT = "\n"
+#: In the same text: a gap in a heading that spaces out its letters, as in ``A N N U A L``. It can be nothing, and it
+#: can be a space, because some pages leave no wider gap between two words.
+LETTER_GAP = "\x1f"
+#: Three letters or more, each on its own. Two are ordinary words in some languages, such as ``y a`` in Spanish. Digits
+#: on their own are often the cells of a table.
+_SPACED_OUT = re.compile(r"(?<!\S)[^\W\d_](?:\s+[^\W\d_](?![\w'\u2019])){2,}")
+
+
+def letter_gaps(line: str) -> set[int]:
+    """Where ``line`` has a :data:`LETTER_GAP`. A wider gap than one space is between two words."""
+    return {run.start() + i for run in _SPACED_OUT.finditer(line) for i, ch in enumerate(run.group())
+            if ch.isspace() and not run.group()[i - 1].isspace() and not run.group()[i + 1].isspace()}
+
+
+def is_accent(ch: str) -> bool:
+    """Is ``ch`` an accent stored as a character of its own? Unicode gives the marks that sit above or below a letter
+    the classes from 200. The marks that make another letter, such as the two dots of a Japanese ``\u304c``, have
+    lower ones."""
+    return unicodedata.combining(ch) >= 200
 
 
 def spelled(ch: str) -> str:
-    """``ch`` as a search reads it: as :func:`written_out`, with a straight quote for a curly one."""
-    return _QUOTES.get(ch) or written_out(ch)
+    """``ch`` as a search reads it: as :func:`written_out`, with what the keyboard types for it, and with no accent."""
+    if "!" <= ch <= "~":   # on the keyboard already, as most letters are
+        return ch
+    return _TYPED_AS.get(ch) or _without_accents(written_out(ch))
+
+
+@lru_cache(maxsize=4096)
+def _without_accents(text: str) -> str:
+    """``text`` with ``e`` for ``\u00e9``: each letter that Unicode calls another letter with an accent, as that one."""
+    apart = unicodedata.normalize("NFD", text)
+    return unicodedata.normalize("NFC", "".join(ch for ch in apart if not is_accent(ch)))
 
 
 def written_out(ch: str) -> str:
@@ -56,12 +88,24 @@ def lower(text: str) -> str:
     return "".join(one if len(one := ch.lower()) == 1 else ch for ch in text)
 
 
-_SQUEEZE = str.maketrans({**dict.fromkeys([*_NOT_SHOWN, *_HYPHENS, SOFT_HYPHEN]), **_JOINED, **_QUOTES})
+class _Squeeze(dict[int, "str | int | None"]):
+    """What :func:`squeezed` writes for each character. It looks a new one up once, and remembers it."""
+
+    def __missing__(self, code: int) -> int | None:
+        self[code] = kept = None if is_accent(chr(code)) else code
+        return kept
+
+
+_SQUEEZE = _Squeeze(str.maketrans({
+    **dict.fromkeys([*_NOT_SHOWN, *_HYPHENS, SOFT_HYPHEN]), **_JOINED,
+    **{ch: typed.strip("-") for ch, typed in _TYPED_AS.items()}}))
 
 
 def squeezed(text: str) -> str:
-    """``text`` without its spaces and hyphens, in small letters. A page whose squeezed text does not hold
+    """``text`` without its spaces, hyphens and accents, in small letters. A page whose squeezed text does not hold
     the squeezed query has no match."""
+    if not text.isascii():
+        text = unicodedata.normalize("NFD", text)
     return "".join(lower(text).translate(_SQUEEZE).split())
 
 
@@ -76,12 +120,13 @@ def is_word_char(ch: str) -> bool:
     return ch.isalnum() or ch == "_"
 
 
-def word_beside(text: str, edge: int, step: int) -> int | None:
+def word_beside(text: str, edge: int, step: int, *, spaced_out: bool = False) -> int | None:
     """Where the word that the character at ``edge`` belongs to goes on, or ``None`` when it ends there.
     ``step`` is -1 to look before it, and 1 to look after it.
 
-    What follows an accent stored on its own, or a soft hyphen, still belongs to the word: both are part of
-    it. So is what follows a soft hyphen at the end of a line.
+    What follows a mark stored on its own, or a soft hyphen, still belongs to the word: both are part of
+    it. So is what follows a soft hyphen at the end of a line. In a word whose letters are ``spaced_out``, so
+    is what follows a :data:`LETTER_GAP`.
     """
     if not is_word_char(text[edge]):
         return None
@@ -90,13 +135,14 @@ def word_beside(text: str, edge: int, step: int) -> int | None:
         ch = text[i]
         if is_word_char(ch):
             return i
-        soft = ch == SOFT_HYPHEN or (ch == SPLIT and text[i - 1] == SOFT_HYPHEN)
+        soft = ch == SOFT_HYPHEN or (ch == SPLIT and text[i - 1] == SOFT_HYPHEN) or (spaced_out and ch == LETTER_GAP)
         if not soft and not unicodedata.category(ch).startswith("M"):
             return None
         i += step
     return None
 
 
-def stands_alone(text: str, start: int, end: int) -> bool:
+def stands_alone(text: str, start: int, end: int, *, spaced_out: bool = False) -> bool:
     """Do the characters ``start`` to ``end`` neither start nor end inside a longer word?"""
-    return word_beside(text, start, -1) is None and word_beside(text, end - 1, 1) is None
+    return (word_beside(text, start, -1, spaced_out=spaced_out) is None
+            and word_beside(text, end - 1, 1, spaced_out=spaced_out) is None)
