@@ -15,15 +15,26 @@ would deliver it.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QPoint, QPointF, Qt, QTimer
-from PySide6.QtGui import QAction, QDrag, QDragEnterEvent, QDragMoveEvent, QDropEvent, QImage, QKeySequence, QMouseEvent
+from PySide6.QtCore import QPoint, QPointF, QRect, Qt, QTimer
+from PySide6.QtGui import (
+    QAction,
+    QColor,
+    QDrag,
+    QDragEnterEvent,
+    QDragMoveEvent,
+    QDropEvent,
+    QImage,
+    QKeySequence,
+    QMouseEvent,
+)
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QMenu, QMessageBox, QWidget
+from PySide6.QtWidgets import QAbstractItemView, QApplication, QDialog, QListWidget, QMenu, QMessageBox
 
 if TYPE_CHECKING:
     from app import PdfApp
@@ -34,6 +45,9 @@ if TYPE_CHECKING:
 SETTLE_MS = 60
 
 _LABEL = re.compile(r"\bPage (\d+)\b")
+
+#: The blue the Pages tab draws a drag's count badge and its drop line in.
+_ACCENT = QColor(0, 120, 215)
 
 
 class DialogWatch:
@@ -180,29 +194,43 @@ class Window:
         QTest.mouseClick(self.qt.thumbs.viewport(), Qt.MouseButton.LeftButton, modifier, self._row_centre(position))
         self.user.step_done()
 
-    def drag_selected_pages(self, onto: Window, *, below: int | None = None, above: int | None = None) -> None:
+    def drag_selected_pages(self, onto: Window, *, below: int | None = None, above: int | None = None) -> Held:
         """Drag the pages chosen in the Pages tab, and drop them in ``onto``'s Pages tab, just below
-        or just above the page at that position."""
+        or just above the page at that position. Gives what the screen showed while they were held.
+        """
         assert (below is None) != (above is None), "drop the pages below a page, or above one"
         source = self.qt.thumbs
         rows = source.selected_rows()
         assert rows, "no page is chosen to drag"
         start = self._row_centre(rows[0] + 1)
         target = onto.qt.thumbs
-        place = onto._row_centre(below if below is not None else above or 1)
-        rect = target.visualItemRect(target.item((below or above or 1) - 1))
-        drop_at = QPoint(place.x(), rect.bottom() + 3 if below is not None else rect.top() - 3)
+        position = below if below is not None else above
+        assert position is not None
+
+        def drop_point() -> QPoint:
+            # As a list scrolls when a drag nears its edge: the place the pages land comes into view.
+            item = target.item(position - 1)
+            target.scrollToItem(item, QAbstractItemView.ScrollHint.PositionAtCenter)
+            settle()
+            rect = target.visualItemRect(item)
+            return QPoint(rect.center().x(), rect.bottom() + 3 if below is not None else rect.top() - 3)
+
         viewport = source.viewport()
-        with _drop_where_the_mouse_lets_go(target.viewport(), drop_at):
+        held: list[Held] = []
+        with _drop_where_the_mouse_lets_go(target, drop_point, held):
             press = QMouseEvent(QMouseEvent.Type.MouseButtonPress, QPointF(start), QPointF(viewport.mapToGlobal(start)),
                                 Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
             QApplication.sendEvent(viewport, press)
             for step in (8, 24, 48):  # past the distance at which a press becomes a drag
+                if held:
+                    break  # the drag is over: a real drop ends the mouse's moves, and lets go
                 at = QPointF(start + QPoint(0, step))
                 move = QMouseEvent(QMouseEvent.Type.MouseMove, at, QPointF(viewport.mapToGlobal(at.toPoint())),
                                    Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
                 QApplication.sendEvent(viewport, move)
+        assert held, "the press and the move did not start a drag"
         self.user.step_done()
+        return held[0]
 
     # ---- what the window shows ---------------------------------------------------------------
 
@@ -255,19 +283,69 @@ def _turn_of_text(image: QImage) -> int:
     return {(False, False): 0, (True, False): 90, (True, True): 180, (False, True): 270}[(right, low)]
 
 
+@dataclass(frozen=True)
+class Held:
+    """What the screen showed while pages were held over a Pages tab, before they were dropped."""
+
+    #: The picture under the pointer.
+    picture: QImage
+    #: The Pages tab they were held over, as drawn then.
+    panel: QImage
+    #: Where each page of that tab was then, in the tab's own coordinates.
+    pages: list[QRect]
+
+    def badge_shown(self) -> bool:
+        """Whether the picture has the blue count badge in its top right corner."""
+        scale = self.picture.devicePixelRatio()
+        corner = QRect(round(self.picture.width() - 24 * scale), 0, round(24 * scale), round(24 * scale))
+        return _blue_pixels(self.picture, corner) >= 40 * scale * scale
+
+    def line_between(self, upper: int, lower: int) -> bool:
+        """Whether a blue line, at least half a page wide, is drawn between the pages at positions
+        ``upper`` and ``lower``."""
+        scale = self.panel.devicePixelRatio()
+        top, bottom = self.pages[upper - 1].bottom(), self.pages[lower - 1].top()
+        width = self.pages[upper - 1].width()
+        for y in range(round(top * scale), round(bottom * scale) + 1):
+            row = QRect(0, y, self.panel.width(), 1)
+            if _blue_pixels(self.panel, row) >= width * scale / 2:
+                return True
+        return False
+
+
+def _blue_pixels(image: QImage, area: QRect) -> int:
+    """How many pixels in ``area`` are the Pages tab's blue, give or take the edges' smoothing."""
+    area = area.intersected(image.rect())
+    count = 0
+    for y in range(area.top(), area.bottom() + 1):
+        for x in range(area.left(), area.right() + 1):
+            colour = image.pixelColor(x, y)
+            if (abs(colour.red() - _ACCENT.red()) < 40 and abs(colour.green() - _ACCENT.green()) < 40
+                    and abs(colour.blue() - _ACCENT.blue()) < 40):
+                count += 1
+    return count
+
+
 @contextmanager
-def _drop_where_the_mouse_lets_go(target: QWidget, point: QPoint) -> Iterator[None]:
-    """Stand in for the operating system's part of a drag: deliver it to ``target`` at ``point``."""
+def _drop_where_the_mouse_lets_go(target: QListWidget, drop_point: Callable[[], QPoint],
+                                  held: list[Held]) -> Iterator[None]:
+    """Stand in for the operating system's part of a drag. The pages are carried to ``target``,
+    held over the place ``drop_point`` gives, and dropped there. What the screen shows while they
+    are held goes into ``held``."""
     real_exec = QDrag.exec
 
     def deliver(drag: QDrag, *_args: object) -> Qt.DropAction:
+        point = drop_point()
+        viewport = target.viewport()
         mime = drag.mimeData()
         actions = Qt.DropAction.MoveAction | Qt.DropAction.CopyAction
-        held, none = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
-        QApplication.sendEvent(target, QDragEnterEvent(point, actions, mime, held, none))
-        QApplication.sendEvent(target, QDragMoveEvent(point, actions, mime, held, none))
+        pressed, none = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+        QApplication.sendEvent(viewport, QDragEnterEvent(point, actions, mime, pressed, none))
+        QApplication.sendEvent(viewport, QDragMoveEvent(point, actions, mime, pressed, none))
+        held.append(Held(drag.pixmap().toImage(), viewport.grab().toImage(),
+                         [target.visualItemRect(target.item(row)) for row in range(target.count())]))
         drop = QDropEvent(QPointF(point), actions, mime, Qt.MouseButton.NoButton, none)
-        QApplication.sendEvent(target, drop)
+        QApplication.sendEvent(viewport, drop)
         return drop.dropAction() if drop.isAccepted() else Qt.DropAction.IgnoreAction
 
     QDrag.exec = deliver  # the stand-in, for this drag only

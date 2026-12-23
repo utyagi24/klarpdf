@@ -4,12 +4,17 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
+from functional_tests import other_readers
 from functional_tests.app.window import User
 from functional_tests.conftest import fingerprint
 from functional_tests.saved_file import bookmarks, bookmarks_astray, labels, shapes, turns
+
+if TYPE_CHECKING:
+    from functional_tests.other_readers import Reading
 
 ALL = ["Page 1", "Page 2", "Page 3", "Page 4", "Page 5", "Page 6"]
 
@@ -123,3 +128,57 @@ def test_undo_a_delete_that_came_before_other_edits(user: User, copy_pdf: Callab
     assert turns(path) == [0, 0, 0, 90], "page 6 keeps its turn of 90"
     assert [title for title, _page in bookmarks(path)] == four, "the bookmarks of pages 2 and 4 are gone"
     assert bookmarks_astray(path) == [], "each bookmark goes to the page with its name"
+
+
+@pytest.mark.case("PAGES-08")
+def test_how_a_drag_looks(user: User, copy_pdf: Callable[..., Path]) -> None:
+    window = user.open(copy_pdf("six-pages.pdf"))
+    window.choose("View ▸ Sidebar")
+    window.click_page(2)
+    window.click_page(3, ctrl=True)
+    held = window.drag_selected_pages(onto=window, below=5)
+
+    assert held.badge_shown(), "the picture under the pointer has a round blue badge in its top corner"
+    assert held.line_between(5, 6), "a blue line between pages 5 and 6 shows where the pages will land"
+    assert window.page_labels() == ["Page 1", "Page 4", "Page 5", "Page 2", "Page 3", "Page 6"], "after letting go"
+
+
+@pytest.mark.case("PAGES-09")
+def test_other_programs_read_the_file_after_many_page_edits(
+    user: User, copy_pdf: Callable[..., Path], other_programs: Callable[[Path], list[Reading]]
+) -> None:
+    path = copy_pdf("six-pages.pdf")
+    window = user.open(path)
+    other_window = user.open(copy_pdf("six-pages.pdf", as_name="other.pdf"))
+    window.choose("View ▸ Sidebar")
+    other_window.choose("View ▸ Sidebar")
+
+    window.click_page(3)
+    window.choose("Edit ▸ Rotate Right")
+    window.click_page(2)
+    window.click_page(3, ctrl=True)
+    window.drag_selected_pages(onto=window, below=5)
+    assert window.page_labels() == ["Page 1", "Page 4", "Page 5", "Page 2", "Page 3", "Page 6"], "step 2"
+    window.click_page(2)  # the page that shows "Page 4"
+    window.choose("Edit ▸ Delete Pages")
+    assert window.page_labels() == ["Page 1", "Page 5", "Page 2", "Page 3", "Page 6"], "step 3"
+    other_window.click_page(4)
+    other_window.drag_selected_pages(onto=window, below=5)
+    assert window.page_labels() == ["Page 1", "Page 5", "Page 2", "Page 3", "Page 6", "Page 4"], "step 4"
+    window.save()
+
+    order = ["Page 1", "Page 5", "Page 2", "Page 3", "Page 6", "Page 4"]
+    differences = []
+    for reading in [other_readers.klarpdf(path), *other_programs(path)]:
+        named = {title for title, _page in reading.bookmarks}
+        astray = [(title, page) for title, page in reading.bookmarks if title != page]
+        for what, seen, expected in [
+            ("the order", reading.labels, order),
+            ("the turns", reading.turns, [0, 0, 0, 90, 90, 0]),
+            ("the last page's shape", reading.shapes[-1:], ["wide"]),
+            ("missing bookmarks", sorted({"Page 1", "Page 2", "Page 3", "Page 5", "Page 6"} - named), []),
+            ("bookmarks going to another page", astray, []),
+        ]:
+            if seen != expected:
+                differences.append(f"{reading.program} reads {what} as {seen}, not {expected}")
+    assert differences == [], "\n".join(differences)

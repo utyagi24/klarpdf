@@ -25,10 +25,14 @@ import shutil
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from functional_tests.case_documents import SURFACES, read_all
+
+if TYPE_CHECKING:
+    from functional_tests.other_readers import Reading
 
 HERE = Path(__file__).resolve().parent
 PDFS = HERE / "pdfs"
@@ -62,6 +66,8 @@ class _Run:
         self.start_up: dict[str, float] = {}
         #: Seconds each surface took in all: its cases, their fixtures and its start.
         self.spent: dict[str, float] = {}
+        #: Which other PDF programs read a test's saved file, by the test's id (decision 17).
+        self.read_by: dict[str, str] = {}
         self.started = time.monotonic()
 
     def pytest_ignore_collect(self, collection_path: Path) -> bool | None:
@@ -162,6 +168,8 @@ class _Run:
                 if o == "passes now"])
         listed("No test yet", [f"{c.name} ({s})" for c in chosen for s in self.surfaces
                                if c.runs_on(s) and (s, c.name) not in tested])
+        listed("Read by other PDF programs", [f"{self.tests[i][1]} ({self.tests[i][0]}): {programs}"
+                                              for i, programs in self.read_by.items()])
         if self.problems:
             write("Problems, which fail the run:", red=True)
             for problem in self.problems:
@@ -223,6 +231,27 @@ def copy_pdf(tmp_path: Path) -> Callable[..., Path]:
         return target
 
     return copy
+
+
+@pytest.fixture
+def other_programs(request: pytest.FixtureRequest) -> Callable[[Path], list[Reading]]:
+    """Read a saved file with the other PDF programs installed here: pypdf always, and Poppler where
+    it is installed (decision 17). The report says which read each case, so a missing Poppler shows.
+    """
+    from functional_tests import other_readers
+
+    run = request.config.pluginmanager.get_plugin(_PLUGIN)
+
+    def read(path: Path) -> list[Reading]:
+        readings = [other_readers.pypdf(path)]
+        if other_readers.poppler_installed():
+            readings.append(other_readers.poppler(path))
+            run.read_by[request.node.nodeid] = "pypdf and Poppler"
+        else:
+            run.read_by[request.node.nodeid] = "pypdf only, as Poppler is not installed here"
+        return readings
+
+    return read
 
 
 def fingerprint(path: Path) -> str:
