@@ -13,11 +13,10 @@ often does. Each page has a bookmark with its name, such as "Page 3".
 A page's **turn** is how far it is rotated clockwise from how its content was drawn: 0, 90, 180 or
 270 degrees. Page 6 starts with a turn of 90.
 
-**Other PDF programs.** Some cases also have the saved file read by two programs that share no PDF
-code with KlarPDF: Poppler, the PDF code behind most Linux PDF readers, and pypdf, a Python library
-that reads PDFs. They show whether another reader sees the same file. A case gets this check when
-the save builds a new file: pages moved, deleted, or brought in from another file. Where Poppler is
-not installed, as on Windows, only pypdf reads the file, and the run says so.
+**Other PDF programs.** PAGES-09 has its saved file read by two programs that share no PDF code
+with KlarPDF: Poppler, the PDF code behind most Linux PDF readers, and pypdf, a Python library that
+reads PDFs. They show whether another reader sees the same file. Where Poppler is not installed, as
+on Windows, only pypdf reads the file, and the run says so.
 
 Organizing pages has been in the app and the bridge for a long time, so these cases start with hard
 ones (decision 12 in [M212](../../docs/milestones/M212.md)). They were written for M212. The rest of
@@ -63,9 +62,6 @@ page 3 turned.
 Save with Ctrl+S. The saved file has the pages in that order. Page 3's turn is 90, and page 6 keeps
 its turn of 90. Each bookmark goes to the page with its name: "Page 3" goes to the fifth page.
 
-**Other PDF programs.** Poppler and pypdf read the saved file the same way: the same order, the same
-turns, and each bookmark going to the page with its name.
-
 ## PAGES-04: Drag pages into another window, and they keep their turn (app)
 
 Make a copy of `six-pages.pdf` called `other.pdf`. Open both. Show the sidebar in both. In
@@ -80,9 +76,6 @@ Save `other.pdf` with Ctrl+S. The saved file has the eight pages in that order. 
 is 270. The last page keeps its turn of 90. `six-pages.pdf` is unchanged on disk, because it was not
 saved.
 
-**Other PDF programs.** Poppler and pypdf read the saved `other.pdf` the same way: the same order and
-the same turns.
-
 ## PAGES-05: Undo a delete that came before other edits (app)
 
 Open `six-pages.pdf`. Choose View ▸ Sidebar. In the Pages tab, click page 2, then Ctrl+click page 4.
@@ -95,9 +88,6 @@ Choose Edit ▸ Redo once. You should see four pages: 1, 3, 5 and 6, with page 5
 Ctrl+S. The saved file has those four pages, in that order. Page 6 keeps its turn of 90. The bookmarks
 "Page 2" and "Page 4" are gone. Each of the others goes to the page with its name.
 
-**Other PDF programs.** Poppler and pypdf read the saved file the same way: the same four pages, the
-same turns, and the same bookmarks.
-
 ## PAGES-06: Moving and deleting keep the bookmarks and the turns (bridge)
 
 1. Call `reorder` on `six-pages.pdf` with `order` [6, 5, 4, 3, 2, 1] and a new file as `out`. You
@@ -108,9 +98,6 @@ same turns, and the same bookmarks.
    "Page 6" are gone. Each of the others goes to the page with its name.
 
 The file you gave is unchanged after both.
-
-**Other PDF programs.** Poppler and pypdf read both new files the same way: the same order, the same
-turns, and the same bookmarks.
 
 ## PAGES-07: Page lists the bridge refuses (bridge)
 
@@ -137,4 +124,25 @@ A blue line between pages 5 and 6 shows where the pages will land. Let go: the o
 3, 6.
 
 Until 2026-12-22 a person ran this case, and opened the saved file in Edge. The program now checks
-the picture and the line, and Poppler and pypdf, in PAGES-03, check what another reader sees.
+the picture and the line. PAGES-09 checks what other programs read in a saved file.
+
+## PAGES-09: Other PDF programs read the file after many page edits (app)
+
+Make a copy of `six-pages.pdf` called `other.pdf`. Open both, and show the sidebar in both. In
+`six-pages.pdf`:
+
+1. Click page 3, and choose Edit ▸ Rotate Right.
+2. Click page 2, then Ctrl+click page 3. Drag them, and drop them below page 5. The order is now
+   1, 4, 5, 2, 3, 6.
+3. Click the page that shows "Page 4", and choose Edit ▸ Delete Pages. The order is now 1, 5, 2, 3, 6.
+4. In `other.pdf`, click page 4, which is wider than it is tall. Drag it into the Pages tab of
+   `six-pages.pdf`, and drop it below the last page. The order is now 1, 5, 2, 3, 6, 4.
+5. Save `six-pages.pdf` with Ctrl+S.
+
+You should see the saved file read the same way by KlarPDF, Poppler and pypdf:
+
+* The pages in this order: 1, 5, 2, 3, 6, 4.
+* The turns: 0, 0, 0, 90, 90, 0. Page 3 keeps the turn you gave it, and page 6 keeps its own.
+* The last page, page 4, is wider than it is tall.
+* The bookmarks "Page 1", "Page 2", "Page 3", "Page 5" and "Page 6" are there, and each goes to the
+  page with its name.
