@@ -130,20 +130,9 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
   hidden data the reader leaves ticked, with a bridge tool too. *Core, app and bridge.*
   [`M219.md`](docs/milestones/M219.md).
 
-### 2026-12-19 · M212 · Functional tests in the development process · Not started
+### 2026-12-19 · M212 · Functional tests in the development process · Done
 
-Functional tests check the app and the bridge as a person or an agent uses them. Their cases are
-written in plain language in 18 feature groups, such as Find, Redaction and Forms, and code runs
-them: it works the app's real window, and calls the bridge as an agent does. One PR: the rules in
-`CLAUDE.md`, a line in the pull request template, the `functional_tests/` folder, the rules for the
-test PDFs we make ourselves, and the code and command that run the cases, shown on a few. Each
-milestone then makes the test PDFs its cases need, when it writes them. *Tests only: neither the app
-nor the bridge changes.*
-
-From the owner's request of 2026-12-19. Planned in PR #593, archived on 2026-12-22, and brought back
-the same day: "I want functional tests to be integrated into our development process." Built before
-M213. From then on, each milestone starts with the cases of the groups it changes. Design:
-[`docs/milestones/M212.md`](docs/milestones/M212.md).
+Done: [M212](docs/milestones/M212.md).
 
 ### 2026-12-18 · M211 · A search for several words finds the phrase · Done
 
@@ -823,6 +812,17 @@ Questions that still wait for a decision. None of them blocks work. A reproducib
 a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
+
+- **Functional tests on every pull request, and the unit tests they repeat** (M212, 2026-12-22).
+  The functional tests run on demand, and do not block a merge, until the owner has seen how they run
+  (decision 5 in [M212](docs/milestones/M212.md)). The first group, organizing pages, runs in 7 s on
+  WSL. Its cases repeat 14 unit tests, listed in M212's Progress. **Open question:** run the
+  functional tests on CI, and should they block a merge? Then, which of the 14 unit tests go?
+
+- **When the cases run by hand are run** (M212, 2026-12-22). A case that needs a person, such as
+  PAGES-08 (how a drag looks, and what Edge shows), is marked *by hand* and has no test. Nothing says
+  when a person runs it. **Open question:** at each release, with the hand checks in `RELEASE.md` §4,
+  or when a change touches its feature?
 
 - **Mistakes in the code that no test would notice** (M210.3, 2026-12-18). The review of the tests
   made 5,398 small deliberate mistakes in copies of the code. No test noticed 1,528 of them. Many

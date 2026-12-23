@@ -1,0 +1,66 @@
+"""What a saved file holds, read the way the cases describe it (M212).
+
+The app's cases and the bridge's both check their files through these, so a case reads the same on
+both surfaces. They read the file with PyMuPDF, but only what any viewer shows or keeps: the text on
+each page, each page's turn and shape, and where each bookmark goes.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pymupdf as fitz
+
+_LABEL = re.compile(r"\bPage (\d+)\b")
+
+
+def labels(path: Path) -> list[str]:
+    """The label each page shows, such as "Page 3", in the file's order. "?" for a page with none."""
+    with fitz.open(path) as doc:
+        return [_label(page) for page in doc.pages()]
+
+
+def _label(page: fitz.Page) -> str:
+    match = _LABEL.search(page.get_text())
+    return match[0] if match else "?"
+
+
+def turns(path: Path) -> list[int]:
+    """The turn the file stores for each page, as written: 450 stays 450.
+
+    PyMuPDF's ``Page.rotation`` reduces it to 0–270, which would hide a file that stores 450. A page
+    with no ``/Rotate`` of its own takes its parent's, as every viewer does.
+    """
+    with fitz.open(path) as doc:
+        return [_stored_turn(doc, page.xref) for page in doc.pages()]
+
+
+def _stored_turn(doc: fitz.Document, xref: int) -> int:
+    while xref:
+        kind, value = doc.xref_get_key(xref, "Rotate")
+        if kind == "int":
+            return int(value)
+        kind, parent = doc.xref_get_key(xref, "Parent")
+        xref = int(parent.split()[0]) if kind == "xref" else 0
+    return 0
+
+
+def shapes(path: Path) -> list[str]:
+    """Each page's shape as a viewer shows it, turn included: "tall" or "wide"."""
+    with fitz.open(path) as doc:
+        return ["wide" if page.rect.width > page.rect.height else "tall" for page in doc.pages()]
+
+
+def bookmarks(path: Path) -> list[tuple[str, str]]:
+    """Each bookmark's title and the label of the page it goes to, in the outline's order."""
+    with fitz.open(path) as doc:
+        pages = [_label(page) for page in doc.pages()]
+        return [(title, pages[number - 1] if 1 <= number <= len(pages) else "nowhere")
+                for _level, title, number, *_rest in doc.get_toc(simple=False)]
+
+
+def bookmarks_astray(path: Path) -> list[tuple[str, str]]:
+    """Each bookmark that goes to a page other than the one with its name: its title, and the label
+    of the page it goes to. Empty when every bookmark goes to its page."""
+    return [(title, page) for title, page in bookmarks(path) if title != page]

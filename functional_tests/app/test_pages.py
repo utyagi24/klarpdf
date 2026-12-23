@@ -1,0 +1,125 @@
+"""The app's cases in functional_tests/cases/PAGES.md: organizing pages."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from functional_tests.app.window import User
+from functional_tests.conftest import fingerprint
+from functional_tests.saved_file import bookmarks, bookmarks_astray, labels, shapes, turns
+
+ALL = ["Page 1", "Page 2", "Page 3", "Page 4", "Page 5", "Page 6"]
+
+
+@pytest.mark.case("PAGES-01")
+def test_turns_add_up(user: User, copy_pdf: Callable[..., Path]) -> None:
+    path = copy_pdf("six-pages.pdf")
+    window = user.open(path)
+    window.choose("View ▸ Sidebar")
+    window.click_page(2)
+    window.click_page(6, ctrl=True)
+    window.choose("Edit ▸ Rotate Right")
+    window.choose("Edit ▸ Rotate Right")
+    window.choose("Edit ▸ Rotate Left")
+    window.click_page(3)
+    for _ in range(4):
+        window.choose("Edit ▸ Rotate Right")
+    window.save()
+
+    assert [window.looks(n) for n in range(1, 7)] == [0, 90, 0, 0, 0, 90], "in the Pages tab"
+    assert [window.shape_on_page(n) for n in range(1, 7)] == ["tall", "wide", "tall", "wide", "tall", "wide"]
+    assert labels(path) == ALL
+    assert turns(path) == [0, 90, 0, 0, 0, 180], "the saved file: page 3's turn is 0, not 360"
+
+
+@pytest.mark.case("PAGES-03")
+def test_rotate_a_page_then_drag_it_with_another(user: User, copy_pdf: Callable[..., Path]) -> None:
+    path = copy_pdf("six-pages.pdf")
+    window = user.open(path)
+    window.choose("View ▸ Sidebar")
+    window.click_page(3)
+    window.choose("Edit ▸ Rotate Right")
+    window.click_page(2)
+    window.click_page(3, ctrl=True)
+    window.drag_selected_pages(onto=window, below=5)
+
+    moved = ["Page 1", "Page 4", "Page 5", "Page 2", "Page 3", "Page 6"]
+    assert window.page_labels() == moved
+    assert window.looks(5) == 90, "page 3 keeps its turn"
+    window.press("Ctrl+Z")
+    assert window.page_labels() == ALL, "the first Ctrl+Z puts the pages back"
+    assert window.looks(3) == 90, "and page 3 is still turned"
+    window.press("Ctrl+Z")
+    assert window.looks(3) == 0, "the second Ctrl+Z turns page 3 back upright"
+    window.choose("Edit ▸ Redo")
+    window.choose("Edit ▸ Redo")
+    assert window.page_labels() == moved, "Redo twice"
+    assert window.looks(5) == 90, "Redo twice: page 3 is turned"
+
+    window.save()
+    assert labels(path) == moved
+    assert turns(path) == [0, 0, 0, 0, 90, 90], "page 3's turn is 90, and page 6 keeps its own"
+    assert bookmarks_astray(path) == [], "each bookmark goes to the page with its name"
+
+
+@pytest.mark.case("PAGES-04")
+def test_drag_pages_into_another_window(user: User, copy_pdf: Callable[..., Path]) -> None:
+    first = copy_pdf("six-pages.pdf")
+    other = copy_pdf("six-pages.pdf", as_name="other.pdf")
+    before = fingerprint(first)
+    window = user.open(first)
+    other_window = user.open(other)
+    window.choose("View ▸ Sidebar")
+    other_window.choose("View ▸ Sidebar")
+    window.click_page(2)
+    window.choose("Edit ▸ Rotate Left")
+    window.click_page(2)
+    window.click_page(4, ctrl=True)
+    window.drag_selected_pages(onto=other_window, above=1)
+
+    eight = ["Page 2", "Page 4", *ALL]
+    assert other_window.page_labels() == eight
+    assert other_window.looks(1) == 270, "its first page is turned a quarter turn to the left"
+    assert other_window.shape_on_page(2) == "wide", "its second page is page 4, still wide"
+    assert window.page_labels() == ALL, "six-pages.pdf still has its six pages"
+    assert window.looks(2) == 270, "with page 2 turned to the left"
+
+    other_window.save()
+    assert labels(other) == eight
+    assert turns(other)[0] == 270, "the first page's turn is 270"
+    assert turns(other)[-1] == 90, "the last page keeps its turn of 90"
+    assert shapes(other)[1] == "wide"
+    assert fingerprint(first) == before, "six-pages.pdf is unchanged on disk"
+
+
+@pytest.mark.case("PAGES-05")
+def test_undo_a_delete_that_came_before_other_edits(user: User, copy_pdf: Callable[..., Path]) -> None:
+    path = copy_pdf("six-pages.pdf")
+    window = user.open(path)
+    window.choose("View ▸ Sidebar")
+    window.click_page(2)
+    window.click_page(4, ctrl=True)
+    window.press("Delete")
+    assert window.page_labels() == ["Page 1", "Page 3", "Page 5", "Page 6"], "Delete takes pages 2 and 4"
+    window.click_page(3)  # the page that shows "Page 5"
+    window.choose("Edit ▸ Rotate Right")
+    window.press("Ctrl+Z")
+    window.press("Ctrl+Z")
+
+    assert window.page_labels() == ALL, "the six pages again"
+    assert [window.looks(n) for n in range(1, 7)] == [0] * 6, "as they were when the file opened"
+    assert window.page_count_shown() == "of 6"
+    assert not window.can_choose("File ▸ Revert to Saved"), "no unsaved changes"
+
+    window.choose("Edit ▸ Redo")
+    four = ["Page 1", "Page 3", "Page 5", "Page 6"]
+    assert window.page_labels() == four
+    assert window.looks(3) == 0, "page 5 is upright"
+    window.save()
+    assert labels(path) == four
+    assert turns(path) == [0, 0, 0, 90], "page 6 keeps its turn of 90"
+    assert [title for title, _page in bookmarks(path)] == four, "the bookmarks of pages 2 and 4 are gone"
+    assert bookmarks_astray(path) == [], "each bookmark goes to the page with its name"
