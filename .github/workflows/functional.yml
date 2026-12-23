@@ -23,6 +23,8 @@ on:
         type: choice
         options: [both, app, bridge]
         default: both
+  push:
+    branches: ["feat/m212-functional-tests"]   # TEMPORARY: to see the job run before it is on main
 
 permissions:
   contents: read
