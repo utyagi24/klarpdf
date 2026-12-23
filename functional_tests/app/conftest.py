@@ -1,0 +1,66 @@
+"""The app's side of the functional tests (M212): a person using the app's window.
+
+The app runs in this process, so a test can press its keys and read its window. Its windows are not
+on screen: Qt draws them where nobody sees them (``offscreen``), so the run needs no display and
+works in WSL and on CI. With ``--show``, they are on screen, and each step waits ``SHOW_PAUSE_MS`` so a
+person can follow it. ``functional_tests/conftest.py`` chooses which, before the app starts.
+
+Each case starts as the app does on a first start: its settings are new and empty, in the case's own
+folder, so the sidebar is hidden and no recent files are listed. The person's own settings are never
+read or changed.
+"""
+
+from __future__ import annotations
+
+import gc
+from collections.abc import Iterator
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+from PySide6.QtCore import QEvent, QStandardPaths
+
+from functional_tests.app.window import DialogWatch, User
+from functional_tests.conftest import SHOW_PAUSE_MS
+
+if TYPE_CHECKING:
+    from app import PdfApp
+
+
+@pytest.fixture(scope="session")
+def qt_app() -> PdfApp:
+    """The app, started once for the run, with Qt's test folders in place of the person's own."""
+    QStandardPaths.setTestModeEnabled(True)
+    from app import PdfApp
+
+    return PdfApp.instance() or PdfApp([])
+
+
+@pytest.fixture
+def user(qt_app: PdfApp, tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[User]:
+    """A person at the app, as on a first start. After the case, every window it opened is gone."""
+    from store.settings import Settings
+
+    qt_app.settings = Settings(tmp_path / "settings.json")
+    qt_app.page_clipboard = []
+    qt_app.object_clipboard = []
+    watch = DialogWatch()
+    yield User(qt_app, watch, SHOW_PAUSE_MS if request.config.getoption("--show") else 0)
+    watch.stop()
+    _destroy_windows(qt_app)
+    watch.check()
+
+
+def _destroy_windows(qt_app: PdfApp) -> None:
+    """Destroy every window the case left, without asking about unsaved changes.
+
+    Closing a window would ask, and destroying it does not. As in ``tests/conftest.py``: closing a
+    window does not free it, so the case's windows would pile up over a run. Its docstring says why
+    each step is needed.
+    """
+    qt_app.processEvents()
+    qt_app._windows.clear()
+    for widget in qt_app.topLevelWidgets():
+        widget.deleteLater()
+    qt_app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    gc.collect()

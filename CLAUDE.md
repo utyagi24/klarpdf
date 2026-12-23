@@ -80,6 +80,8 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   * **`CLAUDE.md`**: how we work: conventions, gotchas, environment.
   * **`docs/why-the-rules.md`**: the incidents and measurements behind the longer rules in
     `CLAUDE.md`. Each rule there links to its section.
+  * **`functional_tests/`**: the functional test cases, one document for each feature group, their
+    code, and the test PDFs they use.
   * **A reproducible defect**: a GitHub issue (see *A reproducible defect in shipped code goes to
     GitHub Issues* below).
 
@@ -156,6 +158,21 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   Do not go looking for the cause. **Planning** groups issues from what their tickets say, and
   measures nothing. **Building the fix** is where the diagnosis, measurements, design, questions for
   the owner and the milestone file happen. Why: `docs/why-the-rules.md` §Investigate once.
+- **Every defect fix looks for the functional case that would have caught it** (owner, 2026-12-22,
+  M212). The fix adds that case, or corrects the case that missed the defect, in
+  `functional_tests/cases/`. The pull request names the case. If no functional case could have caught
+  the defect, it says why.
+- **Each milestone starts with its functional tests** (owner, 2026-12-22, M212). A functional test
+  uses KlarPDF as a person or an agent does: it works the app's window, or calls the bridge's tools.
+  Its cases are in plain English, in one document for each feature group in `functional_tests/cases/`.
+  A milestone first writes the cases of every group it changes, and the owner reviews them. Then,
+  where it can, it writes their code and the test PDFs they need, before the milestone itself. A
+  session that changes a feature reviews that feature's cases and updates them, as it does its unit
+  tests. For a feature that has been there for some time, start with hard cases: values past the
+  limits, and steps combined. Run the groups a change touches with `invoke functional --group PAGES`.
+  The run does the app's cases first, then the bridge's. It runs by hand, or in the `functional`
+  workflow started by hand, and does not block a merge. Cases marked *by hand* are advisory. How to
+  write and run them: `functional_tests/README.md`. The decisions: `docs/milestones/M212.md`.
 - **Every non-trivial change belongs to a milestone, and its PR fills in the milestone's file**
   (`docs/milestones/<id>.md`). For a planned milestone, the file exists and the PR adds `## Progress`.
   For an unplanned one, the PR creates the file (*Where things live*, above). Non-trivial means it changes how the app behaves or how it is built; a typo fix is not.
@@ -193,6 +210,9 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
     name it in the description.
   * **The pull request says what its tests cost**, such as "Tests: 3 added, 0.4 s". `pytest` with the
     new tests' names prints both numbers.
+  * **A functional case earns its place the same way**: it catches a mistake that no other case
+    catches. Where a functional case and a unit test catch the same mistakes, the owner decides which
+    one goes (M212).
 
   Why: `docs/why-the-rules.md` §New tests.
 

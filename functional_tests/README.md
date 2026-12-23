@@ -1,0 +1,147 @@
+# Functional tests
+
+A functional test uses KlarPDF as a person or an agent does. For the app, it works the window: it
+chooses menu items, presses keys, and clicks and drags pages. For the bridge, it starts the bridge as
+a program of its own and calls its tools, as Claude Code does. Then it checks what the window shows,
+the bridge's reply, and the saved file.
+
+The tests in `tests/` check the code from the inside: does this piece do what it should. These check
+from the outside: does the feature do what a person expects. The design and the owner's decisions are
+in [M212](../docs/milestones/M212.md).
+
+## Run them
+
+```
+invoke functional                          # every group: the app's cases, then the bridge's
+invoke functional --group PAGES            # one group; give --group again for more
+invoke functional --surface bridge         # only the bridge's cases; or --surface app
+invoke functional --surface app --show     # the app's windows on screen, to watch each step
+```
+
+Or with pytest itself: `pytest functional_tests --group PAGES --surface app`. The ordinary test run
+never reaches this folder, and none of `tests/conftest.py` applies here.
+
+They run when someone starts them, not on every pull request, and they do not block a merge
+(decision 14). The `functional` workflow runs them on GitHub, on Linux and on Windows, when started
+from the Actions tab or with `gh workflow run functional.yml --ref <branch> -f group=PAGES`. The owner
+plans to join it to CI later. Until then, no unit test is removed because a case repeats it
+(decision 16).
+
+The app's windows are drawn where nobody sees them, so a run needs no display. To watch the app's
+cases, add `--show`. The windows then open on your screen, and each step waits 0.7 seconds, so you
+can follow it. A case then takes about 10 seconds instead of 1.5. Leave the mouse and keyboard
+alone while it runs. `--show` was tried on WSL, with Wayland and with X11, and not yet on Windows.
+
+## Read the report
+
+At the end, the run prints each case's result and the seconds it took, the app's cases first. For
+example:
+
+```
+The app: 5.7 s in all
+  PAGES-01   Turns add up, and four quarter turns are none          passed      1.5 s
+...
+The bridge: 0.7 s in all, of which 0.5 s to start it
+  PAGES-07   Page lists the bridge refuses [2-page-2-twice]          FAILED      0.0 s
+...
+Run by hand: none
+Not built yet: none
+Passes now, though marked not built yet: none
+No test yet: none
+Read by other PDF programs: PAGES-09 (app): pypdf and Poppler
+Problems in the case documents and tests: none
+```
+
+* **Run by hand**: cases a person runs. They have no test. They are advisory: nothing requires a
+  person to run them after a change (decision 15).
+* **Not built yet**: cases for something planned and not built. Their failure is expected, and does
+  not fail the run.
+* **Passes now, though marked not built yet**: the thing was built. Take the mark off the case.
+* **No test yet**: cases nobody has written the code for.
+* **Problems** fail the run: a case heading written wrongly, a test that names no case, or a case
+  that names a row the scope table does not have.
+
+## What is here
+
+| Path | What it holds |
+| --- | --- |
+| [`cases/`](cases/) | One document for each feature group, such as [`PAGES.md`](cases/PAGES.md). The cases, in plain English |
+| [`pdfs/`](pdfs/) | The test PDFs, the script that makes them, and a note on what each holds |
+| [`app/`](app/) | The code that runs the app's cases. `window.py` does what a person does with a window |
+| [`bridge/`](bridge/) | The code that runs the bridge's cases. `conftest.py` starts the bridge and calls its tools |
+| `saved_file.py` | What a saved file holds, read the same way for both sides |
+| `case_documents.py` | Reads the case documents |
+| `conftest.py` | The run: which cases, in what order, and the report |
+
+## Write a case
+
+The 18 feature groups are in [M212](../docs/milestones/M212.md#the-feature-groups). Each group has
+one document, `cases/<GROUP>.md`, named by the group's short name, such as `PAGES`. A case starts
+with a heading:
+
+```
+## PAGES-03: Rotate a page, then drag it with another (app)
+```
+
+* **The name**, such as `PAGES-03`, never changes. A new case takes the next number. A case that is
+  dropped keeps its number, and no other case gets it.
+* **The brackets** say who the case is for: `app`, `bridge` or `app and bridge`. After a comma they
+  can add `by hand`, for a case a person runs, or `not built yet`, `not built yet in the app` or
+  `not built yet in the bridge`.
+* **The text** says what to do and what you should then see, in plain English. It names menu items
+  as the screen shows them, such as Edit ▸ Rotate Right, and the bridge's tools and arguments by
+  name. A person must be able to run it from the text alone.
+* **A case that checks the scope table** names its rows on a line of their own, by their lasting
+  names: ``Scope table: `clipped-text`, `outside-visible-area` ``. The table decides what should
+  happen, and the case says how to see it happen.
+
+**Start with hard cases for a feature that has been there for some time** (decision 12): values past
+the limits, such as a turn of 749 degrees, and steps combined, such as rotating a page and then
+dragging it with others. Simple cases are for features that are new.
+
+The owner reviews a milestone's cases before their code is written (decision 2).
+
+## Write its test
+
+A test names its case with a mark. The folder it is in says the side: `app/` or `bridge/`. A case for
+both has a test in each.
+
+```python
+@pytest.mark.case("PAGES-03")
+def test_rotate_a_page_then_drag_it_with_another(user: User, copy_pdf: Callable[..., Path]) -> None:
+    path = copy_pdf("six-pages.pdf")
+    window = user.open(path)
+    window.choose("View ▸ Sidebar")
+    window.click_page(3)
+    window.choose("Edit ▸ Rotate Right")
+    ...
+```
+
+* **The app's tests** use `user` and the `Window` it opens, in [`app/window.py`](app/window.py).
+  They choose menu items by the names on screen, press keys such as `Ctrl+S`, and click and drag in
+  the Pages tab. They read what the window shows. A step the window does not offer yet goes in
+  `window.py`, written as a person does it, not by calling the app's code directly.
+* **The one stand-in.** A real drag waits for the operating system to say where the mouse let go,
+  which cannot happen in a window nobody sees. So `drag_selected_pages` lets the app start its own
+  drag, and then delivers the drop where the test says. It gives back what the screen showed while
+  the pages were held: the picture under the pointer, and the Pages tab as drawn.
+* **Other PDF programs.** A case can have a saved file read by Poppler and by pypdf, which share no
+  PDF code with KlarPDF, through the `other_programs` fixture and
+  [`other_readers.py`](other_readers.py). It is a case of its own, PAGES-09, not a step in every
+  case (decision 17). Where Poppler is not installed, only pypdf reads, and the report says so.
+* **A window nobody expects**, such as a warning, is closed at once, and the case fails with its
+  text. So a run cannot hang on one. A case that runs longer than five minutes stops the run, which
+  then prints where it was stuck.
+* **The bridge's tests** use `agent.call("rotate", path=..., degrees=90, out=...)`. It returns the
+  reply, or raises `Refused` with the text the agent reads.
+* **Both** read saved files with [`saved_file.py`](saved_file.py), and work on copies of the test
+  PDFs, made by `copy_pdf`.
+
+**Show that each case fails when its feature is broken** before you keep it (decision in
+[M212](../docs/milestones/M212.md#how-a-module-runs-a-case), and `CLAUDE.md`, *Break a check on
+purpose*). Break the code the way a real defect would, run the case, and see it fail with a message
+that says what is wrong. Then put the code back.
+
+## Test PDFs
+
+The rules and what each file holds: [`pdfs/README.md`](pdfs/README.md).

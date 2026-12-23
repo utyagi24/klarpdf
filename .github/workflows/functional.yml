@@ -1,0 +1,67 @@
+# The functional tests (M212): KlarPDF used as a person or an agent uses it. See
+# functional_tests/README.md.
+#
+# They run when started by hand, not on every pull request (the owner, 2026-12-22: "We can leave
+# these as manual runs for now. We can define a GH action which we could integrate with our CI
+# later." docs/milestones/M212.md, decision 14). Start a run from the Actions tab, or:
+#
+#   gh workflow run functional.yml --ref <branch> -f group=PAGES -f surface=app
+#
+# A failing case fails the job. The report at the end of each job's log lists every case, its result
+# and its time. The app's windows are drawn where nobody sees them, as in the ordinary suite.
+name: functional
+
+on:
+  workflow_dispatch:
+    inputs:
+      group:
+        description: "A feature group, such as PAGES. Leave it empty for every group."
+        required: false
+        default: ""
+      surface:
+        description: "Which side's cases to run."
+        type: choice
+        options: [both, app, bridge]
+        default: both
+
+permissions:
+  contents: read
+
+jobs:
+  functional:
+    strategy:
+      fail-fast: false   # a failure on one system says nothing about the other
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      # Poppler is one of the two other PDF programs that read a saved file (decision 17). It is on
+      # Linux only, as in `test.yml`: on Windows only pypdf reads, and the report says so.
+      - name: Install Poppler, and the Qt runtime the hidden windows need
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            poppler-utils libegl1 libgl1 libxkbcommon0 libdbus-1-3 libglib2.0-0 fontconfig
+
+      - name: Install Python deps (cross-platform dev lock, no hashes)
+        run: pip install -r requirements-dev.txt
+
+      - name: Run the functional tests
+        shell: bash
+        env:
+          # Read from the environment, never written into the script, so the text typed into a
+          # field cannot run as a command.
+          GROUP: ${{ inputs.group }}
+          SURFACE: ${{ inputs.surface }}
+        run: |
+          options=()
+          if [ -n "$GROUP" ]; then options+=(--group "$GROUP"); fi
+          if [ -n "$SURFACE" ] && [ "$SURFACE" != both ]; then options+=(--surface "$SURFACE"); fi
+          python -m pytest functional_tests "${options[@]}"

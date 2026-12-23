@@ -120,7 +120,8 @@ def test_a_typed_dicts_fields_are_skipped_and_nothing_else_is(tmp_path):
 def test_the_scan_sees_both_surfaces():
     found = {path.relative_to(ROOT).as_posix() for path in _shipped_modules()}
     assert {"main_window.py", "viewer/pdf_view.py", "klarpdf/mcp_bridge/server.py"} <= found
-    assert not any(name.startswith(("tests/", "tools/", "packaging/", "assets/")) for name in found)
+    not_shipped = ("tests/", "functional_tests/", "tools/", "packaging/", "assets/")
+    assert not any(name.startswith(not_shipped) for name in found)
 
 
 @needs_git
