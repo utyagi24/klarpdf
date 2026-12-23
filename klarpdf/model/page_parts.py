@@ -103,6 +103,11 @@ class Part:
         """The mark's lasting ID (:mod:`klarpdf.model.mark_ids`)."""
         return page_mark_ids(self.page)[self.xref]
 
+    @property
+    def on_screen(self) -> bool:
+        """Whether this mark shows on screen. One that is hidden, or whose layer is off, does not."""
+        return not (_mupdf.pdf_annot_flags(self.annot) & _NOT_ON_SCREEN or self._in_a_layer_that_is_off())
+
     def comment(self) -> Comment | None:
         """The text of this mark, when it has one that a reader can open.
 
@@ -111,7 +116,7 @@ class Part:
         if self.annot is None or self.kind == "field" or _mupdf.pdf_annot_type(self.annot) not in _COMMENTED:
             return None
         text = str(_mupdf.pdf_to_text_string(_mupdf.pdf_dict_gets(self._object, "Contents")))
-        if not text.strip() or _mupdf.pdf_annot_flags(self.annot) & _NOT_ON_SCREEN or self._in_a_layer_that_is_off():
+        if not text.strip() or not self.on_screen:
             return None
         # A line can end in \r or \r\n. A note opens with \n for each, so its places are counted that way.
         return Comment(text.replace("\r\n", "\n").replace("\r", "\n"), self._shapes())

@@ -822,6 +822,15 @@ raising a question again.
   pages, and 35 in [M213](docs/milestones/M213.md) for Find. **Open question:** when to run them in
   CI, and whether they then block a merge. After that, which of the listed unit tests go.
 
+- **Add and edit a sticky note** (the owner, 2026-12-23, while testing M213.3). KlarPDF can put a note
+  on a highlight, an underline or a strikeout, but not on a place of the page by itself. Another program's
+  sticky note opens with a click since M213, read-only. The owner: "until we add the full support for adding
+  notes without HUS, can we atleast just support opening, closing and optionally editing it?", and then
+  "no need for editing support for now". Editing needs a new kind of change in the core, one that keeps the note's icon, author
+  and replies. [M194](docs/milestones/M194.md) does not cover it: that is for notes on a mark. **Open
+  question:** which milestone adds it. [#606](https://github.com/utyagi24/klarpdf/issues/606) and
+  [#607](https://github.com/utyagi24/klarpdf/issues/607), about notes with replies, belong with it.
+
 - **Mistakes in the code that no test would notice** (M210.3, 2026-12-18). The review of the tests
   made 5,398 small deliberate mistakes in copies of the code. No test noticed 1,528 of them. Many
   make no difference a reader could see, and nobody has gone through them. They are mostly in how

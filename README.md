@@ -102,6 +102,7 @@ Source / Donate… — which is handed to your own browser.
 
 **Foreign annotations** — marks left by another PDF tool
 - **Delete**, **move** (appearance preserved exactly), or **adopt** one into an ordinary editable KlarPDF mark, in the colour you see. A warning first lists anything adopting would lose.
+- **Read a sticky note** — click its icon to open it, with any replies, and click again to close it.
 - **Marks an agent made are ordinary marks** — highlights written through the MCP bridge open here editable, notes and all, so an agent can propose and you dispose. See [Use it from an agent](#use-it-from-an-agent-mcp).
 - **An agent can change marks too** — through the MCP bridge it can delete, recolour or re-note any mark. Another tool's mark is left as it is until an agent changes its colour or note; then it becomes a KlarPDF mark, the way a double-click does here, and the agent is told anything the mark could not keep.
 

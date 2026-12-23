@@ -87,6 +87,7 @@ from klarpdf.model.page_edits import (
     translate_mark,
     with_new_ids,
 )
+from klarpdf.model.pymupdf_constants import PDF_ANNOT_TEXT
 from klarpdf.model.virtual_document import (
     IMAGE_EXTENSIONS,
     PageRef,
@@ -2384,10 +2385,21 @@ class MainWindow(QMainWindow):
         typed in, and its placeholder names the way to make it editable, which is M68's existing
         double-click adoption rather than anything new here. Adoption already carries the comment
         across (M81.3), so the note the reader was just shown is the note they then own.
+
+        A **sticky note** stands on its own, and KlarPDF has no such mark, so it cannot be made editable
+        (M213.3). A reply to it is another note in the same place, under the same icon. A click on the icon
+        shows them all, each with its author. Find opens only the one its match is in.
         """
+        text, placeholder = annot.contents, "Double-click the mark to make it editable"
+        if annot.kind == PDF_ANNOT_TEXT:
+            placeholder = "This note is empty"
+            here = [a for a in self._overlay.foreign_annotations(page_index)
+                    if a.kind == PDF_ANNOT_TEXT and a.on_screen and a.rect == annot.rect and a.contents.strip()]
+            if found is None and len(here) > 1:
+                text = "\n\n".join(f"{a.author}: {a.contents}" if a.author else a.contents for a in here)
         self._overlay.notes.open_on(
-            page_index, annot.rect, annot.contents, FOREIGN_NOTE_GREY, read_only=True,
-            placeholder="Double-click the mark to make it editable", target=annot, found=found,
+            page_index, annot.rect, text, FOREIGN_NOTE_GREY, read_only=True,
+            placeholder=placeholder, target=annot, found=found,
         )
 
     def _note_from_sidebar(self, page_index: int, mark: TextMarkup) -> None:
