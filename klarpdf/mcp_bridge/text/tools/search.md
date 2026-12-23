@@ -14,14 +14,15 @@ caught "Smithsonian". Always run it before `redact_text`.
 
 The query is one phrase: its words together, in order. "fast car" does not match "fast" or
 "car" alone. With `whole_words` off (the default), either end may sit inside a longer word:
-"superfast cars" matches too. With it on, neither may. `match_case` filters the text under
-each hit.
+"superfast cars" matches too. With it on, neither may. `match_case` keeps the hits with the
+same capitals.
 
-**"Word" means a run of characters between spaces**, so `whole_words: true` will not find a
-query buried inside a longer unbroken run: `220885-1063303` misses
-`<AccountNumber:220885-1063303>` entirely, because that whole tag is one word — as are
-machine tags, filenames, URLs and `key:value` pairs. For a single token with no spaces — an
-account number, a reference, an ID — `whole_words: false` is usually right.
+**A word is letters, digits and underscores together.** Anything else ends it, so with
+`whole_words: true`, `4471` matches in `<Ref:4471-old>`, and not in `ID4471` or `id_4471`.
+For an ID, `whole_words: false` is usually right.
+
+A word split by a hyphen at a line's end is found with the hyphen and without it. Words a
+tag gives screen readers are searched too, so a snippet may not hold the query.
 
 Each hit carries `invisible`. When true, the text is in the file but the reader cannot see
 it, and it will not appear in `render_page`. `invisible_reason` says why: the text is
@@ -98,8 +99,8 @@ another PDF library. So `search` finds it, and says why it cannot be seen:
 - `no_visible_ink`: the text is drawn, but nothing shows where it is: white on white, transparent,
   under a box or picture drawn over it, or dark on a dark ground. Each letter is judged by what the
   page draws where it is, so a match part black and part white, or half under a box, has
-  `partly_shown: true`. It cannot see text under a cover of more than one colour, such as a
-  photograph: the cover shows where the text is.
+  `partly_shown: true`. The text layer of a scan is not reported: the reader sees the same words in
+  the picture.
 
 `extract_text` keeps the first two apart from a page's `text`, in `hidden_text`.
 
@@ -107,12 +108,22 @@ Redacting such text draws a black box where it was, as every redaction does. For
 off or drawn with no visible ink, that box shows on the page where nothing showed before. For text
 outside the part of the page a viewer shows, it falls outside what a viewer shows.
 
+## Words a tag gives screen readers
+
+A tag can give screen readers other words than the page draws: `Doctor` for a drawn `Dr.`, or
+`Signed: John Smith` for a signature drawn as a line. `search` finds the drawn letters and the tag's
+words. A hit in the tag's words covers what the page draws in their place, and its `snippet` is the
+line as the page shows it, so it does not hold the query. A place that matches both ways is one hit.
+
 ## A phrase over a line break or a page break
 
-A phrase that wraps onto the next line is found, with a box on each line. A phrase that starts at
-the bottom of one page and ends at the top of the next is not found: each page is searched on its
-own. Search for a shorter part of it.
+A phrase that wraps onto the next line is found, with a box on each line. So is a word split by a
+hyphen: `auto-` and `mobile` on two lines match both `automobile` and `auto-mobile`. A phrase that
+starts at the bottom of one page and ends at the top of the next is not found: each page is searched
+on its own. Search for a shorter part of it.
 
 ## Why `whole_words: false` is usually right for an identifier
 
-`whole_words: true` misses the value entirely whenever it is embedded in a longer unbroken run. Machine tags, filenames, URLs and `key:value` pairs are all that shape.
+`whole_words: true` misses the value when a letter, a digit or an underscore touches it: `ID4471`,
+`invoice_4471.pdf`. A letter the reader cannot see does not count, unless the end of the match beside it
+cannot be seen either.

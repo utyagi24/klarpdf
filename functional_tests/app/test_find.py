@@ -220,8 +220,8 @@ def test_next_and_previous_while_the_search_runs(user: User, copy_pdf: CopyPdf) 
     first, now = (int(count.partition(" of ")[0]) for count in (before, at_once))
     assert now - first == 2, f"each click acts at once: {before}, then {at_once}"
     bar.wait_until_searched()
-    assert bar.count() == "5793 of 12253"
-    assert int(at_once.rpartition(" of ")[2]) < 12253, "the count grew while the search ran"
+    assert bar.count() == "5921 of 12528"
+    assert int(at_once.rpartition(" of ")[2]) < 12528, "the count grew while the search ran"
     assert bar.current_page() == 15
     from_the_top = sorted(bar.highlights(page=15), key=lambda h: (round(h.corners[0][1]), h.corners[0][0]))
     assert [h.current for h in from_the_top].index(True) == 2, "the third from the top of page 15"

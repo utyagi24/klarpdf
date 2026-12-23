@@ -1,4 +1,5 @@
-"""Text a page holds and does not show, and why (M200, #526): ``klarpdf/model/hidden_text.py``.
+"""Text a page holds and does not show, and why (M200, #526): ``klarpdf/model/hidden_text.py`` and
+``klarpdf/model/letters_shown.py``.
 
 The core half. The bridge's tools are checked in ``test_mcp_queries.py`` and
 ``test_mcp_redaction.py``, and the app's find in ``test_search_hidden.py``.
@@ -9,19 +10,20 @@ from __future__ import annotations
 import pymupdf as fitz
 import pytest
 
+from klarpdf.model.find_text import Search
 from klarpdf.model.hidden_text import (
     CLIPPED,
+    COVERED,
     NO_INK,
     OUTSIDE,
     Hidden,
     HiddenRun,
-    PageMatches,
     all_text,
     hidden_lines,
-    search_terms,
-    shown_area,
 )
-from klarpdf.model.page_text import PageText
+from klarpdf.model.letters_shown import LettersShown
+from klarpdf.model.page_letters import PageLetters
+from klarpdf.model.page_text import PageText, shown_area
 from tests.conftest import clipped_doc, covered_doc, cropped_doc, grounded_doc, record_drawings
 
 
@@ -31,9 +33,7 @@ def _reopened(doc: fitz.Document) -> fitz.Document:
 
 
 def _hidden(page: fitz.Page, terms: list[str], frame=None) -> dict[str, list]:
-    matches = PageMatches(page, terms)
-    text = PageText(page, hidden=True)
-    return {term: [matches.hidden((box,), text, frame) for box in boxes] for term, boxes in matches.found}
+    return {term: [found.hidden for found in Search(term).on(page, frame)] for term in terms}
 
 
 def _reasons(page: fitz.Page, terms: list[str], frame=None) -> dict[str, list]:
@@ -66,7 +66,7 @@ def test_boxes_are_where_the_ordinary_reading_puts_them():
     """A box for hidden text is in the coordinates of the part shown, so it is negative to the left
     of it. A shown match's box does not move."""
     page = cropped_doc()[0]
-    ((_t, (shown,)), (_u, (left,))) = PageMatches(page, ["alpha", "bravo"]).found
+    ((shown,), (left,)) = (Search(term).on(page)[0].boxes for term in ("alpha", "bravo"))
     (ordinary,) = page.search_for("alpha")
     assert shown == pytest.approx(tuple(ordinary))
     assert left[0] < 0 and left[1] < 0
@@ -170,14 +170,6 @@ _COVERED = ["Shown", "Whitecovered", "Greycovered", "Imagecovered", "Halfwhite",
             "Visibleword Whiteword", "Onbanner", "Onground", "Onblack"]
 
 
-def _occurrences(page: fitz.Page, terms: list[str]) -> dict[str, list]:
-    """Each term's matches, grouped into occurrences as ``search`` groups them."""
-    matches = PageMatches(page, terms)
-    text = PageText(page, hidden=True)
-    return {term: [matches.hidden(group, text) for group in text.group_matches(boxes, term)]
-            for term, boxes in matches.found}
-
-
 @pytest.mark.parametrize("rotation", [0, 90, 180, 270])
 def test_text_under_a_box_or_a_picture_is_not_shown(rotation):
     """#533: black text under a white box, a grey box or a picture was called shown, because only
@@ -190,12 +182,12 @@ def test_text_under_a_box_or_a_picture_is_not_shown(rotation):
     Dark text on a dark ground is found as white text on the white page is (the owner,
     2026-12-06): "Onblack" is black on a black box drawn before it. "Onground", black on a white box
     drawn before it, shows."""
-    assert _occurrences(covered_doc(rotation)[0], _COVERED) == {
+    assert _hidden(covered_doc(rotation)[0], _COVERED) == {
         "Shown": [None],
-        "Whitecovered": [Hidden(NO_INK, partly=False)],
-        "Greycovered": [Hidden(NO_INK, partly=False)],
-        "Imagecovered": [Hidden(NO_INK, partly=False)],
-        "Halfwhite": [Hidden(NO_INK, partly=True)],   # "Half" shows
+        "Whitecovered": [Hidden(COVERED, partly=False)],
+        "Greycovered": [Hidden(COVERED, partly=False)],
+        "Imagecovered": [Hidden(COVERED, partly=False)],
+        "Halfwhite": [Hidden(COVERED, partly=True)],   # "Half" shows
         "Visibleword Whiteword": [Hidden(NO_INK, partly=True)],
         "Onbanner": [None],
         "Onground": [None],
@@ -204,18 +196,38 @@ def test_text_under_a_box_or_a_picture_is_not_shown(rotation):
 
 
 def test_a_word_part_black_and_part_white_is_partly_shown():
-    """#536 on one box. "Visibleword Whiteword" comes back as two boxes, one a word, and the first
-    version called the match wholly hidden because one box was. A word drawn in two colours is one
-    box, and the box as a whole drew as more than one colour, so it was called shown."""
+    """#536: a word drawn in two colours drew as more than one colour, so it was called shown."""
     doc = fitz.open()
     page = doc.new_page()
     page.insert_text((72, 100), "Black", fontsize=12)
     page.insert_text((72 + fitz.get_text_length("Black", fontsize=12), 100), "white", fontsize=12,
                      color=(1, 1, 1))
     page = _reopened(doc)[0]
-    ((_term, boxes),) = PageMatches(page, ["Blackwhite"]).found
-    assert len(boxes) == 1
-    assert _occurrences(page, ["Blackwhite"]) == {"Blackwhite": [Hidden(NO_INK, partly=True)]}
+    assert _hidden(page, ["Blackwhite"]) == {"Blackwhite": [Hidden(NO_INK, partly=True)]}
+
+
+def test_a_word_is_covered_only_when_it_would_show_without_what_is_over_it():
+    """A photograph is not one flat colour, so over a word it reads as ink. The page without its text looks the
+    same there, so the word is covered. Text that is not painted, as a scan's text layer is, is not: the reader
+    sees the same words in the picture (scope table, row 2). White words on the page, or on a white box, would
+    not show without the box over them. On a black box they would."""
+    black, white, grey = (0, 0, 0), (1, 1, 1), (0.5, 0.5, 0.5)
+    photograph = fitz.Pixmap(fitz.csGRAY, 64, 8, bytes(x * 97 % 256 for x in range(512)), False)
+    doc = fitz.open()
+    page = doc.new_page()
+    for y, word, color, ground in ((100, "Painted", black, None), (150, "Scanned", None, None),
+                                   (200, "Pale", white, None), (250, "Onwhite", white, white),
+                                   (300, "Onblack", white, black)):
+        area = fitz.Rect(60, y - 20, 200, y + 10)
+        if ground:
+            page.draw_rect(area, color=None, fill=ground)
+        page.insert_text((72, y), word, fontsize=12, color=color, render_mode=0 if color else 3)
+        if y > 150:
+            page.draw_rect(area, color=None, fill=grey)
+        else:
+            page.insert_image(area, pixmap=photograph, keep_proportion=False)
+    assert _reasons(_reopened(doc)[0], ["Painted", "Scanned", "Pale", "Onwhite", "Onblack"]) == {
+        "Painted": [COVERED], "Scanned": [None], "Pale": [NO_INK], "Onwhite": [NO_INK], "Onblack": [COVERED]}
 
 
 def test_plain_text_on_the_page_is_not_drawn(monkeypatch):
@@ -225,7 +237,7 @@ def test_plain_text_on_the_page_is_not_drawn(monkeypatch):
     drawn = []
     monkeypatch.setattr(fitz.Page, "get_displaylist", lambda self, *a, **k: drawn.append(self) or None)
     page = covered_doc()[0]
-    assert _occurrences(page, ["Shown"]) == {"Shown": [None]}
+    assert _hidden(page, ["Shown"]) == {"Shown": [None]}
     assert drawn == []
 
 
@@ -242,26 +254,16 @@ def test_a_word_almost_wholly_above_the_page_is_outside_it():
     assert _hidden(page, ["the"]) == {"the": [Hidden(OUTSIDE, partly=True)]}
 
 
-def test_small_print_is_drawn_large_enough_to_see_its_ink():
-    """On a statement in the test corpus, an "e" of 5 pt text covered three pixels at 72 dpi, all
-    one grey, and a page that showed it was said to hide it. Its font's letter boxes hug the ink,
-    as the ink box stands in for here. At 288 dpi the letter's own pixels show its ink and ground."""
-    doc = fitz.open()
-    doc.new_page().insert_text((72.125, 100), "e", fontsize=5)
-    page = _reopened(doc)[0]
-    text = PageText(page, hidden=True)
-    (char,) = text.chars_under((0, 0, 600, 800))
-    assert text._letters_shown([(*text.ink_of(char), char[4])]) == [True]
-
-
 def test_a_letter_with_no_width_is_neither_shown_nor_hidden():
     """A box with no width holds no pixels. On a page of the test corpus, an "f" like that made a
     match that showed nothing look partly shown."""
     page = covered_doc()[0]
-    text = PageText(page, hidden=True)
-    letters = [char for char in text.chars_under(page.search_for("Whitecovered")[0])]
-    x0, y0, _x1, y1, _c = letters[0]
-    assert text._letters_shown([*letters, (x0, y0, x0, y1, "f")]) == [False] * len(letters) + [None]
+    letters = PageLetters(page)
+    start = "".join(letters.chars).index("Whitecovered")
+    x0, y0, _x1, y1 = letters.boxes[start]
+    letters.boxes[start] = (x0, y0, x0, y1)
+    match = range(start, start + len("Whitecovered"))
+    assert LettersShown(letters).hidden(match) == Hidden(COVERED, partly=False)
 
 
 def test_a_page_with_a_ground_under_its_text_is_drawn_once_at_its_own_size(monkeypatch):
@@ -271,7 +273,7 @@ def test_a_page_with_a_ground_under_its_text_is_drawn_once_at_its_own_size(monke
     vary there shows with no other drawing. The white "c" does not vary there, so it alone is drawn
     at 288 dpi, and it does not show (M205.2)."""
     zooms = record_drawings(monkeypatch)
-    found = _occurrences(grounded_doc()[0], ["c"])["c"]
+    found = _hidden(grounded_doc()[0], ["c"])["c"]
     assert found == [None] * 15 + [Hidden(NO_INK, partly=False)]
     assert zooms == [1.0, 4.0]
 
@@ -281,24 +283,25 @@ def test_a_page_too_large_to_draw_whole_is_judged_at_288_dpi_alone(monkeypatch):
     two matches. A page larger than 2048 by 2048 points is judged at 288 dpi alone, one drawing
     for each match, as before M205.2. The answers are the same."""
     zooms = record_drawings(monkeypatch)
-    found = _occurrences(grounded_doc(3000, 3000)[0], ["c"])["c"]
+    found = _hidden(grounded_doc(3000, 3000)[0], ["c"])["c"]
     assert found == [None] * 15 + [Hidden(NO_INK, partly=False)]
     assert zooms == [4.0] * 16
 
 
 def test_a_letter_flat_at_the_pages_own_size_is_drawn_at_288_dpi(monkeypatch):
-    """The drawing at the page's own size can only say that a letter shows (M205.2). Small print
-    can draw there as one flat grey and still show at 288 dpi: the "e" of 5 pt text in
-    `test_small_print_is_drawn_large_enough_to_see_its_ink`. Such a letter is drawn again."""
+    """The drawing at the page's own size can only say that a letter shows (M205.2). On a statement in
+    the test corpus, an "e" of 5 pt text covered three pixels at 72 dpi, all one grey, and a page that
+    showed it was said to hide it. Its font's letter boxes hug the ink, as the ink box stands in for
+    here. At 288 dpi the letter's own pixels show its ink and ground."""
     doc = fitz.open()
-    doc.new_page().insert_text((72.125, 100), "e", fontsize=5)
+    page = doc.new_page()
+    page.draw_rect(page.rect, color=None, fill=(1, 1, 1))
+    page.insert_text((72.125, 100), "e", fontsize=5)
     page = _reopened(doc)[0]
-    text = PageText(page, hidden=True)
-    (char,) = text.chars_under((0, 0, 600, 800))
-    letter = (*text.ink_of(char), char[4])
+    letters = PageLetters(page)
+    (letters.boxes[0],) = PageLetters(page, inks=True).boxes
     zooms = record_drawings(monkeypatch)
-    assert text._shown_at_page_size([letter]) == [False]   # the fixture is the shape it claims
-    assert text._letters_shown([letter]) == [True]
+    assert LettersShown(letters).hidden([0]) is None
     assert zooms == [1.0, 4.0]
 
 
@@ -335,21 +338,3 @@ def test_text_whose_ink_is_wholly_outside_is_outside_though_its_boxes_reach_in()
     assert top < 400   # the fixture is the shape it claims: the box reaches inside
     assert _reasons(page, ["wrapend"]) == {"wrapend": [OUTSIDE]}
     assert hidden_lines(page, page.get_text()) == [HiddenRun("wrapend here", OUTSIDE, "wrapend here")]
-
-
-# ---- the terms a search looks for (M203, #537) -----------------------------------------------
-
-
-def test_a_query_with_no_word_has_no_term_to_look_for():
-    """``page.search_for("")`` returns ``None``, so an empty phrase made every search fail (#537),
-    and a phrase of spaces found the gaps between words."""
-    for query in ("", "   "):
-        assert search_terms(query, whole_words=True) == []
-        assert search_terms(query, whole_words=False) == []
-
-
-def test_a_query_of_several_words_is_one_term():
-    """M211. Without ``whole_words``, spaces around it are dropped: MuPDF matches a space at the end
-    of a phrase, so "heater " misses "heater,"."""
-    assert search_terms("electric heater", whole_words=True) == ["electric heater"]
-    assert search_terms(" electric  heater ", whole_words=False) == ["electric heater"]

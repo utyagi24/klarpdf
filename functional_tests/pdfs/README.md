@@ -59,7 +59,7 @@ once, and every page shows it.
 
 Words to search for, and their pages: "heron" on 4, 9 (twice), 17, 21 and 28; "lantern" on 2, 5 and 8;
 "kestrel" on 15 (near the top and near the foot) and 16; "otters" on 11, "otter" on 13 and 19, "Otter"
-on 14. The letter "e" is in the file 12,253 times.
+on 14. The letter "e" is in the file 12,528 times.
 
 ## The PDFs for the scope table
 

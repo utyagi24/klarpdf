@@ -1,0 +1,346 @@
+"""Finding text on a page: the one search the find bar, the bridge's ``search`` and ``redact_text`` use
+(M213).
+
+MuPDF has a search of its own, ``page.search_for``. This replaces it, because it cannot find what the
+reader sees in these cases, and a redaction that misses a word leaves it in the file:
+
+* a word split over two lines: ``auto-`` and ``mobile``;
+* a word whose letters the page joins in one shape: the ``fi`` of ``fire``;
+* a word with a character inside it that takes no room and does not show;
+* letters of size 0, or squeezed to no width;
+* the drawn letters under a tag that gives screen readers other words (#579);
+* a capital outside A to Z, as in ``ÉTÉ``.
+
+**How it works.** A page is read letter by letter. Its letters are spelled out as one line of plain text,
+which remembers the letter each character came from. The query becomes a pattern for that text. So a
+match is a run of the page's own letters, and its boxes, its line and its neighbours come from them.
+Nothing is worked out from where a box happens to lie. Before M213, each of those was, and a word drawn at an
+angle (#573), a change of letter size (#576) and white text beside a word (#571) each broke one.
+
+**The words given to screen readers** (ActualText, and the full form of an abbreviation) are searched too.
+The page is spelled out once more, with those words in place of the letters they stand for
+(:mod:`klarpdf.model.tag_words`). A match there covers all the letters its tag stands for. What the scope
+table wants is in ``docs/redaction-scope.md``, row 14.
+"""
+
+from __future__ import annotations
+
+import re
+from functools import cached_property
+from typing import TYPE_CHECKING, NamedTuple
+
+import pymupdf as fitz
+
+from klarpdf.model.letters_shown import LettersShown
+from klarpdf.model.page_letters import PageLetters, box_outline
+from klarpdf.model.spelling import SOFT_HYPHEN, SPLIT, is_word_char, lower, spelled, squeezed, stands_alone, word_beside
+from klarpdf.model.tag_words import tag_words
+
+if TYPE_CHECKING:  # named in annotations only
+    from klarpdf.model.hidden_text import Hidden
+    from klarpdf.model.tag_words import TagWords
+    from klarpdf.model.tuples import Box, Quad
+
+_SNIPPET_WORDS = 4   # context words kept either side of a match in a snippet
+
+#: Where a character of a spelled-out page comes from no letter: a space between two lines.
+_NOWHERE = -1
+
+
+class Found(NamedTuple):
+    """One match of a search on a page."""
+
+    #: One box for each line the match is on, on the unturned page.
+    boxes: tuple[Box, ...]
+    #: The shape each box covers: four corners that tilt with a line drawn at an angle (M208.2).
+    outlines: tuple[Quad, ...]
+    #: The line the match is on, with a few words either side of it.
+    snippet: str
+    #: Why the reader cannot see it, or part of it. ``None`` when all of it shows.
+    hidden: Hidden | None
+    #: The words it lies in, as the page spells them: ``Female`` for a match of ``male``.
+    words: str
+    #: Neither end is inside a longer word, whether or not that word shows.
+    whole: bool
+    #: It is in the words a tag gives screen readers, and the page does not draw it.
+    in_tag: bool
+
+
+class Search:
+    """One query, ready to look for on any page: :meth:`on` gives the page's matches.
+
+    The query is one phrase: its words together, in order (M211). The spaces around it and the number of
+    spaces between its words make no difference. ``match_case`` keeps the matches with the same capitals.
+    ``whole_words`` keeps those that do not start or end inside a longer word (:meth:`_ends_a_word`).
+
+    A query with no letter in it to look for, empty or spaces alone, finds nothing (#537), and is false.
+    """
+
+    def __init__(self, query: str, *, match_case: bool = False, whole_words: bool = False) -> None:
+        self._match_case = match_case
+        self._whole_words = whole_words
+        wanted = " ".join("".join(spelled(ch) for ch in query if ch != SOFT_HYPHEN).split())
+        self._pattern = re.compile(_pattern(wanted if match_case else lower(wanted)))
+        self._needle = squeezed(wanted)
+        self._empty = not wanted
+
+    def __bool__(self) -> bool:
+        return not self._empty
+
+    def on(self, page: fitz.Page, frame: Box | None = None) -> list[Found]:
+        """Every match on ``page``, in reading order, whether the reader can see it or not.
+
+        ``frame`` is the part of the page the reader sees, when that is smaller than the page's visible
+        area: the app's crop that is not saved yet (M48).
+        """
+        if self._empty:
+            return []
+        letters = PageLetters(page)
+        tags = tag_words(letters)
+        # Most pages hold no match. Whether this one can is asked of its text as one string, which takes
+        # MuPDF a tenth of a millisecond. Reading the letters one by one takes far longer.
+        if not tags and not letters.mended and self._needle not in squeezed(letters.text()):
+            return []
+        shown = LettersShown(letters, frame)
+        finds = _Finds(letters, shown)
+        self._search(_Spelling.of_page(letters), finds, shown)
+        for together in _apart(tags):
+            self._search(_Spelling.of_page(letters, together), finds, shown)
+        return finds.in_order()
+
+    def in_text(self, text: str) -> int:
+        """How many matches ``text`` holds, read as a page is: line by line, with the same rules.
+
+        For a check on text another program read from a page. It does not say which letters show, so with
+        ``whole_words`` every letter beside a match counts.
+        """
+        if self._empty:
+            return 0
+        spelling = _Spelling.of_text(text)
+        return sum(not self._whole_words or stands_alone(spelling.exact, *match.span())
+                   for match in self._pattern.finditer(spelling.exact if self._match_case else spelling.lower))
+
+    def _search(self, spelling: _Spelling, finds: _Finds, shown: LettersShown) -> None:
+        """Add to ``finds`` each match in ``spelling`` that the options keep."""
+        for match in self._pattern.finditer(spelling.exact if self._match_case else spelling.lower):
+            start, end = match.span()
+            if self._whole_words and not (_ends_a_word(spelling, start, -1, shown)
+                                          and _ends_a_word(spelling, end - 1, 1, shown)):
+                continue
+            finds.add(spelling, start, end)
+
+
+class _Spelling:
+    """A page's letters as one line of text to search, and the letter each character came from.
+
+    With ``tags``, the words of each tag stand in place of the letters it covers.
+    """
+
+    def __init__(self, tags: tuple[TagWords, ...] = ()) -> None:
+        self.tags = tags
+        self._chars: list[str] = []
+        #: The letter each character came from, or :data:`_NOWHERE`, or ``-2 - n`` for tag ``n``.
+        self.at: list[int] = []
+
+    @classmethod
+    def of_page(cls, letters: PageLetters, tags: tuple[TagWords, ...] = ()) -> _Spelling:
+        spelling = cls(tags)
+        spelling._write_page(letters)
+        return spelling
+
+    @classmethod
+    def of_text(cls, text: str) -> _Spelling:
+        spelling = cls()
+        for line in text.splitlines():
+            spelling._write(line, _NOWHERE)
+            spelling._end_line()
+        return spelling
+
+    @cached_property
+    def exact(self) -> str:
+        """The text, with the page's own capitals."""
+        return "".join(self._chars)
+
+    @cached_property
+    def lower(self) -> str:
+        """The text in small letters."""
+        return lower(self.exact)
+
+    def _write_page(self, letters: PageLetters) -> None:
+        tags = self.tags
+        tag_of = {i: n for n, tag in enumerate(tags) for i in tag.letters}
+        told: set[int] = set()
+        for line in letters.lines:
+            for i in line:
+                n = tag_of.get(i)
+                if n is None:
+                    self._write(letters.chars[i], i)
+                elif n not in told:
+                    told.add(n)
+                    self._write(tags[n].words, -2 - n)
+            self._end_line()
+        for n, tag in enumerate(tags):
+            if n not in told:   # it stands for a drawing, with no letters
+                self._write(tag.words, -2 - n)
+                self._end_line()
+
+    def _write(self, text: str, source: int) -> None:
+        for ch in text:
+            for one in spelled(ch):
+                if one == " " and (not self._chars or self._chars[-1] in " \n"):
+                    continue
+                self._chars.append(one)
+                self.at.append(source)
+
+    def _end_line(self) -> None:
+        """End a line: with :data:`SPLIT` after a word's hyphen, or with a space."""
+        chars = self._chars
+        while chars and chars[-1] == " ":
+            chars.pop()
+            self.at.pop()
+        if not chars or chars[-1] == SPLIT:
+            return
+        split = len(chars) > 1 and chars[-1] in ("-", SOFT_HYPHEN) and is_word_char(chars[-2])
+        chars.append(SPLIT if split else " ")
+        self.at.append(_NOWHERE)
+
+    def letters_of(self, start: int, end: int) -> list[int]:
+        """The letters the characters ``start`` to ``end`` came from. A character of a tag's words stands
+        for all the letters the tag covers."""
+        found: set[int] = set()
+        for source in self.at[start:end]:
+            if source >= 0:
+                found.add(source)
+            elif source != _NOWHERE:
+                found.update(self.tags[-2 - source].letters)
+        return sorted(found)
+
+    def tags_in(self, start: int, end: int) -> list[TagWords]:
+        """The tags whose words the characters ``start`` to ``end`` hold."""
+        return [self.tags[n] for n in sorted({-2 - source for source in self.at[start:end] if source < _NOWHERE})]
+
+
+class _Finds:
+    """The matches found on a page, one for each place."""
+
+    def __init__(self, letters: PageLetters, shown: LettersShown) -> None:
+        self._letters = letters
+        self._shown = shown
+        self._found: list[tuple[tuple[int, int], Found]] = []
+        self._places: set[tuple[tuple[float, ...], ...]] = set()
+        self._taken: set[int] = set()
+
+    def add(self, spelling: _Spelling, start: int, end: int) -> None:
+        """Add the match from ``start`` to ``end``, unless its place has one already.
+
+        The same text drawn twice in one place is one match. And a match in a tag's words is left out
+        where the letters that tag covers already have one: a place gives one match (scope table, row 14).
+        """
+        page = self._letters
+        letters = spelling.letters_of(start, end)
+        tags = spelling.tags_in(start, end)
+        if spelling.tags and (not tags or not self._taken.isdisjoint(letters)):
+            return
+        shapes = [shape for run in page.runs(letters) for shape in page.shapes(run)]
+        shapes += [(tag.drawing, box_outline(tag.drawing)) for tag in tags if not tag.letters and tag.drawing]
+        place = tuple(tuple(round(v, 2) for v in box) for box, _outline in shapes)
+        if not shapes or place in self._places:
+            return
+        self._places.add(place)
+        self._taken.update(letters)
+        found = Found(
+            boxes=tuple(box for box, _outline in shapes),
+            outlines=tuple(outline for _box, outline in shapes),
+            snippet=" ".join(self._line(run) for run in page.runs(letters)) or tags[0].words,
+            hidden=self._shown.hidden(letters) if letters else None,
+            words=_words_around(spelling.exact, start, end),
+            whole=stands_alone(spelling.exact, start, end),
+            in_tag=bool(tags),
+        )
+        order = (0, letters[0]) if letters else (1, len(self._found))
+        self._found.append((order, found))
+
+    def _line(self, run: list[int]) -> str:
+        """The line ``run`` is on, windowed to ±``_SNIPPET_WORDS`` around it, with an ellipsis on each side
+        that was cut. Joined letters read as the letters they join."""
+        words: list[str] = []
+        matched: list[int] = []
+        word = ""
+        first, last = run[0], run[-1]
+        for i in [*self._letters.line_of(first), None]:
+            text = " " if i is None else spelled(self._letters.read_as.get(i, self._letters.chars[i]))
+            if not text.isspace():
+                word += text
+            elif word:
+                words.append(word)
+                word = ""
+            if i is not None and first <= i <= last and not text.isspace():
+                matched.append(len(words))
+        lo, hi = max(0, matched[0] - _SNIPPET_WORDS), min(len(words), matched[-1] + 1 + _SNIPPET_WORDS)
+        return ("… " if lo else "") + " ".join(words[lo:hi]) + (" …" if hi < len(words) else "")
+
+    def in_order(self) -> list[Found]:
+        """The matches in reading order. One that stands for a drawing comes last: it has no letters."""
+        return [found for _order, found in sorted(self._found, key=lambda entry: entry[0])]
+
+
+def _apart(tags: tuple[TagWords, ...]) -> list[tuple[TagWords, ...]]:
+    """``tags`` in groups that cover no letter twice. A tag inside another one, and the two kinds of
+    words one tag can give, go in groups of their own, so each is searched."""
+    groups: list[tuple[list[TagWords], set[int]]] = []
+    for tag in tags:
+        for group, covered in groups:
+            if covered.isdisjoint(tag.letters):
+                group.append(tag)
+                covered.update(tag.letters)
+                break
+        else:
+            groups.append(([tag], set(tag.letters)))
+    return [tuple(group) for group, _covered in groups]
+
+
+def _pattern(query: str) -> str:
+    """The pattern that finds ``query`` in a :class:`_Spelling`.
+
+    Between two letters, a word may be split by a hyphen at the end of a line, or hold a soft hyphen. A
+    hyphen in the query matches either, with or without the end of a line after it. So a split
+    ``auto-mobile`` is found by ``automobile`` and by ``auto-mobile`` (scope table, "A word split at the end
+    of a line"). A hyphen inside a line must be in the query.
+    """
+    parts: list[str] = []
+    before = " "
+    for ch in query:
+        if ch == " ":
+            parts.append("[ \n]")
+        elif ch == "-":
+            parts.append(f"[-{SOFT_HYPHEN}]\n?")
+        else:
+            if before not in " -":
+                parts.append(f"(?:-\n|{SOFT_HYPHEN}\n?)?")
+            parts.append(re.escape(ch))
+        before = ch
+    return "".join(parts).removesuffix("\n?")
+
+
+def _ends_a_word(spelling: _Spelling, edge: int, step: int, shown: LettersShown) -> bool:
+    """Does the match end at the end of a word, at its character ``edge``? ``step`` is -1 for its start and
+    1 for its end.
+
+    **A letter the reader cannot see does not count** (the owner, 2026-12-23). The page shows ``ZX4471``, and
+    a white ``old`` follows it at once: to the reader, ``ZX4471`` stands alone (#571). But where the match's
+    own letter beside it does not show either, it counts. The reader sees neither, so what the file
+    holds decides. Without that, a scan with its text under the picture would have no longer words at all.
+    """
+    beside = word_beside(spelling.exact, edge, step)
+    if beside is None:
+        return True
+    other, own = spelling.at[beside], spelling.at[edge]
+    return other >= 0 and shown.reason(other) is not None and (own < 0 or shown.reason(own) is None)
+
+
+def _words_around(text: str, start: int, end: int) -> str:
+    """The words the characters ``start`` to ``end`` lie in, up to the spaces around them."""
+    left = max(text.rfind(" ", 0, start), text.rfind(SPLIT, 0, start)) + 1
+    ends = [at for at in (text.find(" ", end), text.find(SPLIT, end)) if at >= 0]
+    return " ".join(text[left:min(ends, default=len(text))].split())
+

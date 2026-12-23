@@ -57,15 +57,13 @@ The first search finds these five:
 It does not find "The fast red car", "A fast-car club", or the "fast" at the end of page 1 with the
 "car" at the start of page 2.
 
-## FIND-02: Extra spaces make no difference (app and bridge, not built yet)
+## FIND-02: Extra spaces make no difference (app and bridge)
 
 Open `phrases.pdf`. Type two spaces, "fast", three spaces, "car" and two spaces.
 
 You should see 5 matches, as for "fast car". Tick Whole words: 4 matches, as in FIND-01.
 
-Today, Whole words gives 3. It misses "(fast car)?", because it also looks for the space after "car".
-
-## FIND-03: A word split over two lines, and joined letters (app and bridge, not built yet)
+## FIND-03: A word split over two lines, and joined letters (app and bridge)
 
 1. Open `words.pdf`, and look at page 1. Some of its words are split at the end of a line. Search for each
    of these, with Whole words off and then on. The count is the same both times:
@@ -87,16 +85,12 @@ Today, Whole words gives 3. It misses "(fast car)?", because it also looks for t
    shape. Search for "fire". You should see one match. The same with Whole words. Its text in List All,
    and in the bridge's `snippet`, reads "The fire door was shut."
 
-Today, no split word is found, and "fire" is not found.
-
-## FIND-04: A match in two letter sizes shows its line once (app and bridge, not built yet)
+## FIND-04: A match in two letter sizes shows its line once (app and bridge)
 
 Open `phrases.pdf`. Tick Match case, and search for "John SMITH". On page 2, "John" is smaller than
 "SMITH said".
 
 You should see one match. Its text in List All, and in the bridge's `snippet`, is "John SMITH said".
-
-Today, it is "John SMITH said John SMITH said" ([#576](https://github.com/utyagi24/klarpdf/issues/576)).
 
 ## FIND-05: Letters that do not show do not make a word longer (app and bridge, not built yet)
 
@@ -127,8 +121,7 @@ Tick Whole words.
 
    These are the same results as with Whole words off, in FIND-18.
 
-Today, step 1 finds only the first ([#571](https://github.com/utyagi24/klarpdf/issues/571)). In steps
-3 and 4, "HALF", "natural" and "220885-10" are not found.
+Today, every match is found, and the labels are missing or in other words.
 
 ## FIND-06: A word drawn at an angle, on a turned page (app and bridge)
 
@@ -169,12 +162,12 @@ does not move. Click Next: page 16, "3 of 3". Click Next: the match near the top
 
 ## FIND-09: Next and Previous while the search is still running (app)
 
-Open `long-report.pdf`. Go to page 15, and search for "e". There are 12,253 of them, so the search takes a
+Open `long-report.pdf`. Go to page 15, and search for "e". There are 12,528 of them, so the search takes a
 second or two. As soon as the count shows a number, click Next three times, then Previous once.
 
 Each click should act at once. The count keeps growing while the search runs, and the match you are on
 stays the same. When the search ends, you are still on page 15, on the third "e" from its top, and the
-count is "5793 of 12253".
+count is "5921 of 12528".
 
 ## FIND-10: Changing an option keeps the match you are on (app)
 
@@ -258,10 +251,9 @@ drawn. Search for each word:
 Each match takes you to its place on the page, although nothing shows there. In the app, there is no
 Hidden text tick box: these words are always found.
 
-Today, the app finds hidden text only with the Hidden text box ticked. TINYWORD is found with no label.
-ZEROWORD and NARROWWORD are not found at all.
+Today, the app finds hidden text only with the Hidden text box ticked, and the labels are in other words.
 
-## FIND-16: Invisible characters inside a word (app and bridge, not built yet)
+## FIND-16: Invisible characters inside a word (app and bridge)
 
 Scope table: `invisible-characters`
 
@@ -269,8 +261,6 @@ On page 1 of `page-content.pdf`, four words each have a character inside them th
 does not show. Search for SPACEWORD, JOINERWORD, UNJOINEDWORD and GLUEDWORD, as the page shows them.
 
 You should see one match for each, with no label. It is the same with Match case and Whole words ticked.
-
-Today, none of the four is found.
 
 ## FIND-17: Text covered by something (app and bridge, not built yet)
 
@@ -287,7 +277,8 @@ Open `page-content.pdf`, and look at page 2. Search for each word:
 | HALFWORD | A white box, over its second half only | 1 | Covered text |
 | FRAMEDWORD | Nothing: it is inside a frame | 1 | none |
 
-Today, TIGHTWORD and PHOTOWORD are found as if they showed on the page.
+Today, the app finds the covered words only with the Hidden text box ticked. It and the bridge say that
+they do not show, but not that they are covered.
 
 ## FIND-18: Text cut off, and text that runs off the page (app and bridge, not built yet)
 
@@ -390,9 +381,7 @@ together they are one match, with no label.
 The text of each match, in List All and in the bridge's `snippet`, is the line as the page shows it. The
 signature has no letters, so its text is what screen readers get: "Signed: John Smith".
 
-Today, only the words given to screen readers are found, with no label. "No. US" is not found
-([#579](https://github.com/utyagi24/klarpdf/issues/579)). "United States" is found, but nothing is
-highlighted. "Doctor" is not found.
+Today, every match is found, with no label.
 
 ## FIND-23: Comments, and the notes of highlights (app and bridge, not built yet)
 
@@ -513,15 +502,15 @@ Scope table: `alt-text`, `tags-to-nothing`, `media`, `xfa-data`, `bookmarks`, `l
 
 Call `search` on `long-report.pdf` twice. Each time there are more matches than one reply holds:
 
-1. For "e". There are 12,253 matches.
+1. For "e". There are 12,528 matches.
 2. For "the", with `whole_words`. There are 3,615.
 
-Each reply gives the first 500, and `truncated` is `true`. `total_matches` is 12253, and then 3615. `note`
+Each reply gives the first 500, and `truncated` is `true`. `total_matches` is 12528, and then 3615. `note`
 says how to narrow the search, and names only settings that `search` has.
 
 Today, in step 2, `note` says to name the pages you care about, and `search` has no setting for that.
 
-## FIND-31: Where a word ends, with Whole words (app and bridge, not built yet)
+## FIND-31: Where a word ends, with Whole words (app and bridge)
 
 Open `words.pdf`, and look at page 2. It shows "ZX4471" in ten forms, one on each line. Search for
 "ZX4471". You should see 10 matches. Tick Whole words. You should see 8 matches:
@@ -541,5 +530,3 @@ Open `words.pdf`, and look at page 2. It shows "ZX4471" in ten forms, one on eac
 
 Each match highlights "ZX4471" only. Then search for "Smith", still with Whole words. You should see 2
 matches, both on page 1, in "Smith-Jones".
-
-Today, Whole words finds only the first three forms, and one "Smith".

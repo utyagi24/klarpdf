@@ -561,8 +561,8 @@ def test_a_longer_query_never_matches_more_often_than_a_word_inside_it(tight_lea
 
 
 def test_sub_word_matches_are_still_rejected(tmp_path):
-    """The fix must not buy recall with precision — these are the invariants whole-word exists for
-    (M64's hyphenated compound, TC-001's trailing period, and the plain longer-word case)."""
+    """The fix must not buy recall with precision: the plain longer-word case, and TC-001's trailing
+    period. A hyphen ends a word (M213)."""
     path = str(tmp_path / "reject.pdf")
     doc = fitz.open()
     page = doc.new_page()
@@ -573,26 +573,8 @@ def test_sub_word_matches_are_still_rejected(tmp_path):
     doc.close()
 
     assert len(queries.search(path, "Smith", whole_words=True)) == 1
-    assert len(queries.search(path, "ALPHA", whole_words=True)) == 1
+    assert len(queries.search(path, "ALPHA", whole_words=True)) == 2
     assert len(queries.search(path, "expression", whole_words=True)) == 1
-
-
-def test_the_app_find_bar_agrees_with_the_bridge(tight_leading_pdf):
-    """Both go through `PageText.is_whole_word`, so the shipped find bar had the same under-count —
-    on this fixture it is the words-only path, which reaches the same rule by a different route."""
-    # Compares the bridge against the *app's* find bar, so it needs the app's toolkit. Skipped
-    # under the `bridge` job's Qt-free lock; the bridge half of the rule is covered above (M115.1).
-    pytest.importorskip("viewer.search", reason="the bridge lock has no Qt; this compares the GUI")
-    from viewer.search import is_whole_word
-
-    doc = fitz.open(tight_leading_pdf)
-    try:
-        page, words = doc[0], doc[0].get_text("words")
-        shown = [r for r in page.search_for("Security")
-                 if is_whole_word(words, (r.x0, r.y0, r.x1, r.y1))]
-        assert len(shown) == len(page.search_for("Security"))
-    finally:
-        doc.close()
 
 
 # ---- M99: a region clip on the imaging tools ------------------------------------

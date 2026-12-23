@@ -82,7 +82,7 @@ def test_match_case_filters_interactively(win):
 
 def test_whole_words_filters_interactively(win):
     win.find_bar.show_bar()
-    win.find_bar._edit.setText("ALPHA")
+    win.find_bar._edit.setText("ALPH")
     assert _hits(win) == 3                       # inside "ALPHA-zero-A0" etc.
     win.find_bar._word_box.setChecked(True)
     assert _hits(win) == 0                       # partial-word hits are gone
@@ -101,7 +101,7 @@ def test_label_and_navigation_follow_the_filtered_set(win):
 
 def test_list_all_panel_lists_only_filtered_hits(win):
     win.find_bar.show_bar()
-    win.find_bar._edit.setText("ALPHA")
+    win.find_bar._edit.setText("ALPH")
     win.find_bar._list_btn.setChecked(True)      # opens the results panel
     assert win.search_results.count() == 3
     win.find_bar._word_box.setChecked(True)      # live panel follows the toggle

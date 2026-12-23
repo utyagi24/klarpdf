@@ -112,26 +112,18 @@ def test_match_case_never_calls_get_textbox(dense_win, monkeypatch):
     assert calls == []
 
 
-def test_page_text_is_extracted_once_per_page_not_once_per_hit(dense_win, monkeypatch):
-    """The page is indexed a fixed number of times however many hits it has — the property that
-    makes the cost O(page) instead of O(page × hits)."""
-    real = fitz.Page.get_text
+def test_a_page_is_read_as_often_for_320_hits_as_for_one(dense_win, monkeypatch):
+    """The property that makes the cost O(page) instead of O(page × hits)."""
+    real = fitz.Page.get_textpage
     calls = []
-
-    def counting(self, option="text", **kw):
-        calls.append(option)
-        return real(self, option, **kw)
-
-    monkeypatch.setattr(fitz.Page, "get_text", counting)
+    monkeypatch.setattr(fitz.Page, "get_textpage", lambda self, *a, **kw: calls.append(self) or real(self, *a, **kw))
 
     dense_win.find_bar.show_bar()
     dense_win.find_bar._case_box.setChecked(True)
     dense_win.find_bar._edit.setText("banana")
 
     assert dense_win.view.search.position()[1] == 320
-    # One "words" pass + one "rawdict" pass for the single page that has hits.
-    assert calls.count("words") == 1
-    assert calls.count("rawdict") == 1
+    assert len(calls) == 2   # every letter on the page, and those a viewer shows
 
 
 # --- the correctness half: a clip read a hit's neighbours as part of the hit ------------------
@@ -170,8 +162,6 @@ def test_page_index_agrees_with_a_full_scan(dense_pdf):
         # was doing while `shares_line` was missing from both sides (M96).
         naive = [w for w in words if boxes_touch(w[:4], box) and shares_line(w[:4], box)]
         assert [w for _i, w in text.struck(box)] == naive
-        assert text.snippet(box) == PageText(words=words).snippet(box)
-        assert text.is_whole_word(box) == search_mod.is_whole_word(words, box)
     doc.close()
 
 

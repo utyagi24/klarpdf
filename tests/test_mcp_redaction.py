@@ -20,8 +20,10 @@ import pytest
 
 from klarpdf.mcp_bridge import queries, redaction
 from klarpdf.mcp_bridge.redaction import RedactionLeak
+from klarpdf.model import find_text
 from klarpdf.model.hidden_text import all_text
-from tests.conftest import covered_doc, write_hidden_text_pdf
+from klarpdf.model.tag_words import words_left
+from tests.conftest import covered_doc, spoken_doc, write_hidden_text_pdf
 
 SECRET = "SECRETDATA"
 PUBLIC = "PUBLICINFO"
@@ -633,21 +635,14 @@ def test_the_result_reports_the_residual_count_it_verified(phrase_pdf, out):
 def test_a_matching_gap_is_caught_and_the_output_deleted(phrase_pdf, out, monkeypatch):
     """The check that would have failed TC-001 instead of passing it.
 
-    The pre-fix boundary test is restored here — purely geometric, so a word box carrying a
-    trailing period reads as a longer word and the match is dropped. The redaction then covers
+    The pre-fix boundary test is restored here: only a space ends a word, so a trailing period reads as
+    a longer word and the match is dropped. The redaction then covers
     2 of 5 occurrences, and every box-scoped check still passes, exactly as it did in the report.
     The textual scan is what catches it: it owes the matcher nothing, so a match the matcher
     cannot see is still visible to it.
     """
-    from klarpdf.model.page_text import PageText
-
-    def geometric_only(self, box, tol=0.5):
-        struck = self.struck(box)
-        if not struck:
-            return True
-        return struck[0][1][0] >= box[0] - tol and struck[-1][1][2] <= box[2] + tol
-
-    monkeypatch.setattr(PageText, "is_whole_word", geometric_only)
+    monkeypatch.setattr(find_text, "_ends_a_word", lambda spelling, edge, step, shown:
+                        not 0 <= edge + step < len(spelling.exact) or spelling.exact[edge + step] == " ")
     with pytest.raises(RedactionLeak, match="still reads back"):
         redaction.redact_text(phrase_pdf, PHRASE, out, whole_words=True)
     assert not os.path.exists(out)
@@ -738,7 +733,9 @@ def test_boxes_that_are_not_a_list_are_refused(secret_pdf, out):
 # The fixture is the shape TC-003 found in a real utility bill: the value appears twice as ordinary
 # visible text and twice more inside a machine-readable tag, in white-on-white 10 pt at the page
 # margins. Both properties matter and neither is decoration — the tag is what `whole_words: true`
-# cannot see, and the white ink is what a human approving the redaction cannot see.
+# cannot see, and the white ink is what a human approving the redaction cannot see. The bill's tag was
+# `<AccountNumber:220885-1063303>`. A colon ends a word since M213, so the value is found there, and the
+# fixture joins the two with an underscore, which does not.
 
 TAGGED = "220885-1063303"
 
@@ -750,7 +747,7 @@ def tagged_pdf(tmp_path) -> str:
     page = doc.new_page()
     page.insert_text((72, 100), TAGGED, fontsize=12)                       # plain, visible
     page.insert_text((72, 200), f"Account {TAGGED} due", fontsize=12)      # plain, visible
-    for y, tag in ((16, f"<AccountNumber:{TAGGED}>"), (760, f"</AccountNumber:{TAGGED}>")):
+    for y, tag in ((16, f"<AccountNumber_{TAGGED}>"), (760, f"</AccountNumber_{TAGGED}>")):
         page.insert_text((72, y), tag, fontsize=10, color=(1, 1, 1))       # white on white
     doc.save(path)
     doc.close()
@@ -767,8 +764,8 @@ def test_a_value_hidden_inside_a_tag_is_reported_not_silently_left(tagged_pdf, o
     """TC-003 ISSUE 1 — the defect this milestone exists for.
 
     `whole_words: true` is the documented, natural choice for an account number, and it matches
-    only the two plain occurrences: a "word" ends at a space, so the whole `<AccountNumber:…>` tag
-    is one word and the value inside it is not a match. That much is by design. What was not is
+    only the two plain occurrences: `AccountNumber_220885` is one word, so the value inside it is not a
+    match. That much is by design. What was not is
     that the verification then agreed — it re-checked with the same whole-word rule, found nothing,
     and reported `residual_matches: 0` with two engines behind it, over a file that still contained
     the account number twice.
@@ -780,7 +777,7 @@ def test_a_value_hidden_inside_a_tag_is_reported_not_silently_left(tagged_pdf, o
     assert result["residual_literal"] == 2         # …but the literal scan does not, and says so.
 
     warning = "\n".join(result["warnings"])
-    assert f"<AccountNumber:{TAGGED}>" in warning  # named, so the caller can judge it
+    assert f"<AccountNumber_{TAGGED}>" in warning  # named, so the caller can judge it
     assert "whole_words: false" in warning         # and told what to do about it
 
 
@@ -815,27 +812,24 @@ def test_a_matcher_that_cannot_see_an_occurrence_no_longer_passes_verification(
     code path as the matcher — a deliberately-broken matcher should fail the verification, not pass
     it."*
 
-    So break the matcher outright — make every box look like part of a longer word, which is what
+    So break the matcher outright — make every match look like part of a longer word, which is what
     the tag did on the real document — and require the report to disagree with it. Before M95 both
     checks consulted the same rule and this came back clean.
     """
-    from klarpdf.model.page_text import PageText
-
-    monkeypatch.setattr(PageText, "is_whole_word", lambda self, box, tol=0.5: False)
+    monkeypatch.setattr(find_text, "_ends_a_word", lambda spelling, edge, step, shown: False)
     with pytest.raises(ValueError, match="was not found"):
         redaction.redact_text(tagged_pdf, TAGGED, out, whole_words=True)
     assert not os.path.exists(out)
 
     # And a matcher broken by *degree* rather than outright — it finds one occurrence and misses an
     # identical one beside it — fails verification instead of certifying its own gap. This is the
-    # textual pass doing its job: it does not consult `is_whole_word` at all, so patching the
-    # matcher cannot patch the check.
-    first = queries.search(tagged_pdf, TAGGED, whole_words=False)[0]
-    boxes = {tuple(round(v, 1) for v in box) for box in first["boxes"]}
-    monkeypatch.setattr(
-        PageText, "is_whole_word",
-        lambda self, box, tol=0.5: tuple(round(v, 1) for v in box) in boxes,
-    )
+    # textual pass doing its job: it reads the text as another program would, so patching the matcher
+    # cannot patch the check.
+    monkeypatch.undo()
+    seen = queries.search(tagged_pdf, TAGGED, whole_words=True)[0]["boxes"][0][1]
+    everything = find_text.Search.on
+    monkeypatch.setattr(find_text.Search, "on", lambda self, page, frame=None: [
+        found for found in everything(self, page, frame) if round(found.boxes[0][1], 2) == seen])
     with pytest.raises(RedactionLeak, match="still reads back"):
         redaction.redact_text(tagged_pdf, TAGGED, out, whole_words=True)
     assert not os.path.exists(out)          # and no false-secure file is left behind
@@ -903,7 +897,7 @@ def test_both_warnings_survive_together(tmp_path, out):
     doc = fitz.open()
     page = doc.new_page()
     page.insert_text((72, 100), TAGGED, fontsize=12, color=(1, 1, 1))     # invisible, matchable
-    page.insert_text((72, 300), f"<Account:{TAGGED}>", fontsize=12)       # visible, unmatchable
+    page.insert_text((72, 300), f"<Account_{TAGGED}>", fontsize=12)       # visible, unmatchable
     doc.save(path)
     doc.close()
 
@@ -1041,13 +1035,14 @@ def test_a_variant_spelling_left_in_the_file_is_reported(policy_pdf, out):
 
 def test_an_identifier_broken_by_a_line_wrap_is_reported(tmp_path, out):
     """Found while measuring the corpus rather than in the report: a number split across a line
-    break (`526-\\n5999`) is invisible to every literal check, because the newline is a character
-    the query does not have. Normalising separators is what makes it visible."""
+    break (`526.\\n5999`) is invisible to every literal check, because the newline is a character
+    the query does not have. Normalising separators is what makes it visible. Split at its own hyphen,
+    the number is found since M213."""
     path = str(tmp_path / "wrapped.pdf")
     doc = fitz.open()
     page = doc.new_page()
     page.insert_text((60, 90), "Call 526-5999 for support", fontsize=10)
-    page.insert_text((60, 130), "or dial 526-", fontsize=10)
+    page.insert_text((60, 130), "or dial 526.", fontsize=10)
     page.insert_text((60, 145), "5999 after hours", fontsize=10)
     doc.save(path)
     doc.close()
@@ -1470,3 +1465,45 @@ def test_without_pages_the_zero_match_advice_is_unchanged(secret_pdf, out):
     (zero,) = [w for w in result["warnings"] if "matched nothing" in w]
     assert "spelled in a way" in zero
     assert "restricted to pages" not in zero
+
+
+# ---- a split word, and the words tags give screen readers (M213) ----------------------
+
+
+def test_a_word_split_over_two_lines_is_removed_from_both(tmp_path, out):
+    path = str(tmp_path / "split.pdf")
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "a second-hand auto-", fontsize=11)
+    page.insert_text((72, 114), "mobile, sold", fontsize=11)
+    doc.save(path)
+    doc.close()
+    assert redaction.redact_text(path, "automobile", out, whole_words=True)["matches"] == 1
+    assert queries.extract_text(out)["pages"][0]["text"].split() == ["a", "second-hand", ",", "sold"]
+
+
+def test_a_tags_words_go_with_the_letters_they_stand_for(tmp_path, out):
+    """#579: the page draws "today" and its tag says "Monday". Both have to go."""
+    path = str(tmp_path / "spoken.pdf")
+    spoken_doc().save(path)
+    assert redaction.redact_text(path, "Monday", out)["matches"] == 1
+    with fitz.open(out) as doc:
+        assert all_text(doc[0], drawn=True).split() == ["Dr.", "Smith", "Page", "1"]
+        assert words_left(doc, [0]) == ["Doctor Smith", "Signed: Jones"]
+
+
+@pytest.mark.parametrize("query", ["Doctor", "Jones", "John"])
+def test_words_left_in_a_tag_fail_the_redaction(tmp_path, out, query):
+    """MuPDF keeps the words of a tag that holds other tags, and of a tag over a drawing, when it removes what they
+    stand for. And where the page draws "John Smith" and its tag says the same, it keeps both words when "John" is
+    removed: v0.21.0 reported success there. A file that still holds the words is not a redacted one."""
+    path = str(tmp_path / "spoken.pdf")
+    doc = spoken_doc()
+    (tag,) = [xref for xref in range(1, doc.xref_length()) if doc.xref_get_key(xref, "ActualText")[1] == "Monday"]
+    doc.xref_set_key(tag, "ActualText", "(John Smith)")
+    (content,) = doc[0].get_contents()
+    doc.update_stream(content, doc.xref_stream(content).replace(b"( today)", b"(John Smith)"))
+    doc.save(path)
+    with pytest.raises(RedactionLeak):
+        redaction.redact_text(path, query, out)
+    assert not os.path.exists(out)

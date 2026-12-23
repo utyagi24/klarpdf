@@ -249,7 +249,7 @@ def test_more_matches_than_one_reply_holds(agent: Agent, copy_pdf: CopyPdf) -> N
     path = str(copy_pdf("long-report.pdf"))
     settings = agent.settings_of("search")
     wrong = []
-    for query, whole_words, total in (("e", False, 12253), ("the", True, 3615)):
+    for query, whole_words, total in (("e", False, 12528), ("the", True, 3615)):
         reply = agent.call("search", path=path, query=query, whole_words=whole_words)
         assert (reply["count"], len(reply["hits"])) == (500, 500), query
         assert (reply["truncated"], reply["total_matches"]) == (True, total), query

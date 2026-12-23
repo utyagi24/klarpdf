@@ -1,22 +1,12 @@
-"""The whole-word boundary and the case filter, at the level they are actually decided.
-
-Headless: no Qt, no window, just :class:`model.page_text.PageText` over a page. Both filters live
-there and both callers — the find bar (``viewer.search``) and the MCP bridge's ``search`` /
-``redact_text`` — compose them the same way, so testing the model tests both.
+"""Where a word ends, the case filter, and a phrase over a line break, in the core's search
+(:mod:`klarpdf.model.find_text`), which the find bar, ``search`` and ``redact_text`` all use.
 
 Two defects are pinned here, found when `redact_text` was asked for a phrase and left it in the
-file (TC-001):
+file (TC-001): a match before a full stop was dropped, because the full stop was read as more word,
+and a case-sensitive phrase lost its matches over a line break. So the fixtures are explicit about
+*where* a word sits: at a sentence end, before a delimiter, or across a wrap.
 
-* **Trailing punctuation was read as more word.** MuPDF splits ``get_text("words")`` on whitespace,
-  so ``expression.`` is one word whose box includes the period. A hit covering just the letters
-  stops short of that box, and the old purely-geometric test concluded the match sat *inside* a
-  longer word — so every whole-word match at the end of a sentence was dropped silently.
-* **A case-sensitive phrase lost anything that wrapped.** MuPDF returns a phrase spanning a line
-  break as one box per line fragment, and the filter compared each fragment against the whole term,
-  which never matches.
-
-The costume both wore is the reason the fixtures are explicit about *where* a word sits: the bug is
-invisible mid-line and only shows at a sentence end, before a delimiter, or across a wrap.
+The last tests are of :class:`~klarpdf.model.page_text.PageText`, which reads the text under a box.
 """
 
 from __future__ import annotations
@@ -24,6 +14,7 @@ from __future__ import annotations
 import pymupdf as fitz
 import pytest
 
+from klarpdf.model.find_text import Search
 from klarpdf.model.page_text import PageText
 
 # One line per boundary a whole-word match has to survive. The last is the control: an ordinary
@@ -41,19 +32,9 @@ BOUNDARIES = [
 ]
 
 
-def _hits(page, query: str, *, match_case: bool = False) -> list[str]:
-    """The text under every hit for ``query`` that survives the whole-word (and optionally case)
-    filter — composed exactly as ``viewer.search`` and ``mcp_bridge.queries.search`` compose it."""
-    text = PageText(page)
-    out = []
-    for rect in page.search_for(query):
-        box = (rect.x0, rect.y0, rect.x1, rect.y1)
-        if not text.is_whole_word(box):
-            continue
-        if match_case and not text.matches_case(box, query):
-            continue
-        out.append(text.text_under(box))
-    return out
+def _hits(page, query: str, *, match_case: bool = False) -> list[int]:
+    """How many lines each whole-word match of ``query`` is on."""
+    return [len(found.boxes) for found in Search(query, match_case=match_case, whole_words=True).on(page)]
 
 
 @pytest.fixture
@@ -90,7 +71,7 @@ def wrapped_pdf(tmp_path) -> str:
 def test_a_whole_word_survives_every_delimiter(boundaries_pdf):
     """The regression TC-001 found: `expression.` matched 2 of 5 times, never at a sentence end."""
     with fitz.open(boundaries_pdf) as doc:
-        assert _hits(doc[0], "expression") == ["expression"] * len(BOUNDARIES)
+        assert _hits(doc[0], "expression") == [1] * len(BOUNDARIES)
 
 
 def test_a_substring_is_still_rejected(tmp_path):
@@ -103,59 +84,41 @@ def test_a_substring_is_still_rejected(tmp_path):
     with fitz.open(path) as opened:
         assert _hits(opened[0], "expression") == []      # inside "expressionless"
         assert _hits(opened[0], "Smith") == []           # inside "Smithsonian"
-        assert _hits(opened[0], "face") == ["face"]      # a real whole word on the same line
+        assert _hits(opened[0], "face") == [1]           # a real whole word on the same line
 
 
 def test_a_neighbouring_word_is_not_mistaken_for_an_overhang(boundaries_pdf):
-    """Scoping the character lookup to the struck word is what makes this hold.
-
-    ``given`` sits immediately left of ``expression``; a lookup that took "the nearest character to
-    the left" without regard for word breaks would find its ``n`` and reject the match.
-    """
+    """``given`` sits immediately left of ``expression``, and its ``n`` must not count against it."""
     with fitz.open(boundaries_pdf) as doc:
-        assert _hits(doc[0], "given") == ["given"] * 6
+        assert _hits(doc[0], "given") == [1] * 6
 
 
-def test_a_hyphenated_compound_is_still_one_word(tmp_path):
-    """The line the widened boundary must *not* cross (M64, and the find bar's own fixture).
-
-    A regex ``\\b`` would match ``ALPHA`` here, because it looks only at the adjacent ``-``. The
-    rule is the whole overhang instead: ``-zero-A0`` carries letters, so the hit is inside a longer
-    word. Punctuation *around* a word is ignorable; punctuation *joining* two is not.
-    """
+def test_a_hyphen_ends_a_word_and_an_underscore_does_not(tmp_path):
+    """The owner, 2026-12-22: a search for "ZX4471" with Whole words must find "ZX4471-old" (M213). Until
+    then a word ended only at a space."""
     path = str(tmp_path / "compound.pdf")
     doc = fitz.open()
-    doc.new_page().insert_text((60, 100), "ALPHA-zero-A0 and ALPHA alone.", fontsize=11)
+    doc.new_page().insert_text((60, 100), "ALPHA-zero-A0, ALPHA_one and <ALPHA:2>", fontsize=11)
     doc.save(path)
     doc.close()
     with fitz.open(path) as opened:
-        assert _hits(opened[0], "ALPHA") == ["ALPHA"]     # the standalone one only
-        assert _hits(opened[0], "zero") == []             # joined on both sides
-
-
-def test_words_only_page_text_stays_geometric():
-    """``viewer.search.is_whole_word`` has no page, so it has no characters to consult. It must
-    fall back to the old geometric answer rather than assume a boundary it cannot see."""
-    words = [(100.0, 10.0, 180.0, 22.0, "Smithsonian", 0, 0, 0)]
-    text = PageText(words=words)
-    assert text.is_whole_word((100.0, 10.0, 130.0, 22.0)) is False   # "Smith" inside it
-    assert text.is_whole_word((100.0, 10.0, 180.0, 22.0)) is True    # the whole word
+        assert _hits(opened[0], "ALPHA") == [1, 1]
+        assert _hits(opened[0], "zero") == [1]
+        assert _hits(opened[0], "one") == []
 
 
 # ---- phrases that wrap ----------------------------------------------------------
 
 
 def test_a_wrapped_phrase_yields_a_box_per_line_fragment(wrapped_pdf):
-    """MuPDF already splits the hit per line; the filter must keep *both* halves.
-
-    Keeping only the first is what left a legible `expression.` under the black box in TC-001.
+    """One match, with a box on each line. Keeping only the first is what left a legible `expression.`
+    under the black box in TC-001.
     """
     with fitz.open(wrapped_pdf) as doc:
-        assert _hits(doc[0], "regular expression") == ["regular", "expression"]
+        assert _hits(doc[0], "regular expression") == [2]
 
 
 def test_a_wrapped_phrase_survives_the_case_filter(tmp_path):
-    """Each fragment is only ever part of the term, so the case test compares containment."""
     path = str(tmp_path / "wrapped_case.pdf")
     doc = fitz.open()
     page = doc.new_page()
@@ -164,7 +127,7 @@ def test_a_wrapped_phrase_survives_the_case_filter(tmp_path):
     doc.save(path)
     doc.close()
     with fitz.open(path) as opened:
-        assert _hits(opened[0], "Regular Expression", match_case=True) == ["Regular", "Expression"]
+        assert _hits(opened[0], "Regular Expression", match_case=True) == [2]
         # …and the filter still filters: the document does not carry a lowercase phrase.
         assert _hits(opened[0], "regular expression", match_case=True) == []
 
@@ -173,45 +136,6 @@ def test_the_case_filter_still_rejects_a_wrong_case_word(boundaries_pdf):
     with fitz.open(boundaries_pdf) as doc:
         assert _hits(doc[0], "EXPRESSION", match_case=True) == []
         assert len(_hits(doc[0], "expression", match_case=True)) == len(BOUNDARIES)
-
-
-# ---- fragments regrouped into occurrences ---------------------------------------
-
-
-def test_group_matches_folds_a_wrapped_phrase_into_one_occurrence(wrapped_pdf):
-    """Seven boxes for five occurrences is what the raw matcher gives; a caller counting matches
-    wants five. Grouping reads the page to decide, closing an occurrence when the accumulated
-    text spells the term."""
-    with fitz.open(wrapped_pdf) as doc:
-        page = doc[0]
-        text = PageText(page)
-        boxes = [(r.x0, r.y0, r.x1, r.y1) for r in page.search_for("regular expression")]
-        groups = text.group_matches(boxes, "regular expression")
-        assert len(boxes) == 2          # the raw matcher split it across the line break
-        assert len(groups) == 1         # …and it is one occurrence
-        assert len(groups[0]) == 2      # carrying both rectangles
-
-
-def test_group_matches_leaves_an_unwrapped_hit_alone(boundaries_pdf):
-    with fitz.open(boundaries_pdf) as doc:
-        page = doc[0]
-        text = PageText(page)
-        boxes = [(r.x0, r.y0, r.x1, r.y1) for r in page.search_for("expression")]
-        groups = text.group_matches(boxes, "expression")
-        assert [len(g) for g in groups] == [1] * len(BOUNDARIES)
-
-
-def test_group_matches_never_drops_a_box(wrapped_pdf):
-    """The safety property. A caller may be about to redact these, and an ungrouped box costs a
-    miscount while a missing one costs a leak — so a run that does not spell the term is emitted
-    box by box rather than discarded."""
-    with fitz.open(wrapped_pdf) as doc:
-        page = doc[0]
-        text = PageText(page)
-        boxes = [(r.x0, r.y0, r.x1, r.y1) for r in page.search_for("regular expression")]
-        # A term the boxes cannot possibly spell: every box must still come back, singly.
-        groups = text.group_matches(boxes, "something else entirely")
-        assert [b for g in groups for b in g] == boxes
 
 
 # ---- M97 / TC-005: a box covering two lines must not weld them together ----------------------
@@ -248,8 +172,7 @@ def test_text_under_separates_lines_instead_of_welding_them(stacked_pdf):
 
 
 def test_a_single_line_box_is_unchanged_by_the_separator(boundaries_pdf):
-    """The separator must not leak into the common case: a one-line box gains nothing, which is
-    what keeps `matches_case` and the hit-grouping working exactly as before."""
+    """The separator must not leak into the common case: a one-line box gains nothing."""
     doc = fitz.open(boundaries_pdf)
     try:
         text = PageText(doc[0])

@@ -1,0 +1,127 @@
+"""The one search, in the core (M213): ``klarpdf/model/find_text.py`` and the modules it reads a page through.
+
+What the find bar and the bridge show of it is in ``functional_tests/cases/FIND.md``. These are the details those
+cases do not reach. Where a word ends is in ``test_word_boundary.py``, why a match cannot be seen in
+``test_hidden_text.py``, and text drawn at an angle in ``test_mcp_angled_text.py``.
+"""
+
+from __future__ import annotations
+
+import pymupdf as fitz
+import pytest
+
+from klarpdf.model.find_text import Search
+from klarpdf.model.hidden_text import NO_INK, Hidden
+from tests.conftest import respelled_doc, spoken_doc
+
+
+@pytest.mark.parametrize(("query", "text", "times"), [
+    ("telephone", "tele\u00adphone", 1),       # a hyphen that is there only because a line once ended
+    ("tele-phone", "tele\u00adphone", 1),      # some files store every hyphen as one
+    ("part-time", "part\u2011time", 1),        # the no-break hyphen
+    ("vote FOR", "vote\u202fFOR", 1),          # a narrow no-break space
+    ("payment", "pay\u200bment", 1),           # a space with no width
+    ("fire", "\ufb01re", 1),                   # "fi" as one character
+    ("été", "ÉTÉ", 1),                         # a capital outside A to Z
+    ("automobile", "auto-\nmobile", 1),
+    ("-5", "minus -\n5", 0),                   # a dash with no word before it splits none
+    ("3.5", "315", 0),
+])
+def test_how_characters_are_read(query, text, times):
+    assert Search(query).in_text(text) == times
+
+
+@pytest.mark.parametrize(("query", "text", "times"), [
+    ("tele", "tele\u00ad\nphone", 0),
+    ("cafe", "cafe\u0301s", 0),                # an accent stored as a character of its own
+    ("Smith", "Smith-\nJones", 1),
+])
+def test_a_soft_hyphen_and_an_accent_do_not_end_a_word(query, text, times):
+    assert Search(query, whole_words=True).in_text(text) == times
+
+
+def test_a_query_with_nothing_to_look_for_finds_nothing():
+    """``page.search_for("")`` returns ``None``, so an empty phrase made every search fail (#537), and a phrase
+    of spaces found the gaps between words."""
+    assert [bool(Search(query)) for query in ("", "   ", "\u200b", "a")] == [False, False, False, True]
+
+
+def test_a_match_stays_in_place_after_a_letter_whose_small_form_is_two_characters():
+    """"\u0130" in small letters is an "i" and a dot. Every match after it would be one letter too far along."""
+    (found,) = Search("fast").on(respelled_doc("Q fast cars", {"Q": "\u0130"})[0])
+    assert (found.words, found.whole) == ("fast", True)
+
+
+def test_each_letter_of_a_joined_shape_is_where_the_shape_is():
+    """MuPDF gives "f" the whole shape, and puts "i" at its right edge with no width. A match for "i" had no box to
+    highlight, and a redaction of it would remove nothing."""
+    page = respelled_doc("Qrst", {"Q": "fi"})[0]
+    ((shape,), (alone,)) = (Search(query).on(page)[0].boxes for query in ("fi", "i"))
+    assert alone == shape
+    assert shape[2] - shape[0] == pytest.approx(fitz.get_text_length("Q", fontsize=12), abs=0.01)
+
+
+def test_text_of_size_0_is_found():
+    """PyMuPDF's readings leave such letters out. Other programs read them."""
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "Plain words", fontsize=12)
+    for y, word in ((140, "ZERO"), (160, "NEXT")):
+        page.insert_text((72, y), word, fontsize=12)
+        content = page.get_contents()[-1]
+        doc.update_stream(content, doc.xref_stream(content).replace(b" 12 Tf", b" 0 Tf"))
+    page = fitz.open("pdf", doc.tobytes())[0]
+    (found,) = Search("ZERO", whole_words=True).on(page)
+    assert found.boxes == ((72, 140, 72, 140),)
+    assert (found.snippet, found.hidden) == ("ZERO", Hidden(NO_INK, partly=False))
+
+
+def test_a_letter_the_reader_cannot_see_does_not_make_a_word_longer():
+    """#571: the page shows "ZX4471", and a white "old" follows it at once. "old" lies inside the longer word: the
+    letters before it show. On the next line neither half shows, so what the file holds decides."""
+    doc = fitz.open()
+    page = doc.new_page()
+    for y, start, color in ((100, "ZX4471", 0), (140, "AB3322", 1)):
+        page.insert_text((72, y), start, fontsize=12, color=(color, color, color))
+        page.insert_text((72 + fitz.get_text_length(start, fontsize=12), y), "old", fontsize=12, color=(1, 1, 1))
+    page = fitz.open("pdf", doc.tobytes())[0]
+    counts = {query: len(Search(query, whole_words=True).on(page))
+              for query in ("ZX4471", "ZX4471old", "old", "AB3322", "AB3322old")}
+    assert counts == {"ZX4471": 1, "ZX4471old": 1, "old": 0, "AB3322": 0, "AB3322old": 1}
+
+
+# ---- the words tags give screen readers (#579) --------------------------------------------------
+
+
+def test_the_words_of_a_tag_that_holds_other_tags_are_found():
+    """The match covers all the tag stands for, and not "today" after it. "Smith" is drawn too, so its place has one
+    match, an ordinary one."""
+    page = spoken_doc()[0]
+    (doctor,) = Search("Doctor").on(page)
+    (name,) = Search("Dr. Smith").on(page)
+    assert (doctor.boxes, doctor.snippet, doctor.in_tag) == (name.boxes, "Dr. Smith today", True)
+    (smith,) = Search("Smith").on(page)
+    assert (smith.words, smith.in_tag) == ("Smith", False)
+
+
+def test_the_words_of_a_tag_over_a_drawing_are_found():
+    """Its box is the line as it runs, and half its width on each side: a box any taller reached the text above a
+    signature, and its redaction would take that too. Nor does it hold "Page 1", drawn after it in no tag."""
+    (jones,) = Search("Jones").on(spoken_doc()[0])
+    assert jones.boxes == (pytest.approx((70, 178, 174, 202), abs=0.01),)
+    assert (jones.snippet, jones.in_tag) == ("Signed: Jones", True)
+
+
+@pytest.mark.parametrize(("line", "font_says", "in_tag"), [
+    ("pages 3-) Tj /Span << /ActualText (4) >> BDC (Q) Tj EMC (", "\uff14", False),
+    ("pages 3) Tj /Span << /ActualText (-) >> BDC (Q) Tj EMC (4", "\u055e", True),
+])
+def test_a_letter_its_font_names_wrongly_reads_as_its_tag_says(line, font_says, in_tag):
+    """The font of the first page calls its "4" a wide "4", which is the same letter to a reader, so the match is an
+    ordinary one. Two invoices in the test corpus draw a dash that its font calls an Armenian question mark. The
+    match is found through the tag, and its line reads as the page shows it. The line of text outside the page is
+    there because the letters are then compared with those a viewer shows."""
+    doc = respelled_doc(line, {"Q": font_says})
+    doc[0].insert_text((72, -40), "outside")
+    (found,) = Search("pages 3-4").on(doc[0])
+    assert (found.snippet, found.in_tag, found.hidden) == ("pages 3-4", in_tag, None)

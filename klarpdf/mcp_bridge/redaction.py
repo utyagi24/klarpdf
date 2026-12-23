@@ -46,6 +46,7 @@ from typing import TYPE_CHECKING, TypedDict, cast
 import pymupdf as fitz
 
 from klarpdf.mcp_bridge.queries import (
+    invisible_reason,
     open_document,
     parse_box,
     require_on_page,
@@ -54,17 +55,17 @@ from klarpdf.mcp_bridge.queries import (
 )
 from klarpdf.mcp_bridge.replies import ANNOTATION_ENTRY_KEYS, SEARCH_HIT_KEYS
 from klarpdf.mcp_bridge.transforms import _resolve_out, _write
+from klarpdf.model.find_text import Search
 from klarpdf.model.hidden_text import (
     CLIPPED,
     NO_INK,
     OUTSIDE,
     HiddenReason,
-    PageMatches,
     all_text,
-    search_terms,
 )
 from klarpdf.model.page_edits import Redaction
 from klarpdf.model.page_text import PageText
+from klarpdf.model.tag_words import words_left
 from klarpdf.model.virtual_document import VirtualDocument
 
 if TYPE_CHECKING:  # named in annotations only
@@ -111,6 +112,8 @@ class _QueryStats(TypedDict):
     """One query's counts as ``redact_text`` finds its matches."""
 
     matches: int
+    #: The most times it may be left in the words of the file's tags, or ``None`` when no tag matched (M213).
+    left_in_tags: int | None
     partial: dict[tuple[str, str], _Partial]
 
 # Poppler's extractor. A *different* implementation from the PyMuPDF writer, which is the whole
@@ -244,7 +247,7 @@ def _verify(out: str, expectations: dict[int, _Expectation], password: str | Non
     doc = _open_verified(out, password)
     try:
         for page1, expected in expectations.items():
-            after = all_text(doc[page1 - 1])
+            after = all_text(doc[page1 - 1], drawn=True)
             for token, covered in expected["boxes"].items():
                 allowed = expected["fitz_before"].get(token, 0) - covered
                 found = _count(after, token)
@@ -281,26 +284,6 @@ def _verify(out: str, expectations: dict[int, _Expectation], password: str | Non
             "poppler-utils for the stronger guarantee."
         ),
     }
-
-
-def _word_bounded(haystack: str, needle: str, start: int) -> bool:
-    """Do whole-word boundaries hold around ``haystack[start:start + len(needle)]``?
-
-    The textual twin of :meth:`PageText.is_whole_word`, and deliberately the *same rule*: expand to
-    the whitespace-delimited token on each side and require that whatever sits between the token's
-    edge and the match carries no word content. ``expression.`` is a match for ``expression``;
-    ``ALPHA-zero-A0`` is not one for ``ALPHA``. Two checks that disagreed about what "whole word"
-    means would be worse than one.
-
-    Assumes ``haystack`` has already been flattened to single spaces, so a token boundary is a
-    space or an end of string.
-    """
-    end = start + len(needle)
-    left = haystack.rfind(" ", 0, start) + 1
-    right = haystack.find(" ", end)
-    right = len(haystack) if right == -1 else right
-    outside = haystack[left:start] + haystack[end:right]
-    return not any(ch.isalnum() or ch == "_" for ch in outside)
 
 
 # An identifier written two ways is still one identifier. `607347469 203 1` and `6073474692031`
@@ -408,7 +391,7 @@ def _literal_residuals(text: str, query: str, *, match_case: bool) -> list[str]:
 
     The check that owes the matcher nothing — no term splitting, no boundary rule, no
     ``whole_words``. It exists because :func:`_residual_in_text`, the pass written to be
-    independent of the matcher, is not: it shares :func:`_word_bounded`, and a shared predicate
+    independent of the matcher, is not: it shares the search's word rule, and a shared predicate
     means a shared blind spot. TC-003 is the proof. Redacting ``220885-1063303`` with
     ``whole_words: true`` cleared the two plain occurrences and left the two inside
     ``<AccountNumber:220885-1063303>``, which neither the matcher nor its "independent" verifier
@@ -444,29 +427,45 @@ def _literal_residuals(text: str, query: str, *, match_case: bool) -> list[str]:
 def _residual_in_text(text: str, query: str, *, match_case: bool, whole_words: bool) -> int:
     """How many times ``query`` still matches in ``text``, by the tool's own search semantics.
 
-    Whitespace is flattened first, which is what lets this see a phrase the page broke across a
-    line — the exact shape that survived redaction in TC-001, and one a naive substring scan of
-    extracted text misses entirely.
+    :meth:`Search.in_text <klarpdf.model.find_text.Search.in_text>` reads the text as a search reads a page.
+    So it sees a phrase the page broke across a line, the exact shape that survived redaction in TC-001, and
+    a word split at a line's end by a hyphen (M213).
 
-    **This shares the matcher's whole-word rule on purpose and is therefore not the independent
-    check it was once described as** (the docstring below used to claim it "owes the matcher
-    nothing"; it owes it :func:`_word_bounded`). Keeping the two in step is right for deciding
-    *what to redact* — two matchers disagreeing about what a word is would be worse than one — and
-    wrong for a safety net, which is only worth having if it can fail when the matcher does. That
-    is :func:`_literal_residuals`.
+    **It shares the search's rules on purpose, and is therefore not the independent check it was once
+    described as.** Two readings of what a word is would be worse than one for deciding *what to redact*.
+    A safety net is only worth having if it can fail when the search does: that is
+    :func:`_literal_residuals`.
     """
-    flat = " ".join(text.split())
-    terms = search_terms(query, whole_words)
-    if not match_case:
-        flat, terms = flat.lower(), [term.lower() for term in terms]
-    total = 0
-    for term in terms:
-        start = flat.find(term)
-        while start != -1:
-            if not whole_words or _word_bounded(flat, term, start):
-                total += 1
-            start = flat.find(term, start + 1)
-    return total
+    return Search(query, match_case=match_case, whole_words=whole_words).in_text(text)
+
+
+def _times_in(texts: list[str], looking_for: Search) -> int:
+    return sum(looking_for.in_text(text) for text in texts)
+
+
+def _no_words_in_tags(
+    out: str, query: str, allowed: int, *, match_case: bool, whole_words: bool, scope: set[int],
+    password: str | None,
+) -> None:
+    """Confirm the words of the tags that matched ``query`` are gone from the file (M213, #579).
+
+    A tag can give screen readers words the page does not draw: ``Doctor`` for ``Dr.``. MuPDF takes a tag's
+    words out when it removes the letters the tag covers. It leaves them for a tag over a drawing, a
+    signature for example, and for a tag that holds other tags. The search does not find a tag that stands
+    for nothing on the page, so this reads the words of every tag in the file.
+    """
+    doc = _open_verified(out, password)
+    try:
+        left = _times_in(words_left(doc, [page1 - 1 for page1 in sorted(scope)]),
+                         Search(query, match_case=match_case, whole_words=whole_words))
+    finally:
+        doc.close()
+    if left > allowed:
+        raise RedactionLeak(
+            f"{query!r} is in words the file gives screen readers in place of what the page shows, for a "
+            "signature or an abbreviation for example, and those words are still in the file. This tool "
+            "cannot remove them. The output has been deleted."
+        )
 
 
 def _no_residual_match(
@@ -534,7 +533,8 @@ def _no_residual_match(
 
     doc = _open_verified(out, password)
     try:
-        extracted = [("PyMuPDF", page1, all_text(doc[page1 - 1])) for page1 in sorted(scope)]
+        extracted = [("PyMuPDF", page1, text) for page1 in sorted(scope)
+                     for text in dict.fromkeys(all_text(doc[page1 - 1], drawn=drawn) for drawn in (False, True))]
     finally:
         doc.close()
     if shutil.which(_PDFTOTEXT) is not None:
@@ -682,7 +682,7 @@ def _covered_tokens(page: fitz.Page, boxes: list[Box], *, hidden: bool = True) -
     requiring the ``1`` inside ``2031`` to survive and the two standalone ones to go.
     """
     counts: dict[str, int] = {}
-    for token in PageText(page, hidden=hidden).text_under_all(boxes).split():
+    for token in PageText(page, hidden=hidden, drawn=True).text_under_all(boxes).split():
         counts[token] = counts.get(token, 0) + 1
     return counts
 
@@ -825,11 +825,13 @@ def _apply(
         covered = _covered_tokens(page, boxes)
         poppler_covered = _covered_tokens(page, boxes, hidden=False)
 
-        fitz_before = all_text(page)
+        fitz_before = all_text(page, drawn=True)
         poppler_before = _poppler_text(source, page1, password) or ""
         expectations[page1] = {
             "boxes": covered,
-            "poppler_boxes": poppler_covered,
+            # Where a tag gives other words for the letters under a box, some builds of Poppler read those
+            # instead. So it is held to the words it read there before (M213).
+            "poppler_boxes": {t: min(n, _count(poppler_before, t)) for t, n in poppler_covered.items()},
             "fitz_before": {t: _count(fitz_before, t) for t in covered},
             "poppler_before": {t: _count(poppler_before, t) for t in poppler_covered},
             # Read here for the same reason the text counts are: after materialise the source
@@ -1054,52 +1056,39 @@ def redact_text(
         per_page: dict[int, list[Box]] = {}
         invisible: dict[int, list[tuple[str, HiddenReason, bool]]] = {}
         stats: dict[str, _QueryStats] = {
-            q: {"matches": 0, "partial": {}} for q in all_queries
+            q: {"matches": 0, "left_in_tags": None, "partial": {}} for q in all_queries
         }
+        searches = {q: Search(q, match_case=match_case, whole_words=whole_words) for q in all_queries}
+        in_tags: dict[str, int] = {}
         for index0 in scope:
             ref = vdoc.ordered[index0]
             page = vdoc.sources[ref.source_id][ref.source_page_index]
-            text: PageText | None = None
-            # Box-groups already added on this page, across **all** queries. Two queries matching
-            # the same run of text is the normal case for overlapping identifiers, and each should
-            # report its own `matches` — but the text is one piece and gets boxed once.
+            # The matches already boxed on this page, across **all** queries. Two queries matching the same
+            # run of text is the normal case for overlapping identifiers, and each should report its own
+            # `matches`. But the text is one piece and gets boxed once.
             added: set[tuple[tuple[float, ...], ...]] = set()
-            for one in all_queries:
-                on_page = PageMatches(page, search_terms(one, whole_words))
-                if not on_page:
-                    continue
-                if text is None:
-                    text = PageText(page, hidden=True)
+            for one, looking_for in searches.items():
                 stat = stats[one]
-                seen: set[tuple[tuple[float, ...], ...]] = set()
-                # Grouped, so a match wrapping a line break is one occurrence — and **every** box it
-                # occupies is redacted. Clearing only the first is what left the tail of the phrase
-                # legible next to a black box in TC-001.
-                for boxes, term in on_page.grouped(text):
-                    key = tuple(tuple(round(v, 2) for v in box) for box in boxes)
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    whole = all(text.is_whole_word(box) for box in boxes)
-                    if whole_words and not whole:
-                        continue
-                    if match_case and not all(text.matches_case(box, term) for box in boxes):
-                        continue
+                for found in looking_for.on(page):
                     stat["matches"] += 1
-                    if not whole:
+                    if found.in_tag:
+                        in_tags[one] = in_tags.get(one, 0) + 1
+                    if not found.whole:
                         # `whole_words` is off, so this match is being redacted *because* the
                         # caller allowed matching inside longer words. That is legitimate and
                         # cannot be filtered here — but it is also the one way this tool
                         # damages a word nobody queried, so it is recorded and reported.
-                        _record_partial(stat["partial"], text, boxes, term, index0 + 1)
+                        _record_partial(stat["partial"], found.words, one, index0 + 1)
+                    key = tuple(tuple(round(v, 2) for v in box) for box in found.boxes)
                     if key in added:
                         continue
                     added.add(key)
-                    per_page.setdefault(index0, []).extend(boxes)
-                    hidden = on_page.hidden(boxes, text)
-                    if hidden is not None:
+                    # **Every** box of a match that wraps a line break is redacted. Clearing only the first
+                    # is what left the tail of the phrase legible next to a black box in TC-001.
+                    per_page.setdefault(index0, []).extend(found.boxes)
+                    if found.hidden is not None:
                         invisible.setdefault(index0 + 1, []).append(
-                            (text.snippet_for(boxes), hidden.reason, hidden.partly))
+                            (found.snippet, invisible_reason(found.hidden), found.hidden.partly))
         if not per_page:
             listed = all_queries[0] if len(all_queries) == 1 else all_queries
             raise ValueError(
@@ -1107,6 +1096,10 @@ def redact_text(
                 "(use `search` to check what matches before redacting)"
             )
         matches = sum(stat["matches"] for stat in stats.values())
+        if in_tags:
+            told = words_left(page.parent, scope)
+            for one, count in in_tags.items():
+                stats[one]["left_in_tags"] = max(0, _times_in(told, searches[one]) - count)
         expectations = _apply(vdoc, per_page, path, password)
         page_scope = {index0 + 1 for index0 in scope}
         report = _finish(
@@ -1234,6 +1227,9 @@ def _query_reports(
     missed: list[str] = []
     for one in all_queries:
         stat = stats[one]
+        if stat["left_in_tags"] is not None:
+            _no_words_in_tags(written, one, stat["left_in_tags"], match_case=match_case,
+                              whole_words=whole_words, scope=scope, password=password)
         report = _no_residual_match(
             written, one, match_case=match_case, whole_words=whole_words,
             scope=scope, password=password,
@@ -1270,24 +1266,15 @@ def _query_reports(
     return merged
 
 
-def _record_partial(
-    bucket: dict[tuple[str, str], _Partial], text: PageText, boxes: tuple[Box, ...], term: str, page: int
-) -> None:
-    """Note that ``term`` was redacted from inside a longer word on ``page``.
+def _record_partial(bucket: dict[tuple[str, str], _Partial], words: str, term: str, page: int) -> None:
+    """Note that ``term`` was redacted from inside a longer word on ``page``. ``words`` are the words the
+    match lies in: ``superfast cars`` for ``fast car``, which cuts into the word at each of its ends (M211).
 
     Keyed by (term, enclosing words) so five occurrences of ``Male`` inside ``Female`` report once
     with a count rather than five times.
-
-    A phrase can cut into the word at each of its ends: ``fast car`` in ``superfast cars`` (M211).
-    So the enclosing words are those of the whole match, read line by line when it wraps. A match
-    whose words are not as many as the term's is not recorded: they are not only the match's own.
     """
-    words = [word for box in boxes for word in text.match_words(box)]
     term = " ".join(term.split())
-    inside = " ".join(words)
-    if len(words) != len(term.split()) or inside.lower() == term.lower():
-        return
-    entry = bucket.setdefault((term, inside), {"pages": set(), "count": 0})
+    entry = bucket.setdefault((term, words), {"pages": set(), "count": 0})
     entry["pages"].add(page)
     entry["count"] += 1
 
@@ -1298,7 +1285,7 @@ def _residue(inside: str, term: str) -> str:
 
     Computed rather than described because the wreckage is the argument: a caller reading "1 match
     fell inside a longer word" may shrug, and the same caller reading that a name now says ``Fe``
-    will not. Case-insensitive because ``search_for`` is.
+    will not. Capitals make no difference, as in the search.
     """
     at = inside.lower().find(term.lower())
     if at < 0:

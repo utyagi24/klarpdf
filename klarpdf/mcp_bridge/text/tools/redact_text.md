@@ -23,10 +23,9 @@ every "John" and every "Smith". To remove each word wherever it appears, pass th
 * `true` — it may not.
 * `false` (default) — it may: "Smith" also matches inside "Smithsonian", and leaves "sonian".
 
-**A "word" ends at a space**, so `whole_words: true` cannot see a value inside a longer
-unbroken run: `220885-1063303` within `<AccountNumber:220885-1063303>` is not a match, the
-tag being one word. For a single token with no spaces — an account number, a reference, an
-ID — prefer `whole_words: false`.
+**A word is letters, digits and underscores together**, so `whole_words: true` finds `4471`
+in `<Ref:4471-old>`, and misses it in `ID4471` and `invoice_4471`. For an account number, a
+reference or an ID, prefer `whole_words: false`.
 
 The output is verified by a second engine and by re-running the search; if either fails, or
 nothing matched, the output is **deleted** and the call fails.
@@ -184,9 +183,17 @@ produces two real boxes over one piece of text.
 
 ## A phrase over a line break or a page break
 
-A phrase that wraps onto the next line is removed whole. A phrase that starts at the bottom of one
-page and ends at the top of the next is not found, and no check reports it: each page is searched on
-its own. Remove the two parts with `queries` or `redact_regions`.
+A phrase that wraps onto the next line is removed whole. So is a word split by a hyphen: `auto-` and
+`mobile` on two lines match both `automobile` and `auto-mobile`. A phrase that starts at the bottom of
+one page and ends at the top of the next is not found, and no check reports it: each page is searched
+on its own. Remove the two parts with `queries` or `redact_regions`.
+
+## Words a tag gives screen readers
+
+A tag can give screen readers other words than the page draws, such as `Doctor` for a drawn `Dr.`. A
+match in those words removes what the page draws in their place, and the words. For a tag over a drawing,
+a signature for example, and for a tag that holds other tags, the words cannot be removed. The call then
+fails, and says so.
 
 ## `residual_scope` names the pages the residual scans read
 

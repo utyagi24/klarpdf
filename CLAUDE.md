@@ -363,7 +363,11 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   United States`. It lays the replacement one letter over each drawn letter, and puts the letters
   left over at a point with no width, so a match there shows nothing and its redaction removes
   nothing. After a redaction, MuPDF keeps a piece's replacement text in the tags only if, spaces
-  aside, it begins with the drawn letters. Details: `docs/why-the-rules.md` §Replacement text.
+  aside, it begins with the drawn letters. It keeps the words of a tag over a drawing, and of a tag
+  that holds other tags. The search reads the two apart (M213): the letters with
+  `klarpdf/model/page_letters.py`, and the tags' words with `klarpdf/model/tag_words.py`. A device is
+  told where a tag starts and not where it ends, so drawing that is in no tag seems to belong to the
+  tag before it. Details: `docs/why-the-rules.md` §Replacement text.
 - **Text boxes are measured on the unturned page, and the page's drawing on the page as
   displayed** (M201, [#547](https://github.com/utyagi24/klarpdf/issues/547)). `get_text`,
   `search_for` and every text box read as if `/Rotate` were 0. `page.get_pixmap(clip=…)`, a display
@@ -371,14 +375,14 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   clip looks at another part of the page: M95's check for white-on-white text called visible text
   hidden there. Turn the box first: `fitz.Rect(box) * page.rotation_matrix`. `get_bboxlog()`,
   `get_drawings()` and `get_cdrawings()` give unturned boxes by setting the page's rotation to 0 and
-  back, which changes the open document. The app searches the open document, so M201 runs the
-  drawing log itself (`PageText._log_near`).
+  back, which changes the open document. The app searches the open document, so the check for hidden
+  text runs the drawing log itself (`LettersShown._log`, `klarpdf/model/letters_shown.py`).
 - **A word drawn at an angle has an upright box far larger than itself** (M208,
   [#573](https://github.com/utyagi24/klarpdf/issues/573)). `search_for`, `get_text("words")` and
   every letter's box give the level rectangle around it, which covers the lines the word crosses.
   So a match's box does not say which letters the match holds. `search_for(..., quads=True)` gives
-  the tilted outline, and even that holds letters of a line the word is drawn over. Search reads a
-  match's own letters after `PageMatches.grouped` (`PageText._note_run`). Two more traps: without
+  the tilted outline, and even that holds letters of a line the word is drawn over. KlarPDF's own
+  search knows each match by its letters (`klarpdf/model/find_text.py`, M213). Two more traps: without
   `quads`, `search_for` joins two overlapping boxes on one line, and `add_redact_annot` turns any
   outline into its upright box, so a redaction cannot follow a tilt (#574).
 - **mypy cannot see PyMuPDF's `PDF_` constants, so `klarpdf/` reads them from one file.** PyMuPDF
