@@ -165,7 +165,7 @@ class FindBar:
     def click(self, name: str) -> None:
         """Click a button: "Next", "Previous" or "List All"."""
         self._click(self._button(name), name)
-        self.window.user.step_done()
+        self.window.step_done()
 
     def click_quickly(self, *names: str) -> None:
         """Click these buttons one after another, without waiting for the window in between."""
@@ -186,14 +186,15 @@ class FindBar:
     # ---- waiting for the search --------------------------------------------------------------
 
     def is_searching(self) -> bool:
-        """Whether a search is waiting to start, or has pages left to read."""
+        """Whether a search is waiting to start, or has pages left to read. A closed find bar does
+        not search: it stops where it is."""
         search = self.window.qt.view.search
         assert search is not None
-        return self.qt._pending.isActive() or search.running()
+        return self.is_open() and (self.qt._pending.isActive() or search.running())
 
     def _wait_for_the_search(self) -> None:
         self.wait_until_searched()
-        self.window.user.step_done()
+        self.window.step_done()  # and for the page to settle
 
     def wait_until_searched(self) -> None:
         """Wait, as a person does, until the search has read every page."""
@@ -254,7 +255,7 @@ class FindBar:
         assert panel is not None and panel.isVisible(), "the list is not open: click List All"
         spot = panel.visualItemRect(panel.item(number - 1)).center()
         QTest.mouseClick(panel.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, spot)
-        self.window.user.step_done()
+        self.window.step_done()
 
     def highlights(self, page: int | None = None) -> list[Highlight]:
         """The yellow and orange shapes over the pages, in the order of the pages. With ``page``, only

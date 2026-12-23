@@ -149,6 +149,12 @@ class Window:
         self.path = path
         self.find_bar = FindBar(self)
 
+    def step_done(self) -> None:
+        """Wait after a step, as a person does. An edit can make an open find bar search again, page
+        by page, so wait for that too: how long it takes depends on the computer."""
+        self.user.step_done()
+        self.find_bar.wait_until_searched()
+
     # ---- menus and keys -------------------------------------------------------------------
 
     def _menu_item(self, path: str) -> QAction:
@@ -178,7 +184,7 @@ class Window:
         item = self._menu_item(path)
         assert item.isEnabled(), f"{path} cannot be chosen"
         item.trigger()
-        self.user.step_done()
+        self.step_done()
 
     def can_choose(self, path: str) -> bool:
         """Whether a menu item can be chosen, or is greyed out."""
@@ -195,14 +201,14 @@ class Window:
         combination = QKeySequence(keys)[0]
         target = self.qt.focusWidget() or self.qt
         QTest.keyClick(target, combination.key(), combination.keyboardModifiers())
-        self.user.step_done()
+        self.step_done()
 
     def type(self, text: str) -> None:
         """Type ``text`` where the keyboard is, such as a form field just clicked."""
         target = self.qt.focusWidget()
         assert target is not None, "nothing in the window takes what is typed"
         QTest.keyClicks(target, text)
-        self.user.step_done()
+        self.step_done()
 
     def save(self) -> None:
         """Save with Ctrl+S."""
@@ -217,7 +223,7 @@ class Window:
         box.selectAll()
         QTest.keyClicks(box, str(number))
         QTest.keyClick(box, Qt.Key.Key_Return)
-        self.user.step_done()
+        self.step_done()
         assert self.page_shown() == number, f"the page box shows {self.page_shown()}, not {number}"
 
     def page_shown(self) -> int:
@@ -265,13 +271,13 @@ class Window:
         """Click a place on a page."""
         QTest.mouseClick(self.qt.view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
                          self._on_screen(position, x, y))
-        self.user.step_done()
+        self.step_done()
 
     def double_click_on_page(self, position: int, x: float, y: float) -> None:
         """Double-click a place on a page."""
         spot = self._on_screen(position, x, y)
         QTest.mouseDClick(self.qt.view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, spot)
-        self.user.step_done()
+        self.step_done()
 
     def drag_on_page(self, position: int, start: tuple[float, float], end: tuple[float, float]) -> None:
         """Press on one place on a page, move to another, and let go."""
@@ -281,7 +287,7 @@ class Window:
         QTest.mouseMove(viewport, (first + last) / 2)
         QTest.mouseMove(viewport, last)
         QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, none, last)
-        self.user.step_done()
+        self.step_done()
 
     def open_note(self) -> OpenNote | None:
         """The note open over the page, or None."""
@@ -309,7 +315,7 @@ class Window:
         to the pages already chosen."""
         modifier = Qt.KeyboardModifier.ControlModifier if ctrl else Qt.KeyboardModifier.NoModifier
         QTest.mouseClick(self.qt.thumbs.viewport(), Qt.MouseButton.LeftButton, modifier, self._row_centre(position))
-        self.user.step_done()
+        self.step_done()
 
     def drag_selected_pages(self, onto: Window, *, below: int | None = None, above: int | None = None) -> Held:
         """Drag the pages chosen in the Pages tab, and drop them in ``onto``'s Pages tab, just below
@@ -346,7 +352,7 @@ class Window:
                                    Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
                 QApplication.sendEvent(viewport, move)
         assert held, "the press and the move did not start a drag"
-        self.user.step_done()
+        self.step_done()
         return held[0]
 
     # ---- what the window shows ---------------------------------------------------------------

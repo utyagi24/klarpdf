@@ -328,7 +328,6 @@ def test_close_the_find_bar_edit_and_open_it_again(user: User, copy_pdf: CopyPdf
     window.click_page(4)
     window.press("Delete")
     window.press("Ctrl+F")
-    bar.wait_until_searched()
     current = only(bar.current(), "an orange highlight")
     assert bar.count() == "3 of 5"
     assert (window.page_labels()[current.page - 1], current.corners) == ("Page 17", kept), "the same match"
@@ -424,13 +423,11 @@ def test_cropping_a_page_while_the_find_bar_is_open(user: User, copy_pdf: CopyPd
     window.choose("Tools ▸ Crop Pages")
     user.watch.answer("This Page")
     window.drag_on_page(4, (20, 420), (590, 770))
-    bar.wait_until_searched()
     assert bar.count().startswith("5 matches"), bar.count()
     assert bar.current() == []
     bar.click("Next")
     assert (bar.count(), bar.current_page()) == ("1 of 5", 9)
     window.choose("Edit ▸ Undo")
-    bar.wait_until_searched()
     assert (bar.count(), bar.current_page()) == ("2 of 6", 9)
 
 
@@ -552,13 +549,10 @@ def test_what_you_add_is_found_before_you_save(user: User, copy_pdf: CopyPdf) ->
     window.press("Ctrl+A")
     window.type("puffin")
     window.click_on_page(2, 300, 600)
-    bar.wait_until_searched()
     assert bar.count().rpartition(" ")[2] == "2" or bar.count() == "2 matches", bar.count()
     window.choose("Edit ▸ Undo")
-    bar.wait_until_searched()
     assert len(bar.rows()) == 3, "after Undo"
     window.save()
-    bar.wait_until_searched()
     assert sorted((row.page, row.label or "none") for row in bar.rows()) == three, "after saving"
 
 
