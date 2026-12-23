@@ -288,6 +288,7 @@ class MainWindow(QMainWindow):
         self.view.foreignMoved.connect(self._move_foreign_annotation)
         self.view.foreignAdopt.connect(self._adopt_foreign_annotation)
         self.view.noteGlyphClicked.connect(self._note_mark)   # click the badge → edit its note (M90.2)
+        self._search.on_current = self._show_found_note
         self.find_bar = FindBar(self.view)  # hidden until Ctrl+F
         # Doc-wide search hit list (M47): a band under the find bar, hidden until List All.
         self.search_results = SearchResultsPanel(self.view)
@@ -1593,9 +1594,10 @@ class MainWindow(QMainWindow):
         # A content-only edit (annotation, form fill) and a rotation leave every search hit (keyed
         # by page index + its box on the unturned page) where it was, so the search survives and
         # the results panel keeps its rows: a highlight must not blank the list, and reload's
-        # _build_scene has already repainted the kept hits, turned with their page. A page added,
-        # removed or moved, or a crop, changes the hits, so the find bar searches again, and the
-        # count follows (#553). The view stays on the page the reader was on (M203).
+        # _build_scene has already repainted the kept hits, turned with their page. The find bar reads
+        # again only the pages whose marks or fields changed, since it searches those too (M213.3).
+        # A page added, removed or moved, or a crop, changes the hits, so the find bar searches again,
+        # and the count follows (#553). The view stays on the page the reader was on (M203).
         self.view.reload(self._pages_moved(index))
         self.find_bar.refresh_after_edit()
         # The counter's *total* is pushed from here rather than signalled: there is no
@@ -2345,7 +2347,8 @@ class MainWindow(QMainWindow):
         from klarpdf.model.foreign_annots import ForeignAnnot
 
         notes = self._overlay.notes
-        if notes.target is mark or notes.consume_just_closed(notes.key_for(page_index, mark)):
+        key = notes.key_for(page_index, mark)
+        if (notes.is_open and notes.key_for(notes.page, notes.target) == key) or notes.consume_just_closed(key):
             if notes.is_open:
                 notes.commit()
             return
@@ -2354,7 +2357,26 @@ class MainWindow(QMainWindow):
             return
         self._open_note_editor(page_index, tuple(mark.rects), mark)
 
-    def _show_foreign_note(self, page_index: int, annot: ForeignAnnot) -> None:
+    def _show_found_note(self, moved: bool) -> None:
+        """The find bar's current match changed: close the note it opened for the one before, and open the note
+        this one is in, with the match marked (M213.3). When the match only has a new place, because its page was
+        read again, a note the reader closed stays closed."""
+        was_open = self._overlay.notes.close_found()   # which can save an edit, and so change the matches
+        current = self._search.current_comment()
+        if current is None or not (moved or was_open):
+            return
+        page_index, comment = current
+        found = (comment.start, comment.end)
+        for mark in self.vdoc.ordered[page_index].annotations:
+            if isinstance(mark, TextMarkup) and mark.id == comment.mark_id:
+                self._open_note_editor(page_index, tuple(mark.rects), mark, found=found)
+                return
+        for annot in self._overlay.foreign_annotations(page_index):
+            if annot.id == comment.mark_id:
+                self._show_foreign_note(page_index, annot, found)
+                return
+
+    def _show_foreign_note(self, page_index: int, annot: ForeignAnnot, found: tuple[int, int] | None = None) -> None:
         """Display another tool's comment (M90.4) — the same popup, read-only and grey.
 
         **The same popup on purpose**: a reader should not have to learn a second place remarks
@@ -2365,7 +2387,7 @@ class MainWindow(QMainWindow):
         """
         self._overlay.notes.open_on(
             page_index, annot.rect, annot.contents, FOREIGN_NOTE_GREY, read_only=True,
-            placeholder="Double-click the mark to make it editable", target=annot,
+            placeholder="Double-click the mark to make it editable", target=annot, found=found,
         )
 
     def _note_from_sidebar(self, page_index: int, mark: TextMarkup) -> None:
@@ -2387,6 +2409,7 @@ class MainWindow(QMainWindow):
         bars: tuple[Box, ...],
         host: TextMarkup | None,
         by_page: Mapping[int, Sequence[Box]] | None = None,
+        found: tuple[int, int] | None = None,
     ) -> None:
         """Open the note popup over ``bars``, pre-filled from ``host`` (``None`` = nothing marked
         there yet, so the popup shows the colour of the highlight that would be created).
@@ -2402,7 +2425,7 @@ class MainWindow(QMainWindow):
             host.note if host is not None else "",
             host.color if host is not None else self._highlight_color,
             lambda text: self._commit_note(page_index, bars, host, text, by_page),
-            target=host,
+            target=host, found=found,
         )
 
     def _commit_note(

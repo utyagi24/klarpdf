@@ -946,6 +946,17 @@ def test_clicking_a_foreign_badge_shows_the_comment_read_only(reviewed_win):
     notes.close()
 
 
+def test_a_second_click_on_a_foreign_badge_closes_its_comment(reviewed_win):
+    """Only Esc closed it: there is nothing to save, so the popup ignored both clicks (M213.3)."""
+    win = reviewed_win
+    (page_index, mark, _box) = _glyphs(win)[0]
+    notes = win.view.annotations.notes
+    win._note_mark(page_index, mark)
+    assert notes.is_open
+    win._note_mark(page_index, _glyphs(win)[0][1])   # the mark read again: an equal one, not the same object
+    assert not notes.is_open
+
+
 def test_a_foreign_row_reads_like_one_of_ours(reviewed_win):
     """Before M90.4 a foreign row read ``type · comment``, putting the comment in the slot our own
     rows use for the *passage* — the same position on the same list meaning two different things

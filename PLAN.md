@@ -2481,6 +2481,10 @@ Captured but not yet scheduled:
   larger piece of work rather than a follow-on constant.
 - **Search matches the page's printed text only — the live-model decoupling fix** (owner-reported
   2026-07-24, three symptoms, one cause; **implemented 2026-07-24, PR #190**).
+  **Replaced on 2026-12-23 by M213.3** ([`docs/milestones/M213.md`](docs/milestones/M213.md)): the owner chose that
+  Find searches text boxes, stamps, form fields and comments, with the edits not saved yet, and labels them. It builds
+  no second document, as Direction B would have. It reads each page with its edits, one page at a time. What follows is
+  the record of the first decision.
   `SearchController.search` scans the raw source pages (`viewer/pdf_view.py` → `_vdoc.sources[...]`)
   via `page.search_for`, decoupled from the live edit model: our marks are Qt overlays baked to PDF
   only at Save (the render copy even *strips* them), so a newly typed text box isn't found until

@@ -230,6 +230,18 @@ def test_a_word_is_covered_only_when_it_would_show_without_what_is_over_it():
         "Painted": [COVERED], "Scanned": [None], "Pale": [NO_INK], "Onwhite": [NO_INK], "Onblack": [COVERED]}
 
 
+def test_a_word_under_the_letters_of_a_watermark_is_covered():
+    """M213.3: "Small" lies wholly under the upright of a large red "I", and the core called it white on white or
+    too small. "Same" is red on the upright, so it would not show whatever was drawn after it."""
+    red = (0.8, 0.1, 0.1)
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((101, 200), "Small", fontsize=5)
+    page.insert_text((60, 300), "I", fontsize=400, fontname="hebo", color=red)
+    page.insert_text((101, 250), "Same", fontsize=5, color=red)
+    assert _reasons(_reopened(doc)[0], ["Small", "Same"]) == {"Small": [COVERED], "Same": [NO_INK]}
+
+
 def test_plain_text_on_the_page_is_not_drawn(monkeypatch):
     """Drawing every letter of every match made `search` two to two and a half times slower on
     large files. Dark text on the bare page, with nothing drawn under or over it, shows, so its page

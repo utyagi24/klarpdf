@@ -495,6 +495,9 @@ def test_comments_and_the_notes_of_highlights(user: User, copy_pdf: CopyPdf) -> 
     assert note is not None and (note.text, note.marked) == ("Ask Priya about the NOTEWORD figure.", ["NOTEWORD"])
     icon = fitz.Rect(330, 98, 346, 114)  # where the page shows the sticky note
     assert [h.on_screen and _around(h.corners, icon) for h in bar.current()] == [True], "the icon is highlighted"
+    window.click_in_note()
+    window.click_on_page(1, 200, 700)  # empty
+    assert window.open_note() is None, "clicking away closes it"
     assert not window.can_choose("Edit ▸ Undo"), "opening a note changes nothing"
 
 
@@ -585,3 +588,22 @@ def test_where_a_word_ends(user: User, copy_pdf: CopyPdf) -> None:
     assert bar.count().endswith(" of 2")
     assert [(row.page, "Smith-" in row.text) for row in bar.rows()] == [(1, True)] * 2
     assert HIDDEN not in {row.label for row in bar.rows()}
+
+
+@pytest.mark.case("FIND-32")
+def test_straight_quotes_and_curly_ones(user: User, copy_pdf: CopyPdf) -> None:
+    bar = user.open(copy_pdf("words.pdf")).find_bar
+    bar.search_for("bakers")
+    bar.click("List All")
+    wrong = []
+    for ticked, searches in expected.FIND_32_STEPS:
+        bar.tick_only(ticked)
+        for search, lines in searches.items():
+            (bar.search_for if search.isascii() else bar.paste)(search)
+            found = [] if bar.count() == "No results" else [row.text for row in bar.rows()]
+            if found != list(lines):
+                wrong.append(f"{search!r} with {ticked}: it finds {found}, not {list(lines)}")
+            covers = {h.covers.translate(expected.STRAIGHT) for h in bar.highlights()}
+            if covers != ({search.translate(expected.STRAIGHT)} if lines else set()):
+                wrong.append(f"{search!r} with {ticked}: the highlights cover {covers}")
+    assert not wrong, "\n" + "\n".join(wrong)

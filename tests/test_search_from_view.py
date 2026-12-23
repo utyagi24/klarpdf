@@ -14,7 +14,6 @@ import pytest
 from PySide6.QtWidgets import QGraphicsPolygonItem, QGraphicsRectItem
 
 from app import PdfApp
-from klarpdf.model.hidden_text import NO_INK
 from main_window import MainWindow
 from store.settings import Settings
 from ui.redact_matches_dialog import RedactMatchesDialog
@@ -176,7 +175,7 @@ def test_the_current_match_stays_and_its_number_grows(win):
     assert item.rect().top() == pytest.approx(win.view.scene_rect_for_box(3, search.hits()[37][1][0]).top())
 
 
-def test_each_match_keeps_its_own_highlight_and_reason(qapp, tmp_path):
+def test_each_match_keeps_its_own_highlight_and_label(qapp, tmp_path):
     """Page 1's "alpha" is level and black. Page 2's is tilted and white. Page 2 is read first."""
     doc = fitz.open()
     doc.new_page().insert_text((72, 100), "alpha", fontsize=12)
@@ -193,7 +192,7 @@ def test_each_match_keeps_its_own_highlight_and_reason(qapp, tmp_path):
     search.search("alpha", from_view=True)
     _to_the_end(search)
     assert search.found_on() == [1, 0]
-    assert [hidden and hidden.reason for hidden in (search.hidden(0), search.hidden(1))] == [None, NO_INK]
+    assert [search.label(0), search.label(1)] == [None, "Hidden text"]
     search.repaint()
     assert [type(item) for item in search._items] == [QGraphicsRectItem, QGraphicsPolygonItem]
     w.close()

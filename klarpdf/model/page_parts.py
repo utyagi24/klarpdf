@@ -1,0 +1,194 @@
+"""A page in the parts a search tells apart: the page itself, each mark on it, and each form field (M213.3).
+
+A match in a text box, a stamp or a form field says so, and one in a comment does too (``docs/redaction-scope.md``,
+rows 17, 18 and 22). MuPDF draws a page in this order: what is in the page itself, its marks, its form
+fields. It can also draw each alone. So which of them a letter is in is read from the file. It is not worked out
+from where the letter lies: a text box can lie over a line of the page.
+
+**Marks not saved yet.** The app holds those apart from the file, and draws them itself. It gives
+:class:`PageParts` the parts the window shows, so a search reads what the reader sees (``viewer/edited_page.py``).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from functools import cached_property
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
+
+import pymupdf as fitz
+
+from klarpdf.model.mark_ids import page_mark_ids
+from klarpdf.model.pymupdf_constants import (
+    PDF_ANNOT_CARET,
+    PDF_ANNOT_CIRCLE,
+    PDF_ANNOT_FREE_TEXT,
+    PDF_ANNOT_HIGHLIGHT,
+    PDF_ANNOT_INK,
+    PDF_ANNOT_IS_HIDDEN,
+    PDF_ANNOT_IS_NO_VIEW,
+    PDF_ANNOT_LINE,
+    PDF_ANNOT_POLY_LINE,
+    PDF_ANNOT_POLYGON,
+    PDF_ANNOT_REDACT,
+    PDF_ANNOT_SQUARE,
+    PDF_ANNOT_SQUIGGLY,
+    PDF_ANNOT_STAMP,
+    PDF_ANNOT_STRIKE_OUT,
+    PDF_ANNOT_TEXT,
+    PDF_ANNOT_UNDERLINE,
+)
+
+if TYPE_CHECKING:  # named in annotations only
+    from collections.abc import Iterator, Sequence
+
+    from klarpdf.model.tuples import Box, Point, Quad
+
+_mupdf = fitz.mupdf
+
+#: What a part is: the page itself, a text box, a stamp, any other mark, or a form field.
+PartKind = Literal["page", "text box", "stamp", "mark", "field"]
+_KINDS: dict[int, PartKind] = {PDF_ANNOT_FREE_TEXT: "text box", PDF_ANNOT_STAMP: "stamp"}
+#: The marks whose text is a comment. A text box's is a plain copy of what it shows, which can differ (scope table,
+#: row 18). A file attached to the page, a video and a sound have a description, which Find leaves alone.
+_COMMENTED = frozenset({
+    PDF_ANNOT_TEXT, PDF_ANNOT_LINE, PDF_ANNOT_SQUARE, PDF_ANNOT_CIRCLE, PDF_ANNOT_POLYGON, PDF_ANNOT_POLY_LINE,
+    PDF_ANNOT_HIGHLIGHT, PDF_ANNOT_UNDERLINE, PDF_ANNOT_SQUIGGLY, PDF_ANNOT_STRIKE_OUT, PDF_ANNOT_STAMP,
+    PDF_ANNOT_CARET, PDF_ANNOT_INK, PDF_ANNOT_REDACT,
+})
+_NOT_ON_SCREEN = PDF_ANNOT_IS_HIDDEN | PDF_ANNOT_IS_NO_VIEW
+
+
+class Comment(NamedTuple):
+    """The text of a mark, which the page does not show, and where the mark is."""
+
+    text: str
+    #: The words the mark is on, one shape for each, or the mark's own box: a sticky note's icon. On the unturned
+    #: page.
+    shapes: tuple[tuple[Box, Quad], ...]
+
+
+@dataclass(frozen=True)
+class Part:
+    """One part of a page: what is in the page itself, or one mark or form field."""
+
+    kind: PartKind
+    page: fitz.Page
+    #: MuPDF's own mark or field. ``None`` for the page itself.
+    annot: Any = None
+    #: How far it has moved from where the file has it, on the unturned page.
+    moved: Point = (0.0, 0.0)
+
+    def draw(self, device: Any, turn: fitz.Matrix | None = None) -> None:
+        """Draw this part into MuPDF's ``device``, on the unturned page. ``turn`` then turns it."""
+        where = self._to_unturned if turn is None else self._to_unturned * turn
+        if self.annot is None:
+            _mupdf.fz_run_page_contents(self.page.this, device, _matrix(where), _mupdf.FzCookie())
+        else:
+            _mupdf.pdf_run_annot(self.annot, device, _matrix(where), _mupdf.FzCookie())
+
+    @property
+    def _to_unturned(self) -> fitz.Matrix:
+        return self.page.derotation_matrix * fitz.Matrix(1, 0, 0, 1, *self.moved)
+
+    @cached_property
+    def _object(self) -> Any:
+        return _mupdf.pdf_annot_obj(self.annot)
+
+    @property
+    def xref(self) -> int:
+        """The number of the mark in its file."""
+        return int(_mupdf.pdf_to_num(self._object))
+
+    def mark_id(self) -> str:
+        """The mark's lasting ID (:mod:`klarpdf.model.mark_ids`)."""
+        return page_mark_ids(self.page)[self.xref]
+
+    def comment(self) -> Comment | None:
+        """The text of this mark, when it has one that a reader can open.
+
+        A mark that does not show on screen, because it is hidden or its layer is off, gives none.
+        """
+        if self.annot is None or self.kind == "field" or _mupdf.pdf_annot_type(self.annot) not in _COMMENTED:
+            return None
+        text = str(_mupdf.pdf_to_text_string(_mupdf.pdf_dict_gets(self._object, "Contents")))
+        if not text.strip() or _mupdf.pdf_annot_flags(self.annot) & _NOT_ON_SCREEN or self._in_a_layer_that_is_off():
+            return None
+        # A line can end in \r or \r\n. A note opens with \n for each, so its places are counted that way.
+        return Comment(text.replace("\r\n", "\n").replace("\r", "\n"), self._shapes())
+
+    def _in_a_layer_that_is_off(self) -> bool:
+        doc = _mupdf.pdf_document_from_fz_document(self.page.parent.this)
+        layer = _mupdf.pdf_dict_gets(self._object, "OC")
+        return bool(_mupdf.ll_pdf_is_ocg_hidden(doc.m_internal, None, "View", layer.m_internal))
+
+    def _shapes(self) -> tuple[tuple[Box, Quad], ...]:
+        if _mupdf.pdf_annot_has_quad_points(self.annot):
+            quads = [_mupdf.pdf_annot_quad_point(self.annot, n)
+                     for n in range(_mupdf.pdf_annot_quad_point_count(self.annot))]
+            corners = [(q.ul, q.ur, q.ll, q.lr) for q in quads]
+        else:
+            r = _mupdf.pdf_bound_annot(self.annot)
+            corners = [(fitz.Point(r.x0, r.y0), fitz.Point(r.x1, r.y0), fitz.Point(r.x0, r.y1), fitz.Point(r.x1, r.y1))]
+        back = self._to_unturned
+        shapes: list[tuple[Box, Quad]] = []
+        for four in corners:
+            ul, ur, ll, lr = ((p.x, p.y) for p in (fitz.Point(c.x, c.y) * back for c in four))
+            xs, ys = zip(ul, ur, ll, lr, strict=True)
+            shapes.append(((min(xs), min(ys), max(xs), max(ys)), (ul, ur, ll, lr)))
+        return tuple(shapes)
+
+
+def _matrix(matrix: fitz.Matrix) -> Any:
+    return _mupdf.FzMatrix(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f)
+
+
+def parts_of(page: fitz.Page) -> Iterator[Part]:
+    """The parts of ``page``, in the order MuPDF draws them."""
+    yield Part("page", page)
+    own = _mupdf.pdf_page_from_fz_page(page.this)
+    annot = _mupdf.pdf_first_annot(own)
+    while annot.m_internal:
+        yield Part(_KINDS.get(_mupdf.pdf_annot_type(annot), "mark"), page, annot)
+        annot = _mupdf.pdf_next_annot(annot)
+    widget = _mupdf.pdf_first_widget(own)
+    while widget.m_internal:
+        yield Part("field", page, widget)
+        widget = _mupdf.pdf_next_widget(widget)
+
+
+class PageParts:
+    """What the reader sees on ``page``: its ``parts``, from the lowest to the topmost. Without them, the page as its
+    file has it.
+
+    ``searched`` is what a search looks through, when that is not all of them. Everything still counts as
+    drawn, so that a box over a word covers it.
+    """
+
+    def __init__(self, page: fitz.Page, parts: Sequence[Part] | None = None,
+                 searched: Sequence[PartKind] | None = None) -> None:
+        self.page = page
+        self._parts = parts
+        self._searched = searched
+
+    @cached_property
+    def parts(self) -> tuple[Part, ...]:
+        """The parts a search looks through."""
+        parts = parts_of(self.page) if self._parts is None else self._parts
+        return tuple(part for part in parts if self._searched is None or part.kind in self._searched)
+
+    def draw(self, device: Any) -> None:
+        """Draw all of the page into MuPDF's ``device``, as displayed."""
+        if self._parts is None:
+            _mupdf.fz_run_page(self.page.this, device, _mupdf.FzMatrix(), _mupdf.FzCookie())
+            return
+        turn = self.page.rotation_matrix
+        for part in self._parts:
+            part.draw(device, turn)
+
+    def comments(self) -> Iterator[tuple[Part, Comment]]:
+        """The text of each mark that has one, in the order of the marks."""
+        if self._searched is None:
+            for part in self.parts:
+                comment = part.comment()
+                if comment is not None:
+                    yield part, comment

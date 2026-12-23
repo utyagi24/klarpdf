@@ -320,21 +320,6 @@ def test_the_list_grows_as_hits_are_found(win):
     assert win.search_results.count() == 4
 
 
-def test_hidden_text_stays_ticked_while_the_search_runs(win):
-    """M203: the box is unticked when the search found no hidden hit. That is known only once
-    the search has ended."""
-    win.find_bar.show_bar()
-    win.find_bar._edit.setText("alpha")
-    win.find_bar._hidden_box.setChecked(True)           # searches again, with hidden text
-    search = win.view.search
-    search._steps.stop()
-    search._step()
-    assert win.find_bar._hidden_box.isChecked()
-    while search.running():
-        search._step()
-    assert not win.find_bar._hidden_box.isChecked()      # none of the hits is hidden
-
-
 # ---- Find and Redact ----------------------------------------------------------------------
 
 

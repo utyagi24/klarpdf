@@ -272,3 +272,18 @@ def test_where_a_word_ends(agent: Agent, copy_pdf: CopyPdf) -> None:
     assert [hit.covers for hit in hits] == ["ZX4471"] * 8, "each covers ZX4471 only"
     smiths = find(agent, path, "Smith", (WHOLE_WORDS,))
     assert [(hit.page, "Smith-" in hit.text) for hit in smiths] == [(1, True)] * 2
+
+
+@pytest.mark.case("FIND-32")
+def test_straight_quotes_and_curly_ones(agent: Agent, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("words.pdf")
+    wrong = []
+    for ticked, searches in expected.FIND_32_STEPS:
+        for search, lines in searches.items():
+            hits = find(agent, path, search, ticked)
+            if [hit.text for hit in hits] != list(lines):
+                wrong.append(f"{search!r} with {ticked}: it finds {[hit.text for hit in hits]}, not {list(lines)}")
+            covers = {hit.covers.translate(expected.STRAIGHT) for hit in hits}
+            if covers != ({search.translate(expected.STRAIGHT)} if lines else set()):
+                wrong.append(f"{search!r} with {ticked}: the boxes cover {covers}")
+    assert not wrong, "\n" + "\n".join(wrong)

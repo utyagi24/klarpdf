@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import pymupdf as fitz
 
 from klarpdf.model.page_letters import union
+from klarpdf.model.page_parts import parts_of
 from klarpdf.model.page_text import boxes_touch, shown_area
 from klarpdf.model.spelling import SOFT_HYPHEN, same_letter, spelled, squeezed
 
@@ -31,6 +32,7 @@ if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Iterable
 
     from klarpdf.model.page_letters import PageLetters
+    from klarpdf.model.page_parts import Part
     from klarpdf.model.tuples import Box, Point
 
 _mupdf = fitz.mupdf
@@ -67,7 +69,7 @@ def tag_words(letters: PageLetters) -> tuple[TagWords, ...]:
     ordinary one (measured for M209).
     """
     page = letters.page
-    pieces = _pieces(page)
+    pieces = _pieces(page, letters.part)
     if not pieces:
         return ()
     at: dict[tuple[int, int], list[int]] = {}
@@ -119,14 +121,12 @@ def _around(spot: tuple[int, int]) -> list[tuple[int, int]]:
     return [(spot[0] + dx, spot[1] + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
 
 
-def _pieces(page: fitz.Page) -> list[_Piece]:
-    """Every tag on ``page`` whose words hold more than spaces, with what it covers. Many files give each space a
-    tag of its own."""
+def _pieces(page: fitz.Page, part: Part | None = None) -> list[_Piece]:
+    """Every tag on ``page``, or on one ``part`` of it, whose words hold more than spaces, with what it covers.
+    Many files give each space a tag of its own."""
     device = _TagDevice(_TagTree(page.parent))
-    # The page is run as displayed, and turned back, so its places are those of the page's letters.
-    back = page.derotation_matrix
-    turned = _mupdf.FzMatrix(back.a, back.b, back.c, back.d, back.e, back.f)
-    _mupdf.fz_run_page(page.this, device, turned, _mupdf.FzCookie())
+    for drawn in parts_of(page) if part is None else (part,):
+        drawn.draw(device)
     _mupdf.fz_close_device(device)
     return [piece for piece in device.pieces
             if any(ch != SOFT_HYPHEN and spelled(ch).strip() for ch in piece.words)]
