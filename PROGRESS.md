@@ -118,7 +118,7 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
   mark, each with its kind and advice. For #564. *Core.* [`M214.md`](docs/milestones/M214.md).
 - **M215** · Not started · **Marks in the core: what each mark covers, and applying them safely** —
   everything under a mark goes, editable items are flattened then cut, flags and warnings, a clean
-  file, and the checks. For #572 and #574. *Core.* [`M215.md`](docs/milestones/M215.md).
+  file, and the checks. For #572, #574 and #605. *Core.* [`M215.md`](docs/milestones/M215.md).
 - **M216** · Not started · **Find and Redact in the app, with marks** — marks the reader can remove,
   the reports, the flags and warnings, and saving applies the marks. For #567. *App.*
   [`M216.md`](docs/milestones/M216.md).

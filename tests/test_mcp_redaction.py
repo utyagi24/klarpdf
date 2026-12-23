@@ -81,6 +81,16 @@ def test_redact_text_physically_removes_the_secret(secret_pdf, out):
     assert PUBLIC in _text(out, 0)  # neighbouring text untouched
 
 
+def test_an_accent_stored_on_its_own_goes_with_its_letter(tmp_path, out):
+    """The file draws the last accent just past the edge of its "e". A box that ends with the "e" left it there."""
+    path = tmp_path / "accent.pdf"
+    doc = fitz.open()
+    doc.new_page().insert_htmlbox((72, 72, 400, 120), "Dear Jos\u00e9 Rene\u0301, hello")
+    doc.save(path)
+    assert redaction.redact_text(str(path), "jose rene", str(out))["matches"] == 1
+    assert "".join(fitz.open(out)[0].get_text().split()) == "Dear,hello"
+
+
 def test_the_redaction_annotation_is_consumed(secret_pdf, out):
     """The cover-only trap: an output carrying a deletable annotation over the text is not
     redacted. `apply_redactions` consumes the annotation, leaving nothing to peel off."""
@@ -641,7 +651,7 @@ def test_a_matching_gap_is_caught_and_the_output_deleted(phrase_pdf, out, monkey
     The textual scan is what catches it: it owes the matcher nothing, so a match the matcher
     cannot see is still visible to it.
     """
-    monkeypatch.setattr(find_text, "_ends_a_word", lambda spelling, edge, step, shown:
+    monkeypatch.setattr(find_text, "_ends_a_word", lambda spelling, edge, step, shown, spaced_out:
                         not 0 <= edge + step < len(spelling.exact) or spelling.exact[edge + step] == " ")
     with pytest.raises(RedactionLeak, match="still reads back"):
         redaction.redact_text(phrase_pdf, PHRASE, out, whole_words=True)
@@ -816,7 +826,7 @@ def test_a_matcher_that_cannot_see_an_occurrence_no_longer_passes_verification(
     the tag did on the real document — and require the report to disagree with it. Before M95 both
     checks consulted the same rule and this came back clean.
     """
-    monkeypatch.setattr(find_text, "_ends_a_word", lambda spelling, edge, step, shown: False)
+    monkeypatch.setattr(find_text, "_ends_a_word", lambda spelling, edge, step, shown, spaced_out: False)
     with pytest.raises(ValueError, match="was not found"):
         redaction.redact_text(tagged_pdf, TAGGED, out, whole_words=True)
     assert not os.path.exists(out)

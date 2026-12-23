@@ -548,7 +548,7 @@ The keyboard types straight quotes, and most documents show curly ones
 3. Tick Match case and Whole words, and do step 1 again. The counts are the same. Then search for "baker".
    You should see 2 matches, in "baker’s" and "baker's": an apostrophe ends a word, curly or straight.
 
-## FIND-33: Paragraphs, columns and coloured backgrounds (app and bridge, not built yet)
+## FIND-33: Paragraphs, columns and coloured backgrounds (app and bridge)
 
 Open `annual-report.pdf`, and look at pages 1 and 2. Search for each of these:
 
@@ -564,7 +564,7 @@ None of the matches has a label. The second "tidal barrier commission" is one ma
 Each long search is one match, and all of its words are highlighted, on every line. Where the words of a line stand
 far apart, the gaps between them may be left white. In the bridge, each match is one hit with several boxes.
 
-## FIND-34: Pictures over part of the words (app and bridge, not built yet)
+## FIND-34: Pictures over part of the words (app and bridge, not built yet in the bridge)
 
 Scope table: `covered-content`
 
@@ -582,7 +582,7 @@ Open `annual-report.pdf`, and look at the lower half of page 2. Search for each 
 
 You should see one match each time.
 
-## FIND-35: Tables (app and bridge, not built yet)
+## FIND-35: Tables (app and bridge, not built yet in the bridge)
 
 Scope table: `clipped-text`, `covered-content`
 
@@ -609,7 +609,7 @@ of "Waiting list" stands upright, over the words.
 The last search finds nothing because the file writes each printed line from left to right. Firefox and Chrome read
 the lines in the same order.
 
-## FIND-36: A scanned letter (app and bridge, not built yet)
+## FIND-36: A scanned letter (app and bridge, not built yet in the bridge)
 
 Scope table: `ocr-text`, `images`, `covered-content`
 
@@ -630,22 +630,40 @@ Open `scanned-letter.pdf`. The same letter is on each of its four pages, as a pi
 * Page 3 is only a picture.
 * The file stores page 4 on its side. The page looks upright, and so do the highlights.
 
-## FIND-37: Names with accents, and other alphabets (app and bridge, not built yet)
+## FIND-37: Accents, dashes and other alphabets (app and bridge)
 
 Open `annual-report.pdf`, and look at page 3. Search for each of these. You should see one match each time:
 
 | Search for | What the page shows |
 | --- | --- |
 | José Álvarez | The name |
+| Jose Alvarez | The same name, "José Álvarez". A search takes no notice of accents |
 | ZOË MÜLLER | "Zoë Müller" |
 | René Fauché | The name. The file stores each of its accents as a character of its own, after the letter |
+| Rene Fauche | The same name |
+| Strauß | The name. "Strauss" does not find it: "ß" is a letter, and not an accent |
+| 2024-2029 | "2024–2029", with a longer dash than the keyboard types |
+| -5 degrees | "−5 degrees", with a minus sign |
+| co-operative | "co‑operative", with a hyphen that never ends a line |
 | порт одесса | "Порт Одесса", in Russian |
 | Πειραιά | The same, in Greek |
 | 東京 | The start of "東京港湾局", in Japanese |
 | חיפה | The same, in Hebrew, which is read from right to left |
-| co-operative | "co‑operative", with a hyphen that never ends a line |
 
-Each highlight covers the words searched for. Tick Match case: "ZOË MÜLLER" and "порт одесса" are not found now, and
-the others still are.
+Each highlight covers the words searched for, with their accents. Then search for "Strauss". You should see "No
+results", and the bridge gives no hits. Tick Match case: "ZOË MÜLLER" and "порт одесса" are not found now, and the
+others still are.
 
-Today, "René Fauché" is not found.
+## FIND-38: A heading with its letters spaced out (app and bridge)
+
+Some documents put a space between the letters of a heading. Open `annual-report.pdf`, and look at the top of page 3.
+The heading is "S T A T E M E N T  O F  A C C O U N T S". Tick Match case, and search for each of these:
+
+| Search for | Matches | With Whole words too |
+| --- | ---: | ---: |
+| STATEMENT OF ACCOUNTS | 1 | 1 |
+| ACCOUNTS | 1 | 1 |
+| S T A T E M E N T | 1 | 1 |
+| STATE | 1 | 0 |
+
+Each highlight covers the letters searched for. "STATE" is only a part of the word "STATEMENT".

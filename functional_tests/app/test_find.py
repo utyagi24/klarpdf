@@ -599,7 +599,7 @@ def test_straight_quotes_and_curly_ones(user: User, copy_pdf: CopyPdf) -> None:
     for ticked, searches in expected.FIND_32_STEPS:
         bar.tick_only(ticked)
         for search, lines in searches.items():
-            (bar.search_for if search.isascii() else bar.paste)(search)
+            bar.search_for(search)
             found = [] if bar.count() == "No results" else [row.text for row in bar.rows()]
             if found != list(lines):
                 wrong.append(f"{search!r} with {ticked}: it finds {found}, not {list(lines)}")
@@ -607,3 +607,56 @@ def test_straight_quotes_and_curly_ones(user: User, copy_pdf: CopyPdf) -> None:
             if covers != ({search.translate(expected.STRAIGHT)} if lines else set()):
                 wrong.append(f"{search!r} with {ticked}: the highlights cover {covers}")
     assert not wrong, "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("FIND-33")
+def test_paragraphs_columns_and_backgrounds(user: User, copy_pdf: CopyPdf) -> None:
+    bar = user.open(copy_pdf("annual-report.pdf")).find_bar
+    no_differences(bar, expected.FIND_33)
+    bar.search_for("tidal barrier commission")
+    bar.click_row(2)
+    left, *right = bar.current()
+    assert left.covers == "tidal" and "".join(h.covers for h in right) == "barriercommission"
+    assert left.right() < min(h.left() for h in right), "it is highlighted in both columns"
+
+
+@pytest.mark.case("FIND-34")
+def test_pictures_over_part_of_the_words(user: User, copy_pdf: CopyPdf) -> None:
+    no_differences(user.open(copy_pdf("annual-report.pdf")).find_bar, expected.FIND_34)
+
+
+@pytest.mark.case("FIND-35")
+def test_tables(user: User, copy_pdf: CopyPdf) -> None:
+    bar = user.open(copy_pdf("tables.pdf")).find_bar
+    no_differences(bar, expected.FIND_35)
+    for search, lines in expected.FIND_35_LINES.items():
+        bar.search_for(search)
+        assert len(bar.current()) == lines, f"{search} is highlighted on each of its lines"
+    bar.search_for("Waiting list")
+    [heading] = bar.current()
+    assert heading.height() > heading.width(), "its heading is turned on its side"
+
+
+@pytest.mark.case("FIND-36")
+def test_a_scanned_letter(user: User, copy_pdf: CopyPdf) -> None:
+    bar = user.open(copy_pdf("scanned-letter.pdf")).find_bar
+    for search, found in expected.FIND_36.items():
+        bar.search_for(search)
+        if not bar.list_is_open():
+            bar.click("List All")
+        assert {row.page: row.label for row in bar.rows()} == found, search
+        assert bar.count() == f"1 of {len(found)}", search
+        for page in found:
+            covers = "".join(h.covers for h in bar.highlights(page))
+            assert covers == plain(search), f"{search}, page {page}"
+
+
+@pytest.mark.case("FIND-37")
+def test_accents_dashes_and_other_alphabets(user: User, copy_pdf: CopyPdf) -> None:
+    bar = user.open(copy_pdf("annual-report.pdf")).find_bar
+    no_differences(bar, expected.FIND_37 + expected.FIND_37_MATCH_CASE)
+
+
+@pytest.mark.case("FIND-38")
+def test_a_heading_with_its_letters_spaced_out(user: User, copy_pdf: CopyPdf) -> None:
+    no_differences(user.open(copy_pdf("annual-report.pdf")).find_bar, expected.FIND_38)

@@ -115,6 +115,14 @@ A tag can give screen readers other words than the page draws: `Doctor` for a dr
 words. A hit in the tag's words covers what the page draws in their place, and its `snippet` is the
 line as the page shows it, so it does not hold the query. A place that matches both ways is one hit.
 
+## Characters that match each other
+
+Accents make no difference: `Jose` finds `José`, and `José` finds `Jose`. A straight quote and a curly one
+match. A hyphen finds the dash of `2024–2029` and a minus sign. A heading with its letters spaced out, such as
+`S T A T E M E N T`, is found by `statement`. All of this holds with `match_case` on too, except that the capitals
+must then match. The `snippet` keeps the characters of the page. A letter that only looks like another one
+is not matched: `Strauss` does not find `Strauß`.
+
 ## A phrase over a line break or a page break
 
 A phrase that wraps onto the next line is found, with a box on each line. So is a word split by a

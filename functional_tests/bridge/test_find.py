@@ -287,3 +287,45 @@ def test_straight_quotes_and_curly_ones(agent: Agent, copy_pdf: CopyPdf) -> None
             if covers != ({search.translate(expected.STRAIGHT)} if lines else set()):
                 wrong.append(f"{search!r} with {ticked}: the boxes cover {covers}")
     assert not wrong, "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("FIND-33")
+def test_paragraphs_columns_and_backgrounds(agent: Agent, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("annual-report.pdf")
+    no_differences(agent, path, expected.FIND_33)
+    over_both = find(agent, path, "tidal barrier commission")[1].boxes
+    assert len(over_both) > 1 and over_both[0].x1 < min(b.x0 for b in over_both[1:]), "it covers both columns"
+
+
+@pytest.mark.case("FIND-34")
+def test_pictures_over_part_of_the_words(agent: Agent, copy_pdf: CopyPdf) -> None:
+    no_differences(agent, copy_pdf("annual-report.pdf"), expected.FIND_34)
+
+
+@pytest.mark.case("FIND-35")
+def test_tables(agent: Agent, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("tables.pdf")
+    no_differences(agent, path, expected.FIND_35)
+    for search, lines in expected.FIND_35_LINES.items():
+        assert len(only(find(agent, path, search)).boxes) == lines, f"{search} has a box on each of its lines"
+    [heading] = only(find(agent, path, "Waiting list")).boxes
+    assert heading.height > heading.width, "its heading is turned on its side"
+
+
+@pytest.mark.case("FIND-36")
+def test_a_scanned_letter(agent: Agent, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("scanned-letter.pdf")
+    for search, found in expected.FIND_36.items():
+        hits = find(agent, path, search)
+        assert [(hit.page, hit.label) for hit in hits] == list(found.items()), search
+        assert {hit.covers for hit in hits} == {plain(search)}, search
+
+
+@pytest.mark.case("FIND-37")
+def test_accents_dashes_and_other_alphabets(agent: Agent, copy_pdf: CopyPdf) -> None:
+    no_differences(agent, copy_pdf("annual-report.pdf"), expected.FIND_37 + expected.FIND_37_MATCH_CASE)
+
+
+@pytest.mark.case("FIND-38")
+def test_a_heading_with_its_letters_spaced_out(agent: Agent, copy_pdf: CopyPdf) -> None:
+    no_differences(agent, copy_pdf("annual-report.pdf"), expected.FIND_38)

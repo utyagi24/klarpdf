@@ -9,7 +9,8 @@ reader sees in these cases, and a redaction that misses a word leaves it in the 
 * a word with a character inside it that takes no room and does not show;
 * letters of size 0, or squeezed to no width;
 * the drawn letters under a tag that gives screen readers other words (#579);
-* a capital outside A to Z, as in ``ÉTÉ``.
+* a capital outside A to Z, as in ``ÉTÉ``;
+* a heading with its letters spaced out, as in ``A N N U A L``.
 
 **How it works.** A page is read letter by letter. Its letters are spelled out as one line of plain text,
 which remembers the letter each character came from. The query becomes a pattern for that text. So a
@@ -43,9 +44,12 @@ from klarpdf.model.page_letters import PageLetters, box_outline
 from klarpdf.model.page_parts import PageParts
 from klarpdf.model.page_text import shown_area
 from klarpdf.model.spelling import (
+    LETTER_GAP,
     SOFT_HYPHEN,
     SPLIT,
+    is_accent,
     is_word_char,
+    letter_gaps,
     lower,
     spelled,
     squeezed,
@@ -130,6 +134,7 @@ class Search:
         self._whole_words = whole_words
         wanted = " ".join("".join(spelled(ch) for ch in query if ch != SOFT_HYPHEN).split())
         self._pattern = re.compile(_pattern(wanted if match_case else lower(wanted)))
+        self._spaces = wanted.count(" ")
         self._needle = squeezed(wanted)
         self._empty = not wanted
 
@@ -190,7 +195,7 @@ class Search:
         if not self._can_be_in(comment.text) or not any(_meets(box, shown) for box, _outline in comment.shapes):
             return
         spelling = _Spelling.of_text(comment.text)
-        for start, end in self._matches(spelling):
+        for start, end, spaced_out in self._matches(spelling):
             first, last = spelling.at[start], spelling.at[end - 1]
             yield Found(
                 boxes=tuple(box for box, _outline in comment.shapes),
@@ -198,16 +203,22 @@ class Search:
                 snippet=_windowed((written_out(ch), first <= i <= last) for i, ch in enumerate(comment.text)),
                 hidden=None,
                 words=_words_around(spelling.exact, start, end),
-                whole=stands_alone(spelling.exact, start, end),
+                whole=stands_alone(spelling.exact, start, end, spaced_out=spaced_out),
                 label="Comment",
                 comment=InComment(part.mark_id(), comment.text, first, last + 1),
             )
 
-    def _matches(self, spelling: _Spelling) -> list[tuple[int, int]]:
-        """Where ``spelling`` holds a match, by its own text alone: with ``whole_words``, every letter beside a match
+    def _candidates(self, spelling: _Spelling) -> Iterator[tuple[int, int, bool]]:
+        """Where ``spelling`` holds the query, whatever is beside it. Each says whether the page spaces out the letters
+        of a word there: it has more letter gaps than the query has spaces."""
+        for match in self._pattern.finditer(spelling.exact if self._match_case else spelling.lower):
+            yield *match.span(), match.group().count(LETTER_GAP) > self._spaces
+
+    def _matches(self, spelling: _Spelling) -> list[tuple[int, int, bool]]:
+        """The matches ``spelling`` holds, by its own text alone: with ``whole_words``, every letter beside a match
         counts."""
-        return [match.span() for match in self._pattern.finditer(spelling.exact if self._match_case else spelling.lower)
-                if not self._whole_words or stands_alone(spelling.exact, *match.span())]
+        return [(start, end, spaced_out) for start, end, spaced_out in self._candidates(spelling)
+                if not self._whole_words or stands_alone(spelling.exact, start, end, spaced_out=spaced_out)]
 
     def in_text(self, text: str) -> int:
         """How many matches ``text`` holds, read as a page is: line by line, with the same rules.
@@ -219,12 +230,11 @@ class Search:
 
     def _search(self, spelling: _Spelling, finds: _Finds, shown: LettersShown) -> None:
         """Add to ``finds`` each match in ``spelling`` that the options keep."""
-        for match in self._pattern.finditer(spelling.exact if self._match_case else spelling.lower):
-            start, end = match.span()
-            if self._whole_words and not (_ends_a_word(spelling, start, -1, shown)
-                                          and _ends_a_word(spelling, end - 1, 1, shown)):
+        for start, end, spaced_out in self._candidates(spelling):
+            if self._whole_words and not (_ends_a_word(spelling, start, -1, shown, spaced_out)
+                                          and _ends_a_word(spelling, end - 1, 1, shown, spaced_out)):
                 continue
-            finds.add(spelling, start, end)
+            finds.add(spelling, start, end, spaced_out)
 
 
 class _Spelling:
@@ -239,6 +249,9 @@ class _Spelling:
         #: The letter each character came from, or :data:`_NOWHERE`, or ``-2 - n`` for tag ``n``. In a plain text, a
         #: letter is known by its place there.
         self.at: list[int] = []
+        #: The accents stored as characters of their own, by the letter each is on. A match has its accents too, so
+        #: a redaction leaves none behind.
+        self._accents: dict[int, list[int]] = {}
 
     @classmethod
     def of_page(cls, letters: PageLetters, tags: tuple[TagWords, ...] = ()) -> _Spelling:
@@ -251,8 +264,10 @@ class _Spelling:
         spelling = cls()
         lines = text.splitlines(keepends=True)
         for start, line in zip(accumulate(map(len, lines), initial=0), lines, strict=False):
-            for i, ch in enumerate(line.splitlines()[0], start):
-                spelling._write(ch, i)
+            text = line.splitlines()[0]
+            gaps = letter_gaps(text)
+            for i, ch in enumerate(text):
+                spelling._write_letter(ch, start + i, in_gap=i in gaps)
             spelling._end_line()
         return spelling
 
@@ -271,10 +286,11 @@ class _Spelling:
         tag_of = {i: n for n, tag in enumerate(tags) for i in tag.letters}
         told: set[int] = set()
         for line in letters.lines:
+            gaps = letter_gaps("".join(letters.chars[line.start:line.stop]))
             for i in line:
                 n = tag_of.get(i)
                 if n is None:
-                    self._write(letters.chars[i], i)
+                    self._write_letter(letters.chars[i], i, in_gap=i - line.start in gaps)
                 elif n not in told:
                     told.add(n)
                     self._write(tags[n].words, -2 - n)
@@ -283,6 +299,15 @@ class _Spelling:
             if n not in told:   # it stands for a drawing, with no letters
                 self._write(tag.words, -2 - n)
                 self._end_line()
+
+    def _write_letter(self, ch: str, source: int, *, in_gap: bool) -> None:
+        if in_gap:
+            self._chars.append(LETTER_GAP)
+            self.at.append(source)
+        elif self.at and is_accent(ch):
+            self._accents.setdefault(self.at[-1], []).append(source)
+        else:
+            self._write(ch, source)
 
     def _write(self, text: str, source: int) -> None:
         for ch in text:
@@ -311,6 +336,7 @@ class _Spelling:
         for source in self.at[start:end]:
             if source >= 0:
                 found.add(source)
+                found.update(self._accents.get(source, ()))
             elif source != _NOWHERE:
                 found.update(self.tags[-2 - source].letters)
         return sorted(found)
@@ -330,7 +356,7 @@ class _Finds:
         self._places: set[tuple[tuple[float, ...], ...]] = set()
         self._taken: set[int] = set()
 
-    def add(self, spelling: _Spelling, start: int, end: int) -> None:
+    def add(self, spelling: _Spelling, start: int, end: int, spaced_out: bool) -> None:
         """Add the match from ``start`` to ``end``, unless its place has one already.
 
         The same text drawn twice in one place is one match. And a match in a tag's words is left out
@@ -364,7 +390,7 @@ class _Finds:
             snippet=" ".join(self._line(run) for run in page.runs(letters)) or tags[0].words,
             hidden=hidden,
             words=_words_around(spelling.exact, start, end),
-            whole=stands_alone(spelling.exact, start, end),
+            whole=stands_alone(spelling.exact, start, end, spaced_out=spaced_out),
             in_tag=bool(tags),
             label=label,
             in_view=in_view,
@@ -446,33 +472,34 @@ def _pattern(query: str) -> str:
     Between two letters, a word may be split by a hyphen at the end of a line, or hold a soft hyphen. A
     hyphen in the query matches either, with or without the end of a line after it. So a split
     ``auto-mobile`` is found by ``automobile`` and by ``auto-mobile`` (scope table, "A word split at the end
-    of a line"). A hyphen inside a line must be in the query.
+    of a line"). A hyphen inside a line must be in the query. A gap between spaced-out letters is a space or
+    nothing: ``A N N U A L`` is found by ``annual``.
     """
     parts: list[str] = []
     before = " "
     for ch in query:
         if ch == " ":
-            parts.append("[ \n]")
+            parts.append(f"[ \n{LETTER_GAP}]")
         elif ch == "-":
             parts.append(f"[-{SOFT_HYPHEN}]\n?")
         else:
             if before not in " -":
-                parts.append(f"(?:-\n|{SOFT_HYPHEN}\n?)?")
+                parts.append(f"(?:-\n|{SOFT_HYPHEN}\n?|{LETTER_GAP})?")
             parts.append(re.escape(ch))
         before = ch
     return "".join(parts).removesuffix("\n?")
 
 
-def _ends_a_word(spelling: _Spelling, edge: int, step: int, shown: LettersShown) -> bool:
+def _ends_a_word(spelling: _Spelling, edge: int, step: int, shown: LettersShown, spaced_out: bool) -> bool:
     """Does the match end at the end of a word, at its character ``edge``? ``step`` is -1 for its start and
-    1 for its end.
+    1 for its end. ``spaced_out`` is as in :func:`~klarpdf.model.spelling.word_beside`.
 
     **A letter the reader cannot see does not count** (the owner, 2026-12-23). The page shows ``ZX4471``, and
     a white ``old`` follows it at once: to the reader, ``ZX4471`` stands alone (#571). But where the match's
     own letter beside it does not show either, it counts. The reader sees neither, so what the file
     holds decides. Without that, a scan with its text under the picture would have no longer words at all.
     """
-    beside = word_beside(spelling.exact, edge, step)
+    beside = word_beside(spelling.exact, edge, step, spaced_out=spaced_out)
     if beside is None:
         return True
     other, own = spelling.at[beside], spelling.at[edge]

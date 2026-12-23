@@ -181,6 +181,11 @@ twice; `boxes_redacted` counts the distinct rectangles actually applied to the p
 "how many identifiers did I remove" — a short query whose match sits inside a longer query's match
 produces two real boxes over one piece of text.
 
+## Characters that match each other
+
+They are the same as for `search`. Accents make no difference, so `resume` also removes `résumé`. A straight
+quote matches a curly one, and a hyphen matches the dash of `2024–2029`.
+
 ## A phrase over a line break or a page break
 
 A phrase that wraps onto the next line is removed whole. So is a word split by a hyphen: `auto-` and
