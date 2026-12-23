@@ -819,7 +819,7 @@ raising a question again.
   to CI later: "We can define a GH action which we could integrate with our CI later." No unit test
   goes until then. The first group, organizing pages, runs in 7 s on WSL. Each milestone's Progress
   lists the unit tests its cases make redundant: 14 in [M212](docs/milestones/M212.md) for organizing
-  pages, and 35 in [M213](docs/milestones/M213.md) for Find. **Open question:** when to run them in
+  pages, and 45 in [M213](docs/milestones/M213.md) for Find. **Open question:** when to run them in
   CI, and whether they then block a merge. After that, which of the listed unit tests go.
 
 - **Add and edit a sticky note** (the owner, 2026-12-23, while testing M213.3). KlarPDF can put a note
