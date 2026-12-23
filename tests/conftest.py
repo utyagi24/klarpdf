@@ -708,13 +708,13 @@ def angled_doc() -> fitz.Document:
 
 
 def respelled_doc(line: str, spelled: dict[str, str]) -> fitz.Document:
-    """A page that draws ``line`` in Helvetica, and reads each letter of ``spelled`` back as the
-    character it maps to, through the font's ``/ToUnicode`` map (M208).
+    """A page that draws ``line`` in Helvetica, and reads each letter of ``spelled`` back as what it maps
+    to, one character or several, through the font's ``/ToUnicode`` map (M208).
 
     How a test puts characters on a page that no built-in font draws: a narrow no-break space, a
     control character, a letter written right to left. Each is drawn as the letter it replaces.
     """
-    pairs = "".join(f"<{ord(a):02X}> <{ord(b):04X}>\n" for a, b in spelled.items())
+    pairs = "".join(f"<{ord(a):02X}> <{b.encode('utf-16-be').hex()}>\n" for a, b in spelled.items())
     cmap = ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n"
             "/CMapName /Respelled def /CMapType 2 def\n"
             "1 begincodespacerange <00> <FF> endcodespacerange\n"
@@ -736,26 +736,35 @@ def respelled_doc(line: str, spelled: dict[str, str]) -> fitz.Document:
     return fitz.open("pdf", doc.tobytes())
 
 
-def unsized_word_doc() -> fitz.Document:
-    """A line "Patent Number United States 8,301 the end" whose "United States" has no width. Its
-    letters are in the text and take no room on the page, and ``get_text("words")`` leaves them out.
+def spoken_doc() -> fitz.Document:
+    """A page whose tags give screen readers other words than it draws (M213, #579):
 
-    A bank's fee schedule has such letters (TC-059): its tags give the letters "No. US" the
-    replacement text "Number United States", and PyMuPDF leaves "United States" with no width. This
-    page gets letters with no width from its font instead."""
-    widths = " ".join("0" if 128 <= code <= 137 else "556" for code in range(32, 256))
+    * "Dr. Smith today": one tag gives "Doctor Smith" in full, and holds a tag for each of the two words. The
+      tag of "today" says "Monday".
+    * A line drawn from (72, 200) to (172, 180), 4 pt wide: its tag says "Signed: Jones". No letter is there, and
+      the text after it, "Page 1", is in no tag.
+    """
     doc = fitz.open()
     page = doc.new_page()
-    font = doc.get_new_xref()
-    doc.update_object(font, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type "
-                            "/Encoding /BaseEncoding /WinAnsiEncoding /Differences [128 /U /n /i /t /e /d "
-                            f"/space /S /a /s] >> /FirstChar 32 /LastChar 255 /Widths [{widths}] >>")
-    content = doc.get_new_xref()
+    font, content, root, whole, name, first, second, after, signature, tree = (doc.get_new_xref() for _ in range(10))
+    doc.update_object(font, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
     doc.update_object(content, "<<>>")
-    doc.update_stream(content, b"BT /F1 12 Tf 72 700 Td (Patent Number ) Tj <8081828384858687838883" +
-                      b"8489> Tj ( 8,301 the end) Tj ET")
+    doc.update_stream(content, b"BT /F1 12 Tf 72 692 Td /Span << /MCID 0 >> BDC (Dr. ) Tj EMC /Span << /MCID 1 >> BDC "
+                               b"(Smith) Tj EMC /Span << /MCID 2 >> BDC ( today) Tj EMC ET /Span << /MCID 3 >> BDC "
+                               b"4 w 72 642 m 172 662 l S EMC BT /F1 12 Tf 72 40 Td (Page 1) Tj ET")
+    for tag, says in ((whole, f"/P {root} 0 R /K [{name} 0 R {after} 0 R {signature} 0 R]"),
+                      (name, f"/P {whole} 0 R /K [{first} 0 R {second} 0 R] /E (Doctor Smith)"),
+                      (first, f"/P {name} 0 R /K 0"), (second, f"/P {name} 0 R /K 1"),
+                      (after, f"/P {whole} 0 R /K 2 /ActualText (Monday)"),
+                      (signature, f"/P {whole} 0 R /K 3 /ActualText (Signed: Jones)")):
+        doc.update_object(tag, f"<< /Type /StructElem /S /Span /Pg {page.xref} 0 R {says} >>")
+    doc.update_object(tree, f"<< /Nums [0 [{first} 0 R {second} 0 R {after} 0 R {signature} 0 R]] >>")
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K {whole} 0 R /ParentTree {tree} 0 R >>")
     doc.xref_set_key(page.xref, "Resources", f"<< /Font << /F1 {font} 0 R >> >>")
     doc.xref_set_key(page.xref, "Contents", f"{content} 0 R")
+    doc.xref_set_key(page.xref, "StructParents", "0")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
     return fitz.open("pdf", doc.tobytes())
 
 

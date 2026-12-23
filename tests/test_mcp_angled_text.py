@@ -13,9 +13,8 @@ import pymupdf as fitz
 import pytest
 
 from klarpdf.mcp_bridge.queries import search
-from klarpdf.model.hidden_text import PageMatches, _with_outlines
-from klarpdf.model.page_text import PageText
-from tests.conftest import angled_doc, respelled_doc, unsized_word_doc
+from klarpdf.model.find_text import Search
+from tests.conftest import angled_doc
 
 
 @pytest.fixture
@@ -76,65 +75,23 @@ def test_each_of_two_angled_words_is_whole(angled_pdf):
 def test_a_match_names_the_word_it_was_cut_from(angled_pdf):
     """``redact_text`` reports a match inside a longer word by that word. For "SAMP" it read every
     word the box touched, from three lines."""
-    doc = fitz.open(angled_pdf)
-    page = doc[0]
-    text = PageText(page, hidden=True)
-    ((boxes, _term),) = PageMatches(page, ["SAMP"]).grouped(text)
-    assert text.match_words(boxes[0]) == ["SAMPLE"]
-
-
-@pytest.mark.parametrize("query", ["vote", "FOR", "each", "AI", "done", "abc", "end"])
-def test_reading_along_the_line_splits_words_as_the_page_does(query):
-    """On level text, a match read along its line gives what its box gives. The line holds the three
-    places where a space by Python's rule and a word break by PyMuPDF's differ: a narrow no-break
-    space, which does not end a word; a mark that changes the direction of the text, which does;
-    and a change from Hebrew to Latin letters, which does too."""
-    doc = respelled_doc("voteQFOR each AIXdone and ZYabc end",
-                        {"Q": "\u202f", "X": "\u202c", "Z": "\u05d0", "Y": "\u05d1"})
-    page = doc[0]
-    by_line = PageText(page, hidden=True)
-    ((boxes, _term),) = PageMatches(page, [query]).grouped(by_line)
-    by_box = PageText(page, hidden=True)   # nothing grouped, so nothing read along the line
-    assert by_line.is_whole_word(boxes[0]) == by_box.is_whole_word(boxes[0])
-    assert by_line.snippet(boxes[0]) == by_box.snippet(boxes[0])
-    assert by_line.match_words(boxes[0]) == by_box.match_words(boxes[0])
-
-
-@pytest.mark.parametrize("query", ["Number", "8,301", "the"])
-def test_reading_along_the_line_leaves_out_a_word_with_no_width(query):
-    """TC-059: in a bank's fee schedule, "United States" is replacement text with no width
-    (``unsized_word_doc``). ``get_text("words")`` leaves it out, and the snippet read along the line
-    quoted it.
-
-    Each query is a whole word. Read by its box, "8,301" was not: PyMuPDF's word "8,301" starts
-    where the unsized word was, so its letters seemed to run on before the match."""
-    page = unsized_word_doc()[0]
-    by_line = PageText(page, hidden=True)
-    ((boxes, _term),) = PageMatches(page, [query]).grouped(by_line)
-    by_box = PageText(page, hidden=True)
-    assert by_line.snippet(boxes[0]) == by_box.snippet(boxes[0]) == "Patent Number 8,301 the end"
-    assert by_line.is_whole_word(boxes[0])
+    (found,) = Search("SAMP").on(fitz.open(angled_pdf)[0])
+    assert found.words == "SAMPLE"
 
 
 def test_the_boxes_are_the_ones_search_for_gives(angled_pdf):
-    """``PageMatches`` asks for outlines, and ``search_for`` gives them unjoined. Its boxes must stay
-    the ones ``search_for`` gives without outlines."""
+    """MuPDF's own search is the check that a match's boxes and outlines are where its letters are."""
     doc = fitz.open(angled_pdf)
     for page in doc.pages():
         for term in ("Smith", "SAMPLE", "quick brown fox", "a"):
-            ((_term, boxes),) = PageMatches(page, [term]).found
-            expected = [(r.x0, r.y0, r.x1, r.y1) for r in page.search_for(term)]
-            assert boxes == expected
-
-
-def test_overlapping_boxes_on_one_line_are_joined_as_search_for_joins_them():
-    """``search_for`` joins two boxes on one line that overlap; a joined box is its own outline."""
-    first, second = fitz.Rect(10, 10, 30, 20).quad, fitz.Rect(25, 10, 50, 20).quad
-    apart = fitz.Rect(60, 10, 70, 20).quad
-    assert _with_outlines([first, second, apart]) == [
-        ((10, 10, 50, 20), ((10, 10), (50, 10), (10, 20), (50, 20))),
-        ((60, 10, 70, 20), ((60, 10), (70, 10), (60, 20), (70, 20))),
-    ]
+            found = Search(term).on(page)
+            quads = page.search_for(term, quads=True)
+            assert [v for match in found for box in match.boxes for v in box] == pytest.approx(
+                [v for quad in quads for v in quad.rect], abs=0.01)
+            corners = [sorted(outline) for match in found for outline in match.outlines]
+            expected = [sorted(map(tuple, (quad.ul, quad.ur, quad.ll, quad.lr))) for quad in quads]
+            assert [v for four in corners for corner in four for v in corner] == pytest.approx(
+                [v for four in expected for corner in four for v in corner], abs=0.01)
 
 
 def test_a_match_drawn_at_an_angle_gives_its_outline(angled_pdf):
@@ -143,9 +100,9 @@ def test_a_match_drawn_at_an_angle_gives_its_outline(angled_pdf):
     ((hit,),) = [[h for h in search(angled_pdf, "SAMPLE") if h["page"] == 1]]
     doc = fitz.open(angled_pdf)
     (quad,) = doc[0].search_for("SAMPLE", quads=True)
-    expected = [[round(p.x, 2), round(p.y, 2)] for p in (quad.ul, quad.ur, quad.lr, quad.ll)]
-    assert hit["outlines"] == [expected]
-    assert hit["boxes"] == [[round(v, 2) for v in quad.rect]]
+    ((outline,), (box,)) = hit["outlines"], hit["boxes"]
+    assert outline == [pytest.approx(tuple(p), abs=0.01) for p in (quad.ul, quad.ur, quad.lr, quad.ll)]
+    assert box == pytest.approx(tuple(quad.rect), abs=0.01)
 
 
 def test_text_that_fills_its_box_gives_no_outline(angled_pdf):

@@ -499,17 +499,6 @@ def test_the_dialog_states_its_limits(dialog):
     assert "permanently when you save" in shown
 
 
-# ---- the whole-word predicate (headless) ----------------------------------------
-
-
-def test_is_whole_word_rejects_a_substring_hit():
-    from viewer.search import is_whole_word
-
-    words = [(100.0, 10.0, 180.0, 22.0, DECOY, 0, 0, 0)]
-    assert is_whole_word(words, (100.0, 10.0, 130.0, 22.0)) is False   # "Smith" inside it
-    assert is_whole_word(words, (100.0, 10.0, 180.0, 22.0)) is True    # the whole word
-
-
 # ---- a wrapped match is one row that redacts two rectangles ---------------------
 
 

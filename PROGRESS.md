@@ -112,8 +112,8 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
 - **M213** · In progress · **One search for Find and Find and Redact** — hidden and covered text
   always searched and labelled, with no Hidden text tick box; screen-reader text found with the
   drawn letters, one result per place; partly cut-off words found whole; the bridge's `search` the
-  same. For #579, #576 and #571. M213.1, the functional cases for Find, came first. *Core, app and
-  bridge.* [`M213.md`](docs/milestones/M213.md).
+  same. For #579, #576 and #571. M213.1, the functional cases for Find, and M213.2, the search in the
+  core, are done. *Core, app and bridge.* [`M213.md`](docs/milestones/M213.md).
 - **M214** · Not started · **Reports: the extra look** — the places that hold the words but get no
   mark, each with its kind and advice. For #564. *Core.* [`M214.md`](docs/milestones/M214.md).
 - **M215** · Not started · **Marks in the core: what each mark covers, and applying them safely** —
@@ -819,7 +819,7 @@ raising a question again.
   to CI later: "We can define a GH action which we could integrate with our CI later." No unit test
   goes until then. The first group, organizing pages, runs in 7 s on WSL. Each milestone's Progress
   lists the unit tests its cases make redundant: 14 in [M212](docs/milestones/M212.md) for organizing
-  pages, and 21 in [M213](docs/milestones/M213.md) for Find. **Open question:** when to run them in
+  pages, and 29 in [M213](docs/milestones/M213.md) for Find. **Open question:** when to run them in
   CI, and whether they then block a merge. After that, which of the listed unit tests go.
 
 - **Mistakes in the code that no test would notice** (M210.3, 2026-12-18). The review of the tests

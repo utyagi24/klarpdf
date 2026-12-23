@@ -24,14 +24,15 @@ not guess from what pages usually look like.
 **Which of the two causes** is decided by where the text's ink is: a character none of whose ink is
 inside the visible area is outside it, and any other hidden character is cut off. That is MuPDF's
 own rule: it keeps a character whose ink reaches inside, as ``TEXT_ACCURATE_BBOXES`` measures the
-ink (:meth:`~klarpdf.model.page_text.PageText.ink_of`). The first version judged by the
-character's ordinary box, which reaches above and below its ink, so text just below the visible
-area was called cut off (TC-049 N2).
+ink. The first version judged by the character's ordinary box, which reaches above and below its ink,
+so text just below the visible area was called cut off (TC-049 N2). Measured on one letter moved across
+the bottom edge in steps, MuPDF kept it exactly while the ink reached inside. At the right edge it left
+out a letter whose ink, as measured, reached 0.1 points inside, so less than a point of disagreement
+remains there.
 
-A third kind of hidden text is drawn and not cut off, but nothing shows where it is: white on
-white, transparent, or covered (M95, M201, :meth:`~klarpdf.model.page_text.PageText.unseen`).
-:meth:`PageMatches.hidden` gives that reason too, so a caller has one place to ask why a match
-cannot be seen. It also says whether part of a match shows.
+A third kind of hidden text is drawn and not cut off, but nothing shows where it is: white on white,
+transparent, or covered. :mod:`klarpdf.model.letters_shown` says, for each letter a search finds,
+which of all these it is.
 """
 
 from __future__ import annotations
@@ -41,27 +42,31 @@ from typing import TYPE_CHECKING, Literal, NamedTuple
 
 import pymupdf as fitz
 
-from klarpdf.model.page_text import box_outline, boxes_touch, read_page
+from klarpdf.model.page_text import boxes_touch, read_page, shown_area
 
 if TYPE_CHECKING:  # named in annotations only
-    from klarpdf.model.page_text import Char, PageText
-    from klarpdf.model.tuples import Box, Quad
+    from klarpdf.model.tuples import Box
 
 #: Why a match or a line of text cannot be seen. See the module's docstring.
 HiddenReason = Literal["outside_visible_area", "clipped", "no_visible_ink"]
+#: Why a match of a search cannot be seen: one of those, or something is drawn over it (M213).
+MatchReason = HiddenReason | Literal["covered"]
 
 #: The text lies outside the part of the page a viewer shows.
 OUTSIDE: HiddenReason = "outside_visible_area"
 #: The text is inside that part, but the page cuts it off.
 CLIPPED: HiddenReason = "clipped"
-#: The text is drawn, but nothing shows: white on white, dark on dark, transparent, or covered.
+#: The text is drawn, and something drawn after it hides it: a box, or a picture (M213).
+COVERED: MatchReason = "covered"
+#: The text is drawn, but nothing shows: white on white, dark on dark, transparent, or too small.
 NO_INK: HiddenReason = "no_visible_ink"
+
 
 class Hidden(NamedTuple):
     """Why a match cannot be seen, and whether part of it shows."""
 
     #: Why the reader cannot see it, or all of it.
-    reason: HiddenReason
+    reason: MatchReason
     #: Part of the match shows and the rest does not: it crosses the edge of the part of the page a
     #: viewer shows, the page cuts part of it off (TC-048 N1), or part of it is drawn with no visible
     #: ink (#536).
@@ -71,33 +76,17 @@ class Hidden(NamedTuple):
 #: ``extract_text``'s reading, with each character's box drawn round its ink (TC-049 N2).
 _INK_FLAGS = fitz.TEXTFLAGS_TEXT | fitz.TEXT_ACCURATE_BBOXES
 
-#: ``page.search_for``'s own default, named so both readings of a search use it.
-_SEARCH_FLAGS = (
-    fitz.TEXT_DEHYPHENATE
-    | fitz.TEXT_PRESERVE_WHITESPACE
-    | fitz.TEXT_PRESERVE_LIGATURES
-    | fitz.TEXT_MEDIABOX_CLIP
-)
 
-
-def all_text(page: fitz.Page) -> str:
+def all_text(page: fitz.Page, *, drawn: bool = False) -> str:
     """Every character ``page`` draws, as ``page.get_text("text")`` reads the ones it shows.
 
     What a redaction's checks read (M200). They compare the text before and after, and text a
     viewer does not show must count: other programs read it.
+
+    ``drawn`` reads the letters the page draws where a tag gives other words for them (M213, #579).
     """
-    return str(page.get_text("text", textpage=read_page(page, fitz.TEXTFLAGS_TEXT)))
-
-
-def shown_area(page: fitz.Page) -> Box:
-    """The part of ``page`` a viewer shows, in the coordinates ``search_for`` gives boxes in.
-
-    Unrotated, and measured from the top-left of the part shown. It is the page's visible area
-    (``/CropBox``). The same rect ``resolve_clip`` checks ``render_page``'s clip against
-    (``model/export.py``).
-    """
-    rect = page.rect * page.derotation_matrix
-    return (rect.x0, rect.y0, rect.x1, rect.y1)
+    flags = fitz.TEXTFLAGS_TEXT | (fitz.TEXT_IGNORE_ACTUALTEXT if drawn else 0)
+    return str(page.get_text("text", textpage=read_page(page, flags)))
 
 
 def _key(box: Box) -> tuple[float, ...]:
@@ -105,179 +94,8 @@ def _key(box: Box) -> tuple[float, ...]:
     return tuple(round(v, 2) for v in box)
 
 
-def _boxes(rects: list[fitz.Rect]) -> list[Box]:
-    return [(r.x0, r.y0, r.x1, r.y1) for r in rects]
-
-
-def _outline(quad: fitz.Quad) -> Quad:
-    """``quad``'s corners as plain points, in MuPDF's order."""
-    ul, ur, ll, lr = quad.ul, quad.ur, quad.ll, quad.lr   # each reading makes a new point
-    return ((ul.x, ul.y), (ur.x, ur.y), (ll.x, ll.y), (lr.x, lr.y))
-
-
-def _with_outlines(quads: list[fitz.Quad]) -> list[tuple[Box, Quad]]:
-    """The boxes ``page.search_for`` gives for these matches, each with its outline (M208).
-
-    A match on a line drawn at an angle has an upright box far larger than itself, which covers the
-    lines it crosses (#573). Its outline is tilted with the line and covers only its letters.
-
-    Without ``quads``, ``search_for`` joins two boxes on one line that overlap. This joins them the
-    same way, so each box is the one it gives. A joined box's outline is the box itself.
-    """
-    rects = [quad.rect for quad in quads]
-    outlines: list[Quad | None] = [_outline(quad) for quad in quads]
-    i = 0
-    while i < len(rects) - 1:
-        first, second = rects[i], rects[i + 1]
-        if first.y1 != second.y1 or (first & second).is_empty:
-            i += 1
-            continue
-        rects[i] = first | second
-        outlines[i] = None
-        del rects[i + 1], outlines[i + 1]
-    boxes = [(rect.x0, rect.y0, rect.x1, rect.y1) for rect in rects]
-    return [(box, outline or box_outline(box)) for box, outline in zip(boxes, outlines, strict=True)]
-
-
-def search_terms(query: str, whole_words: bool) -> list[str]:
-    """The terms a search for ``query`` looks for, each found on its own by :class:`PageMatches`.
-
-    The query is one term, a phrase: its words together, in order (M211). From M75.1 until M211,
-    each word was a term of its own unless ``whole_words`` was on, so "fast car" found every "fast"
-    and every "car".
-
-    A query with no word in it, empty or spaces alone, has no term (M203, #537).
-    ``page.search_for("")`` returns ``None`` rather than an empty list, so an empty phrase made the
-    search fail, and a phrase of spaces found the gaps between words.
-
-    MuPDF matches a space at the end of a phrase too, so "fast car " misses "fast car,". Without
-    ``whole_words``, the spaces around the query are dropped. With it, the query is passed on as
-    typed, as it always was.
-    """
-    words = query.split()
-    if not words:
-        return []
-    return [query if whole_words else " ".join(words)]
-
-
-class PageMatches:
-    """Where each of ``terms`` occurs on ``page``, whether a viewer shows it or not.
-
-    ``found`` holds ``(term, boxes)`` for each term, every box one place the term occurs, as
-    ``page.search_for`` gives them. :meth:`grouped` makes them matches. :meth:`hidden` says whether
-    a match can be seen.
-
-    One reading serves every term. ``page.search_for`` reads the whole page again for each call,
-    so a query of three words used to read each page three times.
-    """
-
-    def __init__(self, page: fitz.Page, terms: list[str]) -> None:
-        self._page = page
-        self._terms = terms
-        everything = read_page(page, _SEARCH_FLAGS)
-        matches = [_with_outlines(page.search_for(term, textpage=everything, quads=True)) for term in terms]
-        self.found: list[tuple[str, list[Box]]] = [
-            (term, [box for box, _outline in found]) for term, found in zip(terms, matches, strict=True)
-        ]
-        self._outlines: list[list[Quad]] = [[outline for _box, outline in found] for found in matches]
-        self._outline_of: dict[Box, Quad] = {box: outline for found in matches for box, outline in found}
-        self._shown: set[tuple[float, ...]] | None = None
-        self._shown_chars: set[tuple[str, tuple[float, ...]]] | None = None
-
-    def __bool__(self) -> bool:
-        return any(boxes for _term, boxes in self.found)
-
-    def grouped(self, text: PageText) -> list[tuple[tuple[Box, ...], str]]:
-        """Every match, as ``(boxes, term)``: one entry per occurrence, term by term.
-
-        ``text`` is a :class:`PageText` of the same page, built with ``hidden=True``. It groups the
-        boxes of a match that wraps a line break, and notes which letters each box holds
-        (:meth:`~klarpdf.model.page_text.PageText.group_matches`).
-        """
-        return [
-            (boxes, term)
-            for (term, term_boxes), outlines in zip(self.found, self._outlines, strict=True)
-            for boxes in text.group_matches(term_boxes, term, outlines)
-        ]
-
-    def outlines(self, boxes: tuple[Box, ...]) -> tuple[Quad, ...]:
-        """The outline of each of a match's ``boxes``: four corners that tilt with its line (M208.2).
-
-        A match on a word drawn at an angle covers far less than its upright box. Its outline is
-        what the app highlights and what the bridge's ``search`` gives.
-        """
-        return tuple(self._outline_of.get(box, box_outline(box)) for box in boxes)
-
-    def _is_shown(self, box: Box) -> bool:
-        """Does the ordinary reading, the one that leaves hidden text out, find this match too?
-
-        Read on first use. Only a page with a match pays for the second reading.
-        """
-        if self._shown is None:
-            shown = read_page(self._page, _SEARCH_FLAGS, everything=False)
-            self._shown = {
-                _key(box)
-                for term in self._terms
-                for box in _boxes(self._page.search_for(term, textpage=shown))
-            }
-        return _key(box) in self._shown
-
-    def hidden(self, boxes: tuple[Box, ...], text: PageText, frame: Box | None = None) -> Hidden | None:
-        """Why the match at ``boxes`` cannot be seen, and whether part of it shows; ``None`` when
-        all of it can be seen.
-
-        ``text`` is a :class:`PageText` of the same page, built with ``hidden=True``. ``frame`` is
-        the part of the page the reader sees, when that is smaller than the page's visible area:
-        the app's crop that is not saved yet (M48). A match is outside it when one of its characters
-        has no ink inside it, the rule MuPDF applies to the visible area once the crop is saved.
-        """
-        if not all(self._is_shown(box) for box in boxes):
-            area = shown_area(self._page)
-            reason = OUTSIDE if any(text.has_char_outside(box, area) for box in boxes) else CLIPPED
-            return Hidden(reason, self._partly_shown(boxes, text, frame))
-        if frame is not None and any(text.has_char_outside(box, frame) for box in boxes):
-            return Hidden(OUTSIDE, self._partly_shown(boxes, text, frame))
-        unseen: list[Char] = []
-        shown = False
-        for box in boxes:
-            box_unseen, box_shown = text.unseen(box)
-            unseen += box_unseen
-            shown = shown or box_shown
-        if not unseen:
-            return None
-        # A letter the ordinary reading keeps can lie almost wholly beyond the edge of the part
-        # shown: at the top of page 86 of the SpaceX prospectus, an "h" has 0.0009 pt of ink inside
-        # it. Where such a letter shows nothing, the edge is why.
-        area = shown_area(self._page)
-        outside = any(not _within(text.ink_of(char), area) for char in unseen)
-        return Hidden(OUTSIDE if outside else NO_INK, partly=shown)
-
-    def _partly_shown(self, boxes: tuple[Box, ...], text: PageText, frame: Box | None) -> bool:
-        """Does any character of a hidden match show? (TC-048 N1)
-
-        A character shows when the ordinary reading has it at the same place, and, with ``frame``,
-        when some of its ink is inside the frame. The first version reported "Straddleword", which
-        crosses the edge of the part shown, as wholly hidden while the page showed "Straddle".
-        """
-        if self._shown_chars is None:
-            self._shown_chars = {
-                (char, _key(box)) for line in _chars_by_line(self._page) for char, box in line
-            }
-        chars = [c for box in boxes for c in text.chars_under(box) if not c[4].isspace()]
-        return any(
-            (c[4], _key((c[0], c[1], c[2], c[3]))) in self._shown_chars
-            and (frame is None or boxes_touch(text.ink_of(c), frame))
-            for c in chars
-        )
-
-
-def _within(box: Box, area: Box) -> bool:
-    """Is all of ``box`` inside ``area``?"""
-    return area[0] <= box[0] and area[1] <= box[1] and box[2] <= area[2] and box[3] <= area[3]
-
-
 def _letters(text: str) -> int:
-    return sum(not ch.isspace() for ch in text)
+    return sum(not char.isspace() for char in text)
 
 
 def _chars_by_line(

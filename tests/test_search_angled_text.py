@@ -73,7 +73,7 @@ def test_the_highlight_of_a_word_drawn_at_an_angle_covers_only_the_word(qapp, tm
         (quad,) = fitz.open(path)[0].search_for("SAMPLE", quads=True)
         corners = [w.view.scene_point_for(page, (p.x, p.y)) for p in (quad.ul, quad.ur, quad.lr, quad.ll)]
         shape = item.polygon()
-        assert [shape[i] for i in range(4)] == corners
+        assert all((shape[i] - corner).manhattanLength() < 0.01 for i, corner in enumerate(corners))
         rect = w.view.scene_rect_for_box(page, box)
         bound = shape.boundingRect()
         assert all(abs(a - b) < 0.01 for a, b in zip(

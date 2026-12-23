@@ -694,19 +694,17 @@ of a longer match and left fragments behind. In one pass every box is computed a
 source before anything is applied, so the order of the list cannot matter. Overlapping terms
 (`607347469 203 1` and `607347469`) are the case this is *for*, not an edge case to avoid.
 
-**`whole_words: true` means whole *token*, and for a single-token query that is usually the wrong
-choice.** A "word" is a run of characters between spaces, so `220885-1063303` with `whole_words` on
-does not match `<AccountNumber:220885-1063303>` — the entire tag is one word. Machine-readable tags,
-filenames, URLs and `key:value` pairs all have that shape, and a bill that stamps its account number
-into such a tag will keep it through a redaction that looks like it worked. For a query with no
-spaces, `whole_words: false` is the mode that finds the value wherever it is embedded.
+**For an identifier, `whole_words: true` is usually the wrong choice.** A word is letters, digits and
+underscores together, and anything else ends it. So `4471` with `whole_words` on matches in
+`<Ref:4471-old>`, and not in `ID4471` or `invoice_4471.pdf`. `whole_words: false` finds the value
+wherever it is embedded.
 
 That case is why the reply carries two fields worth reading rather than just a success:
 
 - **`residual_literal`** — places the query still appears *literally* that the `whole_words` setting
   does not match, each named in `warnings`. Deliberately a warning and not a failure: redacting
   whole-word "Smith" legitimately leaves "Smithsonian". The named token is what separates the two —
-  `'Smithsonian'` reads as fine, `'<AccountNumber:220885-1063303>'` does not. This check shares
+  `'Smithsonian'` reads as fine, `'invoice_4471.pdf'` does not. This check shares
   nothing with the matcher, which is the point: the older verification did, so it could confirm the
   matcher's own blind spots as clean.
 - **`invisible_matches`** — removals that were never *visible* on the page: white on white, dark on

@@ -1,4 +1,4 @@
-"""Find-in-document: ``page.search_for`` highlighting + hit navigation (PLAN.md, Viewer).
+"""Find-in-document: highlighting + hit navigation (PLAN.md, Viewer).
 
 :class:`SearchController` collects every hit across the document — each with a **context
 snippet** (M47) — paints them, and tracks a "current" hit for next/prev navigation (wrapping),
@@ -8,10 +8,9 @@ is the M47 doc-wide hit list
 (page + snippet, click-to-jump) that appears only on List All — and is the reviewable-hit-list
 surface M64 (search & redact) later extends with checkboxes.
 
-The per-hit text lookups — the snippet, Whole words, and Match case's read of the text under a hit
-— all come from :class:`model.page_text.PageText`, which indexes a page once and is shared with the
-annotations list. Live typing is debounced (``SEARCH_DEBOUNCE_MS``); both are M78.7/M78.8, and that
-module's docstring records why the obvious ``page.get_textbox`` is not used.
+**The matches come from the core's search**, :class:`klarpdf.model.find_text.Search` (M213), which the
+bridge's ``search`` and ``redact_text`` use too. It gives each match its boxes, its line, and why the
+reader cannot see it. Live typing is debounced (``SEARCH_DEBOUNCE_MS``, M78.7).
 
 **It finds text the page does not show, and says why** (M200, #526). A file can hold text outside
 the part of the page a viewer shows, text the page cuts off, and white-on-white text. Other programs
@@ -20,7 +19,7 @@ text** box is ticked (M203, #532). Unticked, it leaves out every match the page 
 all, and its count says how many it left out; a match that partly shows is still found. Each hidden
 hit says why it cannot be seen: in the bar's count, and on its row in the list. On any other hit,
 the bar's count says how many hits are hidden.
-:mod:`klarpdf.model.hidden_text` says how a hidden match is told from a shown one. A highlight is
+:mod:`klarpdf.model.letters_shown` says how a hidden match is told from a shown one. A highlight is
 drawn only where it falls on the page, so a hit outside the page shows none.
 
 **A search reads one page at a time** (M205.3, #558). After each page the window handles any
@@ -66,16 +65,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from klarpdf.model.hidden_text import (
-    CLIPPED,
-    NO_INK,
-    OUTSIDE,
-    Hidden,
-    HiddenReason,
-    PageMatches,
-    search_terms,
-)
-from klarpdf.model.page_text import PageText, is_tilted
+from klarpdf.model.find_text import Search
+from klarpdf.model.hidden_text import CLIPPED, COVERED, NO_INK, OUTSIDE, Hidden, MatchReason
+from klarpdf.model.page_text import is_tilted
 from klarpdf.model.pymupdf_constants import PDF_ANNOT_FREE_TEXT
 
 if TYPE_CHECKING:  # named in annotations only
@@ -83,21 +75,21 @@ if TYPE_CHECKING:  # named in annotations only
 
     import pymupdf as fitz
 
-    from klarpdf.model.tuples import Box, Quad, Word
+    from klarpdf.model.tuples import Box, Quad
     from viewer.pdf_view import PdfView
 
 _HIT = QColor(255, 235, 59, 90)        # all matches: translucent yellow
 _CURRENT = QColor(255, 138, 0, 150)    # current match: stronger orange
 
 #: Why a hit cannot be seen, in a few words for the find bar's count and the list's rows (M200).
-_REASON_WORDS: dict[HiddenReason, str] = {
+_REASON_WORDS: dict[MatchReason, str] = {
     OUTSIDE: "outside the page",
     CLIPPED: "cut off",
     NO_INK: "white on white or covered",
 }
 
 #: The same, in a sentence, for a row's tooltip: the hit wholly hidden, then partly shown.
-_REASON_SENTENCES: dict[HiddenReason, tuple[str, str]] = {
+_REASON_SENTENCES: dict[MatchReason, tuple[str, str]] = {
     OUTSIDE: ("The file holds this text, but it lies outside the part of the page a viewer shows.",
               "The file holds this text, but part of it lies outside the part of the page a viewer "
               "shows."),
@@ -108,6 +100,8 @@ _REASON_SENTENCES: dict[HiddenReason, tuple[str, str]] = {
              "The file holds this text, but nothing shows where part of it is drawn: white on white, "
              "transparent, or covered."),
 }
+_REASON_WORDS[COVERED] = _REASON_WORDS[NO_INK]   # until each match has a label of its own (M213.3)
+_REASON_SENTENCES[COVERED] = _REASON_SENTENCES[NO_INK]
 
 
 def hidden_label(hidden: Hidden) -> str:
@@ -129,9 +123,7 @@ SEARCH_IN_STEPS = True
 class _Run:
     """A search that has pages left to read (M205.3)."""
 
-    terms: list[str]
-    case_sensitive: bool
-    whole_word: bool
+    looking_for: Search
     include_hidden: bool
     keep_current: bool
     #: The hit that was current before a search run again, to find again: at the end after an edit
@@ -190,20 +182,6 @@ def _center_in_any(box: Box, rects: list[fitz.Rect]) -> bool:
     return any(r.x0 <= cx <= r.x1 and r.y0 <= cy <= r.y1 for r in rects)
 
 
-def is_whole_word(words: list[Word], box: Box, tol: float = 0.5) -> bool:
-    """Is the hit at ``box`` a whole word rather than part of a longer one? (M64)
-
-    A hit is a whole word when the words it touches do not extend past it on either side. Searching
-    "Smith" matches inside "Smithsonian", whose word box runs well beyond the hit — precisely the
-    false positive the review step exists to catch, and this toggle to prevent wholesale.
-
-    Words-only, so the answer is purely geometric: punctuation glued to a word cannot be told from
-    more word without characters to look at (see :meth:`PageText.is_whole_word`). Callers holding a
-    page should use that method directly — the controller below does.
-    """
-    return PageText(words=words).is_whole_word(box, tol)
-
-
 class SearchController:
     def __init__(self, view: PdfView) -> None:
         self._view = view
@@ -251,10 +229,8 @@ class SearchController:
         as in the tests.
 
         The query is one phrase: its words together, in order (M211). ``whole_word`` off, either
-        end may sit inside a longer word, so "fast car" finds "superfast cars". On, neither may
-        (see :func:`is_whole_word`). ``case_sensitive`` compares the text actually under each hit
-        box against the query. Both filters exist because MuPDF's ``search_for`` is always
-        case-insensitive and always matches inside words.
+        end may sit inside a longer word, so "fast car" finds "superfast cars". On, neither may.
+        ``case_sensitive`` keeps the matches with the same capitals.
 
         ``include_hidden`` off leaves out every hit the page does not show at all, and counts them
         in :meth:`left_out` (M203, #532). A hit that partly shows is kept: the reader can see it.
@@ -291,15 +267,14 @@ class SearchController:
         self._visible = True
         self._paused = False
         self._clear_items()
-        terms = search_terms(self._query, whole_word)   # an empty query has none (#537)
-        if not terms:
+        looking_for = Search(self._query, match_case=case_sensitive, whole_words=whole_word)
+        if not looking_for:   # an empty query matches nothing (#537)
             self._done()
             return 0
         top_pages, top = self._view.top_of_view() if from_view else (range(0), 0.0)
         count = self._view._vdoc.page_count
         pages = _outward(top_pages.start, count) if top_pages else list(range(count))
-        self._run = _Run(terms, case_sensitive, whole_word, include_hidden, keep_current, was,
-                         pages, top_pages, top)
+        self._run = _Run(looking_for, include_hidden, keep_current, was, pages, top_pages, top)
         self._read_on()
         return len(self._hits)
 
@@ -410,37 +385,21 @@ class SearchController:
         and return where they are."""
         ref = self._view._vdoc.ordered[page_index]
         page = self._view._vdoc.sources[ref.source_id][ref.source_page_index]
-        matches = PageMatches(page, run.terms)   # hidden text too (M200)
-        if not matches:
-            return range(0)
-        text = PageText(page, hidden=True)   # one extraction + index serves the page's hits
-        # A phrase wrapping a line break comes back as one box per line; group them so a match is
-        # an occurrence, not a fragment (the count and next/prev both read it).
-        found = matches.grouped(text)
-        overlay_rects = _overlay_text_rects(page)  # typed boxes / fields — excluded below
-        seen: set[tuple[tuple[float, ...], ...]] = set()
+        # A crop not yet saved shows less of the page than the file does (M48).
+        matches = run.looking_for.on(page, ref.crop_override)
+        overlay_rects = _overlay_text_rects(page) if matches else []  # typed boxes / fields — excluded below
         hits: list[tuple[int, tuple[Box, ...], str]] = []
         reasons: list[Hidden | None] = []
         outlines: list[tuple[Quad, ...]] = []
-        for boxes, term in found:
-            key = tuple(_rounded(box) for box in boxes)
-            if key in seen:
-                continue    # the same text drawn twice in one place is one hit
-            seen.add(key)
-            if overlay_rects and any(_center_in_any(b, overlay_rects) for b in boxes):
+        for found in matches:
+            if any(_center_in_any(b, overlay_rects) for b in found.boxes):
                 continue    # a text box / form-field hit, not the printed page (Direction A)
-            if run.whole_word and not all(text.is_whole_word(b) for b in boxes):
-                continue
-            if run.case_sensitive and not all(text.matches_case(b, term) for b in boxes):
-                continue
-            # A crop not yet saved shows less of the page than the file does (M48).
-            hidden = matches.hidden(boxes, text, ref.crop_override)
-            if not run.include_hidden and hidden is not None and not hidden.partly:
+            if not run.include_hidden and found.hidden is not None and not found.hidden.partly:
                 self._left_out += 1
                 continue
-            hits.append((page_index, boxes, text.snippet_for(boxes)))
-            reasons.append(hidden)
-            outlines.append(matches.outlines(boxes))
+            hits.append((page_index, found.boxes, found.snippet))
+            reasons.append(found.hidden)
+            outlines.append(found.outlines)
         if not hits:
             return range(0)
         at = bisect_right(self._hits, page_index, key=_page_of)
