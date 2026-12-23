@@ -29,8 +29,9 @@ import pymupdf as fitz
 
 from klarpdf.model.destinations import content_point, page_index_map, read_destination
 from klarpdf.model.find_text import Search
-from klarpdf.model.hidden_text import NO_INK, all_text, hidden_lines
+from klarpdf.model.hidden_text import all_text, hidden_lines
 from klarpdf.model.links_remap import internal_link_target
+from klarpdf.model.page_parts import PageParts
 from klarpdf.model.page_text import PageText, is_tilted, shown_area
 from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_LINK,
@@ -59,7 +60,6 @@ if TYPE_CHECKING:  # named in annotations only, so nothing more is imported when
         SearchHit,
     )
     from klarpdf.model.destinations import LinkDict
-    from klarpdf.model.hidden_text import Hidden, HiddenReason
     from klarpdf.model.tuples import Box
 
 # How many pages `document_info` samples before reporting `has_text_layer: false`. A text document
@@ -691,7 +691,7 @@ def search(
 ) -> list[SearchHit]:
     """Locate ``query`` and return one hit per **occurrence**: page, snippet, and boxes.
 
-    The same search as the app's find bar and ``redact_text``: :class:`~klarpdf.model.find_text.Search`
+    The same search as the app's find bar: :class:`~klarpdf.model.find_text.Search`
     (M213). The query is **one phrase**: its words together, in order (M211). Without ``whole_words``,
     either end may sit inside a longer word, so "fast car" matches in "superfast cars". With it, neither
     may. ``match_case`` keeps the matches with the same capitals.
@@ -700,20 +700,13 @@ def search(
     occurrences. Every box matters, because ``redact_text`` has to clear all of them. The ``snippet``
     joins the lines, so a wrapped match reads as the whole phrase.
 
-    Unlike the viewer, hits inside the app's own overlay text boxes and form widgets are **not**
-    excluded — a freshly opened document has no pending overlays, and an agent searching a file
-    wants what the file says.
+    **It finds what the find bar finds** (M213.4), so a match with no letter in the part of the page a viewer
+    shows is left out: wholly cut off, or outside the page. ``redact_text`` still removes those.
 
-    Each hit carries ``invisible`` (M95): the text is in the file but a reader cannot see it. It is
-    reported because a caller has no other way to find out. ``search`` looks identical for visible
-    and invisible text, ``render_page`` shows nothing there, and a human comparing renders before
-    and after a redaction sees a clean result either way — which is how TC-003's bill kept its
-    account number through a redaction that everything reported as successful.
-
-    ``invisible_reason`` says why (M200): ``outside_visible_area``, ``clipped`` or
-    ``no_visible_ink``. The first two are text PyMuPDF's ordinary reading leaves out and other
-    programs read, so ``search`` found neither before M200 (TC-045, #526). See
-    :mod:`klarpdf.model.letters_shown`. ``partly_shown`` says that part of the match shows (TC-048 N1).
+    Each hit's ``label`` says where it is, when it is not ordinary text the reader can see: in a comment, a text
+    box, a stamp or a form field, or hidden, covered, partly cut off, or given only to screen readers. A caller has
+    no other way to find that out. ``render_page`` shows nothing where text is hidden, before a redaction and after
+    it, which is how TC-003's bill kept its account number through one that everything reported as successful.
     """
     looking_for = Search(query, match_case=match_case, whole_words=whole_words)
     hits: list[SearchHit] = []
@@ -721,14 +714,14 @@ def search(
         return hits
     with open_document(path, password) as vdoc:
         for index0 in range(vdoc.page_count):
-            for found in looking_for.on(_page_of(vdoc, index0)):
+            for found in looking_for.among(PageParts(_page_of(vdoc, index0))):
+                if not found.in_view:
+                    continue
                 hit: SearchHit = {
                     "page": index0 + 1,
                     "snippet": found.snippet,
                     "boxes": [[round(v, 2) for v in box] for box in found.boxes],
-                    "invisible": found.hidden is not None,
-                    "invisible_reason": invisible_reason(found.hidden) if found.hidden else None,
-                    "partly_shown": found.hidden.partly if found.hidden else False,
+                    "label": found.label,
                 }
                 if any(is_tilted(outline, box) for outline, box in zip(found.outlines, found.boxes, strict=True)):
                     # Corners in order around the shape, so a caller can draw it as given (M208.2).
@@ -736,12 +729,6 @@ def search(
                                        for ul, ur, ll, lr in found.outlines]
                 hits.append(hit)
     return hits
-
-
-def invisible_reason(hidden: Hidden) -> HiddenReason:
-    """Why text cannot be seen, in the words of a reply. Text something is drawn over has no word of its
-    own there yet: M213.4 gives each match a label."""
-    return NO_INK if hidden.reason == "covered" else hidden.reason
 
 
 # ---- query: content ----------------------------------------------------------

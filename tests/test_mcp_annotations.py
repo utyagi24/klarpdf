@@ -516,10 +516,10 @@ def test_the_mark_with_the_misspelt_key_is_named(doc_path, out):
 
 
 def test_a_search_hit_goes_in_whole(doc_path, out):
-    """A hit's `snippet` and `invisible` are not keys of a mark, and they are accepted: a hit goes
+    """A hit's `snippet` and `label` are not keys of a mark, and they are accepted: a hit goes
     into `redact_regions` whole, so an agent may send it to `annotate` whole too."""
     (hit,) = queries.search(doc_path, NAME, whole_words=True)
-    assert set(hit) == {"page", "boxes", "snippet", "invisible", "invisible_reason", "partly_shown"}
+    assert set(hit) == {"page", "boxes", "snippet", "label"}
     assert annotations.annotate(doc_path, [hit], out)["marks_added"] == 1
 
 

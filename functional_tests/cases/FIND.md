@@ -27,9 +27,8 @@ Unless a case says otherwise, Match case and Whole words are not ticked, and a c
 newly opened. "Go to page 12" means: type 12 in the page box in the toolbar, and press Enter.
 
 Find has been in the app and the bridge for a long time, so its cases start with hard ones (decision 12
-in [M212](../../docs/milestones/M212.md)). They were written for M213. A line that starts with "Today"
-says what happens before M213 builds the case. It goes when the case is built. FIND-28 was dropped in
-the owner's review, on 2026-12-22.
+in [M212](../../docs/milestones/M212.md)). They were written for M213, which built all of them. FIND-28 was
+dropped in the owner's review, on 2026-12-22.
 
 ## FIND-01: One phrase, with each option (app and bridge)
 
@@ -92,7 +91,7 @@ Open `phrases.pdf`. Tick Match case, and search for "John SMITH". On page 2, "Jo
 
 You should see one match. Its text in List All, and in the bridge's `snippet`, is "John SMITH said".
 
-## FIND-05: Letters that do not show do not make a word longer (app and bridge, not built yet in the bridge)
+## FIND-05: Letters that do not show do not make a word longer (app and bridge)
 
 Scope table: `hidden-text`, `covered-content`, `clipped-text`, `outside-visible-area`
 
@@ -120,8 +119,6 @@ Tick Whole words.
    | 63303 | 0 | |
 
    These are the same results as with Whole words off, in FIND-18.
-
-Today, the bridge finds every match, and gives none of them a label.
 
 ## FIND-06: A word drawn at an angle, on a turned page (app and bridge)
 
@@ -229,7 +226,7 @@ Scope table: `visible-text`, `shared-drawing`
 Open `long-report.pdf`, and search for "Meridian". The file holds its header once, and all 30 pages show
 it. You should see 30 matches, one on each page.
 
-## FIND-15: Text hidden by how it is drawn (app and bridge, not built yet in the bridge)
+## FIND-15: Text hidden by how it is drawn (app and bridge)
 
 Scope table: `visible-text`, `hidden-text`
 
@@ -251,8 +248,6 @@ drawn. Search for each word:
 Each match takes you to its place on the page, although nothing shows there. In the app, there is no
 Hidden text tick box: these words are always found.
 
-Today, the bridge finds all of these. It says that they do not show, but not with the label's words.
-
 ## FIND-16: Invisible characters inside a word (app and bridge)
 
 Scope table: `invisible-characters`
@@ -262,7 +257,7 @@ does not show. Search for SPACEWORD, JOINERWORD, UNJOINEDWORD and GLUEDWORD, as 
 
 You should see one match for each, with no label. It is the same with Match case and Whole words ticked.
 
-## FIND-17: Text covered by something (app and bridge, not built yet in the bridge)
+## FIND-17: Text covered by something (app and bridge)
 
 Scope table: `covered-content`
 
@@ -277,9 +272,7 @@ Open `page-content.pdf`, and look at page 2. Search for each word:
 | HALFWORD | A white box, over its second half only | 1 | Covered text |
 | FRAMEDWORD | Nothing: it is inside a frame | 1 | none |
 
-Today, the bridge finds the covered words and says that they do not show, but not that they are covered.
-
-## FIND-18: Text cut off, and text that runs off the page (app and bridge, not built yet in the bridge)
+## FIND-18: Text cut off, and text that runs off the page (app and bridge)
 
 Scope table: `clipped-text`, `outside-visible-area`
 
@@ -300,8 +293,6 @@ Open `page-content.pdf`, and look at page 3. Search for each of these:
 
 The highlight of SNIPWORD and of "supernatural" covers the whole word, the part cut off included. The
 highlight of EDGEWORD goes up to the edge of the page. In the bridge, the boxes cover the whole word.
-
-Today, the bridge finds CUTWORD, "super", OUTSIDEWORD and "63303" too.
 
 ## FIND-19: Cropping a page while the find bar is open (app)
 
@@ -329,7 +320,7 @@ Open `page-content.pdf`, and look at page 4. Search for each word:
 
 None of the matches has a label.
 
-## FIND-21: Layers that are on and off (app and bridge, not built yet in the bridge)
+## FIND-21: Layers that are on and off (app and bridge)
 
 Scope table: `layer-on`, `layer-off`, `covered-content`
 
@@ -347,9 +338,7 @@ You should see these 5 matches:
 These four are in layers that do not show on screen, and are not found: OFFWORD, PAPERWORD, the text box
 BOXEDWORD and the note MUTEDWORD.
 
-Today, the bridge finds these five, and says SHADEDWORD does not show, but not that it is covered.
-
-## FIND-22: Text given to screen readers (app and bridge, not built yet in the bridge)
+## FIND-22: Text given to screen readers (app and bridge)
 
 Scope table: `actualtext`
 
@@ -378,9 +367,7 @@ together they are one match, with no label.
 The text of each match, in List All and in the bridge's `snippet`, is the line as the page shows it. The
 signature has no letters, so its text is what screen readers get: "Signed: John Smith".
 
-Today, the bridge finds every match, with no label.
-
-## FIND-23: Comments, and the notes of highlights (app and bridge, not built yet in the bridge)
+## FIND-23: Comments, and the notes of highlights (app and bridge)
 
 Scope table: `comments`, `highlight-marks`
 
@@ -404,9 +391,7 @@ of the page. Edit ▸ Undo cannot be chosen, because opening a note changes noth
 In the bridge, the hit's box is the sticky note's icon, or the marked words when the note belongs to a
 highlight or an underline.
 
-Today, the bridge does not find the text of a comment.
-
-## FIND-24: Text boxes, stamps, and marks that cover text (app and bridge, not built yet in the bridge)
+## FIND-24: Text boxes, stamps, and marks that cover text (app and bridge)
 
 Scope table: `text-boxes-and-stamps`, `covered-content`, `unapplied-redactions`
 
@@ -422,9 +407,7 @@ Open `annotations.pdf`. Search for each word:
 | OUTLINEDWORD | On the page, under a redaction mark that shows as an outline | 1 | none |
 | FILLEDWORD | On the page, under a redaction mark that shows filled | 1 | Covered text |
 
-Today, the bridge finds the text boxes and the stamp, with no label.
-
-## FIND-25: Form fields (app and bridge, not built yet in the bridge)
+## FIND-25: Form fields (app and bridge)
 
 Scope table: `field-filled`, `field-blank`, `field-hidden`
 
@@ -445,8 +428,6 @@ the dropdown; UNPICKEDWORD, in a dropdown with no choice made; BELOWWORD, furthe
 DEFAULTWORD, TIPWORD and NAMEWORD, the default, the tip and the name of a blank field; and HIDDENWORD, in
 a hidden field.
 
-Today, the bridge finds all eight, with no label.
-
 ## FIND-26: What you add is found before you save it (app)
 
 Scope table: `comments`, `text-boxes-and-stamps`, `field-filled`
@@ -460,7 +441,7 @@ Open `form-fields.pdf`. No page holds "pelican".
 3. Change the text box to say "puffin". The count goes to 2 matches. Choose Edit ▸ Undo: 3 matches.
 4. Save with Ctrl+S. There are still 3 matches, with the same labels.
 
-## FIND-27: Match case and Whole words work on every kind of match (app and bridge, not built yet in the bridge)
+## FIND-27: Match case and Whole words work on every kind of match (app and bridge)
 
 Scope table: `comments`, `text-boxes-and-stamps`, `field-filled`, `actualtext`
 
@@ -491,7 +472,7 @@ Scope table: `alt-text`, `tags-to-nothing`, `media`, `xfa-data`, `bookmarks`, `l
 2. Open `screen-reader.pdf`. Search for "ALTWORD", in the description of a picture, and for "LOSTWORD",
    in a tag that points at nothing on the page. Neither is found.
 
-## FIND-30: More matches than one reply holds (bridge, not built yet)
+## FIND-30: More matches than one reply holds (bridge)
 
 Call `search` on `long-report.pdf` twice. Each time there are more matches than one reply holds:
 
@@ -500,8 +481,6 @@ Call `search` on `long-report.pdf` twice. Each time there are more matches than 
 
 Each reply gives the first 500, and `truncated` is `true`. `total_matches` is 14095, and then 4017. `note`
 says how to narrow the search, and names only settings that `search` has.
-
-Today, in step 2, `note` says to name the pages you care about, and `search` has no setting for that.
 
 ## FIND-31: Where a word ends, with Whole words (app and bridge)
 
@@ -564,7 +543,7 @@ None of the matches has a label. The second "tidal barrier commission" is one ma
 Each long search is one match, and all of its words are highlighted, on every line. Where the words of a line stand
 far apart, the gaps between them may be left white. In the bridge, each match is one hit with several boxes.
 
-## FIND-34: Pictures over part of the words (app and bridge, not built yet in the bridge)
+## FIND-34: Pictures over part of the words (app and bridge)
 
 Scope table: `covered-content`
 
@@ -582,7 +561,7 @@ Open `annual-report.pdf`, and look at the lower half of page 2. Search for each 
 
 You should see one match each time.
 
-## FIND-35: Tables (app and bridge, not built yet in the bridge)
+## FIND-35: Tables (app and bridge)
 
 Scope table: `clipped-text`, `covered-content`
 
@@ -617,7 +596,7 @@ send the same texts with their line ends.
 The last search finds nothing because the file writes each printed line from left to right. Firefox and Chrome read
 the lines in the same order.
 
-## FIND-36: A scanned letter (app and bridge, not built yet in the bridge)
+## FIND-36: A scanned letter (app and bridge)
 
 Scope table: `ocr-text`, `images`, `covered-content`
 

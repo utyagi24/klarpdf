@@ -449,19 +449,14 @@ def create_server(config: Config | None = None) -> MCPServer:
         if total > len(capped):
             result["truncated"] = True
             result["total_matches"] = total
-            # The advice has to fit the call that was made. Telling a caller who already set
-            # `whole_words` to set it is noise that reads as a stock message and trains them to
-            # skip the note — the same defect TC-007 item E fixed in the redaction warnings, which
-            # substitute the applicable explanation rather than appending a generic one.
+            # The advice names only what this call can still do: a setting `search` has, and one that is off
+            # (TC-011, M213.4). Advice that does not fit teaches a caller to skip the note.
+            also = [why for on, why in (
+                (whole_words, "`whole_words` to leave out matches inside longer words"),
+                (match_case, "`match_case` to keep only the same capital letters")) if not on]
             result["note"] = (
-                f"{total} matches found, first {len(capped)} returned. "
-                + (
-                    "Narrow the query, or name the pages you care about with `search` on a "
-                    "smaller range — `whole_words` is already on, so this is the strict count."
-                    if whole_words
-                    else "Narrow the query, or set `whole_words` to stop matching inside longer "
-                    "words."
-                )
+                f"{total} matches found, first {len(capped)} returned. Narrow the search: use a longer phrase"
+                + (f", or set {' and '.join(also)}." if also else ".")
             )
         return _sent(result)
 

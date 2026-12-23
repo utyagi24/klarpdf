@@ -46,12 +46,10 @@ from typing import TYPE_CHECKING, TypedDict, cast
 import pymupdf as fitz
 
 from klarpdf.mcp_bridge.queries import (
-    invisible_reason,
     open_document,
     parse_box,
     require_on_page,
     resolve_pages,
-    search,
 )
 from klarpdf.mcp_bridge.replies import ANNOTATION_ENTRY_KEYS, SEARCH_HIT_KEYS
 from klarpdf.mcp_bridge.transforms import _resolve_out, _write
@@ -76,6 +74,8 @@ if TYPE_CHECKING:  # named in annotations only
         RedactRegionsReply,
         RedactTextReply,
     )
+    from klarpdf.model.find_text import Found
+    from klarpdf.model.hidden_text import Hidden
     from klarpdf.model.tuples import Box
 
 #: An image's placement on a page, rounded, and its encoding with its size in bytes.
@@ -440,6 +440,22 @@ def _residual_in_text(text: str, query: str, *, match_case: bool, whole_words: b
     return Search(query, match_case=match_case, whole_words=whole_words).in_text(text)
 
 
+def _matches_left(
+    out: str, query: str, *, match_case: bool, whole_words: bool, scope: set[int], password: str | None,
+) -> list[tuple[int, Found]]:
+    """The matches of ``query`` in ``out``, each with its page, found the way :func:`redact_text` found what it removed.
+
+    Not with the bridge's ``search``. That one follows the find bar since M213.4: it leaves out text that is wholly
+    cut off or outside the page, which must be gone too, and it finds comments, which a redaction does not remove.
+    """
+    looking_for = Search(query, match_case=match_case, whole_words=whole_words)
+    doc = _open_verified(out, password)
+    try:
+        return [(page1, found) for page1 in sorted(scope) for found in looking_for.on(doc[page1 - 1])]
+    finally:
+        doc.close()
+
+
 def _times_in(texts: list[str], looking_for: Search) -> int:
     return sum(looking_for.in_text(text) for text in texts)
 
@@ -517,14 +533,10 @@ def _no_residual_match(
     substitute: it lists where boxes landed, which is a strictly smaller set — ``[1]`` for a call
     that scanned ``[1, 2, 3]``.
     """
-    leaks = [hit for hit in search(out, query, match_case=match_case,
-                                   whole_words=whole_words, password=password)
-             if hit["page"] in scope]
+    leaks = _matches_left(out, query, match_case=match_case, whole_words=whole_words, scope=scope, password=password)
     if leaks:
-        # `boxes`, not `box`: a hit occupies one rectangle per line since #250, and reading the old
-        # singular key here raised `KeyError` instead of `RedactionLeak` — which `_finish` does not
-        # catch, so the unverified output was never deleted (M102).
-        where = "; ".join(f"page {hit['page']} at {hit['boxes']}" for hit in leaks[:5])
+        where = "; ".join(f"page {page1} at {[[round(v, 2) for v in box] for box in found.boxes]}"
+                          for page1, found in leaks[:5])
         more = f" (+{len(leaks) - 5} more)" if len(leaks) > 5 else ""
         raise RedactionLeak(
             f"{query!r} still matches {len(leaks)} time(s) in {out!r} — {where}{more}. The "
@@ -955,6 +967,15 @@ def redact_regions(
             if (not isinstance(region, dict) or "page" not in region
                     or not ("box" in region or "boxes" in region)):
                 raise ValueError(f"each region needs 'page' and 'box' (or 'boxes'); got {region!r}")
+            if region.get("label") == "Comment":
+                # Its boxes are the note's icon or the marked words, so a redaction there leaves the words in the
+                # file and reports success (M213.4).
+                raise ValueError(
+                    f"region {number} is a `search` hit in a comment. The page does not show a comment's text, so "
+                    "a redaction there would leave it in the file. Delete the mark that holds it with "
+                    "`edit_annotations`: `get_annotations` gives its `id`. To redact what the page shows there, "
+                    "give only `page` and `boxes`. Nothing was written."
+                )
             if "box" in region and "boxes" in region:
                 raise ValueError(f"each region needs 'box' or 'boxes', not both; got {region!r}")
             (index0,) = resolve_pages(vdoc, [region["page"]])
@@ -1089,7 +1110,7 @@ def redact_text(
                     per_page.setdefault(index0, []).extend(found.boxes)
                     if found.hidden is not None:
                         invisible.setdefault(index0 + 1, []).append(
-                            (found.snippet, invisible_reason(found.hidden), found.hidden.partly))
+                            (found.snippet, _reason_of(found.hidden), found.hidden.partly))
         if not per_page:
             listed = all_queries[0] if len(all_queries) == 1 else all_queries
             raise ValueError(
@@ -1352,6 +1373,11 @@ _REASON_WORDS: dict[HiddenReason, str] = {
 }
 
 
+def _reason_of(hidden: Hidden) -> HiddenReason:
+    """Why an occurrence could not be seen, as :data:`_REASON_WORDS` has it: painted over goes with no ink."""
+    return NO_INK if hidden.reason == "covered" else hidden.reason
+
+
 def _invisible_report(invisible: dict[int, list[tuple[str, HiddenReason, bool]]]) -> RedactionReport:
     """Report the occurrences that were removed but were never *visible* on the page, and why.
 
@@ -1366,8 +1392,8 @@ def _invisible_report(invisible: dict[int, list[tuple[str, HiddenReason, bool]]]
     number into white-on-white tags very likely stamps other things there too, and the caller has
     just learned that eyeballing the page is not enough for this file.
 
-    Each reason is counted, as ``search``'s ``invisible_reason`` gives it (M200): the caller is told
-    why it could not see them, not only that it could not. **An occurrence that was partly shown is
+    Each reason is counted (M200): the caller is told why it could not see them, not only that it could
+    not. **An occurrence that was partly shown is
     told apart** (TC-048 N1). Part of it was on the page, so its removal shows in a render, and the
     first version's "they never showed in a render" was wrong for it: 1,776 pixels changed.
     """

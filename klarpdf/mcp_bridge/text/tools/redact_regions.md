@@ -8,11 +8,10 @@ Destructively remove regions, verified.
 
 `regions` is a list of `{"page": 1, "box": [x0, y0, x1, y1]}` in page points — the same
 coordinate space `search` and `get_form_fields` report boxes in. A region may carry
-`boxes` (a list) instead of `box`, which is the shape a `search` hit already has, so a hit
-can be handed straight back as one region without being taken apart. Any other key is an
-error, except the other keys of a `search` hit or a `get_annotations` entry, which can go in
-whole. Use this when you know *where* rather than *what*: a signature block, a letterhead, a
-photo, a table cell.
+`boxes` (a list) instead of `box`, as a `search` hit does. So a hit goes in whole, and so does
+a `get_annotations` entry. Any other key is an error. A hit labelled `Comment` is refused: its
+text is not on the page. Use this when you know *where* rather than *what*: a signature block,
+a letterhead, a photo, a table cell.
 
 A box wholly off the page is an error, unless text lies under it. A box may reach outside
 the part of the page a viewer shows: what lies there is removed and checked too. See
@@ -77,6 +76,5 @@ occurrence *here*.
 
 A page can show only part of itself. The rest still holds what was drawn there, and other programs
 read text from it. A box may reach into that part: what lies there is removed, and the check after
-the redaction reads it too. A page can also draw text beyond its edge, and `search` finds it there.
-So a box wholly off the page is accepted when text lies under it, and refused when nothing does. A
-`search` hit for such text can go in whole.
+the redaction reads it too. A page can also draw text beyond its edge. So a box wholly off the page is
+accepted when text lies under it, and refused when nothing does.

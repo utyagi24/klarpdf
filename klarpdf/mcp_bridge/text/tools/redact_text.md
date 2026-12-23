@@ -12,7 +12,8 @@ several values in one document: one verified pass, **one** file, no partially-re
 intermediates.
 
 **Run `search` with the same `query`, `match_case` and `whole_words` first and show the
-caller the snippets** — this tool deletes what it finds.
+caller the snippets** — this tool deletes what it finds. It leaves a hit labelled `Comment`:
+delete that mark with `edit_annotations`.
 
 A query of several words is **one phrase**: "John Smith" removes the two words together, not
 every "John" and every "Smith". To remove each word wherever it appears, pass them as
@@ -233,13 +234,18 @@ untouched copy in its original encoding.
 
 ## Text the reader cannot see
 
-`redact_text` finds and removes text the page does not show, as `search` finds it: outside the part
-of the page a viewer shows, cut off on the page, or drawn with no visible ink. Each box is black, as
+`redact_text` finds and removes text the page does not show: outside the part of the page a viewer
+shows, cut off on the page, or drawn with no visible ink. `search` leaves out text that is wholly
+outside or cut off, so the reply can count more matches than `search` gave. Each box is black, as
 for any redaction. For text that is cut off or has no visible ink, the box shows on the page where
 nothing showed before. For text outside the part a viewer shows, it falls outside what a viewer
 shows. `warnings` says how many occurrences could not be seen, why, and which were partly shown.
 
 ## What the guarantee excludes
+
+It does not cover the text of comments. A sticky note, or the note on a highlight, is not on the page, so
+this tool leaves it and does not say so. `search` finds it and labels it `Comment`. Delete the mark that holds
+it with `edit_annotations`.
 
 It covers the **text layer**. Text that is part of a scanned image has no text to verify;
 `verified_text` will be empty and `cross_engine_verified` tells you whether the second engine ran at
