@@ -123,13 +123,13 @@ order.
 1. **Comments and sticky notes: Sanitize deletes them, ticked by default.** Their icons go too. No marker is left on the page, because an icon with no note only tells the reader that a note was there. Flatten removes them the same way, and its message says how many it removed (row 17).
 1. **Text boxes, stamps and marks: Sanitize keeps them.** What they show is what the reader sees. Sanitize removes only their hidden parts: attached notes and replies, author names and dates (rows 18 and 19).
 1. **OCR text over a scan is a Sanitize category, unticked by default.** Keeping it keeps the scan searchable. The user can tick it to remove it (row 2).
-1. **Where a word ends, with Whole words on.** With Whole words on, a match may not start or end inside a longer word. Letters, digits and the underscore make up a word, and anything else ends it: a space, a hyphen, a slash, a colon or other punctuation. So "ZX4471" matches in "ZX4471-old", "old-ZX4471", "ZX4471/old", "<Ref:ZX4471-9>" and "a@ZX4471.com", and not in "ZX4471old" or "ZX4471_old". "Smith" matches in "Smith-Jones". Firefox does the same. The rule is one for Find, Find and Redact, and the bridge (the owner, 2026-12-22).
+1. **Where a word ends, with Whole words on.** With Whole words on, a match may not start or end inside a longer word. Letters, digits and the underscore make up a word, and anything else ends it: a space, a hyphen, a slash, a colon or other punctuation. So "ZX4471" matches in "ZX4471-old", "old-ZX4471", "ZX4471/old", "<Ref:ZX4471-9>" and "a@ZX4471.com", and not in "ZX4471old" or "ZX4471_old". "Smith" matches in "Smith-Jones". Firefox does the same. Letters the reader cannot see do not count when deciding where a word ends: letters that are hidden, covered, cut off or outside the visible page (rows 3, 5, 6 and 7). So a word that stands alone on the page matches, whatever the file holds beside it. A search for the whole text in the file matches too. For example, where the page shows "natural" and the file holds "supernatural", both searches match, each with one result (the owner, 2026-12-23). The rule is one for Find, Find and Redact, and the bridge (the owner, 2026-12-22).
 1. **A word split at the end of a line.** A word with a hyphen at the end of one line and the rest on the next is found with the hyphen and without it. So a split "auto-mobile" is found by "automobile" and by "auto-mobile", and a split "Smith-Jones" by "Smith-Jones" and by "SmithJones". The page does not say whether the hyphen belongs to the word, and a search that knew only one of the two would leave a name in a redacted file. A hyphen inside a line is matched as it is: "parttime" does not find "part-time". A word split over two pages is not found (the owner, 2026-12-22).
 1. **Find and Redact says what Match case and Whole words leave out.** Both options stay, and both start off. With either on, KlarPDF also counts the matches that the same search finds with both off. It says how many are not included, and names the words they are in: for example, "8 matches. 2 more are not included: ZX4471old, ZX4471_old." The words matter as much as the number. They show at once that "ZX4471old" may need redacting, and that the "market" and "Denmark" left out of a search for "Mark" do not. In the app, this shows before the user marks anything, and again in the message after saving. In the bridge, it is in mark_text's reply. Find does not say it, because Find removes nothing. Taking both options away was considered and rejected: a search for a first name such as "Mark" would then list every "market" (the owner, 2026-12-22).
 
 ### Still open
 
-1. **Letters the reader cannot see, at the edge of a word.** The page shows "ZX4471", and white text "old" follows it at once. With Whole words on, does "ZX4471" match? The same question holds for letters that are covered, cut off, or outside the visible page ([#571](https://github.com/utyagi24/klarpdf/issues/571)).
+None.
 
 ## The table
 
@@ -165,7 +165,7 @@ order.
 - **Redact (in the area):** Remove. A matched letter is removed as a letter, whatever its size. A letter with no width has a box with no width, which an area can miss.
 - **Flatten:** —
 - **Sanitize:** Remove. Acrobat calls this "hidden text".
-- **Notes:** Nothing covers this text. It is hidden by its own colour, size or transparency. A match with only some of its letters hidden gets the same label (the owner, 2026-12-22).
+- **Notes:** Nothing covers this text. It is hidden by its own colour, size or transparency. A match with only some of its letters hidden gets the same label (the owner, 2026-12-22). With Whole words on, hidden letters do not count when deciding where a word ends. So "ZX4471" with "old" after it in white matches both "ZX4471" and "ZX4471old" (the owner, 2026-12-23).
 
 #### 4. Invisible characters inside text, such as the zero-width space. Example: a zero-width space between "Sm" and "ith" in "Smith".
 
@@ -187,13 +187,13 @@ order.
 - **Redact (in the area):** Remove
 - **Flatten:** —
 - **Sanitize:** Remove the covered object. Acrobat calls this "overlapping objects". It must also catch text covered by an object in another layer, when both layers are on.
-- **Notes:** The object underneath would show if the top one were taken away. The object on top can also be an annotation, such as a filled box drawn as a comment or a filled redaction mark that was never applied (row 20). A match with only some of its letters covered gets the same label (the owner, 2026-12-22).
+- **Notes:** The object underneath would show if the top one were taken away. The object on top can also be an annotation, such as a filled box drawn as a comment or a filled redaction mark that was never applied (row 20). A match with only some of its letters covered gets the same label (the owner, 2026-12-22). With Whole words on, covered letters do not count when deciding where a word ends, as in row 3.
 
 #### 6. Text cut off by a clipping path. Examples: a long entry cut off at the edge of a table cell; overflow text in a text box from a design program; text cut away by a tool that "hides" words this way.
 
 - **Name:** `clipped-text`
 - **Selection:** No. Viewers differ for a word that is only partly cut off.
-- **Find:** No match where no letter of the match lies in the visible area. If any letter does, even a sliver: Match, labelled "Partly cut off". The highlight covers the whole match.
+- **Find:** No match where no letter of the match lies in the visible area. If any letter does, even a sliver: Match, labelled "Partly cut off". The highlight covers the whole match. If every letter does: Match, with no label. Example: the page shows "natural", and the file holds "supernatural". A search for "natural" matches, with no label. A search for "supernatural" matches, labelled "Partly cut off". A search for "super" does not match. The results are the same with Whole words on, because cut-off letters do not count when deciding where a word ends (the owner, 2026-12-23).
 - **Find and Redact:** Report where no letter of the match lies in the visible area. The message advises Sanitize. If any letter does: Match, labelled "Partly cut off". The mark covers the whole match, cut-off letters included.
 - **Redact (in the area):** Remove. Text with no letter in the visible area: region only.
 - **Flatten:** —
@@ -201,7 +201,7 @@ order.
 - **Notes:** A clipping path works like a stencil: only what is inside it is painted. The file still holds every letter, each with its own place, so the search reads the cut-off letters as surely as any others. Covered text (row 5) is painted, then hidden by something on top. Example: a table cell shows "natural", and the file holds "supernatural".
 
   1. A search for "supernatural" marks the whole word. The part that shows and the part cut off both go.
-  1. A search for "natural" marks "natural", flagged as part of a longer word. "super" stays in the file.
+  1. A search for "natural" marks "natural", flagged as part of a longer word. "super" stays in the file. It is the same with Whole words on.
   1. A search for "super" is a report, because no letter of it shows.
 
   Cut-off text often lies under other text, such as the next table cell. A mark or a region over it removes that text too, so the marking step flags such a mark and names the text. To redact text with no letter in the visible area, draw a region over the outline shown for its report. Clipped text outside the visible page area cannot be reached this way (row 7).
@@ -210,7 +210,7 @@ order.
 
 - **Name:** `outside-visible-area`
 - **Selection:** No
-- **Find:** No match where no letter of the match lies in the visible area. If any letter does, even a sliver: Match, labelled "Partly cut off", as in row 6. The highlight covers the whole match.
+- **Find:** No match where no letter of the match lies in the visible area. If any letter does, even a sliver: Match, labelled "Partly cut off", as in row 6. The highlight covers the whole match. With Whole words on, the letters outside the visible area do not count when deciding where a word ends, as in row 6.
 - **Find and Redact:** Report for text where no letter of the match lies in the visible area. The message advises Sanitize. If any letter does: Match, labelled "Partly cut off". The mark covers the whole match, the letters outside the visible area included.
 - **Redact (in the area):** A mark on a partly shown match removes its letters outside the visible area too. Otherwise — (this content is not on the page as shown, so no region can cover it)
 - **Flatten:** —

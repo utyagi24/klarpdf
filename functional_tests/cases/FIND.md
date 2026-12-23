@@ -100,6 +100,8 @@ Today, it is "John SMITH said John SMITH said" ([#576](https://github.com/utyagi
 
 ## FIND-05: Letters that do not show do not make a word longer (app and bridge, not built yet)
 
+Scope table: `hidden-text`, `clipped-text`, `outside-visible-area`
+
 Tick Whole words.
 
 1. Open `phrases.pdf`, and look at page 2. It shows "ZX4471" twice: in "Reference ZX4471 applies.", and
@@ -107,11 +109,21 @@ Tick Whole words.
    Search for "ZX4471". You should see 2 matches, and neither has a label.
 2. Search for "ZX4471old". You should see one match, labelled "Hidden text".
 3. Open `page-content.pdf`, and look at page 3. It shows "natural", and the "super" before it is cut off.
-   It shows "Account 220885-10", and the rest of the number is outside the page. Search for "natural",
-   and then for "220885-10". You should see one match for each, with no label.
+   It shows "Account 220885-10", and the rest of the number is outside the page. Search for each of these:
 
-Today, step 1 finds only the first ([#571](https://github.com/utyagi24/klarpdf/issues/571)), and step 3
-finds nothing.
+   | Search for | Matches | Label |
+   | --- | ---: | --- |
+   | natural | 1 | none |
+   | supernatural | 1 | Partly cut off |
+   | super | 0 | |
+   | 220885-10 | 1 | none |
+   | 220885-1063303 | 1 | Partly cut off |
+   | 63303 | 0 | |
+
+   These are the same results as with Whole words off, in FIND-18.
+
+Today, step 1 finds only the first ([#571](https://github.com/utyagi24/klarpdf/issues/571)). In step 3,
+"natural" and "220885-10" are not found.
 
 ## FIND-06: A word drawn at an angle, on a turned page (app and bridge)
 
