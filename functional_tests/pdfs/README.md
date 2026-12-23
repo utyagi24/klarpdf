@@ -43,13 +43,16 @@ Made for M213, for the cases in [`FIND.md`](../cases/FIND.md). Three pages, US L
 
 ## words.pdf
 
-Made for M213. Two pages, US Letter, on where a word ends.
+Made for M213. Three pages, US Letter, on how characters are read and where a word ends.
 
 * Page 1: "automobile", "telephone", "well-known" and "Mary Smith-Jones", each split at the end of a line.
   The hyphen in "telephone" is a soft hyphen: the file marks it as there only because the line ended.
   Then "Mary Smith-Jones" and "part-time", each on one line. The last word of the page is "news-".
 * Page 2: its first word is "paper". Then "ZX4471" in ten forms, one on each line, such as "ZX4471-old",
   "<Ref:ZX4471-9>" and "ZX4471old".
+* Page 3: "baker’s" with a curly apostrophe, "baker's" with a straight one, and "bakers". Then “tenant” and
+  ‘lessor’ in curly quotes, each followed by a line that has it in straight ones. The last line has „mieter“,
+  with quotes as German writes them.
 
 ## long-report.pdf
 

@@ -585,3 +585,22 @@ def test_where_a_word_ends(user: User, copy_pdf: CopyPdf) -> None:
     assert bar.count().endswith(" of 2")
     assert [(row.page, "Smith-" in row.text) for row in bar.rows()] == [(1, True)] * 2
     assert HIDDEN not in {row.label for row in bar.rows()}
+
+
+@pytest.mark.case("FIND-32")
+def test_straight_quotes_and_curly_ones(user: User, copy_pdf: CopyPdf) -> None:
+    bar = user.open(copy_pdf("words.pdf")).find_bar
+    bar.search_for("bakers")
+    bar.click("List All")
+    wrong = []
+    for ticked, searches in expected.FIND_32_STEPS:
+        bar.tick_only(ticked)
+        for search, lines in searches.items():
+            (bar.search_for if search.isascii() else bar.paste)(search)
+            found = [] if bar.count() == "No results" else [row.text for row in bar.rows()]
+            if found != list(lines):
+                wrong.append(f"{search!r} with {ticked}: it finds {found}, not {list(lines)}")
+            covers = {h.covers.translate(expected.STRAIGHT) for h in bar.highlights()}
+            if covers != ({search.translate(expected.STRAIGHT)} if lines else set()):
+                wrong.append(f"{search!r} with {ticked}: the highlights cover {covers}")
+    assert not wrong, "\n" + "\n".join(wrong)

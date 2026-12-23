@@ -233,8 +233,8 @@ def _font_with_joined_letters(doc: fitz.Document) -> str:
 
 
 def words(path: Path) -> None:
-    """Two pages on where a word ends: words split at the end of a line, and one value, ZX4471, with other
-    characters around it."""
+    """Three pages on how characters are read. Words split at the end of a line; one value, ZX4471, with other
+    characters around it; and words with curly and straight quotes."""
     doc = fitz.open()
 
     page = doc.new_page(width=_WIDTH, height=_HEIGHT)
@@ -257,6 +257,18 @@ def words(path: Path) -> None:
     for row, text in enumerate(("ZX4471", "ZX4471.", "(ZX4471)", "ZX4471-old", "old-ZX4471", "ZX4471/old",
                                 "<Ref:ZX4471-9>", "a@ZX4471.com", "ZX4471_old", "ZX4471old")):
         page.insert_text((72, 120 + 34 * row), text, fontsize=14)
+
+    page = doc.new_page(width=_WIDTH, height=_HEIGHT)
+    page.insert_text((72, 72), "Curly quotes and straight ones", fontsize=16)
+    _resource(page, "Font", "Curly", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica "
+                                     "/Encoding /WinAnsiEncoding >>")
+    # In this encoding, 0x91 and 0x92 are the single curly quotes, 0x93 and 0x94 the double ones, and 0x84 the
+    # low one that opens a quote in German.
+    for row, text in enumerate(("The baker\x92s van was late.", "The baker's shop was shut.", "Two bakers left early.",
+                                "The \x93tenant\x94 signed first.", 'The "tenant" signed last.',
+                                "The \x91lessor\x92 was away.", "The 'lessor' came back.",
+                                "The \x84mieter\x93 signed in Bonn.")):
+        _add_content(page, f"BT /Curly 14 Tf 72 {_HEIGHT - 120 - 34 * row} Td ({text}) Tj ET")
     _save(doc, path)
 
 

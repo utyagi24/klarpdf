@@ -112,7 +112,7 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
 - **M213** · In progress · **One search for Find and Find and Redact** — hidden and covered text
   always searched and labelled, with no Hidden text tick box; screen-reader text found with the
   drawn letters, one result per place; partly cut-off words found whole; the bridge's `search` the
-  same. For #579, #576 and #571. M213.1, the functional cases for Find, and M213.2, the search in the
+  same. For #579, #576, #571 and #601. M213.1, the functional cases for Find, and M213.2, the search in the
   core, are done. *Core, app and bridge.* [`M213.md`](docs/milestones/M213.md).
 - **M214** · Not started · **Reports: the extra look** — the places that hold the words but get no
   mark, each with its kind and advice. For #564. *Core.* [`M214.md`](docs/milestones/M214.md).

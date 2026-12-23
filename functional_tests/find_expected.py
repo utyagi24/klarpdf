@@ -248,3 +248,26 @@ FIND_31 = {
     "ZX4471_old": False,
     "ZX4471old": False,
 }
+
+_BAKERS = ("The baker’s van was late.", "The baker's shop was shut.")
+_TENANTS = ("The “tenant” signed first.", 'The "tenant" signed last.')
+_LESSORS = ("The ‘lessor’ was away.", "The 'lessor' came back.")
+#: Each search on page 3 of ``words.pdf``, and the lines it finds, in order.
+FIND_32 = {
+    "baker's": _BAKERS,
+    '"tenant"': _TENANTS,
+    "'lessor'": _LESSORS,
+    '"mieter"': ("The „mieter“ signed in Bonn.",),
+    "'tenant'": (),
+    "bakers": ("Two bakers left early.",),
+}
+#: The same words with the quotes copied from the page.
+FIND_32_COPIED = {"baker’s": _BAKERS, "“tenant”": _TENANTS, "‘lessor’": _LESSORS}
+#: Straight quotes for curly ones, to compare what a highlight covers with what was searched for.
+STRAIGHT = str.maketrans("‘’“”„", "''\"\"\"")
+#: The options ticked at each step of the case, and what is searched for.
+FIND_32_STEPS = (
+    ((), FIND_32),
+    ((), FIND_32_COPIED),
+    ((MATCH_CASE, WHOLE_WORDS), {**FIND_32, "baker": _BAKERS}),
+)

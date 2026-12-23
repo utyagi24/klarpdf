@@ -530,3 +530,30 @@ Open `words.pdf`, and look at page 2. It shows "ZX4471" in ten forms, one on eac
 
 Each match highlights "ZX4471" only. Then search for "Smith", still with Whole words. You should see 2
 matches, both on page 1, in "Smith-Jones".
+
+## FIND-32: Straight quotes and curly ones (app and bridge, not built yet)
+
+The keyboard types straight quotes, and most documents show curly ones
+([#601](https://github.com/utyagi24/klarpdf/issues/601)).
+
+1. Open `words.pdf`, and look at page 3. Search for each of these. Type the quotes too, where there are
+   any:
+
+   | Search for | What the page shows | Matches |
+   | --- | --- | ---: |
+   | baker's | "baker’s", and further down "baker's" | 2 |
+   | "tenant" | “tenant” in curly quotes, and "tenant" in straight ones | 2 |
+   | 'lessor' | ‘lessor’ in curly quotes, and 'lessor' in straight ones | 2 |
+   | "mieter" | „mieter“, with quotes as German writes them | 1 |
+   | 'tenant' | The same as "tenant". Single quotes do not match double ones | 0 |
+   | bakers | "bakers", with no apostrophe. The apostrophe in "baker's" is not skipped | 1 |
+
+   Each highlight covers the quotes too. For "baker's", List All and the bridge's `snippet` keep the quotes
+   as the page has them: "The baker’s van was late." and "The baker's shop was shut."
+2. Curly quotes, copied from the page, work the same way. Search for "baker’s", for “tenant” with its
+   quotes, and for ‘lessor’ with its quotes. You should see 2 matches each time.
+3. Tick Match case and Whole words, and do step 1 again. The counts are the same. Then search for "baker".
+   You should see 2 matches, in "baker’s" and "baker's": an apostrophe ends a word, curly or straight.
+
+Today, each of these finds only the kind of quote that is typed, so 1 match in place of 2. "mieter" in
+straight quotes finds nothing.
