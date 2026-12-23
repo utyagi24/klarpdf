@@ -44,10 +44,11 @@ The app: 5.7 s in all
 The bridge: 0.7 s in all, of which 0.5 s to start it
   PAGES-07   Page lists the bridge refuses [2-page-2-twice]          FAILED      0.0 s
 ...
-Run by hand: PAGES-08
+Run by hand: none
 Not built yet: none
 Passes now, though marked not built yet: none
 No test yet: none
+Read by other PDF programs: PAGES-09 (app): pypdf and Poppler
 Problems in the case documents and tests: none
 ```
 
@@ -122,7 +123,12 @@ def test_rotate_a_page_then_drag_it_with_another(user: User, copy_pdf: Callable[
   `window.py`, written as a person does it, not by calling the app's code directly.
 * **The one stand-in.** A real drag waits for the operating system to say where the mouse let go,
   which cannot happen in a window nobody sees. So `drag_selected_pages` lets the app start its own
-  drag, and then delivers the drop where the test says. How a drag looks stays a case run by hand.
+  drag, and then delivers the drop where the test says. It gives back what the screen showed while
+  the pages were held: the picture under the pointer, and the Pages tab as drawn.
+* **Other PDF programs.** A case can have a saved file read by Poppler and by pypdf, which share no
+  PDF code with KlarPDF, through the `other_programs` fixture and
+  [`other_readers.py`](other_readers.py). It is a case of its own, PAGES-09, not a step in every
+  case (decision 17). Where Poppler is not installed, only pypdf reads, and the report says so.
 * **A window nobody expects**, such as a warning, is closed at once, and the case fails with its
   text. So a run cannot hang on one. A case that runs longer than five minutes stops the run, which
   then prints where it was stuck.
