@@ -84,7 +84,6 @@ order.
 - **Match:** The search finds the words here. Find shows them as a result. Find and Redact puts a mark on them.
 - **Match, labelled "…":** A match shown with a label for where it was found: "Hidden text" (row 3), "Covered text" (row 5), "Partly cut off" (row 6), "Screen-reader text" (row 14), "Comment", "Text box", "Stamp" or "Form field". Matches on the page that can be seen have no label.
 - **No match:** The search does not look here.
-- **Optional match:** The search looks here only if the user turns on a setting.
 - **Report:** Find and Redact does not mark the item, but tells the user the words are there. Find does not report. Each report gives the advice for its kind: "Flatten the field" for form data that does not show (row 22), "Draw a region over the picture" for Alt text (row 15), "Edit or delete the comment" for the text of a comment or of a highlight's note (rows 17 and 19), and "Run Sanitize" for everything else. In the app, a list apart from the marks says these will not be redacted. Where an item has a place on the page, the list outlines that place. The message after the redaction repeats the count and the advice, for example: "Redacted 12 matches. 3 more are still in the file, in places not shown on the page. Run Sanitize to remove them." In the bridge, mark_text's reply lists them apart from the marks, each with its page, its box where it has one, the kind of place it was found, and the advice. They are never counted as matches.
 - **Region only:** Text redaction cannot reach the item, because Find and Redact does not mark it. Only a region the user draws removes it.
 - **Remove:** The item is deleted from the file.
@@ -163,7 +162,7 @@ None.
 - **Redact (in the area):** Remove. A matched letter is removed as a letter, whatever its size. A letter with no width has a box with no width, which an area can miss.
 - **Flatten:** —
 - **Sanitize:** Remove. Acrobat calls this "hidden text".
-- **Notes:** Nothing covers this text. It is hidden by its own colour, size or transparency.
+- **Notes:** Nothing covers this text. It is hidden by its own colour, size or transparency. A match with only some of its letters hidden gets the same label (the owner, 2026-12-22).
 
 #### 4. Invisible characters inside text, such as the zero-width space. Example: a zero-width space between "Sm" and "ith" in "Smith".
 
@@ -185,7 +184,7 @@ None.
 - **Redact (in the area):** Remove
 - **Flatten:** —
 - **Sanitize:** Remove the covered object. Acrobat calls this "overlapping objects". It must also catch text covered by an object in another layer, when both layers are on.
-- **Notes:** The object underneath would show if the top one were taken away. The object on top can also be an annotation, such as a filled box drawn as a comment or a filled redaction mark that was never applied (row 20).
+- **Notes:** The object underneath would show if the top one were taken away. The object on top can also be an annotation, such as a filled box drawn as a comment or a filled redaction mark that was never applied (row 20). A match with only some of its letters covered gets the same label (the owner, 2026-12-22).
 
 #### 6. Text cut off by a clipping path. Examples: a long entry cut off at the edge of a table cell; overflow text in a text box from a design program; text cut away by a tool that "hides" words this way.
 
@@ -297,7 +296,7 @@ None.
 
 - **Name:** `actualtext`
 - **Selection:** No. But copy uses it in place of the drawn letters you selected.
-- **Find:** Match, both the drawn letters and the ActualText. One result per place, with the drawn letters highlighted. A match found only in the ActualText is labelled "Screen-reader text".
+- **Find:** Match, both the drawn letters and the ActualText. One result per place, with the drawn letters highlighted. A match found only in the ActualText is labelled "Screen-reader text". The spelled-out form of an abbreviation, such as "Doctor" for "Dr.", is searched in the same way (the owner, 2026-12-22).
 - **Find and Redact:** As Find. How each match is marked: see Notes.
 - **Redact (in the area):** Remove the ActualText of every tag whose content a mark touches, even in part. Copy and screen readers then read the letters left on the page.
 - **Flatten:** —
@@ -336,7 +335,7 @@ None.
 
 - **Name:** `comments`
 - **Selection:** No
-- **Find:** Match, labelled "Comment"
+- **Find:** Match, labelled "Comment". In the app, going to the match shows the note's icon and opens the note, with the match marked in it (the owner, 2026-12-22).
 - **Find and Redact:** Report, labelled "Comment". The note's text does not show on the page, so there is no place for a mark. The advice is to edit or delete the comment.
 - **Redact (in the area):** If a mark overlaps it: flatten it first, after a warning the user confirms. Flattening removes the note and its icon. Then redact the area as page content.
 - **Flatten:** Remove the note and its icon. Nothing is drawn into the page. Flatten's message says how many notes it removed.
@@ -478,12 +477,12 @@ None.
 
 - **Name:** `bookmarks`
 - **Selection:** No
-- **Find:** Optional match. Choosing a result jumps to the bookmark. Acrobat has an "Include bookmarks" setting.
+- **Find:** No match
 - **Find and Redact:** Report. A bookmark has no area on the page, so Redact cannot remove it. The message names the bookmark and advises Sanitize, which removes all bookmarks.
 - **Redact (in the area):** —
 - **Flatten:** —
 - **Sanitize:** Remove, or keep as an option
-- **Notes:** Named destinations (the names that links and bookmarks use for a place in the document) and page labels (the names shown in place of page numbers) can also hold words, such as a person's name. They belong to the bookmarks category in Sanitize.
+- **Notes:** Find does not look here, and has no setting for it (the owner, 2026-12-22). Named destinations (the names that links and bookmarks use for a place in the document) and page labels (the names shown in place of page numbers) can also hold words, such as a person's name. They belong to the bookmarks category in Sanitize.
 
 #### 28. Links, and references to other files
 

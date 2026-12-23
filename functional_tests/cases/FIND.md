@@ -13,9 +13,9 @@ bar, with one row for each match: its page, and the text around it.
 
 **Labels.** Some matches are not text a reader can see on the page. Each of those has a label that says
 what it is: "Hidden text", "Covered text", "Partly cut off", "Screen-reader text", "Comment",
-"Text box", "Stamp", "Form field" or "Bookmark". In the app, the label is beside the count while that
-match is current, and at the end of its row in List All. In the bridge, it is the hit's `label`. A match
-with no label is ordinary text that shows on the page. The scope table,
+"Text box", "Stamp" or "Form field". In the app, the label is beside the count while that match is
+current, and at the end of its row in List All. In the bridge, it is the hit's `label`. A match with no
+label is ordinary text that shows on the page. The scope table,
 [`docs/redaction-scope.md`](../../docs/redaction-scope.md), decides what is found and which label it
 gets.
 
@@ -28,7 +28,8 @@ newly opened. "Go to page 12" means: type 12 in the page box in the toolbar, and
 
 Find has been in the app and the bridge for a long time, so its cases start with hard ones (decision 12
 in [M212](../../docs/milestones/M212.md)). They were written for M213. A line that starts with "Today"
-says what happens before M213 builds the case. It goes when the case is built.
+says what happens before M213 builds the case. It goes when the case is built. FIND-28 was dropped in
+the owner's review, on 2026-12-22.
 
 ## FIND-01: One phrase, with each option (app and bridge)
 
@@ -371,8 +372,15 @@ Open `annotations.pdf`. Search for each word:
 | REMARKWORD | In the highlight's note | 1 | Comment |
 | ECHOWORD | On the page, underlined, and again in the underline's note | 2 | none, and Comment |
 
-The text of a Comment match is the comment's own text, such as "Ask Priya about the NOTEWORD figure." It
-takes you to the note's icon, or to the marked words, and highlights that.
+The text of a Comment match is the comment's own text, such as "Ask Priya about the NOTEWORD figure."
+
+In the app, going to a Comment match brings the note's icon into view and highlights it. The note opens,
+with the match in orange. The find bar keeps the keyboard, so you can go on typing or press Enter for the
+next match. Going to another match closes the note. Edit ▸ Undo cannot be chosen, because opening a note
+changes nothing.
+
+In the bridge, the hit's box is the sticky note's icon, or the marked words when the note belongs to a
+highlight or an underline.
 
 Today, the text of a comment is not found.
 
@@ -451,19 +459,6 @@ Scope table: `comments`, `text-boxes-and-stamps`, `field-filled`, `actualtext`
 | `screen-reader.pdf` | united states | Whole words | 1 | Screen-reader text |
 | `screen-reader.pdf` | united states | Match case | 0 | |
 | `screen-reader.pdf` | United State | Whole words | 0 | |
-
-## FIND-28: Bookmarks, when you ask for them (app, not built yet)
-
-Scope table: `bookmarks`
-
-Open `whole-file.pdf`. It has the bookmark "Contents", and under it "About the BOOKMARKWORD", which goes
-to page 2.
-
-Search for "BOOKMARKWORD". You should see "No results". Tick Bookmarks, in the find bar. You should see
-one match, labelled "Bookmark", and the window goes to page 2. Untick it: "No results" again. Close the
-app and open the file again: Bookmarks is not ticked.
-
-The bridge has no such option. An agent reads bookmarks with `get_outline`.
 
 ## FIND-29: Words in the file that Find leaves alone (app and bridge)
 
