@@ -291,11 +291,19 @@ FIND_34 = (
     Row("Saltmarsh"),
 )
 
+#: Two rows of the tables in ``tables.pdf``, line by line, as the reader copies them.
+FIND_35_ROW = ("Repairs to the outer wall", "(2,340)", "(415)", "Paid to Northgate Stone,", "Pelican Dredging and",
+               "Ashdown Marine")
+FIND_35_HEADINGS = ("Quay", "Berths let", "Berths free", "Waiting list", "Tenant")
+#: Which of the headings are turned on their side.
+FIND_35_TURNED = [False, True, True, True, False]
 FIND_35 = (
     Row("Deferred income released from the harbour school grant"),
     Row("Pelican Dredging and Ashdown Marine"),
+    Row(" ".join(FIND_35_ROW)),
     Row("Year ended 31 March"),
     Row("Waiting list"),
+    Row(" ".join(FIND_35_HEADINGS)),
     Row("(1,204)"),
     Row("Fish quay"),
     Row("Fish quay and icehouse", label=COVERED),

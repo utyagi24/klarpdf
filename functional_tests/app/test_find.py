@@ -627,7 +627,8 @@ def test_pictures_over_part_of_the_words(user: User, copy_pdf: CopyPdf) -> None:
 
 @pytest.mark.case("FIND-35")
 def test_tables(user: User, copy_pdf: CopyPdf) -> None:
-    bar = user.open(copy_pdf("tables.pdf")).find_bar
+    window = user.open(copy_pdf("tables.pdf"))
+    bar = window.find_bar
     no_differences(bar, expected.FIND_35)
     for search, lines in expected.FIND_35_LINES.items():
         bar.search_for(search)
@@ -635,6 +636,16 @@ def test_tables(user: User, copy_pdf: CopyPdf) -> None:
     bar.search_for("Waiting list")
     [heading] = bar.current()
     assert heading.height() > heading.width(), "its heading is turned on its side"
+
+    for row, first_word, last_word in ((expected.FIND_35_ROW, (60, 278), (433, 300)),
+                                       (expected.FIND_35_HEADINGS, (60, 464), (286, 464))):
+        window.drag_on_page(1, first_word, last_word)
+        window.press("Ctrl+C")
+        bar.paste()
+        assert bar.text_in_box().splitlines() == list(row), "the row is pasted with its line ends"
+        assert bar.count() == "1 of 1"
+        assert [h.covers for h in bar.current()] == [plain(line) for line in row]
+    assert [h.height() > h.width() for h in bar.current()] == expected.FIND_35_TURNED
 
 
 @pytest.mark.case("FIND-36")

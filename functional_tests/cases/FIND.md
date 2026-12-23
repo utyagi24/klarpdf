@@ -592,8 +592,10 @@ Open `tables.pdf`. Search for each of these:
 | --- | --- | ---: | --- |
 | Deferred income released from the harbour school grant | One item, over three lines of its cell | 1 | none |
 | Pelican Dredging and Ashdown Marine | The end of a remark, over two lines of its cell | 1 | none |
+| Repairs to the outer wall (2,340) (415) Paid to Northgate Stone, Pelican Dredging and Ashdown Marine | A whole row: the item, two amounts, and a remark over three lines | 1 | none |
 | Year ended 31 March | A heading in white on dark blue | 1 | none |
 | Waiting list | A heading turned on its side | 1 | none |
+| Quay Berths let Berths free Waiting list Tenant | A row of headings. The three in the middle are turned on their side | 1 | none |
 | (1,204) | "1,204" in one row, and "(1,204)" in another | 1 | none |
 | Fish quay | "Fish quay and iceh": the next cell covers the rest | 1 | none |
 | Fish quay and icehouse | The same | 1 | Covered text |
@@ -604,7 +606,13 @@ Open `tables.pdf`. Search for each of these:
 | Harbour Lamps and Signal Company | The whole name, over two lines. Dots, an invoice, a date and an amount come between them | 0 | |
 
 An item over several lines is one match, highlighted on each line, and the amounts beside it are not. The highlight
-of "Waiting list" stands upright, over the words.
+of "Waiting list" stands upright, over the words. In the row of headings, the highlights of "Quay" and "Tenant" lie
+flat, and the three between them stand upright.
+
+Now drag over the row of "Repairs to the outer wall", from its first word to its last, "Marine". Copy it, and paste it
+into the search box. It has a line end after each cell, and after each line of the remark. You should see the same one
+match, highlighted in all four columns. Do the same with the row of headings, from "Quay" to "Tenant". In the bridge,
+send the same texts with their line ends.
 
 The last search finds nothing because the file writes each printed line from left to right. Firefox and Chrome read
 the lines in the same order.

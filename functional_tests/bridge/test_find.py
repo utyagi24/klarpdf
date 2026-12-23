@@ -307,9 +307,14 @@ def test_tables(agent: Agent, copy_pdf: CopyPdf) -> None:
     path = copy_pdf("tables.pdf")
     no_differences(agent, path, expected.FIND_35)
     for search, lines in expected.FIND_35_LINES.items():
-        assert len(only(find(agent, path, search)).boxes) == lines, f"{search} has a box on each of its lines"
-    [heading] = only(find(agent, path, "Waiting list")).boxes
+        hit = only(find(agent, path, search), f"a hit for {search}")
+        assert len(hit.boxes) == lines, f"{search} has a box on each of its lines"
+    [heading] = only(find(agent, path, "Waiting list"), "a hit for Waiting list").boxes
     assert heading.height > heading.width, "its heading is turned on its side"
+    for row in (expected.FIND_35_ROW, expected.FIND_35_HEADINGS):
+        hit = only(find(agent, path, "\n".join(row)), f"a hit for the row of {row[0]}")
+        assert hit.covers == plain("".join(row)) and len(hit.boxes) == len(row)
+    assert [b.height > b.width for b in hit.boxes] == expected.FIND_35_TURNED
 
 
 @pytest.mark.case("FIND-36")

@@ -109,10 +109,15 @@ class FindBar:
         if text.isascii():
             self.window.press("Ctrl+F")
             QTest.keyClicks(self._box, text)
+            self._wait_for_the_search()
         else:
             QGuiApplication.clipboard().setText(text)
-            self.window.press("Ctrl+F")
-            self.window.press("Ctrl+V")
+            self.paste()
+
+    def paste(self) -> None:
+        """Press Ctrl+F, paste what was copied in place of what the box holds, and wait for the search."""
+        self.window.press("Ctrl+F")
+        self.window.press("Ctrl+V")
         self._wait_for_the_search()
 
     def add(self, text: str) -> None:
