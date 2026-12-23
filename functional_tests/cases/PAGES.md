@@ -29,14 +29,16 @@ the Pages tab. Page 3 looks as it did. In the saved file, page 2's turn is 90 an
 
 ## PAGES-02: Large and odd angles (bridge)
 
-Call `rotate` on `six-pages.pdf` five times, each time with a new file as `out`:
+Call `rotate` on `six-pages.pdf` five times, each time with a new file as `out`. Each call starts
+from the original `six-pages.pdf`, so page 6 starts with its turn of 90 every time. `rotate` adds
+the angle to the turn a page already has.
 
 1. Page 2 by 450 degrees. You should see page 2 with a turn of 90 in the new file. The file stores 90,
    not 450.
-2. Page 6 by -90 degrees. Page 6's turn is 0 in the new file.
+2. Page 6 by -90 degrees. Page 6's turn is 0 in the new file: 90 - 90 = 0.
 3. Pages 2 and 6 by 720 degrees. No page turns: page 2's turn is 0 and page 6's is 90.
 4. Every page by 270 degrees, with `pages` left out. Each page's turn is 270, except page 6, whose
-   turn is 0.
+   turn is 0: 90 + 270 = 360, a full turn, which is stored as 0.
 5. Page 2 by 749 degrees. You should get an error that says the angle must be a multiple of 90. No
    file is written at `out`.
 
