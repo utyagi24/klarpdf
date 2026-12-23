@@ -1,0 +1,87 @@
+"""Which letters a search match covers (M213).
+
+A find case says what is highlighted in the app, and what a hit's boxes cover in the bridge. Both ask
+the same question of the page: which of the letters it draws are inside this shape? The answer is read
+from the PDF itself, with PyMuPDF, and not through KlarPDF's search or its drawing.
+"""
+
+from __future__ import annotations
+
+import unicodedata
+from collections.abc import Sequence
+from functools import lru_cache
+from pathlib import Path
+
+import pymupdf as fitz
+
+#: A shape on the page: its corners in order around it, in points on the unturned page.
+Shape = Sequence[tuple[float, float]]
+
+_SOFT_HYPHEN = "\N{SOFT HYPHEN}"
+
+
+def letters_under(path: Path, page: int, shapes: Sequence[Shape]) -> str:
+    """The letters that page ``page`` of the file draws inside ``shapes``, without spaces.
+
+    A letter is inside a shape if its middle is. Letters that do not show count too: cut off, covered,
+    outside the page, or in the page's own colour. The words a file gives to screen readers do not.
+    """
+    letters = _letters(path, path.stat().st_mtime_ns, page)
+    return "".join(letter for shape in shapes for letter, x, y in letters if _inside(shape, x, y))
+
+
+def plain(text: str) -> str:
+    """``text`` as ``letters_under`` gives it: without spaces and invisible characters, and with an
+    ordinary hyphen for one the file marks as there only because the line ended."""
+    text = text.replace(_SOFT_HYPHEN, "-")
+    return "".join(c for c in text if not c.isspace() and unicodedata.category(c) != "Cf")
+
+
+def box(x0: float, y0: float, x1: float, y1: float) -> Shape:
+    """An upright box as a shape."""
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+def tilted_word(path: Path, page: int, word: str) -> Shape:
+    """The shape of a word drawn at an angle, which page ``page`` holds once."""
+    with fitz.open(path) as doc:
+        [quad] = doc[page - 1].search_for(word, quads=True)
+    return [(p.x, p.y) for p in (quad.ul, quad.ur, quad.lr, quad.ll)]
+
+
+def same_place(shape: Shape, other: Shape, within: float = 1.5) -> bool:
+    """Whether two shapes have the same corners, whichever comes first, to within a few points."""
+    return len(shape) == len(other) and all(
+        any(abs(x - a) <= within and abs(y - b) <= within for a, b in other) for x, y in shape
+    )
+
+
+def line_at(path: Path, page: int, text: str) -> fitz.Rect:
+    """Where page ``page`` shows ``text``, which it holds once."""
+    with fitz.open(path) as doc:
+        found = doc[page - 1].search_for(text)
+    assert len(found) == 1, f"{path.name}, page {page}: {text!r} is there {len(found)} times"
+    return found[0]
+
+
+@lru_cache(maxsize=64)
+def _letters(path: Path, _changed: int, page: int) -> list[tuple[str, float, float]]:
+    """Each letter the page draws, and its middle. ``_changed`` is when the file was last written, so
+    a file saved again is read again."""
+    with fitz.open(path) as doc:
+        sheet = doc[page - 1]
+        sheet.set_cropbox(sheet.mediabox)  # or the letters outside the part shown are left out
+        blocks = sheet.get_text("rawdict", flags=fitz.TEXT_IGNORE_ACTUALTEXT)["blocks"]
+    letters = []
+    for char in (c for b in blocks for line in b.get("lines", []) for s in line["spans"] for c in s["chars"]):
+        if letter := plain(char["c"]):
+            x0, y0, x1, y1 = char["bbox"]
+            letters.append((letter, (x0 + x1) / 2, (y0 + y1) / 2))
+    return letters
+
+
+def _inside(shape: Shape, x: float, y: float) -> bool:
+    """Whether a point is inside a shape with no dents: it is on the same side of every edge."""
+    sides = [(x1 - x0) * (y - y0) - (y1 - y0) * (x - x0)
+             for (x0, y0), (x1, y1) in zip(shape, [*shape[1:], shape[0]], strict=True)]
+    return all(s >= 0 for s in sides) or all(s <= 0 for s in sides)

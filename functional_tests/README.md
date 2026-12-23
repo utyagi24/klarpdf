@@ -54,8 +54,8 @@ Problems in the case documents and tests: none
 
 * **Run by hand**: cases a person runs. They have no test. They are advisory: nothing requires a
   person to run them after a change (decision 15).
-* **Not built yet**: cases for something planned and not built. Their failure is expected, and does
-  not fail the run.
+* **Not built yet**: cases for something planned and not built. A check that fails is expected, and
+  does not fail the run. Any other error, such as a mistake in the test, does.
 * **Passes now, though marked not built yet**: the thing was built. Take the mark off the case.
 * **No test yet**: cases nobody has written the code for.
 * **Problems** fail the run: a case heading written wrongly, a test that names no case, or a case
@@ -67,9 +67,11 @@ Problems in the case documents and tests: none
 | --- | --- |
 | [`cases/`](cases/) | One document for each feature group, such as [`PAGES.md`](cases/PAGES.md). The cases, in plain English |
 | [`pdfs/`](pdfs/) | The test PDFs, the script that makes them, and a note on what each holds |
-| [`app/`](app/) | The code that runs the app's cases. `window.py` does what a person does with a window |
+| [`app/`](app/) | The code that runs the app's cases. `window.py` does what a person does with a window, and `find_bar.py` with its find bar |
 | [`bridge/`](bridge/) | The code that runs the bridge's cases. `conftest.py` starts the bridge and calls its tools |
 | `saved_file.py` | What a saved file holds, read the same way for both sides |
+| `letters.py` | Which letters of a page a highlight or a hit's box covers |
+| `find_expected.py` | What each Find case should find. Both sides check against it, as they should give the same matches |
 | `case_documents.py` | Reads the case documents |
 | `conftest.py` | The run: which cases, in what order, and the report |
 
@@ -136,6 +138,10 @@ def test_rotate_a_page_then_drag_it_with_another(user: User, copy_pdf: Callable[
   reply, or raises `Refused` with the text the agent reads.
 * **Both** read saved files with [`saved_file.py`](saved_file.py), and work on copies of the test
   PDFs, made by `copy_pdf`.
+
+**A case marked not built yet** cannot be seen to pass. So run it with pytest's `--runxfail`, which
+ignores the mark, and compare every difference it lists with the case's "Today" line. A test that checks
+many searches lists all its differences at once, and does not stop at the first.
 
 **Show that each case fails when its feature is broken** before you keep it (decision in
 [M212](../docs/milestones/M212.md#how-a-module-runs-a-case), and `CLAUDE.md`, *Break a check on

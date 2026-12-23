@@ -84,7 +84,6 @@ order.
 - **Match:** The search finds the words here. Find shows them as a result. Find and Redact puts a mark on them.
 - **Match, labelled "…":** A match shown with a label for where it was found: "Hidden text" (row 3), "Covered text" (row 5), "Partly cut off" (row 6), "Screen-reader text" (row 14), "Comment", "Text box", "Stamp" or "Form field". Matches on the page that can be seen have no label.
 - **No match:** The search does not look here.
-- **Optional match:** The search looks here only if the user turns on a setting.
 - **Report:** Find and Redact does not mark the item, but tells the user the words are there. Find does not report. Each report gives the advice for its kind: "Flatten the field" for form data that does not show (row 22), "Draw a region over the picture" for Alt text (row 15), "Edit or delete the comment" for the text of a comment or of a highlight's note (rows 17 and 19), and "Run Sanitize" for everything else. In the app, a list apart from the marks says these will not be redacted. Where an item has a place on the page, the list outlines that place. The message after the redaction repeats the count and the advice, for example: "Redacted 12 matches. 3 more are still in the file, in places not shown on the page. Run Sanitize to remove them." In the bridge, mark_text's reply lists them apart from the marks, each with its page, its box where it has one, the kind of place it was found, and the advice. They are never counted as matches.
 - **Region only:** Text redaction cannot reach the item, because Find and Redact does not mark it. Only a region the user draws removes it.
 - **Remove:** The item is deleted from the file.
@@ -124,6 +123,9 @@ order.
 1. **Comments and sticky notes: Sanitize deletes them, ticked by default.** Their icons go too. No marker is left on the page, because an icon with no note only tells the reader that a note was there. Flatten removes them the same way, and its message says how many it removed (row 17).
 1. **Text boxes, stamps and marks: Sanitize keeps them.** What they show is what the reader sees. Sanitize removes only their hidden parts: attached notes and replies, author names and dates (rows 18 and 19).
 1. **OCR text over a scan is a Sanitize category, unticked by default.** Keeping it keeps the scan searchable. The user can tick it to remove it (row 2).
+1. **Where a word ends, with Whole words on.** With Whole words on, a match may not start or end inside a longer word. Letters, digits and the underscore make up a word, and anything else ends it: a space, a hyphen, a slash, a colon or other punctuation. So "ZX4471" matches in "ZX4471-old", "old-ZX4471", "ZX4471/old", "<Ref:ZX4471-9>" and "a@ZX4471.com", and not in "ZX4471old" or "ZX4471_old". "Smith" matches in "Smith-Jones". Firefox does the same. Letters the reader cannot see do not count when deciding where a word ends: letters that are hidden, covered, cut off or outside the visible page (rows 3, 5, 6 and 7). So a word that stands alone on the page matches, whatever the file holds beside it. A search for the whole text in the file matches too. For example, where the page shows "natural" and the file holds "supernatural", both searches match, each with one result (the owner, 2026-12-23). The rule is one for Find, Find and Redact, and the bridge (the owner, 2026-12-22).
+1. **A word split at the end of a line.** A word with a hyphen at the end of one line and the rest on the next is found with the hyphen and without it. So a split "auto-mobile" is found by "automobile" and by "auto-mobile", and a split "Smith-Jones" by "Smith-Jones" and by "SmithJones". The page does not say whether the hyphen belongs to the word, and a search that knew only one of the two would leave a name in a redacted file. A hyphen inside a line is matched as it is: "parttime" does not find "part-time". A word split over two pages is not found (the owner, 2026-12-22).
+1. **Find and Redact says what Match case and Whole words leave out.** Both options stay, and both start off. With either on, KlarPDF also counts the matches that the same search finds with both off. It says how many are not included, and names the words they are in: for example, "8 matches. 2 more are not included: ZX4471old, ZX4471_old." The words matter as much as the number. They show at once that "ZX4471old" may need redacting, and that the "market" and "Denmark" left out of a search for "Mark" do not. In the app, this shows before the user marks anything, and again in the message after saving. In the bridge, it is in mark_text's reply. Find does not say it, because Find removes nothing. Taking both options away was considered and rejected: a search for a first name such as "Mark" would then list every "market" (the owner, 2026-12-22).
 
 ### Still open
 
@@ -158,7 +160,7 @@ None.
 
 - **Name:** `hidden-text`
 - **Selection:** Yes
-- **Find:** Match, labelled "Hidden text"
+- **Find:** Match, labelled "Hidden text", even if only some of its letters are hidden (the owner, 2026-12-22). If none is: Match, with no label. Example: the page shows "ZX4471", and white text "old" follows it at once. A search for "ZX4471" matches, with no label. A search for "ZX4471old" matches, labelled "Hidden text". The results are the same with Whole words on, because hidden letters do not count when deciding where a word ends (the owner, 2026-12-23). A search for "old" matches, labelled "Hidden text", but not with Whole words on, because the letters before it show.
 - **Find and Redact:** Match, labelled "Hidden text"
 - **Redact (in the area):** Remove. A matched letter is removed as a letter, whatever its size. A letter with no width has a box with no width, which an area can miss.
 - **Flatten:** —
@@ -180,7 +182,7 @@ None.
 
 - **Name:** `covered-content`
 - **Selection:** Yes, if it is text
-- **Find:** Match if it is text, labelled "Covered text"
+- **Find:** Match if it is text, labelled "Covered text", even if only some of its letters are covered (the owner, 2026-12-22). If none is: Match, with no label. Example: the file holds "HALFWORD", and a white box covers "WORD". A search for "HALF" matches, with no label. A search for "HALFWORD" matches, labelled "Covered text". The results are the same with Whole words on, because covered letters do not count when deciding where a word ends (the owner, 2026-12-23). A search for "WORD" matches, labelled "Covered text", but not with Whole words on, because the letters before it show.
 - **Find and Redact:** Match if it is text, labelled "Covered text"
 - **Redact (in the area):** Remove
 - **Flatten:** —
@@ -191,7 +193,7 @@ None.
 
 - **Name:** `clipped-text`
 - **Selection:** No. Viewers differ for a word that is only partly cut off.
-- **Find:** No match where no letter of the match lies in the visible area. If any letter does, even a sliver: Match, labelled "Partly cut off". The highlight covers the whole match.
+- **Find:** No match where no letter of the match lies in the visible area. If any letter does, even a sliver: Match, labelled "Partly cut off". The highlight covers the whole match. If every letter does: Match, with no label. Example: the page shows "natural", and the file holds "supernatural". A search for "natural" matches, with no label. A search for "supernatural" matches, labelled "Partly cut off". A search for "super" does not match. The results are the same with Whole words on, because cut-off letters do not count when deciding where a word ends (the owner, 2026-12-23).
 - **Find and Redact:** Report where no letter of the match lies in the visible area. The message advises Sanitize. If any letter does: Match, labelled "Partly cut off". The mark covers the whole match, cut-off letters included.
 - **Redact (in the area):** Remove. Text with no letter in the visible area: region only.
 - **Flatten:** —
@@ -199,7 +201,7 @@ None.
 - **Notes:** A clipping path works like a stencil: only what is inside it is painted. The file still holds every letter, each with its own place, so the search reads the cut-off letters as surely as any others. Covered text (row 5) is painted, then hidden by something on top. Example: a table cell shows "natural", and the file holds "supernatural".
 
   1. A search for "supernatural" marks the whole word. The part that shows and the part cut off both go.
-  1. A search for "natural" marks "natural", flagged as part of a longer word. "super" stays in the file.
+  1. A search for "natural" marks "natural", flagged as part of a longer word. "super" stays in the file. It is the same with Whole words on.
   1. A search for "super" is a report, because no letter of it shows.
 
   Cut-off text often lies under other text, such as the next table cell. A mark or a region over it removes that text too, so the marking step flags such a mark and names the text. To redact text with no letter in the visible area, draw a region over the outline shown for its report. Clipped text outside the visible page area cannot be reached this way (row 7).
@@ -208,7 +210,7 @@ None.
 
 - **Name:** `outside-visible-area`
 - **Selection:** No
-- **Find:** No match where no letter of the match lies in the visible area. If any letter does, even a sliver: Match, labelled "Partly cut off", as in row 6. The highlight covers the whole match.
+- **Find:** No match where no letter of the match lies in the visible area. If any letter does, even a sliver: Match, labelled "Partly cut off", as in row 6. The highlight covers the whole match. With Whole words on, the letters outside the visible area do not count when deciding where a word ends, as in row 6.
 - **Find and Redact:** Report for text where no letter of the match lies in the visible area. The message advises Sanitize. If any letter does: Match, labelled "Partly cut off". The mark covers the whole match, the letters outside the visible area included.
 - **Redact (in the area):** A mark on a partly shown match removes its letters outside the visible area too. Otherwise — (this content is not on the page as shown, so no region can cover it)
 - **Flatten:** —
@@ -297,7 +299,7 @@ None.
 
 - **Name:** `actualtext`
 - **Selection:** No. But copy uses it in place of the drawn letters you selected.
-- **Find:** Match, both the drawn letters and the ActualText. One result per place, with the drawn letters highlighted. A match found only in the ActualText is labelled "Screen-reader text".
+- **Find:** Match, both the drawn letters and the ActualText. One result per place, with the drawn letters highlighted. A match found only in the ActualText is labelled "Screen-reader text". The spelled-out form of an abbreviation, such as "Doctor" for "Dr.", is searched in the same way (the owner, 2026-12-22).
 - **Find and Redact:** As Find. How each match is marked: see Notes.
 - **Redact (in the area):** Remove the ActualText of every tag whose content a mark touches, even in part. Copy and screen readers then read the letters left on the page.
 - **Flatten:** —
@@ -336,7 +338,7 @@ None.
 
 - **Name:** `comments`
 - **Selection:** No
-- **Find:** Match, labelled "Comment"
+- **Find:** Match, labelled "Comment". In the app, going to the match shows the note's icon and opens the note, with the match marked in it (the owner, 2026-12-22).
 - **Find and Redact:** Report, labelled "Comment". The note's text does not show on the page, so there is no place for a mark. The advice is to edit or delete the comment.
 - **Redact (in the area):** If a mark overlaps it: flatten it first, after a warning the user confirms. Flattening removes the note and its icon. Then redact the area as page content.
 - **Flatten:** Remove the note and its icon. Nothing is drawn into the page. Flatten's message says how many notes it removed.
@@ -478,12 +480,12 @@ None.
 
 - **Name:** `bookmarks`
 - **Selection:** No
-- **Find:** Optional match. Choosing a result jumps to the bookmark. Acrobat has an "Include bookmarks" setting.
+- **Find:** No match
 - **Find and Redact:** Report. A bookmark has no area on the page, so Redact cannot remove it. The message names the bookmark and advises Sanitize, which removes all bookmarks.
 - **Redact (in the area):** —
 - **Flatten:** —
 - **Sanitize:** Remove, or keep as an option
-- **Notes:** Named destinations (the names that links and bookmarks use for a place in the document) and page labels (the names shown in place of page numbers) can also hold words, such as a person's name. They belong to the bookmarks category in Sanitize.
+- **Notes:** Find does not look here, and has no setting for it (the owner, 2026-12-22). Named destinations (the names that links and bookmarks use for a place in the document) and page labels (the names shown in place of page numbers) can also hold words, such as a person's name. They belong to the bookmarks category in Sanitize.
 
 #### 28. Links, and references to other files
 
