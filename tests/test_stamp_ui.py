@@ -660,9 +660,17 @@ def test_parse_page_range(text, expected):
     assert parse_page_range(text, 5) == expected
 
 
-@pytest.mark.parametrize("text", ["abc", "1,x", "0", "1-0"])
-def test_bad_page_range_raises(text):
-    with pytest.raises(PageRangeError):
+@pytest.mark.parametrize("text, says", [
+    ("abc", "'abc' is not a page number or a range"),
+    ("1,x", "'x' is not"),
+    ("0", "start at 1"),
+    ("1-0", "start at 1"),
+    ("-", "'-' is not"),             # was every page (M220)
+    ("1_2", "'1_2' is not"),         # was page 12, as Python's int reads it (M220)
+    ("1-2-3", "'1-2-3' is not"),
+])
+def test_bad_page_range_raises(text, says):
+    with pytest.raises(PageRangeError, match=says):
         parse_page_range(text, 5)
 
 

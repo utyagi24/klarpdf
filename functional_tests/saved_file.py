@@ -64,3 +64,17 @@ def bookmarks_astray(path: Path) -> list[tuple[str, str]]:
     """Each bookmark that goes to a page other than the one with its name: its title, and the label
     of the page it goes to. Empty when every bookmark goes to its page."""
     return [(title, page) for title, page in bookmarks(path) if title != page]
+
+
+def bookmark_pages(path: Path) -> dict[str, int]:
+    """Each bookmark's title and the position of the page it goes to, from 1. It tells two copies of a
+    page apart, which show the same label."""
+    with fitz.open(path) as doc:
+        return {title: number for _level, title, number, *_rest in doc.get_toc(simple=False)}
+
+
+def highlight_notes(path: Path) -> list[str]:
+    """The note of each highlight, page by page."""
+    with fitz.open(path) as doc:
+        return [annot.info["content"] for page in doc.pages() for annot in page.annots()
+                if annot.type[0] == fitz.PDF_ANNOT_HIGHLIGHT]

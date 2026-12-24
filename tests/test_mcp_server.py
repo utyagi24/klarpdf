@@ -37,9 +37,8 @@ READ_TOOLS = {
 WRITE_TOOLS = {
     "annotate",
     "edit_annotations",
-    "extract_pages",
+    "organize_pages",
     "delete_pages",
-    "reorder",
     "rotate",
     "split",
     "merge",
@@ -221,10 +220,9 @@ _EMPTY_PAGES_CALLS = {
     "get_annotations": {},
     "delete_pages": {"out": "out.pdf"},
     "rotate": {"degrees": 90, "out": "out.pdf"},
-    "extract_pages": {"out": "out.pdf"},
     "export_images": {"out_dir": "."},
     "redact_text": {"query": "Alpha", "out": "out.pdf"},
-    "reorder": {"out": "out.pdf"},
+    "organize_pages": {"out": "out.pdf"},
 }
 
 
@@ -232,21 +230,18 @@ def test_every_tool_refuses_an_empty_list_of_pages(a_pdf, tmp_path):
     """#503. An empty list names no page. A read gave an empty reply that looked like a document
     with nothing in it, `delete_pages` and `rotate` wrote a copy that changed nothing, and
     `redact_text` said its text was not found."""
-    takes_pages = {
-        tool.name: "order" if "order" in tool.input_schema.get("properties", {}) else "pages"
-        for tool in asyncio.run(server.list_tools())
-        if {"pages", "order"} & set(tool.input_schema.get("properties", {}))
-    }
-    assert set(takes_pages) == set(_EMPTY_PAGES_CALLS)
+    takes_pages = {tool.name for tool in asyncio.run(server.list_tools())
+                   if "pages" in tool.input_schema.get("properties", {})}
+    assert takes_pages == set(_EMPTY_PAGES_CALLS)
     written = tmp_path / "written"
     written.mkdir()
-    for name, parameter in takes_pages.items():
+    for name in sorted(takes_pages):
         arguments = {
             key: str(written / value) if key.startswith("out") else value
             for key, value in _EMPTY_PAGES_CALLS[name].items()
         }
-        with pytest.raises(ToolError, match="empty list|explicit page range|must select something"):
-            call(name, path=a_pdf, **{parameter: []}, **arguments)
+        with pytest.raises(ToolError, match="empty list|explicit page range"):
+            call(name, path=a_pdf, pages=[], **arguments)
     assert os.listdir(written) == []
 
 
@@ -331,9 +326,10 @@ def test_delete_pages_through_the_server(a_pdf, tmp_path):
     assert os.path.exists(out)
 
 
-def test_reorder_through_the_server(a_pdf, tmp_path):
+def test_organize_pages_through_the_server(a_pdf, tmp_path):
+    """The list can hold numbers and text side by side, and the server passes on each as it is."""
     out = str(tmp_path / "r.pdf")
-    assert payload("reorder", path=a_pdf, order=[3, 1, 2], out=out)["pages"] == 3
+    assert payload("organize_pages", path=a_pdf, pages=[3, "1-2"], out=out)["pages"] == 3
 
 
 def test_rotate_through_the_server(a_pdf, tmp_path):
@@ -344,13 +340,6 @@ def test_rotate_through_the_server(a_pdf, tmp_path):
 def test_split_through_the_server(a_pdf, tmp_path):
     result = payload("split", path=a_pdf, out_dir=str(tmp_path), ranges=["1-2", "3"])
     assert result["count"] == 2
-
-
-def test_extract_pages_through_the_server(a_pdf, tmp_path):
-    out = str(tmp_path / "x.pdf")
-    result = payload("extract_pages", path=a_pdf, pages=[2, 3], out=out)
-    assert result["pages"] == 2
-    assert result["source_pages"] == [2, 3]
 
 
 def test_merge_through_the_server(a_pdf, b_pdf, tmp_path):

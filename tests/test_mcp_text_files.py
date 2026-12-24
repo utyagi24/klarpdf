@@ -362,6 +362,8 @@ def _type_in_words(prop: dict) -> str:
     if "anyOf" in prop:
         return " or ".join(_type_in_words(option) for option in prop["anyOf"])
     if prop["type"] == "array":
+        if "anyOf" in prop["items"]:
+            return "array of " + " or ".join(f"{_type_in_words(option)}s" for option in prop["items"]["anyOf"])
         first, _, rest = _type_in_words(prop["items"]).partition(" ")
         return f"array of {first}s" + (f" {rest}" if rest else "")
     return prop["type"]
@@ -393,6 +395,8 @@ def test_the_type_words_cover_every_shape_the_schemas_use():
     assert _type_in_words({"type": "string"}) == "string"
     assert _type_in_words({"type": "array", "items": {"type": "integer"}}) == "array of integers"
     assert _type_in_words({"anyOf": [{"type": "string"}, {"type": "null"}]}) == "string or null"
+    mixed = {"type": "array", "items": {"anyOf": [{"type": "integer"}, {"type": "string"}]}}
+    assert _type_in_words(mixed) == "array of integers or strings"
     nested = {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}
     assert _type_in_words(nested) == "array of arrays of numbers"
 

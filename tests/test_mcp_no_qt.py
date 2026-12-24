@@ -94,13 +94,10 @@ _CHILD = textwrap.dedent(
         # writes — each pulls its own import chain (model.export, model.page_edits,
         # util.page_range), which is exactly what a load-time-only check would miss
         await server.call_tool("delete_pages", {"path": PDF, "pages": [2], "out": out("d.pdf")})
-        await server.call_tool("reorder", {"path": PDF, "order": [3, 2, 1], "out": out("r.pdf")})
+        await server.call_tool("organize_pages", {"path": PDF, "pages": [3, "1-2"], "out": out("r.pdf")})
         await server.call_tool("rotate", {"path": PDF, "degrees": 90, "out": out("t.pdf")})
         await server.call_tool("split", {"path": PDF, "out_dir": WORK, "ranges": ["1-2"]})
         await server.call_tool("merge", {"paths": [PDF, PDF], "out": out("m.pdf")})
-        await server.call_tool(
-            "extract_pages", {"path": PDF, "pages": [1, 2], "out": out("x.pdf")}
-        )
         await server.call_tool(
             "fill_form", {"path": PDF, "values": {"name": "x"}, "out": out("f.pdf")}
         )

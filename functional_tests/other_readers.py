@@ -19,8 +19,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree
 
-from pypdf import PdfReader
-from pypdf.generic import Destination
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import Destination, NameObject, TextStringObject
 
 from functional_tests import saved_file
 
@@ -105,3 +105,15 @@ def poppler(path: Path) -> Reading:
             number = int(item.get("page", "0"))
             bookmarks.append(((item.text or "").strip(), labels[number - 1] if 1 <= number <= count else "nowhere"))
     return Reading("Poppler", labels, turns, shapes, bookmarks)
+
+
+def change_highlight_note(path: Path, out: Path, *, page: int, note: str) -> None:
+    """Change the note of each highlight on ``page`` with pypdf, as a person does in another PDF
+    program, and save to ``out``."""
+    writer = PdfWriter(clone_from=path)
+    marks = [mark.get_object() for mark in writer.pages[page - 1]["/Annots"]]
+    highlights = [mark for mark in marks if mark["/Subtype"] == "/Highlight"]
+    assert highlights, f"page {page} has no highlight"
+    for mark in highlights:
+        mark[NameObject("/Contents")] = TextStringObject(note)
+    writer.write(out)

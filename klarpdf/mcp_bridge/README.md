@@ -1,7 +1,7 @@
 # KlarPDF MCP bridge
 
 KlarPDF's PDF engine as [MCP](https://modelcontextprotocol.io) tools — for Claude Code, Claude
-Desktop, Codex CLI, Gemini CLI, and any other client that speaks MCP over stdio. Twenty-four
+Desktop, Codex CLI, Gemini CLI, and any other client that speaks MCP over stdio. Twenty-three
 tools: read a document without pulling it whole into context; work out its structure from its
 headings, links and tables, and write that back as bookmarks; transform it by splitting, merging,
 reordering, rotating, deleting pages, filling forms, and adding and changing annotations; and
@@ -306,7 +306,7 @@ you are configured. (It is offered rather than switched on silently, which is wh
 safe.) That file calls the bare `klarpdf-mcp`, so activate the virtualenv before you start Claude
 Code: `source .venv/bin/activate`, or `.venv\Scripts\activate` on Windows.
 
-Confirm with `/mcp`: it should say **klarpdf — 24 tools**. If it says *failed*, run the command by
+Confirm with `/mcp`: it should say **klarpdf — 23 tools**. If it says *failed*, run the command by
 hand in the same shell you launch Claude from; the error is almost always `command not found`
 (nothing installed, or a different virtualenv active) or `No module named mcp` (installed the
 package but not its dependencies).
@@ -471,8 +471,8 @@ error, never a silent clamp. Every tool takes an optional `password` — see
 
 | Transform — writes a **new** file | |
 |---|---|
-| `extract_pages` | Named pages out as one new document — the "give me pages 10-20" tool. |
-| `delete_pages` · `reorder` · `rotate` | Page-set edits; bookmarks follow their pages. |
+| `organize_pages` | Extract, delete, copy and reorder pages in one call: `pages` lists what the new file holds, in order. A page listed twice is copied, and a page left out is deleted. Takes numbers and ranges: `[6, "1-3", "5-"]`. The reply's `copied` and `left_out` name both. |
+| `delete_pages` · `rotate` | Remove or turn the pages you name; bookmarks follow their pages. |
 | `split` · `merge` | Cut into several files by print-dialog ranges (`"1-3"`, `"5-"`) / concatenate; merge renames colliding fields. |
 | `fill_form` · `flatten` | Fill (still editable; checkboxes take `true` or their own export state, anything else is an error) / bake in (no longer editable). `fill_form` warns on an XFA form and on read-only fields. |
 | `set_outline` | Give a document bookmarks: write `[{level, title, page, top}]` as its outline — the shape `get_outline` returns, so an outline round-trips and enriching one is `get_outline` + concatenate. `top` is optional: give it and the bookmark lands on its heading rather than the top of the page. Refuses if the document already has an outline unless `replace_outline: true`; a page the document does not have is an error, levels are repaired. |
@@ -495,8 +495,8 @@ error, never a silent clamp. Every tool takes an optional `password` — see
   `overwrite: true`.
 - **Lossless for content; for document structure, only if the page set is unchanged.** Text layer,
   form fields, annotations and bookmarks always survive, and bookmarks and links are re-pointed at
-  pages' new positions rather than left dangling, still landing on the same spot on their page. But a tool that *moves* pages (`reorder`, `delete_pages`,
-  `extract_pages`, `split`, `merge`) builds a new document, and the accessibility structure tree,
+  pages' new positions rather than left dangling, still landing on the same spot on their page. But a tool that *moves* pages (`organize_pages`, `delete_pages`,
+  `split`, `merge`) builds a new document, and the accessibility structure tree,
   the Reader Extensions signature (the catalog's `/Perms`) and the `/Names` tree do not survive that — they are document-level, and copying pages
   does not copy them. A tool that leaves every page in place (`fill_form`, `flatten`,
   `set_outline`, the redactions) edits a copy of the original instead and keeps all of it. See
@@ -505,8 +505,8 @@ error, never a silent clamp. Every tool takes an optional `password` — see
   whichever password opened it, the tools that move pages included. `merge` takes only files that
   open without a password, and its output keeps the first file's lock. Its reply warns when a
   later file's limits are not kept.
-- **A mistake is an error, not a quiet partial success.** An unknown form-field name, a `reorder`
-  that is not a full permutation, a `delete_pages` that would empty the document, a `redact_text`
+- **A mistake is an error, not a quiet partial success.** An unknown form-field name, an
+  `organize_pages` with a page the document does not have, a `delete_pages` that would empty the document, a `redact_text`
   that matches nothing — all fail loudly rather than writing something plausible.
 - **A misspelled *parameter* is an error too.** Every tool rejects an argument name it does not
   declare, naming it, suggesting the near miss (case-insensitively, so `PAGES` is answered with

@@ -114,9 +114,8 @@ _TOOLS: dict[str, Callable[[str, str], object]] = {
     "set_outline": lambda src, out: T.set_outline(
         src, [{"level": 1, "title": "Two", "page": 2, "top": 50}], out, replace_outline=True
     ),
-    "reorder": lambda src, out: T.reorder(src, [4, 3, 2, 1], out),
+    "organize_pages": lambda src, out: T.organize_pages(src, [4, 3, 3, 1], out),
     "delete_pages": lambda src, out: T.delete_pages(src, [2], out),
-    "extract_pages": lambda src, out: T.extract_pages(src, [1, 3], out),
     "merge": lambda src, out: T.merge([src, src], out),
     "rotate": lambda src, out: T.rotate(src, 90, out),
     "flatten": T.flatten,

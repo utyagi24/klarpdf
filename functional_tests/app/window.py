@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -39,11 +39,16 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QComboBox,
     QDialog,
+    QFormLayout,
+    QLineEdit,
     QListWidget,
     QMenu,
     QMessageBox,
     QPlainTextEdit,
+    QPushButton,
+    QWidget,
 )
 
 from functional_tests.app.find_bar import FindBar
@@ -65,16 +70,61 @@ _LABEL = re.compile(r"\bPage (\d+)\b")
 _ACCENT = QColor(0, 120, 215)
 
 
+@dataclass(frozen=True)
+class _Answer:
+    """What a case does with a window it expects: a message, or a form it fills in."""
+
+    button: str
+    says: str = ""
+    title: str | None = None
+    fields: dict[str, tuple[str, ...]] = field(default_factory=dict)
+
+    def give(self, dialog: QWidget) -> bool:
+        """Fill in ``dialog`` and click the button. False if it is not the window expected."""
+        if self.title is None:
+            if not isinstance(dialog, QMessageBox) or self.says not in dialog.text():
+                return False
+        elif dialog.windowTitle() != self.title:
+            return False
+        buttons = [b for b in dialog.findChildren(QPushButton) if b.text().replace("&", "") == self.button]
+        if not buttons:
+            return False
+        for label, values in self.fields.items():
+            _fill_in(dialog, label, values)
+        QTest.mouseClick(buttons[0], Qt.MouseButton.LeftButton)
+        return True
+
+
+def _fill_in(dialog: QWidget, label: str, values: tuple[str, ...]) -> None:
+    """Fill in the row of a form named ``label``: choose each value from its list, or type it."""
+    rows = [form.itemAt(row, QFormLayout.ItemRole.FieldRole).widget()
+            for form in dialog.findChildren(QFormLayout) for row in range(form.rowCount())
+            if (name := form.itemAt(row, QFormLayout.ItemRole.LabelRole)) is not None
+            and getattr(name.widget(), "text", str)() == label]
+    assert len(rows) == 1, f"the window has {len(rows)} rows named {label!r}"
+    for value in values:
+        parts = [rows[0], *rows[0].findChildren(QWidget)]
+        lists = [w for w in parts if isinstance(w, QComboBox) and w.findText(value) >= 0]
+        if lists:
+            lists[0].setCurrentIndex(lists[0].findText(value))
+            continue
+        boxes = [w for w in parts if isinstance(w, QLineEdit) and w.isVisible()]
+        assert len(boxes) == 1, f"{label!r} has no choice {value!r}, and {len(boxes)} boxes to type in"
+        boxes[0].clear()
+        boxes[0].insert(value)  # as a paste does: QTest cannot type a character such as a long dash
+
+
 class DialogWatch:
     """Notices any window that opens and waits for an answer, such as a warning.
 
-    A case says which windows it expects, by the button it will click in each (``answer``). Any other
-    is closed at once, so the run cannot hang on it, and the case fails with its text.
+    A case says which windows it expects, by the button it will click in each (``answer``), or by the
+    form it will fill in (``fill_in``). Any other is closed at once, so the run cannot hang on it, and
+    the case fails with its text.
     """
 
     def __init__(self) -> None:
         self.unexpected: list[str] = []
-        self._answers: list[str] = []
+        self._answers: list[_Answer] = []
         self._timer = QTimer()
         self._timer.setInterval(100)
         self._timer.timeout.connect(self._look)
@@ -84,12 +134,14 @@ class DialogWatch:
         dialog = QApplication.activeModalWidget()
         if dialog is None:
             return
-        if self._answers and isinstance(dialog, QMessageBox):
-            buttons = [b for b in dialog.buttons() if b.text().replace("&", "") == self._answers[0]]
-            if buttons:
-                self._answers.pop(0)
-                buttons[0].click()
-                return
+        if self._answers:
+            expected = self._answers.pop(0)  # before the click, which can open the next window
+            try:
+                if expected.give(dialog):
+                    return
+            except AssertionError as wrong:  # Qt would only print it, so keep it for ``check``
+                self.unexpected.append(str(wrong))
+            self._answers.insert(0, expected)
         text = dialog.text() if isinstance(dialog, QMessageBox) else ""
         self.unexpected.append(f"{dialog.windowTitle()!r}: {text}".strip())
         if isinstance(dialog, QDialog):
@@ -97,16 +149,25 @@ class DialogWatch:
         else:
             dialog.close()
 
-    def answer(self, button: str) -> None:
-        """Expect the next step to open a window that asks something, and click ``button`` in it."""
-        self._answers.append(button)
+    def answer(self, button: str, says: str = "") -> None:
+        """Expect the next step to open a message whose text holds ``says``, and click ``button``."""
+        self._answers.append(_Answer(button, says=says))
+
+    def fill_in(self, title: str, button: str, **fields: tuple[str, ...]) -> None:
+        """Expect the next step to open the window named ``title``, fill in its rows, and click ``button``.
+
+        A row is named as on screen, with "_" for a space: ``Apply_to=("Pages…", "2-4")`` chooses
+        "Pages…" in the row "Apply to", then types "2-4" in the box that appears.
+        """
+        rows = {name.replace("_", " "): values for name, values in fields.items()}
+        self._answers.append(_Answer(button, title=title, fields=rows))
 
     def check(self) -> None:
         """Fail the case if a window opened that it did not expect, or one it expected did not."""
         found, self.unexpected = self.unexpected, []
         missing, self._answers = self._answers, []
         assert not found, f"a window opened that the case does not expect: {found}"
-        assert not missing, f"no window opened with the button {missing}"
+        assert not missing, f"no window opened for {missing}"
 
     def stop(self) -> None:
         self._timer.stop()

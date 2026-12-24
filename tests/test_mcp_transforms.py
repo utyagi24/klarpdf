@@ -87,30 +87,45 @@ def test_delete_refuses_to_empty_the_document(a_pdf, out):
     assert not os.path.exists(out)
 
 
-# ---- reorder ---------------------------------------------------------------------
+# ---- organize_pages ----------------------------------------------------------------
 
 
-def test_reorder_moves_pages_and_their_text(a_pdf, out):
-    T.reorder(a_pdf, [3, 1, 2], out)
-    assert A_TEXT[2] in _text(out, 0)
-    assert A_TEXT[0] in _text(out, 1)
-    assert A_TEXT[1] in _text(out, 2)
-
-
-def test_reorder_remaps_the_outline_to_follow_its_pages(a_pdf, out):
-    T.reorder(a_pdf, [3, 2, 1], out)
+def test_organize_moves_copies_and_leaves_out_pages(a_pdf, out):
+    """One list says what the new file holds: page 3 first, page 1 twice, and no page 2 (M220)."""
+    result = T.organize_pages(a_pdf, [3, 1, 1], out)
+    assert [A_TEXT.index(next(t for t in A_TEXT if t in _text(out, i))) for i in range(3)] == [2, 0, 0]
+    assert (result["pages"], result["copied"], result["left_out"]) == (3, ["1"], ["2"])
     titles = {entry[1]: entry[2] for entry in _toc(out)}
-    assert titles["Chapter 1"] == 3  # was page 1, now last
-    assert titles["Chapter 2"] == 1  # was page 3, now first
+    assert (titles["Chapter 2"], titles["Chapter 1"]) == (1, 2)  # and not the second copy
+    first, second = _field_names(out)
+    assert first == "name" and second.startswith("name ")  # a field of its own, to fill on its own
 
 
-def test_reorder_demands_a_full_permutation(a_pdf, out):
-    """A partial list would silently drop pages — which is what delete_pages is for."""
-    with pytest.raises(ValueError, match="every page exactly once"):
-        T.reorder(a_pdf, [1, 2], out)
-    with pytest.raises(ValueError, match="every page exactly once"):
-        T.reorder(a_pdf, [1, 1, 2], out)
-    assert not os.path.exists(out)
+def test_a_page_list_keeps_its_order_and_repeats():
+    """With spaces in every place a person may leave one."""
+    from klarpdf.util.page_range import parse_page_list
+
+    assert [i + 1 for i in parse_page_list(["3-1", " 5 , 4 - 6 "], 6)] == [3, 2, 1, 5, 4, 5, 6]
+
+
+@pytest.mark.parametrize("items, says", [
+    (["8-"], "no page 8"),  # it starts past the end, so it would run backwards from the last page
+    (["-3"], "Write '1-3'"),
+    (["1-3,"], "'' is not a page number"),
+])
+def test_a_page_list_is_refused(items, says):
+    """What only this reader refuses. The two readers share the rest: ``test_bad_page_range_raises``."""
+    from klarpdf.util.page_range import PageRangeError, parse_page_list
+
+    with pytest.raises(PageRangeError, match=says):
+        parse_page_list(items, 6)
+
+
+def test_page_ranges_are_written_short():
+    from klarpdf.util.page_range import format_page_ranges
+
+    assert format_page_ranges([8, 0, 1, 3, 4, 5, 1]) == ["1-2", "4-6", "9"]
+    assert format_page_ranges([]) == []
 
 
 # ---- rotate -----------------------------------------------------------------------
@@ -218,60 +233,6 @@ def test_split_rejects_a_missing_directory(a_pdf, tmp_path):
         T.split(a_pdf, str(tmp_path / "nope"))
 
 
-# ---- extract_pages -----------------------------------------------------------------------
-
-
-def test_extract_pulls_named_pages_into_one_file(a_pdf, out):
-    """The tool that was missing. `split(ranges=["2-3"])` could already produce this file, but it
-    is named for cutting a document up and picks its own filename, so an agent asked to *extract*
-    did not find it and shelled out to `pdfunite` instead."""
-    result = T.extract_pages(a_pdf, [2, 3], out)
-    assert result["pages"] == 2  # the OUTPUT's count, not the source's
-    assert result["source_pages"] == [2, 3]
-    assert _pages(out) == 2
-    assert A_TEXT[1] in _text(out, 0)
-    assert A_TEXT[2] in _text(out, 1)
-
-
-def test_extract_writes_pages_in_document_order(a_pdf, out):
-    """Asking for [3, 1] extracts pages 1 and 3 in reading order — `reorder` is the tool for
-    changing sequence, and quietly doing both here would make neither predictable."""
-    T.extract_pages(a_pdf, [3, 1], out)
-    assert A_TEXT[0] in _text(out, 0)
-    assert A_TEXT[2] in _text(out, 1)
-
-
-def test_extract_carries_the_bookmarks_of_the_pages_it_took(a_pdf, out):
-    T.extract_pages(a_pdf, [3], out)
-    assert [entry[1] for entry in _toc(out)] == ["Chapter 2"]
-
-
-def test_extract_keeps_a_form_field_on_an_extracted_page(a_pdf, out):
-    T.extract_pages(a_pdf, [1], out)
-    assert _field_names(out) == ["name"]
-
-
-def test_extract_a_single_page(a_pdf, out):
-    T.extract_pages(a_pdf, [2], out)
-    assert _pages(out) == 1
-
-
-def test_extract_rejects_an_empty_selection(a_pdf, out):
-    with pytest.raises(ValueError, match="must select something"):
-        T.extract_pages(a_pdf, [], out)
-    assert not os.path.exists(out)
-
-
-def test_extract_rejects_an_out_of_range_page(a_pdf, out):
-    with pytest.raises(ValueError, match="out of range"):
-        T.extract_pages(a_pdf, [99], out)
-
-
-def test_extract_will_not_write_over_its_input(a_pdf):
-    with pytest.raises(ValueError, match="refusing to write over the input"):
-        T.extract_pages(a_pdf, [1], a_pdf)
-
-
 # ---- merge ----------------------------------------------------------------------------
 
 
@@ -329,7 +290,7 @@ def test_merge_renames_colliding_form_fields_rather_than_dropping_one(a_pdf, b_p
 
 
 def test_a_page_move_writes_no_null_document_details(tmp_path, out):
-    """#516. `reorder` of a file with no details wrote all nine details as `null`."""
+    """#516. `organize_pages` of a file with no details wrote all nine details as `null`."""
     src = str(tmp_path / "bare.pdf")
     doc = fitz.open()
     for i in range(2):
@@ -337,7 +298,7 @@ def test_a_page_move_writes_no_null_document_details(tmp_path, out):
     doc.save(src)
     doc.close()
 
-    T.reorder(src, [2, 1], out)
+    T.organize_pages(src, [2, 1], out)
     with fitz.open(out) as result:
         assert result.xref_get_key(-1, "Info")[0] == "null"  # no Info dict is made at all
 
@@ -600,7 +561,7 @@ def test_a_clip_that_overhangs_any_page_writes_nothing(a_pdf, tmp_path):
 
 ALL_TRANSFORMS = [
     ("delete_pages", lambda src, out: T.delete_pages(src, [1], out)),
-    ("reorder", lambda src, out: T.reorder(src, [3, 2, 1], out)),
+    ("organize_pages", lambda src, out: T.organize_pages(src, [3, 2, 1], out)),
     ("rotate", lambda src, out: T.rotate(src, 90, out)),
     ("fill_form", lambda src, out: T.fill_form(src, {"name": "x"}, out)),
     ("flatten", T.flatten),
@@ -890,9 +851,8 @@ def test_no_transform_here_appends_to_its_input(a_pdf, b_pdf, tmp_path):
     source = open(a_pdf, "rb").read()
     writes = {
         "delete_pages": lambda o: T.delete_pages(a_pdf, [2], o),
-        "reorder": lambda o: T.reorder(a_pdf, [3, 1, 2], o),
+        "organize_pages": lambda o: T.organize_pages(a_pdf, [3, 1, 2], o),
         "rotate": lambda o: T.rotate(a_pdf, 90, o),
-        "extract_pages": lambda o: T.extract_pages(a_pdf, [1, 2, 3], o),
         "merge": lambda o: T.merge([a_pdf, b_pdf], o),
         "fill_form": lambda o: T.fill_form(a_pdf, {"name": "typed"}, o),
         "flatten": lambda o: T.flatten(a_pdf, o),
@@ -942,12 +902,12 @@ def _outline_of(path):
     return toc
 
 
-def test_reorder_keeps_named_outline_destinations_pointing_somewhere(fit_outline_pdf, tmp_path):
+def test_organize_keeps_named_outline_destinations_pointing_somewhere(fit_outline_pdf, tmp_path):
     """TC-022: every page-moving tool wrote bookmarks with no destination at all. They stayed in
     the outline, so a count looked right — `get_outline` then filtered the dead ones and reported
     2 of 39 on a real annual report, with nothing in any reply mentioning it."""
     out = str(tmp_path / "reordered.pdf")
-    T.reorder(fit_outline_pdf, [6, 5, 4, 3, 2, 1], out)
+    T.organize_pages(fit_outline_pdf, [6, 5, 4, 3, 2, 1], out)
     toc = _outline_of(out)
     assert len(toc) == 3
     assert not [e for e in toc if e[2] < 1]
@@ -972,11 +932,11 @@ def test_merge_keeps_them_too(fit_outline_pdf, a_pdf, tmp_path):
         "Chapter One": 3, "Chapter Two": 5, "Chapter Three": 6}
 
 
-def test_extract_pages_keeps_the_ones_it_takes(fit_outline_pdf, tmp_path):
+def test_organize_keeps_the_bookmarks_of_the_pages_it_takes(fit_outline_pdf, tmp_path):
     """And still drops the bookmarks whose target is not in the extract, which is the behaviour the
     fix must not loosen while making the survivors work."""
     out = str(tmp_path / "extracted.pdf")
-    T.extract_pages(fit_outline_pdf, [3, 5, 6], out)
+    T.organize_pages(fit_outline_pdf, [3, "5-6"], out)
     toc = _outline_of(out)
     assert not [e for e in toc if e[2] < 1]
     assert {title: page for _lvl, title, page in toc} == {
@@ -987,7 +947,7 @@ def test_get_outline_reads_back_what_the_transform_wrote(fit_outline_pdf, tmp_pa
     """The end-to-end shape a caller sees: the write tool and the read tool have to agree, and it
     was their disagreement that made the loss look like a smaller one than it was."""
     out = str(tmp_path / "rot.pdf")
-    T.reorder(fit_outline_pdf, [6, 5, 4, 3, 2, 1], out)
+    T.organize_pages(fit_outline_pdf, [6, 5, 4, 3, 2, 1], out)
     assert len(queries.outline(out)) == 3
 
 
@@ -1124,11 +1084,11 @@ def _destinations_of(path) -> dict:
         doc.close()
 
 
-def test_reorder_keeps_every_bookmarks_in_page_position(positioned_outline_pdf, tmp_path):
+def test_organize_keeps_every_bookmarks_in_page_position(positioned_outline_pdf, tmp_path):
     """#373 through the bridge: the app and the tools share one save path, so the fix has to be
     checked at both surfaces rather than at whichever one the session had in hand."""
     out = str(tmp_path / "reordered.pdf")
-    T.reorder(positioned_outline_pdf, [6, 5, 4, 3, 2, 1], out)
+    T.organize_pages(positioned_outline_pdf, [6, 5, 4, 3, 2, 1], out)
     assert _destinations_of(out) == {
         "Exact": "/XYZ 40 600 0", "NoLeft": "/XYZ null 500 null", "Band": "/FitH 200"}
     assert {t: p for _l, t, p in _outline_of(out)} == {"Exact": 5, "NoLeft": 3, "Band": 2}
@@ -1143,9 +1103,9 @@ def test_delete_pages_keeps_the_positions_of_the_bookmarks_that_remain(
         "Exact": "/XYZ 40 600 0", "NoLeft": "/XYZ null 500 null", "Band": "/FitH 200"}
 
 
-def test_extract_pages_keeps_the_position_of_what_it_took(positioned_outline_pdf, tmp_path):
+def test_organize_keeps_the_position_of_what_it_took(positioned_outline_pdf, tmp_path):
     out = str(tmp_path / "extracted.pdf")
-    T.extract_pages(positioned_outline_pdf, [2, 4], out)
+    T.organize_pages(positioned_outline_pdf, [2, 4], out)
     assert _destinations_of(out) == {"Exact": "/XYZ 40 600 0", "NoLeft": "/XYZ null 500 null"}
 
 
@@ -1171,7 +1131,7 @@ def test_a_bookmark_on_a_270_degree_page_does_not_drift_across_repeated_reorders
     doc.close()
 
     first, second = str(tmp_path / "r1.pdf"), str(tmp_path / "r2.pdf")
-    T.reorder(spun, [6, 5, 4, 3, 2, 1], first)
-    T.reorder(first, [6, 5, 4, 3, 2, 1], second)
+    T.organize_pages(spun, [6, 5, 4, 3, 2, 1], first)
+    T.organize_pages(first, [6, 5, 4, 3, 2, 1], second)
     assert _destinations_of(first)["Exact"] == "/XYZ 40 600 0"
     assert _destinations_of(second)["Exact"] == "/XYZ 40 600 0"

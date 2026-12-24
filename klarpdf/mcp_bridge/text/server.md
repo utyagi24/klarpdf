@@ -71,7 +71,7 @@ Every write keeps the file's passwords and limits, given either password.
 What else survives a write depends on whether the **page set** changed. A tool that leaves every
 page in place — `fill_form`, `flatten`, `set_outline`, the redactions — edits a copy of the
 original, so everything the document holds comes through, including its accessibility structure
-tree. A tool that moves pages — `reorder`, `delete_pages`, `extract_pages`, `split`, `merge` —
+tree. A tool that moves pages — `organize_pages`, `delete_pages`, `split`, `merge` —
 builds a new document: the text layer, annotations and form fields come with the pages and the
 bookmarks and internal links are re-pointed, but the structure tree, Reader Extensions
 and the `/Names` tree do not survive the move. Say so if that matters for the file in hand — a
@@ -133,4 +133,4 @@ Local, offline PDF engine for agents: read, transform, and verifiably redact.
 
 # Claude Desktop: long description
 
-Exposes KlarPDF's PDF engine to Claude Desktop as MCP tools. Read a document without pulling it whole into context (get_info, get_outline, search, extract_text, render_page); transform it losslessly to a new file (split, merge, reorder, delete_pages, rotate, fill_form, flatten, set_outline, export_images); and redact destructively with cross-engine leak verification, so the text is physically removed rather than covered by a black box. Every write tool takes an explicit output path and leaves the input byte-identical. The tools make no network connections.
+Exposes KlarPDF's PDF engine to Claude Desktop as MCP tools. Read a document without pulling it whole into context (get_info, get_outline, search, extract_text, render_page); transform it losslessly to a new file (organize_pages, split, merge, delete_pages, rotate, fill_form, flatten, set_outline, export_images); and redact destructively with cross-engine leak verification, so the text is physically removed rather than covered by a black box. Every write tool takes an explicit output path and leaves the input byte-identical. The tools make no network connections.

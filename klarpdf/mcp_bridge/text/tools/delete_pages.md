@@ -9,6 +9,8 @@ Write a copy of the document with `pages` (1-based) removed.
 Bookmarks pointing at a deleted page are dropped and the survivors re-point at their new
 positions, so the outline stays correct rather than dangling. Refuses to delete every page.
 
+To delete, copy and move pages in one call, use `organize_pages`.
+
 # Parameters
 
 - `path` (string, required): the PDF to copy. It is never changed.

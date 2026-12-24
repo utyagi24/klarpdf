@@ -100,13 +100,17 @@ def test_moving_and_rotating_pages_keeps_the_ids(doc_path, tmp_path):
         {"page": 2, "type": "underline", "boxes": _boxes(doc_path, LINE_TWO, 1)},
     ], marked)
     before = {mark["type"]: mark["id"] for mark in _marks(marked)}
-    transforms.reorder(marked, [2, 1], moved)
+    transforms.organize_pages(marked, [2, 1], moved)
     assert {mark["type"]: mark["id"] for mark in _marks(moved)} == before
     transforms.rotate(moved, 90, turned)
     assert {mark["type"]: mark["id"] for mark in _marks(turned)} == before
 
 
-def test_merging_a_file_with_itself_gives_the_second_copys_marks_new_ids(doc_path, tmp_path):
+@pytest.mark.parametrize("twice", [
+    lambda src, out: transforms.merge([src, src], out),
+    lambda src, out: transforms.organize_pages(src, [1, 2, 1, 2], out),
+], ids=["merge", "organize_pages"])
+def test_the_second_copy_of_a_page_has_marks_with_new_ids(doc_path, tmp_path, twice):
     """Another program's marks come along with their names. Twice, the second set needs its own."""
     doc = fitz.open(doc_path)
     page = doc[0]
@@ -116,8 +120,8 @@ def test_merging_a_file_with_itself_gives_the_second_copys_marks_new_ids(doc_pat
     doc.xref_set_key(annot.xref, "NM", fitz.get_pdf_str(EDGE_NAME))
     doc.saveIncr()
     doc.close()
-    out = str(tmp_path / "merged.pdf")
-    transforms.merge([doc_path, doc_path], out)
+    out = str(tmp_path / "twice.pdf")
+    twice(doc_path, out)
     ids = [(mark["page"], mark["id"]) for mark in _marks(out)]
     assert ids[0] == (1, EDGE_NAME)
     assert [page for page, _ in ids] == [1, 3] and ids[1][1] != EDGE_NAME

@@ -38,12 +38,10 @@ KINDS = {
 #: Each write tool, called on ``path`` with ``password``, writing ``out``.
 TOOLS = {
     "rotate": lambda path, out, pw: payload("rotate", path=path, degrees=90, out=out, password=pw),
-    "reorder": lambda path, out, pw: payload("reorder", path=path, order=[3, 1, 2], out=out,
-                                             password=pw),
+    "organize_pages": lambda path, out, pw: payload("organize_pages", path=path, pages=[3, 1, 1],
+                                                    out=out, password=pw),
     "delete_pages": lambda path, out, pw: payload("delete_pages", path=path, pages=[2], out=out,
                                                   password=pw),
-    "extract_pages": lambda path, out, pw: payload("extract_pages", path=path, pages=[1, 3],
-                                                   out=out, password=pw),
     "flatten": lambda path, out, pw: payload("flatten", path=path, out=out, password=pw),
     "fill_form": lambda path, out, pw: payload("fill_form", path=path, values={"field1": "Ann"},
                                                out=out, password=pw),
@@ -192,7 +190,7 @@ def test_poppler_is_given_each_password_under_its_own_name(tmp_path, opening, gi
 
 
 def test_merge_names_the_app_for_a_file_that_needs_a_password(tmp_path, a_pdf):
-    """Until M202 the refusal said to make an unlocked copy with ``extract_pages``. That copy now
+    """Until M202 the refusal said to make an unlocked copy with a tool of ours. Every tool's copy
     keeps the lock (#542), so the advice names the app's Password Protection window."""
     from mcp.server.mcpserver.exceptions import ToolError
 
@@ -203,7 +201,7 @@ def test_merge_names_the_app_for_a_file_that_needs_a_password(tmp_path, a_pdf):
         call("merge", paths=[a_pdf, path], out=out)
     message = str(caught.value)
     assert "File ▸ Password Protection…" in message
-    assert "extract_pages" not in message
+    assert "organize_pages" not in message
     assert not os.path.exists(out)
 
 

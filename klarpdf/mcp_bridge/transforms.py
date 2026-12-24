@@ -1,4 +1,4 @@
-"""Write-side PDF operations for the MCP bridge — split, merge, reorder, rotate, fill, flatten.
+"""Write-side PDF operations for the MCP bridge — organize pages, split, merge, rotate, fill, flatten.
 
 The same split as :mod:`mcp_bridge.queries`: plain Python over ``model/``, no SDK import, JSON-ready
 returns. Every function here drives a :class:`~model.virtual_document.VirtualDocument` exactly the
@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import os
 import tempfile
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, TypedDict
 
 from klarpdf.mcp_bridge.queries import open_document, resolve_pages
@@ -47,12 +47,11 @@ if TYPE_CHECKING:  # named in annotations only; the module is imported where it 
     from klarpdf.mcp_bridge.replies import (
         DeleteReply,
         ExportImagesReply,
-        ExtractPagesReply,
         FillFormReply,
         FlattenReply,
         LevelChange,
         MergeReply,
-        ReorderReply,
+        OrganizeReply,
         RotateReply,
         SetOutlineReply,
         SplitPart,
@@ -176,37 +175,50 @@ def delete_pages(
         return reply
 
 
-def reorder(
+def organize_pages(
     path: str,
-    order: list[int],
+    pages: Sequence[int | str],
     out: str,
     *,
     password: str | None = None,
     overwrite: bool = False,
-) -> ReorderReply:
-    """Write ``path``'s pages in the sequence ``order`` (1-based, a full permutation).
+) -> OrganizeReply:
+    """Write a new PDF that holds ``pages`` of ``path``, in that order (M220, #596).
 
-    A full permutation rather than a move-this-there operation: it is the form an agent can state in
-    one call and verify by reading back, and it makes "every page is accounted for" checkable —
-    which is the property that stops a reorder from quietly dropping a page.
+    One list says what the new file holds, so moving, copying, deleting and extracting are one
+    operation: a page listed twice is copied, and a page left out is deleted. Every number refers to
+    the original file, which separate calls could not offer. ``parse_page_list`` says what the list
+    may hold.
+
+    The reply names the pages copied and left out, so a caller can check them against what it meant.
     """
+    from klarpdf.util.page_range import format_page_ranges, parse_page_list
+
     target = _resolve_out(out, sources=[path], overwrite=overwrite)
     with open_document(path, password) as vdoc:
-        indices = resolve_pages(
-            vdoc, order, when_empty="`order` is an empty list. It must list every page exactly once."
-        )
-        if len(indices) != vdoc.page_count:
-            missing = sorted(set(range(1, vdoc.page_count + 1)) - {i + 1 for i in indices})
-            raise ValueError(
-                f"order must list every page exactly once; missing {missing} "
-                f"(use delete_pages to drop pages)"
-            )
-        # resolve_pages sorts and de-duplicates for the read tools; the *sequence* is what matters
-        # here, so re-derive it from the caller's list after that validation.
-        vdoc.ordered = [vdoc.ordered[page - 1] for page in order]
+        wanted = parse_page_list(pages, vdoc.page_count)
+        left_out = set(range(vdoc.page_count)) - set(wanted)
+        listed: set[int] = set()
+        repeats: list[int] = []  # places in the new file, not page numbers
+        for place, i in enumerate(wanted):
+            if i in listed:
+                repeats.append(place)
+            listed.add(i)
+        # After the first time a page is listed, it is a copy, and a copy's marks get IDs of their
+        # own, as in the app's Duplicate Pages (M112). Without them, both pages point at the same
+        # marks, and another program that changes one changes both.
+        copies = vdoc.pages_with_new_ids(vdoc.ordered[wanted[place]] for place in repeats)
+        ordered = [vdoc.ordered[i] for i in wanted]
+        for place, copy in zip(repeats, copies, strict=True):
+            ordered[place] = copy
+        vdoc.ordered = ordered
         vdoc.dirty = True
         _write(vdoc, target)
-        reply: ReorderReply = {**_result(target, vdoc, path), "order": list(order)}
+        reply: OrganizeReply = {
+            **_result(target, vdoc, path),
+            "copied": format_page_ranges(wanted[place] for place in repeats),
+            "left_out": format_page_ranges(left_out),
+        }
         return reply
 
 
@@ -307,46 +319,6 @@ def split(
         "source": os.path.abspath(path),
         "source_unchanged": True,
     }
-
-
-def extract_pages(
-    path: str,
-    pages: list[int],
-    out: str,
-    *,
-    password: str | None = None,
-    overwrite: bool = False,
-) -> ExtractPagesReply:
-    """Write ``pages`` (1-based) to a single new PDF, in document order.
-
-    The operation everybody actually asks for by name — "give me pages 10-20 as a file" — and the
-    one the first tool surface was missing. :func:`split` could already produce it via
-    ``ranges=["10-20"]``, but it is named for a different intent and picks the output filename
-    itself, so an agent asked to *extract* did not find it and fell back to shelling out to
-    `pdfunite`. That is what a missing tool looks like from the outside.
-
-    Runs `model/export.py:export_selected_pages` (M51 — the app's Export ▸ Selected Pages as PDF),
-    so it is the same object-level extract the GUI does: text layer, form fields and annotations
-    carried, rotation/crop applied, and the origin bookmarks **and internal links remapped to the
-    extracted page numbers** rather than left dangling. The extract keeps the original's lock
-    (M202, #542).
-    """
-    from klarpdf.model.export import export_selected_pages
-
-    target = _resolve_out(out, sources=[path], overwrite=overwrite)
-    with open_document(path, password) as vdoc:
-        indices = resolve_pages(
-            vdoc, pages, when_empty="no pages given — extract_pages must select something"
-        )
-        _write(vdoc, target, writer=lambda doc, tmp: export_selected_pages(doc, indices, tmp))
-        return {
-            "out": target,
-            "pages": len(indices),  # the OUTPUT's page count, not the source's
-            "source_pages": [i + 1 for i in indices],
-            "bytes": os.path.getsize(target),
-            "source": os.path.abspath(path),
-            "source_unchanged": True,
-        }
 
 
 def _locked_for_merge(locked: list[str]) -> ValueError:
