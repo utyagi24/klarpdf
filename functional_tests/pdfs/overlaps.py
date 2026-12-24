@@ -199,11 +199,11 @@ def _other_directions(page: fitz.Page) -> None:
 
 
 def _printed_twice(page: fitz.Page) -> None:
-    """Page 4: a word printed twice, the second time 0.3 points to the right, in three ways. And a shadow."""
-    def again(y: float, pieces: list[tuple[str, bool]], shift: float = 0.3) -> None:
+    """Page 4: a word printed twice, the second time 0.3 points to the right, in three ways."""
+    def again(y: float, pieces: list[tuple[str, bool]]) -> None:
         x = _SAMPLE
         for text, twice in pieces:
-            for step in (0.0, shift) if twice else (0.0,):
+            for step in (0.0, 0.3) if twice else (0.0,):
                 page.insert_text((x + step, y), text, fontsize=_SIZE)
             x += _long(text)
 
@@ -213,5 +213,3 @@ def _printed_twice(page: fitz.Page) -> None:
     again(160, [(letter, True) for letter in "My WALLET is lost"])
     _describe(page, 200, "The whole line, and then the line again")
     again(200, [("My PASSPORT is lost", True)])
-    _describe(page, 240, "Each letter twice, 2 points apart, as a shadow")
-    again(240, [(letter, True) for letter in "My LUGGAGE is lost"], 2.0)

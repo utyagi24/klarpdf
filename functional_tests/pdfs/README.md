@@ -153,8 +153,7 @@ other text. The left of the line says how.
   over the end of a line, where it hides the "i" of "Friday". A large "VOID" right after the end of another line.
 * Page 3, other directions: a text box on its side, a slanted stamp and an upside-down word, each over ordinary lines,
   and two words that cross.
-* Page 4, printed twice: PHONE, WALLET and PASSPORT, each in a line printed twice to look bold, in three ways. The
-  letters of LUGGAGE are each printed twice, 2 points apart.
+* Page 4, printed twice: PHONE, WALLET and PASSPORT, each printed twice to look bold, in three ways.
 
 ## The PDFs for the scope table
 

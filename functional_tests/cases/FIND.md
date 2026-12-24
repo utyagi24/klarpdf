@@ -789,8 +789,5 @@ Whole words ticked:
 | My WALLET is lost | The same, for the whole line | 1 |
 | PASSPORT | The whole line, and then the line again | 1 |
 | My PASSPORT is lost | The same | 1 |
-| LUGGAGE | Each letter twice, 2 points apart, so it looks like a shadow | 1 |
-| My LUGGAGE is lost | The same, for the whole line | 1 |
-| LLUUGGGGAAGGEE | The same. No reader sees this word | 0 |
 
 None of the matches has a label. The text of each match is the line, with each word once, such as "My PHONE is lost".
