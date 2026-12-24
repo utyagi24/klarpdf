@@ -476,7 +476,9 @@ cleanup. The sections below record the **design and rationale**; for what is don
   added back, in place of `paths-ignore`. **A later commit reruns only what it needs** (M193): every
   gated job runs `.github/scripts/test_gate.sh`, which also skips when the pull request changed nothing
   the job tests since its previous commit and the job passed there. Code that came in with a merge of
-  `main` is not the pull request's change (M210.2). `tests/test_ci_gates.py` runs that script.
+  `main` is not the pull request's change (M210.2). For the installer jobs, a job on
+  Linux decides, so that a Mac is asked for only when it is needed (M221). `tests/test_ci_gates.py` runs
+  that script.
 - **Flip to public (manual; not a PR):** `gh repo edit --visibility public
   --accept-visibility-change-consequences` (the second flag is required), then — in the same sitting —
   enable private vulnerability reporting, secret scanning + push protection, and Dependabot security

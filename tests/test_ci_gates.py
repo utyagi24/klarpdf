@@ -1,11 +1,11 @@
 """The test workflow's gates: which pull requests skip which tests (M179.5, M193).
 
-Each test job in `.github/workflows/test.yml` starts by running `.github/scripts/test_gate.sh`,
-which decides whether the job's tests are needed. A job skips when nothing it tests changed in the
-whole pull request, or when the pull request changed nothing it tests since its previous commit and
-the job passed there (M193). Code that came in with a merge of `main` does not count (M210.2). The
-bridge's text, `klarpdf/mcp_bridge/text/`, is Markdown but counts as code: the server reads it and
-the tests check it (M179.5).
+Each test job in `.github/workflows/test.yml` starts by running `.github/scripts/test_gate.sh`.
+For the installer jobs, a job of its own runs it (M221). The script decides whether the job's tests
+are needed. A job skips when nothing it tests changed in the whole pull request, or when the pull
+request changed nothing it tests since its previous commit and the job passed there (M193). Code that
+came in with a merge of `main` does not count (M210.2). The bridge's text, `klarpdf/mcp_bridge/text/`,
+is Markdown but counts as code: the server reads it and the tests check it (M179.5).
 
 These tests run the script in a small git repository of their own, with a stand-in for `gh`, so they
 check what it decides, not how it is written. Then they check that every gated job calls it the
@@ -110,6 +110,9 @@ APP = "main_window.py"
         ("bridge", [CODE], None, {}, False),
         ("bridge", [".github/scripts/test_gate.sh"], None, {}, False),
         ("bridge", ["tests/conftest.py"], None, {}, False),     # its tests use the fixtures there
+        ("installer", [APP, DOC, "requirements-dev.txt"], None, {}, True),
+        ("installer", [CODE], None, {}, False),                 # it goes into the wheel
+        ("installer", ["packaging/mcp/installer/install.py"], None, {}, False),
         # A later commit (M193): skip only when nothing tested changed since a commit that passed.
         ("full", [CODE, DOC], [DOC], {}, True),
         ("full", [CODE, DOC], [DOC], {"previous": "failure"}, False),
@@ -127,7 +130,7 @@ APP = "main_window.py"
     ids=[
         "readme", "plan-and-milestone", "bridge-readme", "tool-text", "server-text", "readme-and-text",
         "code", "nothing", "bridge-untouched", "bridge-code", "bridge-gate-script",
-        "bridge-fixtures",
+        "bridge-fixtures", "installer-untouched", "installer-wheel", "installer-itself",
         "docs-since-a-pass", "docs-since-a-failure", "docs-since-no-result", "docs-since-a-cancel",
         "code-since", "text-since", "previous-commit-gone", "nothing-since",
         "bridge-app-since-a-pass", "bridge-app-since-a-failure", "bridge-code-since", "bridge-nothing-since",

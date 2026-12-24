@@ -629,6 +629,38 @@ jobs:
           print(f"OK: {len(accepted)} skip(s), all expected; both Windows-only mutex tests ran ({len(ran)}/2).")
           PY
 
+  # Which installer jobs need to run (M221). The other test jobs decide this in their own first step.
+  # A Mac is often not free, and GitHub cancels a job that has waited 15 minutes for one, so the
+  # installer jobs would wait for a Mac only to find that they have nothing to do. This job decides for
+  # them, on Linux. It also decides on `main`, where only what the push changed counts. It lists the
+  # systems to skip, not the ones to run, so a mistake here makes a job run and never makes it skip.
+  installer-gate:
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.gate.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0   # the gate below diffs against the merge base
+
+      - name: Which installer jobs need to run?
+        id: gate
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BEFORE_SHA: ${{ github.event_name == 'pull_request' && github.event.before || '' }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          skip=""
+          for os in ubuntu-latest macos-latest windows-latest; do
+            echo "== installer ($os)"
+            GITHUB_OUTPUT="$RUNNER_TEMP/$os" CHECK_NAME="installer ($os)" \
+              bash .github/scripts/test_gate.sh installer
+            if grep -qx 'skip=true' "$RUNNER_TEMP/$os"; then skip="$skip $os"; fi
+          done
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
   # install.py is the one thing in this repo whose only honest test is to run it. Its unit tests
   # (tests/test_installer.py) cover the version window, the platform paths and the environment
   # split; none of that proves a real install produces something that starts. This leg does the
@@ -647,28 +679,43 @@ jobs:
   # path and relies on `venv` writing a /bin/sh exec shebang for the space in "Application Support"
   # — a claim about someone else's machine that was measured on Linux and assumed for Darwin
   # (docs/closed-follow-ups.md). One leg on the installer is the cheap way to stop assuming.
+  #
+  # A job with nothing to test runs on Linux instead of its own system, does nothing and reports success.
+  # It keeps its check's name, so the gate can read that result on the next commit (M221).
   installer:
-    runs-on: ${{ matrix.os }}
+    needs: installer-gate
+    runs-on: ${{ contains(needs.installer-gate.outputs.skip, matrix.os) && 'ubuntu-latest' || matrix.os }}
+    env:
+      SKIP: ${{ contains(needs.installer-gate.outputs.skip, matrix.os) }}
     strategy:
       fail-fast: false   # "it works on Linux and not macOS" is the useful answer
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
+      - name: Nothing to test
+        if: env.SKIP == 'true'
+        run: echo "Nothing this job tests has changed. The installer-gate job says why."
+
       - uses: actions/checkout@v6
+        if: env.SKIP != 'true'
 
       - uses: actions/setup-python@v6
+        if: env.SKIP != 'true'
         with:
           python-version: "3.12"
 
       - name: The baked-in constants must match the repo
+        if: env.SKIP != 'true'
         run: python packaging/mcp/installer/sync_installer.py --check
 
       - name: Build the wheel this installer will install
+        if: env.SKIP != 'true'
         run: |
           pip install build
           python -m build --wheel
 
       - name: Install, for real, into a directory of its own
+        if: env.SKIP != 'true'
         shell: bash
         env:
           PIP_FIND_LINKS: ${{ github.workspace }}/dist
@@ -682,7 +729,7 @@ jobs:
       # assumed for Darwin until this leg existed. Installing into a space-free temp directory would
       # have tested everything except the thing this job was added for.
       - name: A path with a space produces a runnable script
-        if: runner.os != 'Windows'
+        if: env.SKIP != 'true' && runner.os != 'Windows'
         shell: bash
         run: |
           head -3 "$RUNNER_TEMP/Application Support/klarpdf-mcp/.venv/bin/klarpdf-mcp"
@@ -690,6 +737,7 @@ jobs:
             | grep -qx '#!/bin/sh' || { echo "::error::expected the /bin/sh exec shebang"; exit 1; }
 
       - name: The installed server answers over stdio
+        if: env.SKIP != 'true'
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
@@ -702,6 +750,7 @@ jobs:
             | "$script" | head -1 | python -c 'import json,sys; m=json.loads(sys.stdin.read()); assert m["jsonrpc"]=="2.0", m; print("stdio handshake OK")'
 
       - name: Nothing was written outside the install directory
+        if: env.SKIP != 'true'
         shell: bash
         run: |
           # The whole promise of the file: your system Python is untouched. A `pip install` that
@@ -716,6 +765,7 @@ jobs:
           PY
 
       - name: Re-running is safe, and the uninstaller refuses a directory that is not ours
+        if: env.SKIP != 'true'
         shell: bash
         env:
           PIP_FIND_LINKS: ${{ github.workspace }}/dist
