@@ -130,7 +130,7 @@ Letter: an agreement between a harbour and Imogen Harkness, a claimant. It looks
 | Page | What the page shows | What it does not show |
 | --- | --- | --- |
 | 1 | The agreement. The name is in it five times, once as "HARKNESS" and once as "Harknesses" | A lawyer's remark in a layer that is off. The name of the layout program's file, below the edge of the page. A hidden comment. An old copy of the text box "Copy for the file" |
-| 2 | A table of payments, with the name twice, and a sentence with it. The heading "PAYMENTS" is spaced out, with "A" and "Y" close together | The end of "Abara & Finch Solicitors, for Imogen Harkness", cut off at the edge of its cell. "I. Harkness, 5520-1187-0346", under a black box |
+| 2 | A table of payments, with the name twice, and a sentence with it. The heading "SCHEDULE OF PAYMENTS" is spaced out, with "A" and "Y" close together | The end of "Abara & Finch Solicitors, for Imogen Harkness", cut off at the edge of its cell. "I. Harkness, 5520-1187-0346", under a black box |
 | 3 | A claim form. "Full name" shows the name | In the other fields: the end of a long address, a choice not made, the code of a choice, a default, a newer answer than the one that shows, a tip, a name, and a hidden field |
 | 4 | A photograph, a paragraph that starts "Harkness" with a large "H", and a signature | The photograph's description, and who took it. The signature's text. A tag for a second signature, which somebody deleted |
 

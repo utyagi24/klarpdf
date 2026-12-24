@@ -52,6 +52,28 @@ def test_a_match_stays_in_place_after_a_letter_whose_small_form_is_two_character
     assert (found.words, found.whole) == ("fast", True)
 
 
+_LARGE = "/F1 40 Tf 100 660 Td ({}) Tj /F1 10 Tf"   # Helvetica's "H" is 28.88 wide at this size
+
+
+@pytest.mark.parametrize(("drawn", "found"), [
+    (_LARGE.format('"H') + " 43.08 19 Td (arkness was) Tj",   # after a quotation mark
+     {"harkness": (1, 1), "arkness": (1, 0), "h arkness": (1, 1)}),
+    ("0 1 -1 0 0 0 Tm " + _LARGE.replace("660", "-300").format("H") + " 28.88 19 Td (arkness was) Tj",
+     {"harkness": (1, 1)}),
+    (_LARGE.format("A ") + " 26.68 19 Td (slice of) Tj",   # the file has a space after the letter
+     {"aslice": (0, 0), "slice": (1, 1), "a slice": (1, 1)}),
+    (_LARGE.format("H") + " 32 19 Td (arkness was) Tj", {"harkness": (0, 0)}),   # room for a space between them
+    (_LARGE.format("H") + " 28.88 -20 Td (arkness was) Tj", {"harkness": (0, 0)}),   # below the letter
+    ("/F1 10 Tf 0.3 Tc 100 660 Td (plans a b now here) Tj", {"nowhere": (0, 0)}),   # ordinary text, a little loose
+    ("/F1 10 Tf 2 Tc 100 660 Td [(SALE) -400 (PRICE)] TJ", {"sale": (1, 1), "saleprice": (0, 0)}),   # two words
+], ids=["quote", "turned", "space", "room", "below", "loose", "two words"])
+def test_which_letters_set_apart_are_one_word(drawn, found):
+    """How often each search matches, and how often with Whole words."""
+    page = drawn_doc(f"BT {drawn} ET")[0]
+    assert {query: tuple(len(Search(query, whole_words=whole).on(page)) for whole in (False, True))
+            for query in found} == found
+
+
 def test_each_letter_of_a_joined_shape_is_where_the_shape_is():
     """MuPDF gives "f" the whole shape, and puts "i" at its right edge with no width. A match for "i" had no box to
     highlight, and a redaction of it would remove nothing."""

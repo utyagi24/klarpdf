@@ -673,10 +673,10 @@ signature. Each has a text of its own, which is what copying gives (TEXT-01). Se
 
 Tick Whole words, and search for "Once". You should see 1 match.
 
-## FIND-40: A word that starts with a large letter (app and bridge, not built yet)
+## FIND-40: A word that starts with a large letter (app and bridge)
 
-Some paragraphs start with a letter several lines tall. The rest of its word is beside it, in small letters. Tick Match
-case, and search for each of these:
+Some paragraphs start with a letter several lines tall. The rest of its word starts right beside it, in small letters.
+Tick Match case, and search for each of these:
 
 | File | Search for | What the page shows | Matches | With Whole words too |
 | --- | --- | --- | ---: | ---: |
@@ -688,9 +688,17 @@ None has a label. The highlight covers the large letter too, where it is searche
 hit with a box for the large letter and one for the rest. The text of the first match, in List All and in the bridge's
 `snippet`, starts with "Harkness was carrying".
 
-## FIND-41: A spaced-out heading with two letters close together (app and bridge, not built yet)
+## FIND-41: A spaced-out heading with two letters close together (app and bridge)
 
 Page-layout programs space out the letters of a heading, and still put some pairs closer together, such as "A" and
-"Y". Open `settlement.pdf`, and look at the heading of page 2: "P A Y M E N T S". Tick Match case, and search for
-"PAYMENTS". You should see 1 match, with no label, and its highlight covers the whole heading. Tick Whole words: still
-1 match.
+"Y". Open `settlement.pdf`, and look at the heading of page 2: "S C H E D U L E  O F  P AY M E N T S". Tick Match case,
+and search for each of these:
+
+| Search for | Matches | With Whole words too |
+| --- | ---: | ---: |
+| SCHEDULE OF PAYMENTS | 1 | 1 |
+| PAYMENTS | 1 | 1 |
+| SCHEDULE | 1 | 1 |
+| PAY | 1 | 0 |
+
+None has a label. Each highlight covers the letters searched for.

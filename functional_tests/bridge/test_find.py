@@ -344,3 +344,17 @@ def test_text_that_runs_on_from_a_drawing(agent: Agent, copy_pdf: CopyPdf) -> No
         if not any((b + (-1, -1, 1, 1)).contains(drawing) for hit in find(agent, path, search) for b in hit.boxes):
             wrong.append(f"{search}: no box covers the whole drawing")
     assert not wrong, "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("FIND-40")
+def test_a_word_that_starts_with_a_large_letter(agent: Agent, copy_pdf: CopyPdf) -> None:
+    for name, rows in expected.FIND_40.items():
+        path = copy_pdf(name)
+        no_differences(agent, path, rows)
+        (hit,) = find(agent, path, rows[0].search, rows[0].ticked)
+        assert len(hit.boxes) == 2, "one for the large letter, and one for the rest"
+
+
+@pytest.mark.case("FIND-41")
+def test_a_spaced_out_heading_with_two_letters_close_together(agent: Agent, copy_pdf: CopyPdf) -> None:
+    no_differences(agent, copy_pdf("settlement.pdf"), expected.FIND_41)

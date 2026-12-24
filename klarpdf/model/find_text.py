@@ -10,7 +10,8 @@ reader sees in these cases, and a redaction that misses a word leaves it in the 
 * letters of size 0, or squeezed to no width;
 * the drawn letters under a tag that gives screen readers other words (#579);
 * a capital outside A to Z, as in ``ÉTÉ``;
-* a heading with its letters spaced out, as in ``A N N U A L``.
+* a heading with its letters spaced out, as in ``A N N U A L``;
+* a word that starts with a letter several lines tall.
 
 **How it works.** A page is read letter by letter. Its letters are spelled out as one line of plain text,
 which remembers the letter each character came from. The query becomes a pattern for that text. So a
@@ -33,7 +34,7 @@ from __future__ import annotations
 
 import re
 from functools import cached_property
-from itertools import accumulate
+from itertools import accumulate, zip_longest
 from typing import TYPE_CHECKING, Literal, NamedTuple
 
 import pymupdf as fitz
@@ -44,8 +45,10 @@ from klarpdf.model.page_letters import PageLetters, box_outline
 from klarpdf.model.page_parts import PageParts
 from klarpdf.model.page_reading import SPACE, in_lines, tag_entry
 from klarpdf.model.page_text import shown_area
+from klarpdf.model.set_apart import gaps_in_words, runs_on
 from klarpdf.model.spelling import (
     LETTER_GAP,
+    RUNS_ON,
     SOFT_HYPHEN,
     SPLIT,
     is_accent,
@@ -283,9 +286,11 @@ class _Spelling:
         return lower(self.exact)
 
     def _write_page(self, letters: PageLetters) -> None:
-        chars = letters.chars
-        gaps = {line.start + i for line in letters.lines for i in letter_gaps("".join(chars[line.start:line.stop]))}
-        for line in in_lines(letters, self.tags):
+        chars, gaps = letters.chars, gaps_in_words(letters)
+        # Each large first letter whose word goes on in the next line, and the letter it goes on with.
+        goes_on = {letters.lines[n][-1]: letters.lines[n + 1][0] for n in runs_on(letters)}
+        lines = in_lines(letters, self.tags)
+        for line, following in zip_longest(lines, lines[1:], fillvalue=()):
             for entry in line:
                 if entry >= 0:
                     self._write_letter(chars[entry], entry, in_gap=entry in gaps)
@@ -293,7 +298,11 @@ class _Spelling:
                     self._write(" ", _NOWHERE)
                 else:
                     self._write_tag(self.tags[tag_entry(entry)].words, entry)
-            self._end_line()
+            if line and following and goes_on.get(line[-1]) == following[0]:
+                self._chars.append(RUNS_ON)
+                self.at.append(_NOWHERE)
+            else:
+                self._end_line()
 
     def _write_tag(self, words: str, entry: int) -> None:
         """Write a tag's words. Words that are only a space can come after one. Then that space is the tag's, so a match
@@ -389,7 +398,7 @@ class _Finds:
         found = Found(
             boxes=tuple(box for box, _outline in shapes),
             outlines=tuple(outline for _box, outline in shapes),
-            snippet=" ".join(self._line(run) for run in page.runs(letters)) or tags[0].words,
+            snippet=self._snippet(letters) or tags[0].words,
             hidden=hidden,
             words=_words_around(spelling.exact, start, end),
             whole=stands_alone(spelling.exact, start, end, spaced_out=spaced_out),
@@ -400,12 +409,25 @@ class _Finds:
         order = (0, letters[0]) if letters else (1, len(self._found))
         self._found.append((order, found))
 
-    def _line(self, run: list[int]) -> str:
-        """The line ``run`` is on, with a few words either side of it. Joined letters read as the letters they
-        join, and quotes stay as the page has them."""
-        first, last = run[0], run[-1]
-        return _windowed((written_out(self._letters.read_as.get(i, self._letters.chars[i])), first <= i <= last)
-                         for i in self._letters.line_of(first))
+    def _snippet(self, found: list[int]) -> str:
+        """The lines the letters ``found`` are on, with a few words either side of them. Joined letters read as the
+        letters they join, and quotes stay as the page has them. A large first letter is on the line its word goes on
+        in."""
+        page = self._letters
+        lines: list[list[int]] = []   # for each: its first letter, the first and last one found, and where it ends
+        for run in page.runs(found):
+            n = page.number_of_line(run[0])
+            if lines and n - 1 in self._runs_on:
+                lines[-1][2:] = [run[-1], page.lines[n].stop]
+            else:
+                first = page.lines[n - 1 if n - 1 in self._runs_on else n]
+                lines.append([first.start, run[0], run[-1], page.lines[n].stop])
+        return " ".join(_windowed((written_out(page.read_as.get(i, page.chars[i])), first <= i <= last)
+                                  for i in range(start, stop)) for start, first, last, stop in lines)
+
+    @cached_property
+    def _runs_on(self) -> set[int]:
+        return runs_on(self._letters)
 
     def in_order(self) -> list[Found]:
         """The matches in reading order. One that stands for a drawing comes last: it has no letters."""
@@ -475,18 +497,18 @@ def _pattern(query: str) -> str:
     hyphen in the query matches either, with or without the end of a line after it. So a split
     ``auto-mobile`` is found by ``automobile`` and by ``auto-mobile`` (scope table, "A word split at the end
     of a line"). A hyphen inside a line must be in the query. A gap between spaced-out letters is a space or
-    nothing: ``A N N U A L`` is found by ``annual``.
+    nothing: ``A N N U A L`` is found by ``annual``. So is the end of a large first letter.
     """
     parts: list[str] = []
     before = " "
     for ch in query:
         if ch == " ":
-            parts.append(f"[ \n{LETTER_GAP}]")
+            parts.append(f"[ \n{LETTER_GAP}{RUNS_ON}]")
         elif ch == "-":
             parts.append(f"[-{SOFT_HYPHEN}]\n?")
         else:
             if before not in " -":
-                parts.append(f"(?:-\n|{SOFT_HYPHEN}\n?|{LETTER_GAP})?")
+                parts.append(f"(?:-\n|{SOFT_HYPHEN}\n?|[{LETTER_GAP}{RUNS_ON}])?")
             parts.append(re.escape(ch))
         before = ch
     return "".join(parts).removesuffix("\n?")
@@ -512,5 +534,5 @@ def _words_around(text: str, start: int, end: int) -> str:
     """The words the characters ``start`` to ``end`` lie in, up to the spaces around them."""
     left = max(text.rfind(" ", 0, start), text.rfind(SPLIT, 0, start)) + 1
     ends = [at for at in (text.find(" ", end), text.find(SPLIT, end)) if at >= 0]
-    return " ".join(text[left:min(ends, default=len(text))].split())
+    return " ".join(text[left:min(ends, default=len(text))].replace(RUNS_ON, "").split())
 

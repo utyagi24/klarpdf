@@ -827,6 +827,9 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Copying a word that starts with a large letter gives two lines.** Where a paragraph starts with an "H" several lines
+  tall, copying gives "H" and then "arkness was". `extract_text` does the same. Find reads "Harkness" since M214.2, and
+  finds the copied text too. Chrome copies one word. To decide: whether copying should give one word as well.
 - **Text typed one character to a box in a form is not found whole** (M213, 2026-12-23). With the characters 20
   points apart, "12345678" and "SMITH" are not found. "1 2 3 4 5 6 7 8", with spaces, is. A heading with its
   letters spaced out is found by its words, but its letters stand closer, and single digits are never joined,

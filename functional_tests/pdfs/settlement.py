@@ -104,7 +104,7 @@ def _schedule(doc: fitz.Document) -> None:
     page.insert_font(fontname=_SANS_BOLD)
     # A page-layout program spaces out all the letters, and still draws "P" and "A", and "A" and "Y", closer together.
     add_content(page, f"q BT 0.09 0.2 0.36 rg /{_SANS_BOLD} 14 Tf 3 Tc {_LEFT} {HEIGHT - 90} Td "
-                      "[(P) 60 (A) 130 (YMENTS)] TJ ET Q")
+                      "[(SCHEDULE OF P) 60 (A) 130 (YMENTS)] TJ ET Q")
     columns, y, tall = (_LEFT, 172.0, 330.0, 440.0, _RIGHT), 112.0, 24.0
     pieces = []
     for number, row in enumerate((("Date", "Paid to", "For", "Amount in pounds"), *_PAYMENTS)):
@@ -183,7 +183,7 @@ def _exhibit(doc: fitz.Document) -> None:
     page.insert_text((_LEFT, 296), "The broken rail on the fish quay, 2 May 2025.", fontname=_SERIF, fontsize=10)
     page.insert_text((_LEFT, 340), "What happened", fontname=_BOLD, fontsize=14, color=_NAVY)
     page.insert_text((_LEFT, 385), "H", fontname=_BOLD, fontsize=42, color=_NAVY)
-    beside = _LEFT + _long("H", _BOLD, 42) + 2
+    beside = _LEFT + _long("H", _BOLD, 42)   # right beside it, as page-layout programs put it
     lines = wrap(_STATEMENT, _RIGHT - beside, _SERIF, 11)
     y = 357.0
     for line in lines[:2]:

@@ -355,6 +355,25 @@ FIND_38 = tuple(
                             ("STATE", part_of_a_word))
 )
 
+#: By file.
+FIND_40 = {
+    "settlement.pdf": (
+        Row("Harkness was carrying", ticked=(MATCH_CASE,), text="Harkness was carrying a crate along the …"),
+        Row("Harkness was carrying", ticked=(MATCH_CASE, WHOLE_WORDS)),
+        Row("arkness was", ticked=(MATCH_CASE,)),
+        Row("arkness was", 0, ticked=(MATCH_CASE, WHOLE_WORDS)),
+    ),
+    "annual-report.pdf": (
+        Row("The auditors visited", ticked=(MATCH_CASE,)),
+        Row("The auditors visited", ticked=(MATCH_CASE, WHOLE_WORDS)),
+    ),
+}
+FIND_41 = tuple(
+    Row(search, matches, ticked=ticked)
+    for ticked, part_of_a_word in (((MATCH_CASE,), 1), ((MATCH_CASE, WHOLE_WORDS), 0))
+    for search, matches in (("SCHEDULE OF PAYMENTS", 1), ("PAYMENTS", 1), ("SCHEDULE", 1), ("PAY", part_of_a_word))
+)
+
 #: What each search in ``lease.pdf`` covers in letters. The drawings it covers too are checked apart.
 FIND_39 = (
     Row("Once a year", label=SCREEN_READER, covers="nce a year"),

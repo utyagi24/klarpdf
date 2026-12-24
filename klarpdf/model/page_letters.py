@@ -250,13 +250,17 @@ def _around(quads: list[Quad], along: Point) -> Quad:
     """The outline around ``quads``, letters of one line that runs in the direction ``along``."""
     length = math.hypot(*along)
     ax, ay = along[0] / length, along[1] / length
-    points = [point for quad in quads for point in quad]
-    lengthwise = [x * ax + y * ay for x, y in points]
-    across = [y * ax - x * ay for x, y in points]
-    left, right, top, bottom = min(lengthwise), max(lengthwise), min(across), max(across)
+    (left, right), (top, bottom) = reach([point for quad in quads for point in quad], (ax, ay))
     ul, ur, ll, lr = ((u * ax - v * ay, u * ay + v * ax)
                       for u, v in ((left, top), (right, top), (left, bottom), (right, bottom)))
     return (ul, ur, ll, lr)
+
+
+def reach(points: Iterable[Point], along: Point) -> tuple[tuple[float, float], tuple[float, float]]:
+    """From where to where ``points`` go along a line in the direction ``along``, and across it."""
+    ax, ay = along
+    lengthwise, across = zip(*((x * ax + y * ay, y * ax - x * ay) for x, y in points), strict=True)
+    return (min(lengthwise), max(lengthwise)), (min(across), max(across))
 
 
 def union(boxes: Iterable[Box]) -> Box:

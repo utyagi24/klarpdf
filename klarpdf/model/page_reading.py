@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, NamedTuple
 
-from klarpdf.model.page_letters import PageLetters, union
+from klarpdf.model.page_letters import PageLetters, reach, union
 from klarpdf.model.page_text import box_outline
 from klarpdf.model.spelling import written_out
 from klarpdf.model.tag_words import actual_text, ends_word
@@ -205,9 +205,7 @@ class _Side(NamedTuple):
 
     def reach(self, along: Point) -> tuple[tuple[float, float], tuple[float, float]]:
         """From where to where it goes along a line in the direction ``along``, and across it."""
-        lengthwise = [x * along[0] + y * along[1] for x, y in self.corners]
-        across = [y * along[0] - x * along[1] for x, y in self.corners]
-        return (min(lengthwise), max(lengthwise)), (min(across), max(across))
+        return reach(self.corners, along)
 
 
 def _between(one: _Side, other: _Side, along: Point) -> list[int] | None:
