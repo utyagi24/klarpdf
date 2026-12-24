@@ -178,8 +178,8 @@ def _claim_form(doc: fitz.Document) -> None:
 
 
 def _exhibit(doc: fitz.Document) -> None:
-    """Page 4: a photograph, a statement that starts with a large letter, and two signatures. Somebody deleted the
-    second one, and its tag is still there."""
+    """Page 4: a photograph, a statement that starts with a large letter, and two signatures, the first a scanned
+    picture. Somebody deleted the second one, and its tag is still there."""
     page = _page(doc)
     page.insert_text((_LEFT, 90), "Exhibit A", fontname=_BOLD, fontsize=18, color=_NAVY)
     page.insert_image(fitz.Rect(_LEFT, 110, _LEFT + 260, 280), stream=_taken_by("Tobias Harkness", photograph(seed=7)))
@@ -197,22 +197,31 @@ def _exhibit(doc: fitz.Document) -> None:
     y = max(y, 430) + 40
     page.insert_text((_LEFT, y), "Signed by the claimant:", fontname=_SERIF, fontsize=11)
     page.insert_text((_LEFT, y + 50), "In the presence of:", fontname=_SERIF, fontsize=11)
-    pen = "1.4 w 0 0 0.4 RG 0 0 m 8 26 14 26 12 2 c 18 16 24 18 28 2 c 32 14 38 14 42 2 c 60 20 90 18 132 7 c S"
-    _tag_the_photograph(page, page.get_images()[0][7])
-    add_content(page, f"/Span << /MCID 1 >> BDC q 1 0 0 1 {_LEFT + 130} {HEIGHT - y - 2} cm {pen} Q EMC")
+    page.insert_image(fitz.Rect(_LEFT + 125, y - 26, _LEFT + 270, y + 4), pixmap=_scanned_signature())
+    for piece, (kind, image) in enumerate(zip(("Figure", "Span"), page.get_images(), strict=True)):
+        _tag_the_picture(page, image[7], kind, piece)
     add_tags(page, ["/S /Figure /K 0 /Alt (Imogen Harkness on the fish quay, beside the broken rail)",
                     "/S /Span /K 1 /ActualText (Imogen Harkness)"],
-             lost="/S /Span /ActualText (Witness: Tobias Harkness)")
+             lost=f"/S /Span /Pg {page.xref} 0 R /K 2 /ActualText (Witness: Tobias Harkness)")   # piece 2 is gone
 
 
-def _tag_the_photograph(page: fitz.Page, image: str) -> None:
+def _scanned_signature() -> fitz.Pixmap:
+    """A signature on white paper, 145 by 30 points."""
+    paper = fitz.open().new_page(width=145, height=30)
+    add_content(paper, "q 1 0 0 1 5 2 cm 1.4 w 0 0 0.4 RG "
+                       "0 0 m 8 26 14 26 12 2 c 18 16 24 18 28 2 c 32 14 38 14 42 2 c 60 20 90 18 132 7 c S Q")
+    return paper.get_pixmap(dpi=200)
+
+
+def _tag_the_picture(page: fitz.Page, image: str, kind: str, piece: int) -> None:
     """Put the drawing of ``image`` in a marked piece, for its tag to point at."""
     doc = page.parent
     for xref in page.get_contents():
         content = doc.xref_stream(xref)
         name = f"/{image} Do".encode()
         if name in content:
-            doc.update_stream(xref, content.replace(name, b"/Figure << /MCID 0 >> BDC " + name + b" EMC"))
+            marked = f"/{kind} << /MCID {piece} >> BDC ".encode() + name + b" EMC"
+            doc.update_stream(xref, content.replace(name, marked))
             return
     raise AssertionError(f"no drawing of {image}")
 

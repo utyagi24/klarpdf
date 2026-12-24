@@ -827,6 +827,9 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Two places that Find and Redact does not look in** (M214.3, 2026-12-24). The text drawn on a stamp that does not show,
+  because it is hidden or in a layer that is off. MuPDF does not draw such a stamp, so there is nothing to read. And the
+  answer in a form field that is on no page. Of 94 real files, none has either. To decide: whether to look there too.
 - **Copying a word that starts with a large letter gives two lines.** Where a paragraph starts with an "H" several lines
   tall, copying gives "H" and then "arkness was". `extract_text` does the same. Find reads "Harkness" since M214.2, and
   finds the copied text too. Chrome copies one word. To decide: whether copying should give one word as well.

@@ -23,7 +23,7 @@ from functional_tests.find_expected import (
     WHOLE_WORDS,
     Row,
 )
-from functional_tests.letters import drawings, line_at, plain, same_place, tilted_word
+from functional_tests.letters import box, drawings, line_at, pictures, plain, same_place, tilted_word
 
 CopyPdf = Callable[..., Path]
 
@@ -431,6 +431,16 @@ def test_cropping_a_page_while_the_find_bar_is_open(user: User, copy_pdf: CopyPd
     window.choose("Edit ▸ Undo")
     assert (bar.count(), bar.current_page()) == ("2 of 6", 9)
 
+    window = user.open(copy_pdf("settlement.pdf"))
+    window.go_to_page(4)
+    bar = window.find_bar
+    bar.search_for("Imogen Harkness")
+    assert (bar.count(), bar.current_page()) == ("6 of 6", 4)
+    window.choose("Tools ▸ Crop Pages")
+    user.watch.answer("This Page")
+    window.drag_on_page(4, (20, 60), (590, 420))
+    assert bar.count().startswith("5 matches"), bar.count()
+
 
 @pytest.mark.case("FIND-20")
 def test_scans_pictures_and_drawn_shapes(user: User, copy_pdf: CopyPdf) -> None:
@@ -460,6 +470,15 @@ def test_text_given_to_screen_readers(user: User, copy_pdf: CopyPdf) -> None:
     bar.search_for("WORD")
     if (labels := [row.label for row in bar.rows()]) != [label for _covers, label in expected.FIND_22_WORD]:
         wrong.append(f"WORD: the labels are {labels}")
+
+    path = copy_pdf("settlement.pdf")
+    bar = user.open(path).find_bar
+    bar.search_for("Imogen Harkness")
+    bar.click("List All")
+    signature = box(*pictures(path, page=4)[-1])
+    *_others, last = bar.highlights()
+    if (bar.rows()[-1].label, last.page) != ("Screen-reader text", 4) or not same_place(last.corners, signature):
+        wrong.append(f"Imogen Harkness: the last match is {last}, and the signature is {signature}")
     assert not wrong, "\n" + "\n".join(wrong)
 
 
