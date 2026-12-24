@@ -179,8 +179,12 @@ class PageParts:
     @cached_property
     def parts(self) -> tuple[Part, ...]:
         """The parts a search looks through."""
-        parts = parts_of(self.page) if self._parts is None else self._parts
-        return tuple(part for part in parts if self._searched is None or part.kind in self._searched)
+        return tuple(part for part in self.drawn if self._searched is None or part.kind in self._searched)
+
+    @cached_property
+    def drawn(self) -> tuple[Part, ...]:
+        """All the parts, in the order :meth:`draw` draws them."""
+        return tuple(parts_of(self.page) if self._parts is None else self._parts)
 
     def draw(self, device: Any) -> None:
         """Draw all of the page into MuPDF's ``device``, as displayed."""

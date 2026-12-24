@@ -19,12 +19,11 @@ from typing import TYPE_CHECKING
 
 from klarpdf.model.page_letters import reach
 from klarpdf.model.spelling import LETTER_GAP, SPACED_OUT, is_accent, is_word_char, letter_gaps
+from klarpdf.model.text_over_text import ROOM_FOR_A_SPACE
 
 if TYPE_CHECKING:  # named in annotations only
     from klarpdf.model.page_letters import PageLetters
 
-#: The gap that has room for a space, in font sizes. MuPDF reads a wider gap between two letters of a line as a space.
-_SPACE = 0.15
 #: Two letters that each stand alone, with at most one word between them. Every spaced-out heading has them, and few
 #: other lines do.
 _TWO_ALONE = re.compile(r"(?<!\S)[^\W\d_](?:\s+\S+)?\s+[^\W\d_](?!\S)")
@@ -72,7 +71,7 @@ def _touch(letters: PageLetters, large: int, small: int) -> bool:
     (_, end), (top, bottom) = reach(letters.shapes([large])[0][1], along)
     (start, _), (small_top, small_bottom) = reach(letters.shapes([small])[0][1], along)
     return (top <= (small_top + small_bottom) / 2 <= bottom
-            and -_SPACE * letters.sizes[large] < start - end < _SPACE * letters.sizes[small])
+            and -ROOM_FOR_A_SPACE * letters.sizes[large] < start - end < ROOM_FOR_A_SPACE * letters.sizes[small])
 
 
 def gaps_in_words(letters: PageLetters) -> set[int]:

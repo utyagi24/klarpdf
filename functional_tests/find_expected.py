@@ -385,3 +385,54 @@ FIND_39 = (
     Row("harbour office"),
     Row("Once", label=SCREEN_READER, ticked=(WHOLE_WORDS,), covers="nce"),
 )
+
+#: For the cases of ``overlaps.pdf``: each search, and the text and the label of each of its matches, in order.
+Matches = dict[str, list[tuple[str, str | None]]]
+
+_RENT = "The rent is {} a month"
+FIND_42: Matches = {
+    "1,101": [(_RENT.format("1,101"), COVERED)],
+    "1,102": [(_RENT.format("1,102"), COVERED)],
+    "1,103": [(_RENT.format("1,103"), COVERED)],
+    "1,104": [(_RENT.format("1,104"), COVERED), ("1,104", TEXT_BOX)],
+    "1,105": [(_RENT.format("1,105"), COVERED)],
+    "1,106": [(_RENT.format("1,106"), None)],
+    "1,107": [(_RENT.format("1,107"), None)],
+    "1,108": [(_RENT.format("1,108"), None), ("1,108", TEXT_BOX)],
+    "1,109": [(_RENT.format("1,109"), None), ("1,109", FORM_FIELD)],
+    "8,201": [("8,201", TEXT_BOX)],
+    "8,202": [("8,202", FORM_FIELD)],
+    "8,203": [("8,203", None)],
+    "8,206": [("8,206", TEXT_BOX)],
+    "8,207": [("8,207", FORM_FIELD)],
+}
+FIND_43: Matches = {
+    "Paid by Ashdown Marine": [("Paid by Ashdown Marine", None)],
+    "FINAL": [("FINAL", TEXT_BOX)],
+    "Paid by Pelican Dredging": [("Paid by Pelican Dredging", None)],
+    "COPY": [("COPY", FORM_FIELD)],
+    "INVOICE": [("INVOICE", None)],
+    "see page nine": [("see page nine", TEXT_BOX)],
+    "tide": [("tide", COVERED)],
+    "next rent is due on Friday": [("The next rent is due on Friday", COVERED)],
+    "Friday": [("… rent is due on Friday", COVERED)],
+    "DRAFT": [("DRAFT", None)],
+    "lease ends in October": [("The lease ends in October", None)],
+    "October": [("The lease ends in October", None)],
+    "VOID": [("VOID", None)],
+}
+FIND_44: Matches = {
+    "Mary Jones, account": [(f"Mary Jones, account 7781-{n}", None) for n in (1, 2, 3)],
+    "CHECKED": [("CHECKED", TEXT_BOX)],
+    "Peter Brown, account": [(f"Peter Brown, account 6612-{n}", None) for n in (1, 2, 3)],
+    "RECEIVED": [("RECEIVED", STAMP)],
+    "Alice Green, account": [(f"Alice Green, account 5543-{n}", None) for n in (1, 2, 3)],
+    "FLIPPED": [("FLIPPED", None)],
+    "ACROSS": [("ACROSS", None)],
+    "UPWARD": [("UPWARD", None)],
+}
+FIND_45: Matches = {
+    search: [(line, None)]
+    for line in ("My PHONE is lost", "My WALLET is lost", "My PASSPORT is lost")
+    for search in (line.split()[1], line)
+}

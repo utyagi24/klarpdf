@@ -153,11 +153,6 @@ def test_outline_of_a_document_without_one_is_empty(b_pdf):
 # ---- search ------------------------------------------------------------------
 
 
-def test_text_drawn_twice_in_one_place_is_one_hit(drawn_twice_pdf):
-    """A file can draw its lines again in the same place, as some do to make them look bold."""
-    assert len(queries.search(drawn_twice_pdf, "fast car")) == 2
-
-
 def test_search_for_nothing_returns_nothing(a_pdf):
     assert queries.search(a_pdf, "") == []
     assert queries.search(a_pdf, "   ") == []

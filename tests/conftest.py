@@ -785,19 +785,6 @@ def write_hidden_text_pdf(path: str, lines: tuple[str, ...] = _CROPPED_LINES) ->
 
 
 @pytest.fixture
-def drawn_twice_pdf(tmp_path) -> str:
-    """Two lines with "fast car" on each, and both lines drawn again in the same place."""
-    path = str(tmp_path / "drawn_twice.pdf")
-    doc = fitz.open()
-    page = doc.new_page()
-    for line in ("one fast car", "two fast cars") * 2:
-        page.insert_text((72, 100 if line.startswith("one") else 120), line, fontsize=11)
-    doc.save(path)
-    doc.close()
-    return path
-
-
-@pytest.fixture
 def awkward_form_pdf(tmp_path) -> str:
     """A form with the three properties a caller cannot guess and could not previously read.
 

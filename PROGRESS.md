@@ -98,11 +98,9 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
-### 2026-12-24 · M224 · Find: text that lies over other text · In progress
+### 2026-12-24 · M224 · Find: text that lies over other text · Done
 
-The Find cases had almost no text over other text. M224 adds four cases, FIND-42 to FIND-45, and corrects what they show
-to be wrong. For #621 and #622. It is built on M214.2. The cases come first, for the owner's review. *Core.*
-[`M224.md`](docs/milestones/M224.md).
+Done: [M224](docs/milestones/M224.md).
 
 ### 2026-12-23 · M223 · The document's own note of unsaved changes is removed · Done
 
@@ -836,6 +834,16 @@ raising a question again.
 - **Copying a word that starts with a large letter gives two lines.** Where a paragraph starts with an "H" several lines
   tall, copying gives "H" and then "arkness was". `extract_text` does the same. Find reads "Harkness" since M214.2, and
   finds the copied text too. Chrome copies one word. To decide: whether copying should give one word as well.
+- **`extract_text` gives a word printed twice two times** (M224.2, 2026-12-24). Some programs print a word twice to make it
+  look bold. Find gives one match, and copying in the app gives "My PHONE is lost". `extract_text` gives "My PHONE" and
+  "PHONE is lost". It also reads "FridayDRAFT" where a large "DRAFT" starts near the end of a line. It takes MuPDF's own
+  text for a page with no ActualText, because that is quick: reading the letters one by one takes about 2.4 ms more a
+  page. **Open question:** whether `extract_text` should read these pages as Find does.
+- **Redacting a line that is printed twice can be refused** (M224.2, 2026-12-24; `main` does the same). With Poppler
+  installed, `redact_text` on `overlaps.pdf` with "My PASSPORT is lost" says that "My" is still there, and writes no
+  file. Both copies are gone. Poppler reads a line printed twice once, and the check counts both copies as removed. It
+  is safe, but the caller cannot redact that line. PDFium takes Poppler's place in that check (M214), and it reads such
+  a line once too. **Open question:** whether the M214 work on the check corrects this, or an issue of its own does.
 - **Text typed one character to a box in a form is not found whole** (M213, 2026-12-23). With the characters 20
   points apart, "12345678" and "SMITH" are not found. "1 2 3 4 5 6 7 8", with spaces, is. A heading with its
   letters spaced out is found by its words, but its letters stand closer, and single digits are never joined,

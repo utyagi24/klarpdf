@@ -212,8 +212,14 @@ def test_a_word_is_covered_only_when_it_would_show_without_what_is_over_it():
             page.draw_rect(area, color=None, fill=grey)
         else:
             page.insert_image(area, pixmap=photograph, keep_proportion=False)
-    assert _reasons(_reopened(doc)[0], ["Painted", "Scanned", "Pale", "Onwhite", "Onblack"]) == {
-        "Painted": [COVERED], "Scanned": [None], "Pale": [NO_INK], "Onwhite": [NO_INK], "Onblack": [COVERED]}
+        if word == "Onblack":   # the same, with older text under it and newer text over it (#621)
+            page.insert_text((72, y + 50), "Older", fontsize=12)
+            for box, ink, text in ((black, white, "Mid"), (grey, black, "Newest")):
+                page.draw_rect(area + (0, 50, 0, 50), color=None, fill=box)
+                page.insert_text((72, y + 50), text, fontsize=12, color=ink)
+    assert _reasons(_reopened(doc)[0], ["Painted", "Scanned", "Pale", "Onwhite", "Onblack", "Mid", "Newest"]) == {
+        "Painted": [COVERED], "Scanned": [None], "Pale": [NO_INK], "Onwhite": [NO_INK], "Onblack": [COVERED],
+        "Mid": [COVERED], "Newest": [None]}
 
 
 def test_a_word_under_the_letters_of_a_watermark_is_covered():

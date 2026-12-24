@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 import pymupdf as fitz
 
-from klarpdf.model.page_letters import PageLetters, union
+from klarpdf.model.page_letters import PageLetters, Spots, letters_drawn, spot_of, union
 from klarpdf.model.page_parts import parts_of
 from klarpdf.model.page_text import boxes_touch, shown_area
 from klarpdf.model.spelling import SOFT_HYPHEN, same_letter, spelled, squeezed
@@ -36,7 +36,7 @@ if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Iterable
 
     from klarpdf.model.page_parts import Part
-    from klarpdf.model.tuples import Box, Point
+    from klarpdf.model.tuples import Box
 
 _mupdf = fitz.mupdf
 #: The kinds of words that stand in place of what is drawn. A picture's description (Alt) does not.
@@ -94,16 +94,16 @@ class _Letters:
 
     def __init__(self, letters: PageLetters) -> None:
         self._letters = letters
-        self._at: dict[tuple[int, int], list[int]] = {}
+        self._at = Spots()
         for i, origin in enumerate(letters.origins):
-            self._at.setdefault(_point(origin), []).append(i)
+            self._at.add(spot_of(origin), i)
 
     def at(self, spot: _Spot | None) -> list[int]:
         """The letters at ``spot``. Where another letter stands on the same point, only those that are its letter."""
         if spot is None:
             return []
         x, y, letter = spot
-        here = [i for dx in (-1, 0, 1) for dy in (-1, 0, 1) for i in self._at.get((x + dx, y + dy), ())]
+        here = self._at.near((x, y))
         return [i for i in here if self._letters.chars[i] == letter] or here
 
     def under(self, piece: _Piece) -> tuple[int, ...]:
@@ -216,11 +216,6 @@ def _mend(letters: PageLetters, covered: tuple[int, ...], words: str) -> None:
             letters.mended = True
 
 
-def _point(point: Point) -> tuple[int, int]:
-    """``point`` to a tenth of a point: two readings of a page can differ in the last digits."""
-    return (round(point[0] * 10), round(point[1] * 10))
-
-
 def _pieces(page: fitz.Page, part: Part | None = None) -> list[_Piece]:
     """Every tag with words on ``page``, or on one ``part`` of it, with what it covers."""
     device = _run(page, part, in_order=False)
@@ -326,17 +321,12 @@ class _TagDevice(_mupdf.FzDevice2):  # type: ignore[name-defined]  # MuPDF's cla
 
     def _letters(self, text: Any, ctm: Any) -> None:
         pieces = self._open()
-        span = text.head if pieces or self._in_order else None
-        while span:
-            for n in range(span.len):
-                item = _mupdf.FzTextSpan(span).items(n)
-                at = _mupdf.fz_transform_point(_mupdf.FzPoint(item.x, item.y), _mupdf.FzMatrix(ctm))
-                spot = (*_point((at.x, at.y)), chr(max(item.ucs, 0)))
-                for piece in pieces:
-                    piece.spots.add(spot)
-                if self._in_order:
-                    self._note_letter(spot)
-            span = span.next
+        for (x, y), letter in letters_drawn(text, ctm) if pieces or self._in_order else ():
+            spot = (x, y, chr(max(letter, 0)))
+            for piece in pieces:
+                piece.spots.add(spot)
+            if self._in_order:
+                self._note_letter(spot)
 
     def _note_letter(self, spot: _Spot) -> None:
         if spot[2].isspace():

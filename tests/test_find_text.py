@@ -74,6 +74,62 @@ def test_which_letters_set_apart_are_one_word(drawn, found):
             for query in found} == found
 
 
+_RED, _UNPAINTED = {"color": (0.8, 0.1, 0.1)}, {"render_mode": 3}
+
+
+@pytest.mark.parametrize(("drawn", "query", "found"), [
+    # A narrow word printed twice goes on in its line, and not in one of its own.
+    ([(72, 100, 12, "My is"), (91.7, 100, 12, "is lost")], "My is lost", [("My is lost", None)]),
+    # A whole paragraph, and then all of it again.
+    ([(72, 100, 12, "one"), (72, 120, 12, "two"), (72.3, 100, 12, "one"), (72.3, 120, 12, "two")],
+     "one two", [("one two", None)]),
+    # Hidden notes on one spot, as on a chart. They share a word, and each is still read whole.
+    ([(72, 100, 1, word) for word in ("rent", "of", "May", "rent", "of", "June")], "rent of June",
+     [("rent of June", None)]),
+    # A new amount typed over the old one, with some of its letters in the same places.
+    ([(72, 100, 12, "Rent 1,103"), (100.7, 100, 12, "1,203 now")], "1,203 now", [("1,203 now", None)]),
+    # The same amount typed again on a white box over it. The reader sees it.
+    ([(72, 100, 12, "Rent 1,103 a month"), None, (100.7, 100, 12, "1,103")], "1,103", [("Rent 1,103 a month", None)]),
+    # In another colour in the same place it is one word. A scan's text over the word is another (`ocr-text`).
+    ([(72, 100, 12, "WORD"), (72, 100, 12, "WORD", _RED)], "WORD", [("WORD", None)]),
+    ([(72, 100, 12, "WORD"), (72.3, 100, 12, "WORD", _UNPAINTED)], "WORD", [("WORD", None)] * 2),
+    # A larger word far back over the end of its line, though both stand at one height.
+    ([(72, 100, 12, "a"), (60, 100, 24, "b")], "a", [("a", None)]),
+    # A small raised number is on the line of the larger letters it touches, or that a space in the file joins it to.
+    # So is a larger price at the height of its line.
+    ([(72, 94, 7, "4"), (75.9, 100, 12, "Grants")], "4Grants", [("4Grants", None)]),
+    ([(72, 94, 7, "4"), (75.9, 100, 12, " Grants")], "Grants", [("4 Grants", None)]),
+    ([(72, 100, 12, "Total"), (103, 100, 24, "100")], "Total", [("Total 100", None)]),
+    # A large word that starts right where a line's last space ends, and one a little away from the line.
+    ([(72, 100, 12, "Friday "), (108.7, 112, 48, "DRAFT")], "Friday", [("Friday", None)]),
+    ([(72, 100, 12, "October"), (126, 115, 48, "VOID")], "October", [("October", None)]),
+])
+def test_text_over_text_reads_as_the_reader_sees_it(drawn, query, found):
+    """M224. ``None`` is a white box over the amount."""
+    page = fitz.open().new_page()
+    for piece in drawn:
+        if piece is None:
+            page.draw_rect((100, 88, 131.5, 104), color=None, fill=(1, 1, 1))
+        else:
+            x, y, size, text, *how = piece
+            page.insert_text((x, y), text, fontsize=size, **(how[0] if how else {}))
+    assert [(match.snippet, match.label) for match in Search(query).on(page)] == found
+
+
+@pytest.mark.parametrize(("words", "angle"), [(["bold"], 0), (["bold"], 30), (["bold", "lines"], 0)],
+                         ids=["level", "tilted", "all again"])
+def test_a_match_covers_each_print_of_it(words, angle):
+    """M224: a highlight shows the word as wide as the reader sees it, and a redaction leaves neither print."""
+    page = fitz.open().new_page()
+    turn = (fitz.Point(72, 200), fitz.Matrix(angle))
+    for x in (72, 73):
+        for n, word in enumerate(words):
+            page.insert_text((x, 200 + n * 20), word, fontsize=12, morph=turn)
+    [match] = Search("bold").on(page)
+    [(ul, ur, _ll, _lr)] = match.outlines
+    assert fitz.Point(ul).distance_to(ur) == pytest.approx(fitz.get_text_length("bold", fontsize=12) + 1, abs=0.1)
+
+
 def test_each_letter_of_a_joined_shape_is_where_the_shape_is():
     """MuPDF gives "f" the whole shape, and puts "i" at its right edge with no width. A match for "i" had no box to
     highlight, and a redaction of it would remove nothing."""

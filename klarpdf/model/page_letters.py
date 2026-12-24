@@ -2,7 +2,8 @@
 
 The search reads a page through this. It holds every letter the page draws, or one part of it, whether a viewer
 shows it or not, and in the order MuPDF reads them. The letters are the drawn ones. Where a tag gives other words for
-them, those are left out (``TEXT_IGNORE_ACTUALTEXT``, #579), and :mod:`klarpdf.model.tag_words` reads them.
+them, those are left out (``TEXT_IGNORE_ACTUALTEXT``, #579), and :mod:`klarpdf.model.tag_words` reads them. Where text
+lies over other text, the lines are the ones the reader sees (:mod:`klarpdf.model.text_over_text`).
 
 :class:`~klarpdf.model.page_text.PageText` answers another question: which text is under a box.
 """
@@ -11,16 +12,19 @@ from __future__ import annotations
 
 import math
 from functools import cached_property
-from typing import TYPE_CHECKING
+from itertools import accumulate, pairwise
+from typing import TYPE_CHECKING, Any
 
 import pymupdf as fitz
 
 from klarpdf.model.page_text import box_outline, read_page, shown_area
+from klarpdf.model.text_over_text import as_seen, on_another_line
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Iterable, Iterator, Sequence
 
     from klarpdf.model.page_parts import Part
+    from klarpdf.model.text_over_text import AsSeen
     from klarpdf.model.tuples import Box, Point, Quad
 
 _mupdf = fitz.mupdf
@@ -29,6 +33,8 @@ _DRAWN = fitz.TEXTFLAGS_TEXT | fitz.TEXT_IGNORE_ACTUALTEXT
 #: How far a line's direction may be from level or upright, as a sine, before it counts as tilted. It only
 #: takes up the rounding in a direction MuPDF worked out.
 _LEVEL = 1e-3
+#: A point on a page, to a tenth of a point.
+Spot = tuple[int, int]
 
 
 class PageLetters:
@@ -55,7 +61,8 @@ class PageLetters:
                           else _read_part(part, flags, everything=everything))
 
     def text(self) -> str:
-        """All the letters as one string. MuPDF writes it, so it is far quicker than :attr:`chars`."""
+        """All the letters as one string, in MuPDF's own lines. MuPDF writes it, so it is far quicker than
+        :attr:`chars`. A word printed twice is in it twice."""
         buffer = fitz.mupdf.fz_new_buffer_from_stext_page(self._textpage.this)
         return str(buffer.fz_buffer_extract().decode("utf-8", "replace"))
 
@@ -70,7 +77,7 @@ class PageLetters:
 
     @property
     def boxes(self) -> list[Box]:
-        """Each letter's box, on the unturned page."""
+        """Each letter's box, on the unturned page. One that is printed twice has a box around both prints."""
         return self._read.boxes
 
     @property
@@ -125,22 +132,21 @@ class PageLetters:
         if min(abs(along[0]), abs(along[1])) < _LEVEL:
             box = union(self.boxes[i] for i in run)
             return [(box, box_outline(box))]
-        first = self.lines[line].start
-        outline = _around([self._quads[line][i - first] for i in run], along)
+        outline = _around([self._quads[n] for i in run for n in self._read.prints(i)], along)
         box = union((x, y, x, y) for x, y in outline)
         return [(box, outline)]
 
     @cached_property
-    def _quads(self) -> list[list[Quad]]:
-        """Each line's letters as outlines. Read only for a page with a match on a tilted line."""
-        lines: list[list[Quad]] = []
-        for line in _text_lines(self._textpage):
-            quads: list[Quad] = []
-            for letter in line:
+    def _quads(self) -> list[Quad]:
+        """The outline of each letter, in MuPDF's order. Read only for a page with a match on a tilted line."""
+        quads: list[Quad] = []
+        for number, line in enumerate(_text_lines(self._textpage)):
+            if number in self._read.without_letters:
+                continue
+            for n, letter in enumerate(line):
                 quad = _corners(letter.m_internal.quad)
-                quads.append(quads[-1] if quads and quad[0] == quad[1] else quad)   # as in _Read._add
-            lines.append(quads)
-        return lines
+                quads.append(quads[-1] if n and quad[0] == quad[1] else quad)   # as in _Read._add
+        return quads
 
 
 def _read_part(part: Part, flags: int, *, everything: bool) -> fitz.TextPage:
@@ -166,26 +172,68 @@ class _Read:
         self.lines: list[range] = []
         self.line_of: list[int] = []
         self.directions: list[Point] = []
-        empty: dict[int, int] = {}
+        #: The number of each letter in MuPDF's order, and those of its later prints. ``None`` when they are the same.
+        self._in_order: list[list[int]] | None = None
+        #: MuPDF's lines that PyMuPDF gives no letter of.
+        self.without_letters: set[int] = set()
         number = 0
         for block in textpage.extractRAWDICT()["blocks"]:
             for line in block.get("lines", []):
                 start = len(self.chars)
                 for span in line["spans"]:
+                    if len(self.chars) > start and self._starts_a_line(start, span, line["dir"]):
+                        self._end_line(start, line["dir"])
+                        start = len(self.chars)
                     paint = (span["color"], span["alpha"])
                     for char in span["chars"]:
                         self._add(char["c"], tuple(char["bbox"]), tuple(char["origin"]), paint,
                                   joined=len(self.chars) > start)
                     self.sizes += [span["size"]] * len(span["chars"])
                 if len(self.chars) == start:
-                    empty[number] = len(self.lines)
-                self.lines.append(range(start, len(self.chars)))
-                self.directions.append(tuple(line["dir"]))
+                    self.without_letters.add(number)
+                self._end_line(start, line["dir"])
                 number += 1
-        if empty:
-            self._add_unsized(textpage, empty)
+        seen = as_seen(self)
+        if seen:
+            self._set_in_order(seen)
+        if self.without_letters:
+            self._add_unsized(textpage)
         for n, letters in enumerate(self.lines):
             self.line_of += [n] * len(letters)
+
+    def _starts_a_line(self, start: int, span: dict[str, Any], along: Point) -> bool:
+        """Are the letters of ``span``, which MuPDF puts on the line that began with ``start``, on a line of their own?
+        A space before them says nothing about where the line is, and nor does one that MuPDF adds, because of a gap.
+        A space in the file does: ``4 Grants``, after a small raised number, is one line."""
+        before = next((i for i in reversed(range(start, len(self.chars))) if not self.chars[i].isspace()), None)
+        first = next((char for char in span["chars"] if not char["synthetic"]), None)
+        if before is None or first is None or span["size"] <= self.sizes[before]:
+            return False
+        return on_another_line((self.boxes[before], self.origins[before], self.sizes[before]),
+                               (first["bbox"], first["origin"]), along)
+
+    def _end_line(self, start: int, direction: Sequence[float]) -> None:
+        """End a line that starts with the letter ``start``."""
+        self.lines.append(range(start, len(self.chars)))
+        self.directions.append((direction[0], direction[1]))
+
+    def _set_in_order(self, seen: AsSeen) -> None:
+        """Put the letters in the lines the reader sees, each of them once."""
+        prints = {i: [i] for _line, letters in seen.lines for i in letters}
+        for again, first in seen.again.items():
+            prints[first].append(again)
+        order = self._in_order = list(prints.values())
+        self.boxes = [union(self.boxes[n] for n in numbers) for numbers in order]
+        kept = [numbers[0] for numbers in order]
+        self.chars, self.origins = [self.chars[i] for i in kept], [self.origins[i] for i in kept]
+        self.paints, self.sizes = [self.paints[i] for i in kept], [self.sizes[i] for i in kept]
+        self.directions = [self.directions[n] for n, _letters in seen.lines]
+        ends = list(accumulate((len(letters) for _n, letters in seen.lines), initial=0))
+        self.lines = [range(start, end) for start, end in pairwise(ends)]
+
+    def prints(self, letter: int) -> list[int]:
+        """The numbers, in MuPDF's order, of each print of ``letter``."""
+        return [letter] if self._in_order is None else self._in_order[letter]
 
     def _add(self, char: str, box: Box, origin: Point, paint: tuple[int, int], *, joined: bool = False) -> None:
         """Add a letter. ``joined``: it can be part of the shape of the letter before it.
@@ -203,7 +251,7 @@ class _Read:
         self.origins.append(origin)
         self.paints.append(paint)
 
-    def _add_unsized(self, textpage: fitz.TextPage, empty: dict[int, int]) -> None:
+    def _add_unsized(self, textpage: fitz.TextPage) -> None:
         """Add the letters of size 0, and those squeezed to no width, at the end.
 
         PyMuPDF gives such a letter a line of its own, and leaves the letter out of it. Its place is the
@@ -213,7 +261,7 @@ class _Read:
         line: list[tuple[str, Point]] = []
         stacked = False
         for number, letters in enumerate(_text_lines(textpage)):
-            for letter in letters if number in empty else ():
+            for letter in letters if number in self.without_letters else ():
                 char, at = letter.m_internal.c, letter.m_internal.origin
                 here = (at.x, at.y)
                 if line:
@@ -254,6 +302,38 @@ def _around(quads: list[Quad], along: Point) -> Quad:
     ul, ur, ll, lr = ((u * ax - v * ay, u * ay + v * ax)
                       for u, v in ((left, top), (right, top), (left, bottom), (right, bottom)))
     return (ul, ur, ll, lr)
+
+
+class Spots:
+    """Numbers by the point each stands on, to a tenth of a point: two readings of a page can differ in the last
+    digits."""
+
+    def __init__(self) -> None:
+        self._at: dict[Spot, list[int]] = {}
+
+    def add(self, spot: Spot, number: int) -> None:
+        self._at.setdefault(spot, []).append(number)
+
+    def near(self, spot: Spot) -> list[int]:
+        """The numbers at ``spot``, from the lowest up."""
+        x, y = spot
+        return sorted(n for dx in (-1, 0, 1) for dy in (-1, 0, 1) for n in self._at.get((x + dx, y + dy), ()))
+
+
+def spot_of(point: Point) -> Spot:
+    return (round(point[0] * 10), round(point[1] * 10))
+
+
+def letters_drawn(text: Any, ctm: Any) -> Iterator[tuple[Spot, int]]:
+    """Where each letter of one call of a page's drawing stands, and its number in Unicode."""
+    span = text.head
+    matrix = _mupdf.FzMatrix(ctm)
+    while span:
+        for n in range(span.len):
+            item = _mupdf.FzTextSpan(span).items(n)
+            at = _mupdf.fz_transform_point(_mupdf.FzPoint(item.x, item.y), matrix)
+            yield spot_of((at.x, at.y)), item.ucs
+        span = span.next
 
 
 def reach(points: Iterable[Point], along: Point) -> tuple[tuple[float, float], tuple[float, float]]:

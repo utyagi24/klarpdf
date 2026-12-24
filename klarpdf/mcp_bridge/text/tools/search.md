@@ -118,6 +118,11 @@ the letters after it. A hit in the tag's words covers what the page draws in the
 `snippet` is the line as the page shows it, so it does not hold the query. A place that matches both
 ways is one hit.
 
+## A word printed twice
+
+Some programs print a word, and then print it again a little to the side, so that it looks bold. The reader sees one
+word, so it is one hit, and its boxes cover both prints.
+
 ## Characters that match each other
 
 Accents make no difference: `Jose` finds `José`, and `José` finds `Jose`. A straight quote and a curly one
