@@ -178,7 +178,7 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   tests. For a feature that has been there for some time, start with hard cases: values past the
   limits, and steps combined. Run the groups a change touches with `invoke functional --group PAGES`.
   The run does the app's cases first, then the bridge's. CI runs every group on every pull request, on
-  Linux and on Windows (M222). Cases marked *by hand* are advisory. How to write and run them:
+  Linux and on Windows, and a failure blocks the merge (M222). Cases marked *by hand* are advisory. How to write and run them:
   `functional_tests/README.md`. The decisions: `docs/milestones/M212.md` and `docs/milestones/M222.md`.
 - **Every non-trivial change belongs to a milestone, and its PR fills in the milestone's file**
   (`docs/milestones/<id>.md`). For a planned milestone, the file exists and the PR adds `## Progress`.

@@ -23,7 +23,7 @@ never reaches this folder, and none of `tests/conftest.py` applies here.
 
 CI runs every group on every pull request and on every push to `main`, on Linux and on Windows
 ([M222](../docs/milestones/M222.md)). The checks are `functional` and `functional-windows`, from the
-`functional` workflow. To run one group on GitHub, start it from the Actions tab or with
+`functional` workflow. A failure blocks the merge. To run one group on GitHub, start it from the Actions tab or with
 `gh workflow run functional.yml --ref <branch> -f group=PAGES`.
 
 The app's windows are drawn where nobody sees them, so a run needs no display. To watch the app's
