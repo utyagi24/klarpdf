@@ -10,7 +10,13 @@ import pytest
 
 from functional_tests.app.window import User, Window
 from functional_tests.letters import drawings, line_at, plain
-from functional_tests.text_expected import LEASE, PATENT, not_there_once_in_order
+from functional_tests.text_expected import (
+    LEASE,
+    PATENT,
+    not_the_pages_own_words,
+    not_there_once_in_order,
+    not_whole_lines,
+)
 
 CopyPdf = Callable[..., Path]
 
@@ -88,3 +94,22 @@ def test_what_a_double_click_selects(user: User, copy_pdf: CopyPdf) -> None:
     assert click(signature) == "John Smith", "on the turned page"
     [shape] = window.selected()
     assert shape.around(signature), "the whole signature is highlighted on the turned page"
+
+
+def all_of(user: User, path: Path) -> str:
+    """What copying gives after Ctrl+A."""
+    window = user.open(path)
+    window.press("Ctrl+A")
+    return window.copied()
+
+
+@pytest.mark.case("TEXT-04")
+def test_text_that_lies_over_other_text(user: User, copy_pdf: CopyPdf) -> None:
+    text = all_of(user, copy_pdf("overlaps.pdf"))
+    assert not not_whole_lines(text), text
+
+
+@pytest.mark.case("TEXT-05")
+def test_words_in_text_boxes_stamps_and_fields(user: User, copy_pdf: CopyPdf) -> None:
+    text = all_of(user, copy_pdf("overlaps.pdf"))
+    assert not not_the_pages_own_words(text), text

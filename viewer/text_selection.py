@@ -19,7 +19,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtGui import QBrush, QColor, QGuiApplication
 from PySide6.QtWidgets import QGraphicsRectItem
 
-from klarpdf.model.page_reading import page_words
+from klarpdf.model.page_reading import as_text, page_words
 from viewer.blend import MultiplyRectItem
 from viewer.tools import ArmedTool
 
@@ -84,25 +84,16 @@ class TextSelection:
         cached = self._words.get(page_index)
         if cached is None:
             ref = self._view._vdoc.ordered[page_index]
-            # Read words from the **edits-applied render page** the viewer actually shows (our baked
-            # annotations stripped, form fills applied) — not the raw source. The reading
-            # includes a baked FreeText annotation's text at its baked position, so reading the raw
-            # source would (a) make a round-tripped text box's text drag-selectable as if it were
-            # body text — it is an annotation, edited by double-click — and (b) leave selectable
-            # words at a box's *old* position after it is moved (selecting apparent whitespace yet
-            # copying the box text). Stripping our marks keeps selection consistent with what is on
-            # screen, whether the box is in-session or round-tripped. None → render the shared source.
-            page = self._view._render_source_page(ref)
-            if page is None:
-                page = self._view._vdoc.sources[ref.source_id][ref.source_page_index]
-            cached = page_words(page)
+            # Only what the page itself prints, so it makes no difference that a mark or a form field was
+            # moved or changed since the file was read.
+            cached = page_words(self._view._vdoc.sources[ref.source_id][ref.source_page_index])
             self._words[page_index] = cached
         return cached
 
     def invalidate(self) -> None:
         """Drop the cached per-page word geometry. Called by the view on :meth:`PdfView.reload`
-        (after an edit), since a reorder / delete remaps page indices and an annotation strip or
-        form fill changes the extracted words — otherwise selection would hit stale word boxes."""
+        (after an edit), since a reorder / delete remaps page indices — otherwise selection would hit
+        another page's word boxes."""
         self._words.clear()
 
     def has_word_at(self, scene_pt: QPointF) -> bool:
@@ -277,15 +268,7 @@ class TextSelection:
         return by_page
 
     def selected_text(self) -> str:
-        parts: list[str] = []
-        last_line = None
-        for page_index, _i, w in self.selected_words():
-            line_key = (page_index, w.line)
-            if last_line is not None:
-                parts.append("\n" if line_key != last_line else " ")
-            parts.append(w.text)
-            last_line = line_key
-        return "".join(parts)
+        return as_text((page_index, word) for page_index, _i, word in self.selected_words())
 
     def copy(self) -> bool:
         """Copy the current selection to the clipboard. Returns False if nothing selected."""

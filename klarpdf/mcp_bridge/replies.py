@@ -125,6 +125,7 @@ class ExtractTextReply(TypedDict):
     page_count: int
     pages: list[ExtractedPage]
     table_pages: list[int]
+    other_text: NotRequired[dict[str, list[int]]]
     truncated: NotRequired[bool]
     pages_omitted: NotRequired[list[int]]
     note: NotRequired[str]
@@ -248,6 +249,7 @@ class AnnotationEntry(TypedDict):
     color_name: str | None
     color_exact: bool
     note: str
+    shows: NotRequired[str]
     author: str
     mine: bool
     editable: bool

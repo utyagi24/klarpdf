@@ -16,9 +16,14 @@ names the pages carrying ruled lines or shaded bands, where **`get_tables`** may
 same content as actual rows. It is deliberately over-inclusive — it also names pages where
 `get_tables` finds no table — and it is the only signal that a table was there at all.
 
-`text` is what the page shows. Text the file holds and no viewer shows comes apart from it,
-in `hidden_text`: text outside the part of the page a viewer shows, and text the page cuts
-off. Other programs read it, so tell the user when a page has some.
+`text` is what a person gets by selecting the whole page and copying it. Two kinds of words
+are not in it:
+
+- Answers in form fields, and words in text boxes and stamps. `other_text` names the pages
+  that show some, and the tool to call: `get_form_fields` or `get_annotations`. Without it, a
+  filled form reads as a blank one.
+- Text the file holds and no viewer shows, because it is outside the page or cut off. It is
+  in `hidden_text`. Other programs read it, so tell the user when a page has some.
 
 A tagged PDF can say that a piece of a page reads as something else than what is drawn there: a
 name for a signature, a letter for a capital drawn as a picture. `text` then has those words
@@ -36,7 +41,8 @@ name for a signature, a letter for a capital drawn as a picture. `text` then has
 - `page_count` (integer): how many pages the document has.
 - `pages` (array of objects): the text of each page asked for. Each one has:
   - `page` (integer): the page, numbered from 1.
-  - `text` (string): its text, in reading order. A table comes one cell per line. Where a tag has
+  - `text` (string): its text, in reading order. A word printed twice to look bold is there once. A
+    table comes one cell per line. Where a tag has
     ActualText, that text is in place of what the page draws. Use `render_page` to see the drawing.
   - `hidden_text` (array of objects, sometimes): text the page holds and does not show, in reading
     order. Only on a page that has some. Each one has:
@@ -46,6 +52,10 @@ name for a signature, a letter for a capital drawn as a picture. `text` then has
     - `line` (string): the whole line as the file holds it, so `Ca` cut off from `Cash` can be read.
 - `table_pages` (array of integers): of the pages asked for, those with ruled lines or shaded bands,
   where `get_tables` may read a table as rows. It also names pages where `get_tables` finds none.
+- `other_text` (object of arrays of integers, sometimes): of the pages asked for, those that show words
+  `text` leaves out, by the tool that reads them. Such as `{"get_form_fields": [1], "get_annotations": [1, 3]}`: page 1
+  has a form field with something in it, and pages 1 and 3 have a text box or a stamp with words.
+  Only when a page has some.
 - `truncated` (boolean, sometimes): `true` when the text passed the size limit and some pages were
   left out. Only then.
 - `pages_omitted` (array of integers, sometimes): the pages left out, numbered from 1. Only when

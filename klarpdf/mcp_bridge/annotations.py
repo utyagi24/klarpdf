@@ -68,6 +68,8 @@ from klarpdf.model.page_edits import (
     merge_markup,
     parse_annotation,
 )
+from klarpdf.model.page_parts import parts_of
+from klarpdf.model.page_reading import page_text
 from klarpdf.model.page_text import PageText
 from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_HIGHLIGHT,
@@ -150,21 +152,28 @@ _NO_CAP = 1_000_000
 #
 # Half, so a cut mark still leaves room for others rather than monopolising the batch it sits in.
 _NOTE_BUDGET_SHARE = 0.5
+# The words a mark shows are left out where they are the note's, so few marks have both. Then a quarter is for them.
+_SHOWS_BUDGET_SHARE = 0.25
 
 # What a truncated note ends with, so a reader sees the cut rather than a sentence stopping dead.
 _NOTE_ELLIPSIS = " […]"
 
 
 def _fit(entry: AnnotationEntry, budget: int) -> AnnotationEntry:
-    """``entry`` with its ``note`` cut down if the entry alone would blow ``budget`` (M118).
+    """``entry`` with its ``note``, and what it ``shows``, cut down if the entry alone would blow ``budget`` (M118).
 
     Returns the entry unchanged when it fits, which is the overwhelmingly common case. When it does
-    not, the note — and only the note — is cut, because everything else a caller filters on is
+    not, those two are cut, because everything else a caller filters on is
     small and bounded: ``boxes``, ``color``, ``color_name``, ``page``, ``type``, the flags. A mark
     whose note was cut carries ``note_truncated: true`` and ``note_length``, the original character
     count, so the reply says plainly that there is more and how much.
     """
-    if len(json.dumps(entry)) <= budget or not entry.get("note"):
+    if len(json.dumps(entry)) <= budget:
+        return entry
+    shows, room = entry.get("shows", ""), int(budget * _SHOWS_BUDGET_SHARE)
+    if len(shows) > room:
+        entry = {**entry, "shows": shows[:room] + _NOTE_ELLIPSIS}
+    if not entry.get("note") or len(json.dumps(entry)) <= budget:
         return entry
     original = entry["note"]
     # Budget the note against what the rest of the entry costs, so the arithmetic holds however the
@@ -223,7 +232,7 @@ def _lines_of(boxes: list[Box]) -> list[Box]:
     return [(line[0], line[1], line[2], line[3]) for line in lines]
 
 
-def _describe(annot: fitz.Annot, page1: int, text: PageText, mark_id: str) -> AnnotationEntry:
+def _describe(annot: fitz.Annot, page1: int, text: PageText, mark_id: str, shows: str) -> AnnotationEntry:
     """One raw annotation → the JSON an agent reads.
 
     ``boxes`` is the field that has to be right: it is in the same **unrotated page-point space**
@@ -243,6 +252,10 @@ def _describe(annot: fitz.Annot, page1: int, text: PageText, mark_id: str) -> An
     ``id`` is the mark's lasting ID (M112, :mod:`model.mark_ids`), which the caller reads with the
     rest of the page. It is first in the entry because it is what a caller passes back to name the
     mark.
+
+    ``shows`` holds the words the mark itself draws, as a text box and a stamp do (#626). It is left out where they are
+    the note's words. The two differ on a stamp, and on a text box whose words were changed by a program that left the
+    note as it was.
     """
     kind, kind_name = annot.type[0], annot.type[1]
     name = kind_name.lower()          # 'StrikeOut' → 'strikeout', 'FreeText' → 'freetext'
@@ -286,6 +299,8 @@ def _describe(annot: fitz.Annot, page1: int, text: PageText, mark_id: str) -> An
         "mine": author == KLARPDF_AUTHOR,
         "editable": parse_annotation(annot) is not None,
     }
+    if shows and "".join(shows.split()) != "".join(described["note"].split()):   # a box breaks its lines anywhere
+        described["shows"] = shows
     return described
 
 
@@ -327,7 +342,8 @@ def get_annotations(
                 continue
             text = PageText(page)
             ids = page_mark_ids(page)
-            all_found.extend(_describe(annot, index0 + 1, text, ids[annot.xref]) for annot in marks)
+            shows = {part.xref: page_text(page, part) for part in parts_of(page) if part.kind not in ("page", "field")}
+            all_found.extend(_describe(annot, index0 + 1, text, ids[annot.xref], shows[annot.xref]) for annot in marks)
         total = len(all_found)
         found: list[AnnotationEntry] = []
         used = 0

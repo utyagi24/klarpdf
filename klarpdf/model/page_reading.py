@@ -3,7 +3,7 @@
 A tagged PDF can say that a piece of a page reads as something else: its replacement text (ActualText). It is the text
 of whatever it is attached to (``docs/redaction-scope.md``, "Selecting and copying ActualText"). So a page that draws
 ``No. US`` can read ``Number United States``. A drawn capital can read ``O``, and a signature ``John Smith``. The app
-selects and copies the words read here (:func:`page_words`), and ``extract_text`` gives them as text
+selects and copies the words read here (:func:`page_words`), and the bridge's ``extract_text`` gives the same ones
 (:func:`page_text`). The search lays out its text with :func:`in_lines` too, so it finds what copying gives.
 
 **Where a drawing goes.** The file draws its text in the order it is read, and a drawing comes between two letters of
@@ -15,15 +15,17 @@ and the letters ``nce`` after it are ``Once``, whatever the gap between them.
 
 from __future__ import annotations
 
+from itertools import groupby
 from typing import TYPE_CHECKING, NamedTuple
 
 from klarpdf.model.page_letters import PageLetters, reach, union
+from klarpdf.model.page_parts import Part
 from klarpdf.model.page_text import box_outline
 from klarpdf.model.spelling import written_out
 from klarpdf.model.tag_words import actual_text, ends_word
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
 
     import pymupdf as fitz
 
@@ -221,9 +223,14 @@ def _between(one: _Side, other: _Side, along: Point) -> list[int] | None:
     return [SPACE] if one.spaces != other.spaces else []
 
 
-def page_words(page: fitz.Page) -> list[PageWord]:
-    """The words a viewer shows on ``page``, in reading order."""
-    letters, tags = actual_text(page) or (PageLetters(page, everything=False), ())
+def page_words(page: fitz.Page, part: Part | None = None) -> list[PageWord]:
+    """The words a viewer shows in one ``part`` of ``page``, in reading order. Without ``part``, in the page itself.
+
+    The words of a text box, a stamp or a form field are not among the page's own. A reader can edit them, and cannot
+    select them with the page's text (scope table, ``text-boxes-and-stamps`` and ``field-filled``).
+    """
+    part = part or Part("page", page)
+    letters, tags = actual_text(page, part) or (PageLetters(page, part, everything=False), ())
     words: list[PageWord] = []
     for number, line in enumerate(in_lines(letters, tags)):
         word: list[tuple[int, str]] = []   # each entry of the word, and what it says
@@ -253,14 +260,15 @@ def _word(letters: PageLetters, tags: Sequence[TagWords], line: int, word: list[
     return PageWord("".join(said for _entry, said in word), line, _boxes(letters, tags, [entry for entry, _ in word]))
 
 
-def page_text(page: fitz.Page) -> str:
-    """The text a viewer shows on ``page``, in reading order: a line of text for each line."""
-    read = actual_text(page)
-    if read is None or not read[1]:   # MuPDF reads it as it should be read
-        return str(page.get_text("text"))
-    letters, tags = read
-    return "".join("".join(_said(letters, tags, entry) for entry in line) + "\n"
-                   for line in in_lines(letters, tags) if line)
+def page_text(page: fitz.Page, part: Part | None = None) -> str:
+    """The text of :func:`page_words`, as copying gives it."""
+    return as_text((0, word) for word in page_words(page, part))
+
+
+def as_text(words: Iterable[tuple[int, PageWord]]) -> str:
+    """``words``, each with the number of its page, as copying gives them: a line of text for each line."""
+    lines = groupby(words, key=lambda word: (word[0], word[1].line))
+    return "\n".join(" ".join(word.text for _page, word in line) for _number, line in lines)
 
 
 def _said(letters: PageLetters, tags: Sequence[TagWords], entry: int) -> str:
