@@ -65,13 +65,10 @@
       "name": "get_annotations"
     },
     {
-      "name": "extract_pages"
+      "name": "organize_pages"
     },
     {
       "name": "delete_pages"
-    },
-    {
-      "name": "reorder"
     },
     {
       "name": "rotate"

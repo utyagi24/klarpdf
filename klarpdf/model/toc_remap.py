@@ -54,7 +54,7 @@ def bake_dest(dest: LinkDict | None, new0: int, tail: str | None = None) -> Link
     That is worse than being dropped, and it is why it went unseen — counting outline entries finds
     39 of 39 and looks correct. Measured on a 128-page annual report: **37 of its 39** bookmarks
     broke this way on every page move, in the app's Save as much as in the bridge's `merge`,
-    `reorder`, `delete_pages` and `extract_pages`. The survivors were the two whose destinations
+    `delete_pages` and the tools that are now `organize_pages`. The survivors were the two whose destinations
     happened to be direct.
 
     So a foreign destination is **baked to a direct GoTo at the remapped page**, exactly as

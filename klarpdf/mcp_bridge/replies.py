@@ -291,8 +291,9 @@ class DeleteReply(WriteReply):
     deleted: list[int]
 
 
-class ReorderReply(WriteReply):
-    order: list[int]
+class OrganizeReply(WriteReply):
+    copied: list[str]
+    left_out: list[str]
 
 
 class RotateReply(WriteReply):
@@ -349,15 +350,6 @@ class SplitPart(TypedDict):
 class SplitReply(TypedDict):
     parts: list[SplitPart]
     count: int
-    source: str
-    source_unchanged: bool
-
-
-class ExtractPagesReply(TypedDict):
-    out: str
-    pages: int
-    source_pages: list[int]
-    bytes: int
     source: str
     source_unchanged: bool
 

@@ -11,9 +11,17 @@ Deliberately **forgiving on order and overlap** (``3-1`` is the same span as ``1
 collapse) and **strict on nonsense** (a non-numeric term raises). Out-of-range numbers are clamped
 rather than rejected — a range typed against a 10-page document that then loses a page should keep
 working, not start erroring.
+
+:func:`parse_page_list` reads the same terms for the bridge's ``organize_pages`` (M220), where the
+order and the repeats are the point: it keeps both, and refuses a page past the end.
 """
 
 from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+
+#: The dashes that look like a hyphen and are not one. Text copied from a document often has them.
+_DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"), "-")
 
 
 class PageRangeError(ValueError):
@@ -42,14 +50,7 @@ def parse_page_range(text: str, page_count: int, *, clamp: bool = True) -> list[
         term = raw.strip()
         if not term:
             continue
-        if "-" in term[1:] or term.startswith("-"):
-            first, _, last = term.partition("-") if not term.startswith("-") else ("", "", term[1:])
-            start = _number(first, default=1, term=term)
-            end = _number(last, default=page_count, term=term)
-        else:
-            start = end = _number(term, default=None, term=term)
-        if start > end:
-            start, end = end, start
+        start, end = sorted(_span(term, page_count))
         if not clamp and end > page_count:
             raise PageRangeError(
                 f"Page {end} is past the end ({term!r}): the document has {page_count} pages."
@@ -62,16 +63,64 @@ def parse_page_range(text: str, page_count: int, *, clamp: bool = True) -> list[
     return sorted(pages)
 
 
-def _number(part: str, default: int | None, term: str) -> int:
-    part = part.strip()
-    if not part:
-        if default is None:
-            raise PageRangeError(f"{term!r} is not a page number.")
-        return default
-    try:
-        value = int(part)
-    except ValueError:
-        raise PageRangeError(f"{term!r} is not a page number.") from None
-    if value < 1:
+def parse_page_list(items: Sequence[int | str], page_count: int) -> list[int]:
+    """Page numbers and ranges → 0-based page indices, in the order given, repeats included (M220).
+
+    An item is a page number, or text with the same terms :func:`parse_page_range` reads: ``"4-6"``,
+    ``"5-"``, ``"1-3, 7"``. Here ``"3-1"`` is pages 3, 2, 1, since the order is what the caller asks
+    for. ``"-3"`` is refused: it is page 1 to page 3 in a print dialog, and the third page from the
+    end to a programmer.
+    """
+    if not items:
+        raise PageRangeError("`pages` is an empty list. Name at least one page for the new file.")
+    spans: list[tuple[int, int]] = []
+    for item in items:
+        if isinstance(item, int):
+            spans.append((item, item))
+            continue
+        for term in (part.strip() for part in item.split(",")):
+            start, end = _span(term, page_count)
+            if term.startswith("-"):
+                raise PageRangeError(f"{term!r} can mean two things. Write '1-{end}' for page 1 to page {end}.")
+            spans.append((start, end))
+    pages: list[int] = []
+    for start, end in spans:
+        for page in (start, end):
+            if not 1 <= page <= page_count:
+                raise PageRangeError(
+                    f"There is no page {page}: the document's pages are numbered from 1 to {page_count}."
+                )
+        pages += range(start - 1, end) if start <= end else range(start - 1, end - 2, -1)
+    return pages
+
+
+def format_page_ranges(indices: Iterable[int]) -> list[str]:
+    """0-based page indices → ranges in the document's order, such as ``["1-2", "7"]`` (M220)."""
+    spans: list[list[int]] = []
+    for page in sorted({i + 1 for i in indices}):
+        if spans and page == spans[-1][1] + 1:
+            spans[-1][1] = page
+        else:
+            spans.append([page, page])
+    return [str(start) if start == end else f"{start}-{end}" for start, end in spans]
+
+
+def _span(term: str, page_count: int) -> tuple[int, int]:
+    """One term → its first and last page, as written: ``"3-1"`` is ``(3, 1)``, ``"5-"`` ends on the
+    last page, and ``"-3"`` starts on page 1.
+
+    A page number is ASCII digits and nothing else. ``int`` also takes ``"1_2"``, as 12, and a lone
+    ``"-"`` used to be every page (M220).
+    """
+    hyphens = term.translate(_DASHES)
+    if hyphens != term:
+        raise PageRangeError(f"{term!r} has a dash that is not a plain hyphen. Write {hyphens!r}.")
+    first, hyphen, last = (part.strip() for part in term.partition("-"))
+    written = [part for part in (first, last) if part]
+    if not written or not all(part.isascii() and part.isdigit() for part in written):
+        raise PageRangeError(f"{term!r} is not a page number or a range such as '4-6'.")
+    if any(int(part) < 1 for part in written):
         raise PageRangeError(f"Page numbers start at 1 ({term!r}).")
-    return value
+    if not hyphen:
+        return int(first), int(first)
+    return int(first or 1), int(last or page_count)

@@ -1040,8 +1040,8 @@ and already produces the page + snippet output `search` needs.
 | `render_page(path, page, dpi)` → image block | `export_page_images` (single page) | query |
 | `get_form_fields(path)` | `page_edits.read_form_fields` | query |
 | `get_annotations(path, pages)` → every mark, ours and foreign (M101) | raw `page.annots()` + `page_edits.parse_annotation` for the `editable` flag | query |
-| `extract_pages(path, pages, out)` | `export.export_selected_pages` (M51) | transform |
-| `split` / `merge` / `reorder` / `delete_pages` / `rotate` → out path | `VirtualDocument` ops + `materialize` | transform |
+| `organize_pages(path, pages, out)` → extract, delete, copy and reorder in one call ([M220](docs/milestones/M220.md)) | `util/page_range.py:parse_page_list` + `VirtualDocument.pages_with_new_ids` + `materialize` | transform |
+| `split` / `merge` / `delete_pages` / `rotate` → out path | `VirtualDocument` ops + `materialize` | transform |
 | `fill_form(path, values, out)` | `set_field_value` + `materialize` | transform |
 | `flatten(path, out)` | `export.export_flattened_pdf` | transform |
 | `export_images(path, pages, dpi, out_dir)` | `export.export_page_images` | transform |
@@ -1061,7 +1061,8 @@ bugs cannot happen.
   file, but it is named for cutting a document up and chooses the output filename itself, so it does
   not read as the answer. The primitive already existed unexposed —
   `klarpdf/model/export.py:export_selected_pages`, the app's own Export ▸ Selected Pages as PDF (M51) — so
-  `extract_pages` is a thin wrapper over tested code. **A tool the model cannot find is a tool that
+  `extract_pages` is a thin wrapper over tested code ([M220](docs/milestones/M220.md) has since put it
+  in `organize_pages`). **A tool the model cannot find is a tool that
   does not exist**, which is the same lesson `--read-only` encodes from the other direction.
 - **`python -m mcp_bridge` cannot be the documented command, and `pyproject.toml` must declare
   dependencies.** `-m` puts the *working directory* on `sys.path`, never the interpreter's location,
@@ -1093,8 +1094,8 @@ bugs cannot happen.
   antivirus-holds-the-temp race applies identically here, and the two write paths deliberately do
   not diverge on it.
 - **A mistake is an error, never a quiet partial success.** `fill_form` rejects an unknown field
-  name rather than writing nothing and reporting success; `reorder` demands a full permutation so it
-  cannot silently drop a page; `delete_pages` refuses to empty a document; an out-of-range page
+  name rather than writing nothing and reporting success; `organize_pages` refuses a page the document
+  does not have, and its reply names the pages it copied and left out; `delete_pages` refuses to empty a document; an out-of-range page
   number is refused rather than clamped.
 - **Redaction stays a point of no return** — destructive `apply_redactions` + the existing
   `fitz`+Poppler leak verification before the tool reports success. Landed at M41 in

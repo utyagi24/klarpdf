@@ -37,9 +37,8 @@ READ_TOOLS = {
 WRITE_TOOLS = {
     "annotate",
     "edit_annotations",
-    "extract_pages",
+    "organize_pages",
     "delete_pages",
-    "reorder",
     "rotate",
     "split",
     "merge",
@@ -221,10 +220,9 @@ _EMPTY_PAGES_CALLS = {
     "get_annotations": {},
     "delete_pages": {"out": "out.pdf"},
     "rotate": {"degrees": 90, "out": "out.pdf"},
-    "extract_pages": {"out": "out.pdf"},
     "export_images": {"out_dir": "."},
     "redact_text": {"query": "Alpha", "out": "out.pdf"},
-    "reorder": {"out": "out.pdf"},
+    "organize_pages": {"out": "out.pdf"},
 }
 
 
@@ -331,9 +329,10 @@ def test_delete_pages_through_the_server(a_pdf, tmp_path):
     assert os.path.exists(out)
 
 
-def test_reorder_through_the_server(a_pdf, tmp_path):
+def test_organize_pages_through_the_server(a_pdf, tmp_path):
+    """The list can hold numbers and text side by side, and the server passes on each as it is."""
     out = str(tmp_path / "r.pdf")
-    assert payload("reorder", path=a_pdf, order=[3, 1, 2], out=out)["pages"] == 3
+    assert payload("organize_pages", path=a_pdf, pages=[3, "1-2"], out=out)["pages"] == 3
 
 
 def test_rotate_through_the_server(a_pdf, tmp_path):
@@ -344,13 +343,6 @@ def test_rotate_through_the_server(a_pdf, tmp_path):
 def test_split_through_the_server(a_pdf, tmp_path):
     result = payload("split", path=a_pdf, out_dir=str(tmp_path), ranges=["1-2", "3"])
     assert result["count"] == 2
-
-
-def test_extract_pages_through_the_server(a_pdf, tmp_path):
-    out = str(tmp_path / "x.pdf")
-    result = payload("extract_pages", path=a_pdf, pages=[2, 3], out=out)
-    assert result["pages"] == 2
-    assert result["source_pages"] == [2, 3]
 
 
 def test_merge_through_the_server(a_pdf, b_pdf, tmp_path):

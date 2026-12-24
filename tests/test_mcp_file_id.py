@@ -1,7 +1,7 @@
 """M161 through the bridge: an encrypted file with no ``/ID`` still opens after a write tool.
 
 The fix is in the core (``pin_file_id``), and these are the tools that reach each of its routes:
-``annotate`` appends, ``rotate`` edits a copy of the original, ``reorder`` rebuilds. Before the fix
+``annotate`` appends, ``rotate`` edits a copy of the original, ``organize_pages`` rebuilds. Before the fix
 the first wrote a file that asked for a password and the other two raised. So did ``render_page``,
 a read tool, because it draws from the same build a save writes. ``test_file_id.py`` has the
 reasoning and the per-algorithm sweep; RC4 40-bit here is the shape the defect was reported on.
@@ -52,8 +52,8 @@ def test_rotate_writes_a_file_that_opens(idless_pdf, out):
         assert doc[0].rotation == 90
 
 
-def test_reorder_writes_a_file_that_opens(idless_pdf, out):
-    transforms.reorder(idless_pdf, [2, 1], out)
+def test_organize_pages_writes_a_file_that_opens(idless_pdf, out):
+    transforms.organize_pages(idless_pdf, [2, 1], out)
 
     with _opens(out) as doc:
         assert [page.get_text().strip() for page in doc] == _TEXTS[::-1]

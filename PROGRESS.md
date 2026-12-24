@@ -98,16 +98,9 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
-### 2026-12-23 · M220 · One bridge tool to move, copy, delete and extract pages · Not started
+### 2026-12-23 · M220 · One bridge tool to move, copy, delete and extract pages · Done
 
-`organize_pages` takes the list of pages the new file should hold, in order. A page listed twice is
-copied, and a page left out is deleted. The list can hold ranges, such as `"4-500"`. It replaces
-`reorder` and `extract_pages`, and `delete_pages` stays. Each copy of a page gets marks of its own. From
-the owner's answer to [#596](https://github.com/utyagi24/klarpdf/issues/596). It also corrects two page
-ranges that `split` and the app's window for stamps and watermarks misread. *Core, app and bridge.*
-
-It needs no other milestone. Its functional cases are PAGES-10 to PAGES-15 and STAMP-01. Design:
-[`docs/milestones/M220.md`](docs/milestones/M220.md).
+Done: [M220](docs/milestones/M220.md).
 
 ### 2026-12-22 · M213–M219 · Find, redaction, Flatten and Sanitize as the scope table says · In progress
 
@@ -912,7 +905,7 @@ raising a question again.
   **Open question:** should a cell or a heading hold the text the file holds, or the text the page
   shows?
 - **A page move prints a MuPDF error for a document with an internal link** (noticed 2026-12-01,
-  while building M179.5). `reorder`, `delete_pages`, `extract_pages` and `merge` print
+  while building M179.5). `delete_pages`, `merge` and `reorder` (`organize_pages` since M220) print
   `MuPDF error: format error: cannot find object in xref (13 0 R)` on stderr when the document has
   an internal link written by PyMuPDF (`page.insert_link({"kind": fitz.LINK_GOTO, ...})`). The link
   in the output is correct: after `reorder` with `[3, 1, 2]`, a link from page 1 to page 2 sits on

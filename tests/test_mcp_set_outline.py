@@ -86,7 +86,7 @@ def test_the_written_outline_is_a_real_goto_that_survives_a_later_reorder(tmp_pa
     src = _make(str(tmp_path / "src.pdf"))
     written = T.set_outline(src, ENTRIES, str(tmp_path / "w.pdf"))["out"]
 
-    reversed_out = T.reorder(written, list(range(10, 0, -1)), str(tmp_path / "r.pdf"))["out"]
+    reversed_out = T.organize_pages(written, list(range(10, 0, -1)), str(tmp_path / "r.pdf"))["out"]
     assert queries.outline(reversed_out) == [
         {"level": 1, "title": "Introduction", "page": 10, "top": _PAGE_TOP},
         {"level": 2, "title": "Background", "page": 8, "top": _PAGE_TOP},
@@ -389,16 +389,16 @@ def test_an_entry_with_a_top_lands_where_it_says(tmp_path, src10):
     assert _tops(out) == [0.0, 400.0, 700.25]
 
 
-@pytest.mark.parametrize("move_pages", [False, True], ids=["set_outline", "then_reorder"])
+@pytest.mark.parametrize("move_pages", [False, True], ids=["set_outline", "then_organize_pages"])
 def test_a_positioned_bookmark_has_no_null_action_and_pypdf_reads_it(tmp_path, src10, move_pages):
     """#512. A bookmark with a `top` was written with `/A null` beside its `/Dest`. The standard
     reads a null entry as a missing one, but pypdf stopped with a `TypeError` on the outline.
-    `reorder` carries the destination over with the same code, so it is checked too."""
+    `organize_pages` carries the destination over with the same code, so it is checked too."""
     entries = [{"level": 1, "title": "Positioned", "page": 2, "top": 400.0},
                {"level": 1, "title": "Plain", "page": 3}]
     out = T.set_outline(src10, entries, str(tmp_path / "positioned.pdf"))["out"]
     if move_pages:
-        out = T.reorder(out, list(range(10, 0, -1)), str(tmp_path / "reversed.pdf"))["out"]
+        out = T.organize_pages(out, list(range(10, 0, -1)), str(tmp_path / "reversed.pdf"))["out"]
     pages = [9, 8] if move_pages else [2, 3]
 
     from klarpdf.model.destinations import outline_item_xrefs

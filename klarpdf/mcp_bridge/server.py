@@ -575,6 +575,19 @@ def create_server(config: Config | None = None) -> MCPServer:
 
     # ---- transforms: every one writes a NEW file and leaves the input untouched ----
 
+    # The description: text/tools/organize_pages.md
+    @register_tool()
+    def organize_pages(
+        path: str,
+        pages: list[int | str],
+        out: str,
+        password: str | None = None,
+        overwrite: bool = False,
+    ) -> dict[str, Any]:
+        return _sent(transforms.organize_pages(
+            check(path), pages, check(out), password=password, overwrite=overwrite
+        ))
+
     # The description: text/tools/delete_pages.md
     @register_tool()
     def delete_pages(
@@ -586,19 +599,6 @@ def create_server(config: Config | None = None) -> MCPServer:
     ) -> dict[str, Any]:
         return _sent(transforms.delete_pages(
             check(path), pages, check(out), password=password, overwrite=overwrite
-        ))
-
-    # The description: text/tools/reorder.md
-    @register_tool()
-    def reorder(
-        path: str,
-        order: list[int],
-        out: str,
-        password: str | None = None,
-        overwrite: bool = False,
-    ) -> dict[str, Any]:
-        return _sent(transforms.reorder(
-            check(path), order, check(out), password=password, overwrite=overwrite
         ))
 
     # The description: text/tools/rotate.md
@@ -631,19 +631,6 @@ def create_server(config: Config | None = None) -> MCPServer:
     ) -> dict[str, Any]:
         return _sent(transforms.split(
             check(path), check(out_dir), ranges=ranges, password=password, overwrite=overwrite
-        ))
-
-    # The description: text/tools/extract_pages.md
-    @register_tool()
-    def extract_pages(
-        path: str,
-        pages: list[int],
-        out: str,
-        password: str | None = None,
-        overwrite: bool = False,
-    ) -> dict[str, Any]:
-        return _sent(transforms.extract_pages(
-            check(path), pages, check(out), password=password, overwrite=overwrite
         ))
 
     # The description: text/tools/merge.md

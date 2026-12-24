@@ -3,7 +3,7 @@
 Moving, deleting, rotating, inserting, copying, cropping, extracting and merging whole pages. In the
 app, this is done in the **Pages** tab of the sidebar, and with the Edit menu. The sidebar is hidden
 when the app starts for the first time: View ▸ Sidebar shows it. In the bridge, it is done with
-`reorder`, `delete_pages`, `rotate`, `extract_pages`, `split` and `merge`.
+`organize_pages`, `delete_pages`, `rotate`, `split` and `merge`.
 
 The cases use [`six-pages.pdf`](../pdfs/README.md#six-pagespdf). Each page shows its number in large
 letters at the top, from "Page 1" to "Page 6", so a person can check the order by eye. Page 4 is wider
@@ -22,9 +22,9 @@ Organizing pages has been in the app and the bridge for a long time, so these ca
 ones (decision 12 in [M212](../../docs/milestones/M212.md)). They were written for M212. The rest of
 the group is written later, in an order the owner chooses.
 
-PAGES-10 to PAGES-14 are for `organize_pages`, a tool planned in [M220](../../docs/milestones/M220.md). It
-takes the list of pages the new file should hold, in order. It will replace `reorder` and `extract_pages`.
-These cases also use `long-report.pdf`, `annotations.pdf` and `form-fields.pdf`, described in the same place.
+PAGES-10 to PAGES-14 are for `organize_pages` ([M220](../../docs/milestones/M220.md)). It takes the list of
+pages the new file should hold, in order. These cases also use `long-report.pdf`, `annotations.pdf` and
+`form-fields.pdf`, described in the same place.
 
 ## PAGES-01: Turns add up, and four quarter turns are none (app)
 
@@ -92,31 +92,23 @@ Choose Edit ▸ Redo once. You should see four pages: 1, 3, 5 and 6, with page 5
 Ctrl+S. The saved file has those four pages, in that order. Page 6 keeps its turn of 90. The bookmarks
 "Page 2" and "Page 4" are gone. Each of the others goes to the page with its name.
 
-## PAGES-06: Moving and deleting keep the bookmarks and the turns (bridge)
+## PAGES-06: Deleting pages keeps the other bookmarks (bridge)
 
-1. Call `reorder` on `six-pages.pdf` with `order` [6, 5, 4, 3, 2, 1] and a new file as `out`. You
-   should see "Page 6" on the first page of the new file, with its turn of 90. The third page is page
-   4, still wider than it is tall. Each bookmark goes to the page with its name.
-2. Call `delete_pages` on `six-pages.pdf` with `pages` [2, 6] and a new file as `out`. The reply says
-   the new file has 4 pages. They are pages 1, 3, 4 and 5, in that order. The bookmarks "Page 2" and
-   "Page 6" are gone. Each of the others goes to the page with its name.
+Call `delete_pages` on `six-pages.pdf` with `pages` [2, 6] and a new file as `out`. The reply says the new file
+has 4 pages. They are pages 1, 3, 4 and 5, in that order. The bookmarks "Page 2" and "Page 6" are gone. Each of
+the others goes to the page with its name.
+
+The file you gave is unchanged.
+
+## PAGES-07: Page lists `delete_pages` refuses (bridge)
+
+Call `delete_pages` on `six-pages.pdf` with each of these as `pages`, each time with a new file as `out`. Each
+one should give an error that says what is wrong, and write no file at `out`:
+
+1. [1, 2, 3, 4, 5, 6]. The error says it will not delete every page.
+2. [0]. The error says there is no page 0.
 
 The file you gave is unchanged after both.
-
-## PAGES-07: Page lists the bridge refuses (bridge)
-
-Call each of these on `six-pages.pdf`, each time with a new file as `out`. Each one should give an
-error that says what is wrong, and write no file at `out`:
-
-1. `reorder` with `order` [1, 2, 3, 4, 5]. The error says page 6 is missing.
-2. `reorder` with `order` [1, 2, 2, 3, 4, 5, 6]. The error says page 2 is listed twice. Today
-   `reorder` writes the page twice instead
-   ([#596](https://github.com/utyagi24/klarpdf/issues/596)).
-3. `reorder` with `order` [1, 2, 3, 4, 5, 6, 7]. The error says there is no page 7.
-4. `delete_pages` with `pages` [1, 2, 3, 4, 5, 6]. The error says it will not delete every page.
-5. `delete_pages` with `pages` [0]. The error says there is no page 0.
-
-The file you gave is unchanged after all five.
 
 ## PAGES-08: How a drag looks (app)
 
@@ -151,7 +143,7 @@ You should see the saved file read the same way by KlarPDF, Poppler and pypdf:
 * The bookmarks "Page 1", "Page 2", "Page 3", "Page 5" and "Page 6" are there, and each goes to the
   page with its name.
 
-## PAGES-10: Move, copy and delete pages in one call (bridge, not built yet)
+## PAGES-10: Move, copy and delete pages in one call (bridge)
 
 Call `organize_pages` on `six-pages.pdf` with `pages` [6, 1, 2, 2, 4, 5] and a new file as `out`. This moves
 page 6 to the front, copies page 2 and leaves out page 3.
@@ -166,7 +158,7 @@ The reply says the new file has 6 pages. Its `copied` is ["2"], and its `left_ou
 
 The file you gave is unchanged.
 
-## PAGES-11: Extract pages, with ranges (bridge, not built yet)
+## PAGES-11: Extract pages, with ranges (bridge)
 
 Call `organize_pages` on `long-report.pdf`, which has 30 pages, three times. Each time, use a new file as `out`.
 
@@ -178,7 +170,7 @@ Call `organize_pages` on `long-report.pdf`, which has 30 pages, three times. Eac
 
 The file you gave is unchanged after all three.
 
-## PAGES-12: Each copy of a page has marks and answers of its own (bridge, not built yet)
+## PAGES-12: Each copy of a page has marks and answers of its own (bridge)
 
 1. Call `organize_pages` on `annotations.pdf`, which has one page, with `pages` [1, 1] and a new file as `out`.
    Call `get_annotations` on the new file. You should see the same marks on both pages, and no two marks with
@@ -191,10 +183,10 @@ The file you gave is unchanged after all three.
    The name of the copy starts with the first one's name, such as "status". Call `fill_form` to write "Second
    answer" in page 2's copy of "status". In that file, page 1's "status" still stores "STOREDWORD".
 
-Today `reorder` fails steps 1 and 2. Both copies' marks have the same `id`, and a change to one in another
-program changes both.
+Until M220, `reorder` copied a page and failed steps 1 and 2. Both copies' marks had the same `id`, and a change
+to one in another program changed both.
 
-## PAGES-13: Page lists `organize_pages` refuses (bridge, not built yet)
+## PAGES-13: Page lists `organize_pages` refuses (bridge)
 
 Call `organize_pages` on `long-report.pdf`, which has 30 pages, with each of these as `pages`. Use a new file as
 `out` each time. Each call should give an error that says what is wrong, and write no file at `out`.
@@ -227,7 +219,7 @@ The file you gave is unchanged after all of them.
 An agent cannot send [4-9] with no quotes at all, because a call written that way is not valid JSON. If a script
 works it out first, 4 minus 9 gives [-5], which is refused as in step 4.
 
-## PAGES-14: An agent finds the tool from an ordinary request (bridge, by hand, not built yet)
+## PAGES-14: An agent finds the tool from an ordinary request (bridge, by hand)
 
 Start Claude Code with the bridge connected. Give it each of these requests in a new session, with the path of
 `six-pages.pdf`. Do not name a tool.
@@ -240,7 +232,7 @@ Start Claude Code with the bridge connected. Give it each of these requests in a
 You should see one call to `organize_pages` for each request, and no other program used to change the PDF. The
 new file has the pages you asked for.
 
-## PAGES-15: `split` refuses ranges it cannot read (bridge, not built yet)
+## PAGES-15: `split` refuses ranges it cannot read (bridge)
 
 Call `split` on `long-report.pdf` with each of these as `ranges`, each time with an empty folder as `out_dir`.
 Each one should give an error that says what is wrong, and write no file in the folder:

@@ -26,7 +26,7 @@
   <tr>
     <td><b>🏠 The app</b><br><sub>you are here</sub></td>
     <td><a href="klarpdf/mcp_bridge/QUICKSTART.md">🚀 <b>MCP — quick setup</b></a><br><sub>running in three commands</sub></td>
-    <td><a href="klarpdf/mcp_bridge/README.md">📖 <b>MCP — full reference</b></a><br><sub>24 tools · client config · restricting what it may touch</sub></td>
+    <td><a href="klarpdf/mcp_bridge/README.md">📖 <b>MCP — full reference</b></a><br><sub>23 tools · client config · restricting what it may touch</sub></td>
   </tr>
 </table>
 
@@ -160,11 +160,11 @@ tests and our weekly audit scans — not whatever is newest that day.
 Full install options, the Claude Desktop config, and the one-click `.mcpb` bundle are in
 **[klarpdf/mcp_bridge/README.md](klarpdf/mcp_bridge/README.md)**.
 
-Twenty-four tools in three groups. **Read** — `get_info`, `get_outline`, `get_links`, `get_tables`,
+Twenty-three tools in three groups. **Read** — `get_info`, `get_outline`, `get_links`, `get_tables`,
 `get_heading_candidates`, `search`, `extract_text`, `render_page`, `get_form_fields`,
 `get_annotations` — let an agent pull only the pages it needs instead of loading an 800-page file
-whole. **Transform** — `extract_pages`, `split`,
-`merge`, `reorder`, `delete_pages`, `rotate`, `fill_form`, `flatten`, `set_outline`,
+whole. **Transform** — `organize_pages` (extract, delete, copy and reorder in one call), `split`,
+`merge`, `delete_pages`, `rotate`, `fill_form`, `flatten`, `set_outline`,
 `export_images`, `annotate`, `edit_annotations` — keep the content and always write a *new* file.
 **Redact** —
 `redact_text`, `redact_regions` — physically delete the content and then re-read the written file to
@@ -250,7 +250,7 @@ the libraries under it and the switches in force, at `klarpdf://env`.
 `extract_text pages=[87, 88, 213]`. Three pages enter the conversation instead of four hundred.
 
 **"Send them just the appendix."**
-`get_outline` finds "Appendix A" starting at page 361 → `extract_pages pages=[361…]` (or `split` to
+`get_outline` finds "Appendix A" starting at page 361 → `organize_pages pages=["361-"]` (or `split` to
 cut the whole document up at once). The part keeps its text layer, its form fields, and the
 bookmarks that landed in it.
 
