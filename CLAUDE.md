@@ -55,10 +55,17 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   exception is *intentionally stacking* on an open PR — then base the branch on it **and** set the PR's
   base to match. Sanity-check before pushing: `git diff --stat origin/main..HEAD` should list only your
   own files.
-- **Delete the local branch after its PR merges.** Once a PR is merged, switch back and prune:
-  `git checkout main && git pull --ff-only && git branch -d <branch>`, plus `git fetch --prune` to
-  drop stale remote-tracking refs. Don't let merged branches pile up. (GitHub auto-deletes the remote
-  head branch on merge, so only the local copy needs cleaning.)
+- **After a PR merges, refresh `~/pdfproj` and delete the local branch.** Every new session reads its
+  `CLAUDE.md` from `~/pdfproj`, so an old copy there means old rules. In `~/pdfproj` itself:
+  `git checkout main && git pull --ff-only && git branch -d <branch>`. From a worktree, `git checkout
+  main` fails, because `main` is already open in `~/pdfproj`. So run, from outside the worktree:
+  `git worktree remove <worktree>`, then `git -C ~/pdfproj pull --ff-only`, then
+  `git -C ~/pdfproj branch -d <branch>`. If `~/pdfproj` is on another session's branch, leave it there
+  and run `git -C ~/pdfproj fetch origin main:main` in place of the pull. Finish with
+  `git fetch --prune`. GitHub deletes the remote branch itself.
+- **When a session starts, a hook prints any rules in this file that `main` has and the folder does
+  not** (`.claude/hooks/newer_rules.sh`). Follow the newer ones. Why: `docs/why-the-rules.md`
+  §Refresh after a merge.
 - **One PR per milestone** (implementation); one PR per logical unit for planning/process changes. In
   the same PR, record the milestone as done (step 2 under *Where things live*).
 - **Cite sources.** Tie claims/numbers back to a `PLAN.md` section or a milestone file; don't present
