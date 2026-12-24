@@ -3,8 +3,8 @@
 A tagged PDF can say that a piece of a page reads as something else. A tag has two ways to: replacement text
 (ActualText), and the full form of an abbreviation (E). The page draws ``No. US`` and the tag says ``Number
 United States``. It draws ``Dr.`` and the tag says ``Doctor``. A signature drawn as a line can say ``Signed:
-John Smith``. A search looks for these words too (``docs/redaction-scope.md``, row 14), and a match covers
-everything the tag stands for.
+John Smith``. A search looks for these words too (``docs/redaction-scope.md``, rows
+``actualtext`` and ``abbreviation``), and a match covers everything the tag stands for.
 
 **How they are read.** MuPDF runs the page through a device, and tells it where each tagged piece starts and
 ends, and what is drawn between. So which letters a tag stands for is what the file says, and is not worked

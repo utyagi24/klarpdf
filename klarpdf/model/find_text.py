@@ -21,7 +21,7 @@ angle (#573), a change of letter size (#576) and white text beside a word (#571)
 **The words given to screen readers** (ActualText, and the full form of an abbreviation) are searched too.
 The page is spelled out once more, with those words in place of the letters they stand for
 (:mod:`klarpdf.model.tag_words`). A match there covers all the letters its tag stands for. What the scope
-table wants is in ``docs/redaction-scope.md``, row 14.
+table wants is in ``docs/redaction-scope.md``, rows ``actualtext`` and ``abbreviation``.
 
 **Where a match is** (M213.3). :meth:`Search.among` reads the page itself, each mark and each form field apart
 (:mod:`klarpdf.model.page_parts`), and the text of comments. Each match has the label the scope table gives it:
@@ -360,7 +360,7 @@ class _Finds:
         """Add the match from ``start`` to ``end``, unless its place has one already.
 
         The same text drawn twice in one place is one match. And a match in a tag's words is left out
-        where the letters that tag covers already have one: a place gives one match (scope table, row 14).
+        where the letters that tag covers already have one: a place gives one match (scope table, ``actualtext``).
         """
         page = self._letters
         letters = spelling.letters_of(start, end)

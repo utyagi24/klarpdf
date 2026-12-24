@@ -16,7 +16,7 @@ the page is drawn once more without its text. Where the two drawings are the sam
 difference to what the reader sees: it is covered.
 
 Text that is not painted at all, as a scan's text layer is, is never called covered. Over a scan, the reader
-sees the same words in the picture, and it has no label (scope table, row 2).
+sees the same words in the picture, and it has no label (scope table, ``ocr-text``).
 
 **Text can cover text** (M213.3). A word can lie wholly under the large letters of a watermark. So a letter that
 shows nothing is covered when something showed there before the last text was drawn over it.

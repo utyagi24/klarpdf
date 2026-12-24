@@ -16,7 +16,7 @@ different.
 
 ## TEXT-01: Copy lines that hold ActualText (app, not built yet)
 
-Scope table: `actualtext`
+Scope table: `actualtext`, `abbreviation`, `alt-text`
 
 Open `lease.pdf`. Make each of these drags, and copy:
 
@@ -48,7 +48,7 @@ Today, the drawn "O" and the signature are left out, the drag that starts on the
 
 ## TEXT-02: What a double-click selects (app, not built yet)
 
-Scope table: `actualtext`
+Scope table: `actualtext`, `abbreviation`, `alt-text`
 
 Open `lease.pdf`. Double-click each of these, and copy:
 
@@ -75,7 +75,7 @@ or on the "O".
 
 ## TEXT-03: Read a page that holds ActualText (bridge, not built yet)
 
-Scope table: `actualtext`
+Scope table: `actualtext`, `abbreviation`, `alt-text`, `tags-to-nothing`
 
 Call `extract_text` on `lease.pdf`. The page's `text` should hold each of these once, in this order:
 

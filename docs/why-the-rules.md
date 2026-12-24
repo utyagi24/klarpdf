@@ -474,7 +474,7 @@ were never pushed, and are kept here. Measured on PyMuPDF 1.27.2.3.
   it was clicked, and its redaction removed nothing. Behind `see file`, a match of `123-45-6789` lay
   over `file`, and the redaction removed `file` and left `see`. The owner decided on 2026-12-13 that
   a match only in the replacement text covers the whole piece it belongs to, and the scope table
-  keeps this (row 14).
+  keeps this (`actualtext`).
 - **When the replacement is the better reading.** Two cases, both found in the owner's test folder,
   and both what Edge and Brave read: a drawn letter with no text of its own, which MuPDF reads as
   `U+FFFD` or flags `FZ_STEXT_UNICODE_IS_CID` (an invoice's hyphens); and a look-alike form of the

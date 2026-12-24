@@ -340,7 +340,7 @@ BOXEDWORD and the note MUTEDWORD.
 
 ## FIND-22: Text given to screen readers (app and bridge)
 
-Scope table: `actualtext`
+Scope table: `actualtext`, `abbreviation`
 
 A PDF can give screen readers other words than the letters on the page. Open `screen-reader.pdf`. Its
 first line shows "Patent No. US 8,301", and gives screen readers "Number United States" in place of
