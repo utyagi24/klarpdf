@@ -827,11 +827,6 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
-- **Find misses most words where a page draws its letters out of order** (M214.4, 2026-12-24). One real file, made by a
-  common program library, draws some letters of a line, and then goes back and draws the ones between them. On 3 of its
-  16 pages Find misses about two thirds of the words: 104 of 157 on one of them. Copying gives the letters in the
-  wrong order too. Chrome's engine reads those pages well. Find and Redact will report the words, since PDFium reads
-  them (M214.4), but will not mark them. To decide: a GitHub issue, or a part of the roadmap M213–M219.
 - **Two places that Find and Redact does not look in** (M214.3, 2026-12-24). The text drawn on a stamp that does not show,
   because it is hidden or in a layer that is off. MuPDF does not draw such a stamp, so there is nothing to read. And the
   answer in a form field that is on no page. Of 94 real files, none has either. To decide: whether to look there too.
