@@ -223,7 +223,7 @@ def test_metadata_edit_rides_the_undo_stack(meta_pdf):
     values = v.effective_metadata()
     values["title"] = "Undoable"
     stack.push(SetMetadataCommand(v, values))
-    assert v.effective_metadata()["title"] == "Undoable" and v.dirty
+    assert v.effective_metadata()["title"] == "Undoable"
     stack.push(SetMetadataCommand(v, {}))
     assert stack.undoText() == "Remove document metadata"
     assert v.metadata_is_removed()

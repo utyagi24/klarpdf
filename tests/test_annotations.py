@@ -59,7 +59,6 @@ def test_add_annotation_rides_the_pageref(vdoc):
     h = Highlight(_word_rects(vdoc, 0))
     vdoc.add_annotation(0, h)
     assert vdoc.page_annotations(0) == (h,)
-    assert vdoc.dirty is True
 
 
 def test_highlight_survives_materialize_and_keeps_text(vdoc, tmp_path):

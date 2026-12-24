@@ -66,7 +66,6 @@ def test_redaction_rides_the_pageref(vdoc):
     r = Redaction((_word_box(vdoc, 0, SECRET),))
     vdoc.add_annotation(0, r)
     assert vdoc.page_annotations(0) == (r,)
-    assert vdoc.dirty is True
 
 
 def test_redaction_follows_page_reorder(vdoc, tmp_path):

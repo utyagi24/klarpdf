@@ -73,7 +73,6 @@ def test_open_seeds_baked_annotations_into_model(text_pdf, tmp_path):
     kinds = [type(a).__name__ for a in reopened.page_annotations(0)]
     assert kinds == ["Highlight", "TextBox"]            # both came back, in z-order
     assert reopened.page_annotations(1) == ()           # the un-annotated page stays empty
-    assert reopened.dirty is False                      # opening is not an edit
 
 
 def test_clean_document_seeds_no_annotations(text_pdf):
@@ -270,7 +269,6 @@ def test_reload_from_file_seeds_annotations(text_pdf, tmp_path):
     v1.reload_from_file(out)
     kinds = [type(a).__name__ for a in v1.page_annotations(0)]
     assert kinds == ["TextBox"]
-    assert v1.dirty is False
     # Re-save after the reload still has exactly one annotation (no duplication).
     resaved = _materialize(v1, tmp_path, "after_reload.pdf")
     assert _annot_count(resaved) == 1

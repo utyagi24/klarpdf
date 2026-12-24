@@ -1,8 +1,8 @@
 """Undo/redo commands for page edits (PLAN.md, "Undo/redo").
 
 Each mutating op is a ``QUndoCommand`` that snapshots ``VirtualDocument`` state before applying
-and restores it on undo — cheap, because the state is just a tuple of small frozen ``PageRef``s
-plus the dirty flag. ``QUndoStack`` (owned by the MainWindow) wires these to Ctrl+Z / Ctrl+Y and
+and restores it on undo — cheap, because the state is mostly a tuple of small frozen ``PageRef``s.
+``QUndoStack`` (owned by the MainWindow) wires these to Ctrl+Z / Ctrl+Y and
 supplies the "Undo *reorder*" labels for free.
 
 Qt's ``QUndoStack``/``QUndoCommand`` live in ``QtGui`` but need **no** ``QApplication`` and no

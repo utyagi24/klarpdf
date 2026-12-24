@@ -89,7 +89,6 @@ def test_with_crop_validates_and_rides_positionally(vdoc):
 def test_set_crop_clamps_to_the_page(vdoc):
     vdoc.set_crop([0], (-20.0, -20.0, 10_000.0, 10_000.0))
     assert vdoc.ordered[0].crop_override == (0.0, 0.0, float(_PAGE_W), float(_PAGE_H))
-    assert vdoc.dirty
 
 
 def test_crop_command_undo_redo(vdoc):

@@ -100,7 +100,7 @@ def test_insert_from_file(app, a_pdf, b_pdf, monkeypatch):
     assert win.vdoc.page_count == 3
 
 
-# ---- save / dirty -----------------------------------------------------------
+# ---- save -----------------------------------------------------------
 
 
 def test_save_writes_edits_and_marks_clean(app, a_pdf, tmp_path):
@@ -109,7 +109,6 @@ def test_save_writes_edits_and_marks_clean(app, a_pdf, tmp_path):
     out = str(tmp_path / "out.pdf")
     assert win._write_to(out) is True
     assert win.undo_stack.isClean()
-    assert win.vdoc.dirty is False
     doc = fitz.open(out)
     try:
         assert doc.page_count == 2

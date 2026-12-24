@@ -24,19 +24,6 @@ def test_from_path_seeds_ordered(a_pdf):
     assert vd.page_count == 3
     assert _indices(vd) == [0, 1, 2]
     assert all(r.source_id == normalize_path(a_pdf) for r in vd.ordered)
-    assert vd.dirty is False  # opening is not an edit
-
-
-def test_move_delete_insert_rotate(a_pdf):
-    vd = VirtualDocument.from_path(a_pdf)
-    vd.move_pages([0], 3)
-    assert (_indices(vd), vd.dirty) == ([1, 2, 0], True)
-    vd.dirty = False
-    vd.delete_pages([1])
-    assert (_indices(vd), vd.dirty) == ([1, 0], True)
-    vd.dirty = False
-    vd.rotate_pages([0], 90)
-    assert (vd.ordered[0].rotation_override, vd.dirty) == (90, True)
 
 
 def test_rotate_pages_rejects_non_multiples(a_pdf):

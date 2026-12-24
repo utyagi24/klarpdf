@@ -109,7 +109,7 @@ def test_two_page_fit_width_frames_the_spread(win):
 
 def test_two_page_is_view_only_and_reversible(win):
     win._a_twopage.trigger()
-    assert win.vdoc.dirty is False and win.undo_stack.count() == 0
+    assert win.undo_stack.count() == 0
     win._a_twopage.trigger()
     assert win.view.page_layout == "single"
 
@@ -370,7 +370,6 @@ def test_modes_touch_nothing_savable(qapp, win):
     _esc(win)
     win._a_fullscreen.trigger()
     _esc(win)
-    assert win.vdoc.dirty is False
     assert win.undo_stack.count() == 0              # nothing undoable happened
     assert win.isWindowModified() is False
 

@@ -796,20 +796,17 @@ def app(qapp, tmp_path):
 
 def test_the_apps_own_save_appends_in_place(app, plain_pdf):
     """Save over the open document, and the file on disk is the file that was opened plus the
-    mark — through `mkstemp` → seed → append → `atomic_replace`, in place, with the window's
-    dirty state and its file watcher both settling as they always did."""
+    mark — through `mkstemp` → seed → append → `atomic_replace`, in place."""
     from main_window import MainWindow
 
     opened_as = pathlib.Path(plain_pdf).read_bytes()
     win = MainWindow(app, plain_pdf, app.settings)
     win.vdoc.add_annotation(0, _MARK)
-    win.vdoc.dirty = True
 
     assert win.save() is True
 
     written = pathlib.Path(plain_pdf).read_bytes()
     assert written[: len(opened_as)] == opened_as
     assert len(written) > len(opened_as)
-    assert not win.vdoc.dirty
     with fitz.open(plain_pdf) as doc:
         assert len(list(doc[0].annots())) == 1

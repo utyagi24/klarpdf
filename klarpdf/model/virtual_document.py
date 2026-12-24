@@ -43,11 +43,10 @@ if TYPE_CHECKING:  # named in annotations only: these modules import this one
     from klarpdf.model.toc_remap import TocEntry
 
 # A snapshot is the full mutable state captured for undo: the pages in order, the form values,
-# the metadata override, the lock change (whether the opening password was changed, the new one,
-# the limits) and the dirty flag. PageRefs are frozen, so a shallow tuple copy is a safe, cheap
-# point-in-time snapshot.
+# the metadata override and the lock change (whether the opening password was changed, the new one,
+# the limits). PageRefs are frozen, so a shallow tuple copy is a safe, cheap point-in-time snapshot.
 State = tuple[
-    tuple["PageRef", ...], dict[str, object], dict[str, str] | None, tuple[bool, str | None, int], bool
+    tuple["PageRef", ...], dict[str, object], dict[str, str] | None, tuple[bool, str | None, int]
 ]
 
 # Raster image formats we import as a one-page PDF page (M35). PyMuPDF opens each as a 1-page
@@ -194,7 +193,6 @@ class VirtualDocument:
         self.sources: dict[str, fitz.Document] = {}
         self.ordered: list[PageRef] = []
         self.path: str | None = None
-        self.dirty: bool = False
         # AcroForm field values the user has entered (field name -> value), applied to the output
         # at materialise (model.page_edits). Document-level: AcroForm fields are name-identified
         # across the whole doc. Part of the snapshot so undo/redo restores fills too.
@@ -300,7 +298,6 @@ class VirtualDocument:
         # a user-password document and grants everything (M94).
         vd._permissions = vd._source_restrictions.get(source_id, -1)
         vd.ordered = vd._seed_ordered(source_id)
-        vd.dirty = False
         return vd
 
     def _capture_origin_metadata(self, source_id: str) -> None:
@@ -954,18 +951,16 @@ class VirtualDocument:
             dict(self._form_values),
             None if override is None else dict(override),
             (self._password_staged, self._new_password, self._permissions),
-            self.dirty,
         )
 
     def restore(self, state: State) -> None:
-        ordered, form_values, metadata_override, encryption, dirty = state
+        ordered, form_values, metadata_override, encryption = state
         self.ordered = list(ordered)
         self._form_values = dict(form_values)
         self._metadata_override = None if metadata_override is None else dict(metadata_override)
         self._password_staged, self._new_password, self._permissions = encryption
-        self.dirty = dirty
 
-    # ---- list edits (each marks the document dirty) -----------------------------
+    # ---- list edits -------------------------------------------------------------
 
     def move_pages(self, src_indices: Iterable[int], before_index: int) -> None:
         """Move pages ``src_indices`` so they sit just before ``before_index`` in the new order.
@@ -982,12 +977,10 @@ class VirtualDocument:
         pos = max(0, min(before_index - shift, len(remaining)))
         remaining[pos:pos] = refs
         self.ordered = remaining
-        self.dirty = True
 
     def delete_pages(self, indices: Iterable[int]) -> None:
         for i in sorted(set(indices), reverse=True):
             del self.ordered[i]
-        self.dirty = True
 
     def insert_pages(self, at_index: int, refs: Iterable[PageRef]) -> None:
         """Splice ``refs`` into ``ordered`` at ``at_index`` (merge / insert / paste)."""
@@ -996,7 +989,6 @@ class VirtualDocument:
             if r.source_id not in self.sources:
                 raise KeyError(f"source {r.source_id!r} not registered; register it first")
         self.ordered[at_index:at_index] = refs
-        self.dirty = True
 
     def append_pages(self, refs: Iterable[PageRef]) -> None:
         self.insert_pages(self.page_count, refs)
@@ -1013,7 +1005,6 @@ class VirtualDocument:
             native = self.sources[ref.source_id][ref.source_page_index].rotation
             current = native if ref.rotation_override is None else ref.rotation_override
             self.ordered[i] = ref.with_rotation((current + delta) % 360)
-        self.dirty = True
 
     # ---- crop (M48; rides the PageRef like rotation, applied at materialise) ----
 
@@ -1037,7 +1028,6 @@ class VirtualDocument:
                 if clamped[2] <= clamped[0] or clamped[3] <= clamped[1]:
                     continue
             self.ordered[i] = self.ordered[i].with_crop(clamped)
-        self.dirty = True
 
     def reset_crop(self, indices: Iterable[int]) -> None:
         """Restore each page to its **full MediaBox** — undoes our override *and* un-hides a crop
@@ -1053,7 +1043,6 @@ class VirtualDocument:
             else:
                 full = None  # source is already full-page — clearing the override is the reset
             self.ordered[i] = self.ordered[i].with_crop(full)
-        self.dirty = True
 
     def page_is_cropped(self, index: int) -> bool:
         """Whether the page has an explicit crop override or a source CropBox smaller than its
@@ -1094,7 +1083,6 @@ class VirtualDocument:
         """Set the metadata verb: a dict of Info fields (edit), ``{}`` (remove all — both stores
         cleared at materialise), or ``None`` (revert to the origin's)."""
         self._metadata_override = None if values is None else dict(values)
-        self.dirty = True
 
     def metadata_is_removed(self) -> bool:
         return self._metadata_override == {}
@@ -1155,7 +1143,6 @@ class VirtualDocument:
         """
         if entries is None:
             self._outline_override = None
-            self.dirty = True
             return
         from klarpdf.model.toc_remap import repair_levels
 
@@ -1215,7 +1202,6 @@ class VirtualDocument:
         for entry, repaired in zip(cleaned, repair_levels([e[0] for e in cleaned]), strict=True):
             entry[0] = repaired
         self._outline_override = cleaned
-        self.dirty = True
 
     # ---- document encryption (M54; a save-path capability) ----------------------
 
@@ -1272,7 +1258,6 @@ class VirtualDocument:
         self._password_staged = True
         self._new_password = password
         self._permissions = limits_value(self._permissions | PDF_PERM_ACCESSIBILITY)
-        self.dirty = True
 
     def set_limits(self, limits: int) -> None:
         """Set the limits the next save writes (-1 = none). No password is needed (M202.2): a
@@ -1285,7 +1270,6 @@ class VirtualDocument:
         the save keeps unchanged keeps its own setting.
         """
         self._permissions = limits_value(limits | PDF_PERM_ACCESSIBILITY)
-        self.dirty = True
 
     # ---- form field values (document-level; applied at materialise) -------------
 
@@ -1304,7 +1288,6 @@ class VirtualDocument:
             self._form_values.pop(name, None)
         else:
             self._form_values[name] = value
-        self.dirty = True
 
     # ---- per-page annotations (ride the PageRef; applied at materialise) ---------
 
@@ -1415,7 +1398,6 @@ class VirtualDocument:
         """Append an annotation descriptor to the page at ``index``."""
         ref = self.ordered[index]
         self.ordered[index] = ref.with_annotations(ref.annotations + (annotation,))
-        self.dirty = True
 
     @staticmethod
     def _same_marks(a: tuple[PageEdit, ...], b: tuple[PageEdit, ...]) -> bool:
@@ -1427,12 +1409,11 @@ class VirtualDocument:
 
     def set_annotations(self, index: int, annotations: Iterable[PageEdit]) -> None:
         """Replace the page's whole annotation tuple — used by the z-order reorder (M59.8), where
-        the *order* is the edit. Same contents in a new order still counts as dirty."""
+        the *order* is the edit. Same contents in a new order is still a change."""
         ref = self.ordered[index]
         new = tuple(annotations)
         if not self._same_marks(new, ref.annotations):
             self.ordered[index] = ref.with_annotations(new)
-            self.dirty = True
 
     def remove_annotation(self, index: int, annotation: object) -> None:
         """Remove one specific annotation instance from the page at ``index``."""
@@ -1444,7 +1425,6 @@ class VirtualDocument:
                 remaining = ref.annotations[:i] + ref.annotations[i + 1:]
         if len(remaining) != len(ref.annotations):
             self.ordered[index] = ref.with_annotations(remaining)
-            self.dirty = True
 
     def replace_annotation(self, index: int, old: object, new: PageEdit) -> None:
         """Swap ``old`` for ``new`` **in place** on the page at ``index`` (preserving z-order).
@@ -1461,7 +1441,6 @@ class VirtualDocument:
                 annotations = ref.annotations[:i] + (new,) + ref.annotations[i + 1:]
         if not self._same_marks(annotations, ref.annotations):
             self.ordered[index] = ref.with_annotations(annotations)
-            self.dirty = True
 
     # ---- reload (point-of-no-return after a destructive save) -------------------
 
@@ -1531,7 +1510,6 @@ class VirtualDocument:
         self._metadata_override = None
         self.ordered = self._seed_ordered(source_id)  # re-read our annotations from the clean file
         self._form_values = {}
-        self.dirty = False
 
     def has_redactions(self) -> bool:
         """True if any page carries a redaction (so a save must commit it irreversibly)."""
@@ -1551,11 +1529,6 @@ class VirtualDocument:
         from klarpdf.model.content_marks import is_content_mark
 
         return any(is_content_mark(a) for ref in self.ordered for a in ref.annotations)
-
-    # ---- dirty tracking ---------------------------------------------------------
-
-    def mark_clean(self) -> None:
-        self.dirty = False
 
     def close(self) -> None:
         for doc in self.sources.values():

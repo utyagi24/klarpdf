@@ -212,7 +212,6 @@ def organize_pages(
         for place, copy in zip(repeats, copies, strict=True):
             ordered[place] = copy
         vdoc.ordered = ordered
-        vdoc.dirty = True
         _write(vdoc, target)
         reply: OrganizeReply = {
             **_result(target, vdoc, path),
