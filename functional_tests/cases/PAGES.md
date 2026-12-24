@@ -196,16 +196,36 @@ program changes both.
 
 ## PAGES-13: Page lists `organize_pages` refuses (bridge, not built yet)
 
-Call `organize_pages` on `six-pages.pdf` with each of these as `pages`, each time with a new file as `out`. Each
-one should give an error that says what is wrong, and write no file at `out`:
+Call `organize_pages` on `long-report.pdf`, which has 30 pages, with each of these as `pages`. Use a new file as
+`out` each time. Each call should give an error that says what is wrong, and write no file at `out`.
 
-1. [1, 2, 7]. The error says there is no page 7.
-2. ["4-9"]. The error says there is no page 9.
+Pages that are not there:
+
+1. [1, 2, 31]. The error says there is no page 31.
+2. ["28-33"]. The error says there is no page 33.
 3. [0]. The error says there is no page 0.
-4. []. The error says the list is empty.
-5. [1, "two"]. The error says "two" is not a page number.
+4. [-1]. The error says there is no page -1. It does not mean the last page.
+5. []. The error says the list is empty.
 
-The file you gave is unchanged after all five.
+Text that is not a page or a range:
+
+6. [1, "two"]. The error says "two" is not a page number.
+7. ["4 9"], ["4..9"] and ["1_2"], which have no hyphen. The error says the text is not a page or a range. "1_2" is
+   not read as page 12.
+8. ["4–9"] and ["4—9"], with a long dash in place of the hyphen. The error says to write "4-9", with an ordinary
+   hyphen.
+9. ["-3"]. It could mean page 1 to page 3, or the third page from the end. The error says to write "1-3" for the
+   first three pages.
+10. ["-"]. The error says the text is not a page or a range. It does not mean every page.
+
+Text in place of the list:
+
+11. "4-9" and "[4-9]", each sent as text. The error says `pages` must be a list.
+
+The file you gave is unchanged after all of them.
+
+An agent cannot send [4-9] with no quotes at all, because a call written that way is not valid JSON. If a script
+works it out first, 4 minus 9 gives [-5], which is refused as in step 4.
 
 ## PAGES-14: An agent finds the tool from an ordinary request (bridge, by hand, not built yet)
 
