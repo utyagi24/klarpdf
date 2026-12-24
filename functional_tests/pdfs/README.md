@@ -202,6 +202,23 @@ A page with tags for screen readers. Some of them say something else than the pa
 | Photo of the ALTWORD bridge | A blue box. The tag describes a picture |
 | Signed: LOSTWORD | Nothing. The tag points at nothing on the page |
 
+### lease.pdf
+
+A page of a lease, tagged for screen readers. It looks like an ordinary document. In it, tags give ActualText, the
+text that a piece of the page reads as:
+
+| What the page shows | What its tag says |
+| --- | --- |
+| A large "O" two lines high, drawn as shapes in a blue square, before "nce a year" | O |
+| "fi" as one joined shape, in "office" | fi |
+| A row of 40 dots, between "Rent for the first year" and "1,250" | A space |
+| "the party named in the first schedule and its heirs", over two lines | Northgate Stone Ltd |
+| "paid in full on 3 May" | The same |
+| A signature drawn as lines, after "For the landlord:" | John Smith |
+
+Two more tags say something that is not ActualText. "Dr. Lee" has its full form, "Doctor Lee". The red seal has a
+description, "Seal of the ALTWORD Trust".
+
 ### annotations.pdf
 
 | Word | What it is |

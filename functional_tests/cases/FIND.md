@@ -27,8 +27,8 @@ Unless a case says otherwise, Match case and Whole words are not ticked, and a c
 newly opened. "Go to page 12" means: type 12 in the page box in the toolbar, and press Enter.
 
 Find has been in the app and the bridge for a long time, so its cases start with hard ones (decision 12
-in [M212](../../docs/milestones/M212.md)). They were written for M213, which built all of them. FIND-28 was
-dropped in the owner's review, on 2026-12-22.
+in [M212](../../docs/milestones/M212.md)). They were written for M213. A line that starts with "Today"
+says what happens now, where that is different. FIND-28 was dropped in the owner's review, on 2026-12-22.
 
 ## FIND-01: One phrase, with each option (app and bridge)
 
@@ -654,3 +654,23 @@ The heading is "S T A T E M E N T  O F  A C C O U N T S". Tick Match case, and s
 | STATE | 1 | 0 |
 
 Each highlight covers the letters searched for. "STATE" is only a part of the word "STATEMENT".
+
+## FIND-39: Text that runs on from a drawing (app and bridge, not built yet)
+
+Scope table: `actualtext`
+
+What you copy from a page, you can search for. `lease.pdf` has a large "O" drawn as a picture, a row of dots, and a
+signature. Each has a text of its own, which is what copying gives (TEXT-01). Search for each of these:
+
+| Search for | Matches | Label | What is highlighted |
+| --- | ---: | --- | --- |
+| Once a year | 1 | Screen-reader text | The drawn "O", and "nce a year" beside it |
+| nce a year | 1 | none | "nce a year" |
+| first year 1,250 | 1 | Screen-reader text | "first year", the dots, and "1,250" |
+| landlord: John Smith | 1 | Screen-reader text | "landlord:", and the whole signature |
+| let to Northgate Stone Ltd for ten years | 1 | Screen-reader text | From "let to" to "for ten years", over both lines |
+| harbour office | 1 | none | "harbour office" |
+
+Tick Whole words, and search for "Once". You should see 1 match.
+
+Today, "Once a year", "first year 1,250", "landlord: John Smith" and "Once" are not found. The others are.

@@ -109,6 +109,9 @@ comes first: it sets up functional tests for every milestone. M181 comes after M
 M180 name the old redaction tools, and each is updated when it is built. Design: one file for each
 milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
 
+- **M213** · In progress · **One search for Find and Find and Redact** — M213.1 to M213.4, the search in the core, the
+  find bar and the bridge, are built. M213.5 is left: selecting, copying and `extract_text` use the text a tag gives
+  what the page draws. For #579. *Core, app and bridge.* [`M213.md`](docs/milestones/M213.md).
 - **M214** · Not started · **Reports: the extra look** — the places that hold the words but get no
   mark, each with its kind and advice. For #564. *Core.* [`M214.md`](docs/milestones/M214.md).
 - **M215** · Not started · **Marks in the core: what each mark covers, and applying them safely** —
@@ -125,8 +128,6 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
 - **M219** · Not started · **Sanitize** — a new command that looks first, then removes the kinds of
   hidden data the reader leaves ticked, with a bridge tool too. *Core, app and bridge.*
   [`M219.md`](docs/milestones/M219.md).
-
-Done: [M213](docs/milestones/M213.md), one search for Find and Find and Redact, in four parts, M213.1 to M213.4.
 
 ### 2026-12-19 · M212 · Functional tests in the development process · Done
 
