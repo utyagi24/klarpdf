@@ -117,7 +117,6 @@ def test_the_apps_own_save_adds_the_mark(app, tmp_path):
     opened_as = pathlib.Path(path).read_bytes()
     win = MainWindow(app, path, app.settings)
     win.vdoc.add_annotation(0, _MARK)
-    win.vdoc.dirty = True
 
     assert win.save() is True
 

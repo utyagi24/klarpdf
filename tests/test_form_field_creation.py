@@ -140,7 +140,6 @@ def test_a_new_field_rides_the_pageref(vdoc):
     field = NewField(RECT, "x", "text")
     vdoc.add_annotation(0, field)
     assert vdoc.page_annotations(0) == (field,)
-    assert vdoc.dirty is True
 
 
 def test_a_new_field_follows_a_reorder(vdoc, tmp_path):

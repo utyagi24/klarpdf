@@ -82,18 +82,13 @@ def test_an_equal_but_distinct_copy_is_still_found():
     assert _names(reorder_marks(marks, [stale], "front")) == ["b", "c", "a"]
 
 
-def test_set_annotations_reorders_and_dirties(a_pdf):
+def test_set_annotations_reorders(a_pdf):
     vd = VirtualDocument.from_path(a_pdf)
     first, second = Shape("rect", (0.0, 0.0, 5.0, 5.0)), Line((1.0, 1.0), (2.0, 2.0))
     vd.add_annotation(0, first)
     vd.add_annotation(0, second)
-    vd.dirty = False
     vd.set_annotations(0, (second, first))
     assert vd.page_annotations(0) == (second, first)
-    assert vd.dirty is True
-    vd.dirty = False
-    vd.set_annotations(0, (second, first))            # same order → not an edit
-    assert vd.dirty is False
 
 
 # ---- the window wiring (offscreen GUI) --------------------------------------

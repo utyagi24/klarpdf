@@ -489,7 +489,6 @@ def test_content_marks_ride_the_pageref(vdoc):
     stamp = Stamp(STAMP_RECT, "APPROVED")
     vdoc.add_annotation(0, stamp)
     assert vdoc.page_annotations(0) == (stamp,)
-    assert vdoc.dirty is True
 
 
 def test_content_marks_follow_their_page_through_a_reorder(vdoc):

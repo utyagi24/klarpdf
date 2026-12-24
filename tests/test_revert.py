@@ -1,5 +1,5 @@
 """Headless tests for M23 Revert to Saved: discard in-memory edits and reload the on-disk file,
-clearing the undo history + dirty state. No real display (offscreen, set in conftest)."""
+clearing the undo history + the unsaved mark. No real display (offscreen, set in conftest)."""
 
 from __future__ import annotations
 
@@ -43,7 +43,6 @@ def test_revert_discards_edits_and_reloads(app, a_pdf, monkeypatch):
     assert _order(win) == [0, 1, 2]  # back to the on-disk page set
     assert win.undo_stack.isClean()  # undo history cleared → nothing to undo back into
     assert win.undo_stack.count() == 0
-    assert win.vdoc.dirty is False
     assert win.isWindowModified() is False  # title '*' cleared
 
 

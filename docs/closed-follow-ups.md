@@ -6,6 +6,9 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **Nothing reads the document's note that it has changed** (M222, 2026-12-23) — removed as M223 the same day (the
+  owner). The app asks the undo stack, which is also right after a save and an undo, where the note was wrong.
+  `docs/milestones/M223.md`.
 - **Functional tests in CI, and the unit tests they repeat** (M212, 2026-12-22) — became M222 on
   2026-12-23. They run on every pull request and on every push to `main`, on Linux and on Windows. A
   failure blocks the merge. The unit tests they repeat are removed. `docs/milestones/M222.md`.

@@ -225,7 +225,7 @@ def test_encryption_rides_the_undo_stack(a_pdf):
     v = VirtualDocument.from_path(a_pdf)
     stack = QUndoStack()
     stack.push(SetEncryptionCommand(v, LockChange(-1, password="pw-1")))
-    assert stack.undoText() == "Set password" and v.password == "pw-1" and v.dirty
+    assert stack.undoText() == "Set password" and v.password == "pw-1"
     stack.push(SetEncryptionCommand(v, LockChange(-1, password="pw-2")))
     assert stack.undoText() == "Change password"
     stack.push(SetEncryptionCommand(v, LockChange(int(fitz.PDF_PERM_PRINT))))

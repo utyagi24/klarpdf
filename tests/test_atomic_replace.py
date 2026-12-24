@@ -206,7 +206,7 @@ def test_save_succeeds_when_the_first_rename_is_locked(app, a_pdf, monkeypatch):
     monkeypatch.setattr(atomic.os, "replace", _moving_replace(2, []))
 
     assert win.save() is True
-    assert not win.vdoc.dirty
+    assert win.undo_stack.isClean()
     assert len(win.vdoc.ordered) == 2  # the deletion is on disk, not just in memory
 
 

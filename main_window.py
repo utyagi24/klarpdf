@@ -2,10 +2,10 @@
 
 Owns the :class:`~model.virtual_document.VirtualDocument`, the :class:`PdfView`, the thumbnail
 panel, and (M4) the ``QUndoStack`` that drives every page edit. All edits go through
-:mod:`edit_commands` so undo/redo and the dirty flag come for free; a structural change
+:mod:`edit_commands` so undo/redo and the unsaved mark come for free; a structural change
 refreshes the view + thumbnails and clears stale selection/search overlays. Save materialises the
 edit list losslessly (:class:`~model.edit_engine.PyMuPDFEngine`) with an atomic temp+replace;
-closing a dirty document prompts Save / Discard / Cancel.
+closing a document with unsaved changes prompts Save / Discard / Cancel.
 
 Cross-window move/copy is two independent commands on two stacks (delete in the source, insert in
 the target) — a documented limitation: undoing the paste in the target does not restore the page
@@ -1535,7 +1535,7 @@ class MainWindow(QMainWindow):
         """File ▸ Properties… (M53): one dialog, three verbs — view (fields + provenance + file
         facts), edit (title/author/subject/keywords), remove all. The dialog stages; anything it
         staged becomes one undoable command here, so a metadata edit is an ordinary document edit
-        (dirty flag, undo/redo, written to **both stores** at the next save)."""
+        (unsaved mark, undo/redo, written to **both stores** at the next save)."""
         from ui.properties_dialog import PropertiesDialog
 
         dialog = PropertiesDialog(self.vdoc, self)
@@ -3078,7 +3078,6 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Save failed", str(exc))
             return False
         self.undo_stack.setClean()
-        self.vdoc.mark_clean()
         if committing:
             # Drop the un-redacted bytes from memory + clear undo so nothing can be brought back
             # into a leak. Same reload-in-place path as Revert.
@@ -3098,7 +3097,7 @@ class MainWindow(QMainWindow):
         the target (default name = the document's, tagged ``default_tag``), then ``write(vdoc,
         tmp_path)`` to a same-directory temp file and atomically replace — never a partial export,
         and the target is left intact if the write fails. Every export is a *derived* artifact
-        like Print: the working document's path, dirty state, undo history, and file watcher are
+        like Print: the working document's path, undo history and file watcher are
         untouched.
 
         ``confirm(path)``, when given, runs after the target is chosen and vetoes the export by

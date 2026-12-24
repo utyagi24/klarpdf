@@ -163,8 +163,7 @@ Use PySide6's built-in **`QUndoStack` + `QUndoCommand`** (reputable, ships with 
 directly to Ctrl+Z / Ctrl+Y menu actions and gives free "Undo *reorder*" labels). The stack is
 owned by the `MainWindow`; each mutating op (reorder, delete, insert/merge, rotate, paste) is a
 command that snapshots and restores `VirtualDocument.ordered[]` — cheap, since it's a list of
-small `PageRef` tuples — and updates the dirty flag. `redo()` re-applies; `undo()` restores the
-prior snapshot.
+small `PageRef` tuples. `redo()` re-applies; `undo()` restores the prior snapshot.
 
 - **Cross-window move = two independent commands on two stacks** (remove in B, insert in A).
   This is a known, documented limitation: undoing the paste in window A does **not** restore the
@@ -172,11 +171,11 @@ prior snapshot.
 
 ### Save-on-close prompt (unsaved-changes guard)
 
-`MainWindow.closeEvent` checks `VirtualDocument.dirty`; if dirty it shows a `QMessageBox` with
+`MainWindow.closeEvent` asks the undo stack (`QUndoStack.isClean`); with unsaved changes it shows a `QMessageBox` with
 **Save / Discard / Cancel**. Save runs the normal save path (Save As if untitled); Cancel calls
 `event.ignore()` to abort the close. The app only exits once every window has resolved its
-prompt (closing the last window does not bypass an unsaved one). Reuses the dirty tracking
-already held in `klarpdf/model/virtual_document.py`.
+prompt (closing the last window does not bypass an unsaved one). A save marks the stack clean, so an
+undo after a save counts as an unsaved change. The document itself holds no such note (M223).
 
 ### Single-instance + one-window-per-document (the duplicate-tab fix)
 
@@ -540,7 +539,7 @@ klarpdf/
   viewer/text_selection.py     # word-box selection overlay + clipboard copy (feature QPdfView lacks)
   viewer/search.py             # page.search_for highlighting + hit navigation
   organize/thumbnail_panel.py  # grid bound to ordered[]: drag-reorder, cross-window drag (QDrag MIME), cut/copy/paste, delete
-  klarpdf/model/virtual_document.py    # VirtualDocument + PageRef; all list-edit ops, dirty tracking
+  klarpdf/model/virtual_document.py    # VirtualDocument + PageRef; all list-edit ops
   klarpdf/model/edit_engine.py         # PyMuPDFEngine: materialize-on-save (the pypdf fallback was removed in M156)
   klarpdf/model/toc_remap.py           # outline snapshot + old->new page remap + drop-dangling
   store/settings.py            # per-document last page/zoom/geometry — JSON via QStandardPaths AppConfigLocation (%LOCALAPPDATA% on Windows, ~/.config on Linux)

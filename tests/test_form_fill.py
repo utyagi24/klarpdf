@@ -98,12 +98,6 @@ def test_unfilled_fields_keep_their_defaults(vdoc, tmp_path):
     assert out["agree"] == "Off"
 
 
-def test_set_field_value_marks_dirty(vdoc):
-    assert vdoc.dirty is False
-    vdoc.set_field_value("fullname", "x")
-    assert vdoc.dirty is True
-
-
 def test_clearing_value_removes_it(vdoc):
     vdoc.set_field_value("fullname", "x")
     vdoc.set_field_value("fullname", None)

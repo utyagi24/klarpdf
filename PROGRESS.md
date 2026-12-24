@@ -98,6 +98,10 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-23 · M223 · The document's own note of unsaved changes is removed · Done
+
+Done: [M223](docs/milestones/M223.md).
+
 ### 2026-12-23 · M222 · The functional tests run in CI, and the unit tests they repeat go · Done
 
 Done: [M222](docs/milestones/M222.md).
@@ -822,10 +826,6 @@ Questions that still wait for a decision. None of them blocks work. A reproducib
 a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
-
-- **Nothing reads the document's note that it has changed** (M222, 2026-12-23). `VirtualDocument.dirty` is set by every edit
-  and kept by undo, but no shipped code asks for it. The app uses the undo stack to know whether to save. 19 test files
-  use it. **Open question:** whether to remove it.
 
 - **Text typed one character to a box in a form is not found whole** (M213, 2026-12-23). With the characters 20
   points apart, "12345678" and "SMITH" are not found. "1 2 3 4 5 6 7 8", with spaces, is. A heading with its

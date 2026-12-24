@@ -122,8 +122,9 @@ def test_extract_applies_pending_redaction_without_committing_it(a_pdf, tmp_path
 
 def test_extract_leaves_the_working_document_untouched(a_pdf, tmp_path):
     v = VirtualDocument.from_path(a_pdf)
+    before = v.snapshot()
     export_selected_pages(v, [1], str(tmp_path / "x.pdf"))
-    assert v.dirty is False and v.page_count == 3 and v.path == a_pdf
+    assert v.snapshot() == before and v.path == a_pdf
 
 
 def test_extracted_annotations_round_trip(a_pdf, tmp_path):

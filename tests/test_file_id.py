@@ -44,7 +44,6 @@ def _rotate(vdoc):
 
 def _reverse(vdoc):
     vdoc.ordered = vdoc.ordered[::-1]
-    vdoc.dirty = True
 
 
 #: One edit per save route, so each test can check the route it meant to take was the one taken.
