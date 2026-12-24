@@ -16,7 +16,6 @@ import pytest
 from app import PdfApp
 from edit_commands import (
     AddAnnotationCommand,
-    CropPagesCommand,
     DeleteCommand,
     MovePagesCommand,
     RotatePagesCommand,
@@ -61,64 +60,12 @@ def _pdf(tmp_path, name, build) -> str:
 
 
 @pytest.fixture
-def overlay_pdf(tmp_path):
-    """One page carrying a distinct word in each layer: body (content stream), a FreeText
-    annotation (a typed text box), and a filled AcroForm text field."""
-    def build(doc):
-        p = doc.new_page()
-        p.insert_text((72, 100), "alpha bravo charlie", fontsize=14)   # content stream
-        a = p.add_freetext_annot(fitz.Rect(72, 300, 320, 340), "delta echo", fontsize=14)
-        a.update()
-        w = fitz.Widget()
-        w.field_type = fitz.PDF_WIDGET_TYPE_TEXT
-        w.field_name = "field1"
-        w.field_value = "foxtrot"
-        w.rect = fitz.Rect(72, 400, 320, 430)
-        p.add_widget(w)
-    return _pdf(tmp_path, "overlay.pdf", build)
-
-
-@pytest.fixture
-def highlighted_pdf(tmp_path):
-    """Body text with a highlight annotation baked over one word."""
-    def build(doc):
-        p = doc.new_page()
-        p.insert_text((72, 100), "golf hotel india", fontsize=14)
-        a = p.add_highlight_annot(p.search_for("golf"))
-        a.update()
-    return _pdf(tmp_path, "highlighted.pdf", build)
-
-
-@pytest.fixture
 def multipage_pdf(tmp_path):
     """Three pages, the same body word on each."""
     def build(doc):
         for _ in range(3):
             doc.new_page().insert_text((72, 100), "alpha", fontsize=14)
     return _pdf(tmp_path, "multi.pdf", build)
-
-
-# ---- what search reads ----------------------------------------------------
-
-
-def test_body_text_is_found(opener, overlay_pdf):
-    win = opener(overlay_pdf)
-    assert win.view.search.search("alpha") == 1
-    assert win.view.search.search("charlie") == 1
-
-
-@pytest.mark.parametrize(("word", "label"), [("delta", "Text box"), ("foxtrot", "Form field")])
-def test_text_boxes_and_form_fields_are_found_and_say_so(opener, overlay_pdf, word, label):
-    win = opener(overlay_pdf)
-    assert win.view.search.search(word) == 1
-    assert win.view.search.label(0) == label
-
-
-def test_highlighted_body_text_stays_findable(opener, highlighted_pdf):
-    """A highlight adds no text and sits over real content, so the word under it is still a hit."""
-    win = opener(highlighted_pdf)
-    assert win.view.search.search("golf") == 1
-    assert win.view.search.search("india") == 1
 
 
 # ---- results survive a content edit and a rotation; other page edits search again ------
@@ -191,26 +138,6 @@ def _current_source_page(win) -> int:
     return win.vdoc.ordered[page_index].source_page_index + 1
 
 
-def test_deleting_an_earlier_page_keeps_the_current_hit(opener, multipage_pdf, monkeypatch):
-    """#553: the bar kept "2 of 3", and Next said "No results". It searches again; the hit that
-    was current stays current, and the count follows it (the owner's choice, 2026-12-09)."""
-    win = opener(multipage_pdf)
-    _find(win, "alpha")
-    win.find_bar.find_next()
-    assert win.find_bar._label.text() == "2 of 3"
-    moved = []
-    monkeypatch.setattr(win.view, "ensure_box_visible", lambda *shown: moved.append(shown))
-    win.undo_stack.push(DeleteCommand(win.vdoc, [0]))
-    assert win.find_bar._label.text() == "1 of 2"
-    assert _current_source_page(win) == 2
-    assert moved == []                           # the search did not move the page
-    win.undo_stack.undo()
-    assert win.find_bar._label.text() == "2 of 3"
-    assert _current_source_page(win) == 2
-    win.find_bar.find_next()
-    assert win.find_bar._label.text() == "3 of 3"
-
-
 @pytest.fixture
 def five_pdf(tmp_path):
     """Five pages, one "alpha" on each."""
@@ -243,27 +170,6 @@ def test_deleting_the_current_hits_page_leaves_none_current(opener, five_pdf):
 
 
 @pytest.fixture
-def two_on_a_page_pdf(tmp_path):
-    def build(doc):
-        doc.new_page().insert_text((72, 100), "alpha one", fontsize=14)
-        page = doc.new_page()
-        page.insert_text((72, 100), "alpha two", fontsize=14)
-        page.insert_text((72, 300), "alpha three", fontsize=14)
-    return _pdf(tmp_path, "two_on_a_page.pdf", build)
-
-
-def test_the_current_hit_is_found_again_by_its_place_on_the_page(opener, two_on_a_page_pdf):
-    """Two hits share a page: the one kept current is the one at the same place."""
-    win = opener(two_on_a_page_pdf)
-    _find(win, "alpha")
-    win.find_bar.find_next()
-    win.find_bar.find_next()
-    assert win.find_bar._label.text() == "3 of 3"
-    win.undo_stack.push(DeleteCommand(win.vdoc, [0]))
-    assert win.find_bar._label.text() == "2 of 2"
-
-
-@pytest.fixture
 def gaps_pdf(tmp_path):
     """Five pages; pages 3 and 5 have no "alpha"."""
     def build(doc):
@@ -271,21 +177,6 @@ def gaps_pdf(tmp_path):
             doc.new_page().insert_text((72, 100), "beta" if i in (2, 4) else f"alpha {i + 1}",
                                        fontsize=14)
     return _pdf(tmp_path, "gaps.pdf", build)
-
-
-def test_the_first_next_after_an_edit_passes_no_hit(opener, gaps_pdf):
-    """TC-054 P1. The reader is on hit 2 (page 2) and looks at page 3, which has none. Page 1 is
-    moved after page 3. The first version made the first hit on or after the page in view current
-    without showing it, so the first Next passed it."""
-    win = opener(gaps_pdf)
-    _find(win, "alpha")
-    win.find_bar.find_next()
-    assert _current_source_page(win) == 2
-    win.view.goto_page(2)
-    win.undo_stack.push(MovePagesCommand(win.vdoc, [0], 3))   # page 1 after page 3
-    assert _current_source_page(win) == 2                    # still current
-    win.find_bar.find_next()
-    assert _current_source_page(win) == 1                    # the next one in the new order
 
 
 def test_moving_the_page_in_view_keeps_its_hit_current(opener, gaps_pdf):
@@ -301,15 +192,6 @@ def test_moving_the_page_in_view_keeps_its_hit_current(opener, gaps_pdf):
     assert win.vdoc.ordered[1] is not moved_page
     assert _current_source_page(win) == 2
     assert win.find_bar._label.text() == "3 of 3"
-
-
-def test_a_crop_searches_again_and_leaves_out_what_it_hides(opener, multipage_pdf):
-    """A crop moves no hit, but changes which ones the page shows."""
-    win = opener(multipage_pdf)
-    _find(win, "alpha")
-    assert win.find_bar._label.text() == "1 of 3"
-    win.undo_stack.push(CropPagesCommand(win.vdoc, [2], (0.0, 200.0, 595.0, 842.0)))   # cuts "alpha"
-    assert win.find_bar._label.text() == "1 of 2"
 
 
 def test_revert_searches_again_once(opener, multipage_pdf, monkeypatch):

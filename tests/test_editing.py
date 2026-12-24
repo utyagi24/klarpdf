@@ -37,28 +37,6 @@ def _order(win) -> list[int]:
     return [r.source_page_index for r in win.vdoc.ordered]
 
 
-# ---- reorder / delete + undo/redo -------------------------------------------
-
-
-def test_reorder_and_undo_redo(app, a_pdf):
-    win = _win(app, a_pdf)
-    win._reorder([0], 3)  # move page 0 to the end
-    assert _order(win) == [1, 2, 0]
-    win.undo_stack.undo()
-    assert _order(win) == [0, 1, 2]
-    win.undo_stack.redo()
-    assert _order(win) == [1, 2, 0]
-
-
-def test_delete_and_undo(app, a_pdf):
-    win = _win(app, a_pdf)
-    win._delete_rows([1])
-    assert _order(win) == [0, 2]
-    assert not win.undo_stack.isClean()
-    win.undo_stack.undo()
-    assert _order(win) == [0, 1, 2]
-
-
 # ---- copy / cut / paste -----------------------------------------------------
 
 
@@ -100,15 +78,6 @@ def test_cross_window_copy_paste_then_save(app, a_pdf, b_pdf, tmp_path):
 
 
 # ---- drag-and-drop (drop-handler wiring; the mouse drag itself is verified manually) -------
-
-
-def test_drop_internal_reorders(app, a_pdf):
-    win = _win(app, a_pdf)
-    # A drag of page 0 dropped before the end, originating in this same window → reorder (move).
-    win._on_pages_dropped(win.thumbs.source_key, [0], 3)
-    assert _order(win) == [1, 2, 0]
-    win.undo_stack.undo()
-    assert _order(win) == [0, 1, 2]
 
 
 def test_drop_cross_window_copies(app, a_pdf, b_pdf):

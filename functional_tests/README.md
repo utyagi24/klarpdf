@@ -21,11 +21,10 @@ invoke functional --surface app --show     # the app's windows on screen, to wat
 Or with pytest itself: `pytest functional_tests --group PAGES --surface app`. The ordinary test run
 never reaches this folder, and none of `tests/conftest.py` applies here.
 
-They run when someone starts them, not on every pull request, and they do not block a merge
-(decision 14). The `functional` workflow runs them on GitHub, on Linux and on Windows, when started
-from the Actions tab or with `gh workflow run functional.yml --ref <branch> -f group=PAGES`. The owner
-plans to join it to CI later. Until then, no unit test is removed because a case repeats it
-(decision 16).
+CI runs every group on every pull request and on every push to `main`, on Linux and on Windows
+([M222](../docs/milestones/M222.md)). The checks are `functional` and `functional-windows`, from the
+`functional` workflow. A failure blocks the merge. To run one group on GitHub, start it from the Actions tab or with
+`gh workflow run functional.yml --ref <branch> -f group=PAGES`.
 
 The app's windows are drawn where nobody sees them, so a run needs no display. To watch the app's
 cases, add `--show`. The windows then open on your screen, and each step waits 0.7 seconds, so you
@@ -148,8 +147,8 @@ many searches lists all its differences at once, and does not stop at the first.
 purpose*). Break the code the way a real defect would, run the case, and see it fail with a message
 that says what is wrong. Then put the code back.
 
-**Then name the unit tests the case makes redundant**, in the pull request and in the milestone's file.
-None is removed yet. The rule is in [`CLAUDE.md`](../CLAUDE.md), *A new test earns its place*.
+**Then remove the unit tests the case makes redundant**, and name them in the pull request and in the
+milestone's file. The rule is in [`CLAUDE.md`](../CLAUDE.md), *A new test earns its place*.
 
 ## Test PDFs
 

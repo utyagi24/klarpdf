@@ -73,11 +73,6 @@ def test_boxes_are_where_the_ordinary_reading_puts_them():
     assert shown_area(page) == (0, 0, 300, 400)
 
 
-def test_a_match_the_page_cuts_off_says_so():
-    page = clipped_doc()[0]
-    assert _reasons(page, ["Cash", "equivalents"]) == {"Cash": [CLIPPED], "equivalents": [None]}
-
-
 def test_a_word_across_the_edge_is_shown_up_to_its_last_character_inside():
     """MuPDF keeps a character whose ink reaches inside the part shown. So "ABC" is shown, with "C"
     across the edge, and "CDE" is not."""
@@ -89,15 +84,6 @@ def test_a_word_across_the_edge_is_shown_up_to_its_last_character_inside():
     assert page.get_text().split() == ["ABC"]
     assert _reasons(page, ["ABC", "CDE"]) == {"ABC": [None], "CDE": [OUTSIDE]}
     assert hidden_lines(page, page.get_text()) == [HiddenRun("DEFGHIJ", OUTSIDE, "ABCDEFGHIJ")]
-
-
-def test_white_on_white_says_so():
-    doc = fitz.open()
-    page = doc.new_page()
-    page.insert_text((72, 100), "Plain words", fontsize=11)
-    page.insert_text((72, 140), "Pale words", fontsize=11, color=(1, 1, 1))
-    page = _reopened(doc)[0]
-    assert _reasons(page, ["Plain", "Pale"]) == {"Plain": [None], "Pale": [NO_INK]}
 
 
 def test_a_crop_not_yet_saved_is_a_smaller_part_shown():

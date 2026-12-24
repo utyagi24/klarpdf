@@ -64,52 +64,6 @@ def _hits(win) -> int:
     return win.view.search.position()[1]
 
 
-def test_both_off_is_the_pre_m75_behaviour(win):
-    """Case-insensitive, matches inside words — exactly what the bar always did."""
-    win.find_bar.show_bar()
-    win.find_bar._edit.setText("alpha")          # wrong case, partial word
-    assert _hits(win) == 3                       # one hit per page, all found anyway
-
-
-def test_match_case_filters_interactively(win):
-    win.find_bar.show_bar()
-    win.find_bar._edit.setText("alpha")
-    win.find_bar._case_box.setChecked(True)      # toggle re-runs the live query (no retyping)
-    assert _hits(win) == 0
-    win.find_bar._edit.setText("ALPHA")
-    assert _hits(win) == 3                       # exact case matches (still partial-word)
-
-
-def test_whole_words_filters_interactively(win):
-    win.find_bar.show_bar()
-    win.find_bar._edit.setText("ALPH")
-    assert _hits(win) == 3                       # inside "ALPHA-zero-A0" etc.
-    win.find_bar._word_box.setChecked(True)
-    assert _hits(win) == 0                       # partial-word hits are gone
-    win.find_bar._edit.setText("ALPHA-zero-A0")
-    assert _hits(win) == 1                       # the whole word still matches
-
-
-def test_label_and_navigation_follow_the_filtered_set(win):
-    win.find_bar.show_bar()
-    win.find_bar._word_box.setChecked(True)
-    win.find_bar._edit.setText("ALPHA-one-A1")
-    assert win.find_bar._label.text() == "1 of 1"
-    win.find_bar.find_next()                     # wraps within the filtered set
-    assert win.view.search.position() == (0, 1)
-
-
-def test_list_all_panel_lists_only_filtered_hits(win):
-    win.find_bar.show_bar()
-    win.find_bar._edit.setText("ALPH")
-    win.find_bar._list_btn.setChecked(True)      # opens the results panel
-    assert win.search_results.count() == 3
-    win.find_bar._word_box.setChecked(True)      # live panel follows the toggle
-    assert win.search_results.count() == 0
-    win.find_bar._edit.setText("ALPHA-two-A2")
-    assert win.search_results.count() == 1
-
-
 def test_toggles_survive_hide_and_revive_with_the_query(win):
     """hide_bar keeps the query text; reopening re-runs it under the kept toggles."""
     win.find_bar.show_bar()
@@ -120,20 +74,6 @@ def test_toggles_survive_hide_and_revive_with_the_query(win):
     win.find_bar.show_bar()                      # revives the kept query…
     assert win.find_bar._case_box.isChecked()    # …under the kept option
     assert _hits(win) == 0
-
-
-def test_several_words_are_one_phrase(phrase_win):
-    """"electric heater" finds the two words together, never one of them alone, with Whole words on
-    or off (M211, the owner's choice). Off, the phrase may start and end inside longer words. A
-    space typed after it changes nothing."""
-    bar = phrase_win.find_bar
-    bar.show_bar()
-    for typed in ("electric heater", "electric heater "):
-        bar._edit.setText(typed)
-        assert [page for page, _boxes, _snippet in phrase_win.view.search.hits()] == [0, 2]
-    bar._edit.setText("electric heater")
-    bar._word_box.setChecked(True)
-    assert [page for page, _boxes, _snippet in phrase_win.view.search.hits()] == [0]
 
 
 def test_text_drawn_twice_in_one_place_is_one_hit(qapp, drawn_twice_pdf, tmp_path):
@@ -160,28 +100,6 @@ def test_an_empty_box_with_both_options_ticked_shows_no_count(phrase_win):
     assert phrase_win.view.search._items == []     # the old highlights go too
 
 
-def test_hit_verbs_are_dead_without_results(win):
-    """Previous / Next / List All act on hits, so with none there is nothing to click."""
-    bar = win.find_bar
-    bar.show_bar()
-    assert not bar._prev_btn.isEnabled()         # nothing searched yet
-    assert not bar._next_btn.isEnabled()
-    assert not bar._list_btn.isEnabled()
-    bar._edit.setText("ALPHA")
-    assert bar._prev_btn.isEnabled() and bar._next_btn.isEnabled() and bar._list_btn.isEnabled()
-    bar._list_btn.setChecked(True)
-    assert win.search_results.isVisible()
-    bar._edit.setText("NOTHING-IN-HERE")
-    assert bar._label.text() == "No results"
-    assert not bar._prev_btn.isEnabled()
-    assert not bar._next_btn.isEnabled()
-    assert not bar._list_btn.isEnabled()
-    assert not win.search_results.isVisible()    # the empty band goes with them
-    bar._edit.setText("ALPHA")                   # …and comes back, listing, with the hits
-    assert bar._list_btn.isEnabled()
-    assert win.search_results.isVisible() and win.search_results.count() == 3
-
-
 def test_find_and_redact_dialog_is_unaffected(win, monkeypatch):
     """M64's dialog drives the same controller with its own checkboxes — the bar's toggles must
     not leak into it. (The dialog constructs its own state; this pins the seam stays separate.)"""
@@ -193,60 +111,3 @@ def test_find_and_redact_dialog_is_unaffected(win, monkeypatch):
     assert dialog.case_sensitive.isChecked() is False   # …dialog default untouched
     assert dialog.whole_word.isChecked() is False
     dialog.deleteLater()
-
-
-# ---- a phrase that wraps a line break is one match, not two ---------------------
-
-
-@pytest.fixture
-def wrapped_win(qapp, tmp_path):
-    """A page where "electric heater" is broken across a line, the way a paragraph breaks one,
-    plus one that fits on a single line so the two cases sit side by side."""
-    path = str(tmp_path / "wrapped.pdf")
-    doc = fitz.open()
-    page = doc.new_page()
-    page.insert_text((72, 100), "the hall contains one electric", fontsize=11)
-    page.insert_text((72, 120), "heater and nothing else.", fontsize=11)
-    page.insert_text((72, 160), "a second electric heater upstairs", fontsize=11)
-    doc.save(path)
-    doc.close()
-    qapp.settings = Settings(tmp_path / "vs.json")
-    w = qapp.open_document(path)
-    w.show()
-    qapp.processEvents()
-    yield w
-    w.undo_stack.setClean()
-    w.close()
-
-
-def test_a_wrapped_phrase_counts_as_one_match(wrapped_win):
-    """MuPDF returns a wrapped match as one rect per line. Both rects are real and redaction needs
-    them, but the *count* is occurrences: the bar must say 2, not 3, and next/prev must step twice.
-    """
-    bar = wrapped_win.find_bar
-    bar.show_bar()
-    bar._edit.setText("electric heater")
-    bar._word_box.setChecked(True)
-    assert _hits(wrapped_win) == 2
-    hits = wrapped_win.view.search.hits()
-    assert [len(boxes) for _p, boxes, _s in hits] == [2, 1]   # wrapped first, then the single line
-
-
-def test_both_halves_of_a_wrapped_match_are_highlighted(wrapped_win):
-    """One match, two rectangles on the page — highlighting only the first is what made the second
-    half look unmatched."""
-    bar = wrapped_win.find_bar
-    bar.show_bar()
-    bar._edit.setText("electric heater")
-    bar._word_box.setChecked(True)
-    assert len(wrapped_win.view.search._items) == 3   # 2 rects for the wrapped hit + 1 for the other
-
-
-def test_a_wrapped_match_reads_as_the_whole_phrase_in_the_panel(wrapped_win):
-    """The snippet joins the lines, so the row shows the phrase rather than the half that fitted."""
-    bar = wrapped_win.find_bar
-    bar.show_bar()
-    bar._edit.setText("electric heater")
-    bar._word_box.setChecked(True)
-    snippet = wrapped_win.view.search.hits()[0][2]
-    assert "electric" in snippet and "heater" in snippet

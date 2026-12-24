@@ -91,19 +91,6 @@ def test_the_pages_are_read_outward_from_the_one_in_view(win):
     assert [page for page, _boxes, _snippet in search.hits()] == sorted(list(range(PAGES)) * LINES)
 
 
-def test_the_first_match_below_the_top_of_the_view_is_current(win):
-    """The matches above it on the same page are passed, and the page does not move: the match is on
-    screen."""
-    win.find_bar.show_bar()                  # it takes some of the page's height
-    _scroll_to(win, 3, line=5)
-    at = win.view.verticalScrollBar().value()
-    search = _find(win, "alpha")
-    search._step()
-    assert _current(search) == "alpha 4.5"
-    assert win.find_bar._label.text() == f"5 of {LINES}"
-    assert win.view.verticalScrollBar().value() == at
-
-
 def test_with_no_match_after_the_closest_before_is_current(win):
     """It is known only once every page after has been read. Until then the bar gives the count
     alone."""

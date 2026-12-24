@@ -65,14 +65,6 @@ def _find(win, query: str = "alpha") -> None:
     win.find_bar._edit.setText(query)
 
 
-def test_closing_takes_the_highlights_off_and_keeps_the_hits(win):
-    _find(win)
-    win.find_bar.find_next()
-    win.find_bar.hide_bar()
-    assert win.view.search._items == []
-    assert win.view.search.position() == (1, 2 * PAGES)
-
-
 @pytest.mark.parametrize("edit", ["none", "mark", "rotation"])
 def test_reopening_shows_the_kept_hits_without_a_search(win, monkeypatch, edit):
     """A mark or a rotation changes no hit (#553), so the kept hits are still the answer."""
@@ -89,28 +81,6 @@ def test_reopening_shows_the_kept_hits_without_a_search(win, monkeypatch, edit):
     assert win.view.search.position() == (1, 2 * PAGES)
     assert win.find_bar._label.text() == f"2 of {2 * PAGES}"
     assert len(win.view.search._items) == 2 * PAGES
-
-
-def test_reopening_after_a_page_is_deleted_searches_again(win, monkeypatch):
-    """The hits after a deleted page are on other pages now, so the bar searches again. The
-    current hit stays current, as after any edit that searches again (#553)."""
-    _find(win)
-    for _ in range(3):
-        win.find_bar.find_next()                     # hit 4: the second on page 2
-    win.find_bar.hide_bar()
-    win.undo_stack.push(DeleteCommand(win.vdoc, [0]))
-    searches = _searches(win, monkeypatch)
-    win.find_bar.show_bar()
-    assert searches == ["alpha"]
-    assert win.view.search.position() == (1, 2 * (PAGES - 1))   # the same hit, now on page 1
-
-
-def test_no_highlight_is_painted_while_the_bar_is_closed(win):
-    """The view paints the search's highlights again after every rebuild, a zoom for one."""
-    _find(win)
-    win.find_bar.hide_bar()
-    win.view._build_scene()
-    assert win.view.search._items == []
 
 
 def test_find_next_does_nothing_while_the_bar_is_closed(win):

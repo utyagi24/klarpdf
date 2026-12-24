@@ -75,12 +75,6 @@ def _find(win, qapp, query: str) -> None:
     qapp.processEvents()
 
 
-def test_the_find_bar_leaves_out_text_with_no_letter_in_view(win, qapp):
-    """"o" is in "Shown alpha", and in three lines outside the page."""
-    _find(win, qapp, "o")
-    assert win.find_bar._label.text() == "1 of 1"
-
-
 def test_the_find_bar_says_from_the_first_hit_that_some_are_hidden(cash_win, qapp):
     """The owner tested the first version on the 10-K: "Cash" found 150 hits, and nothing said two
     were cut off until hit 99. The count says so from hit 1 (2026-12-04)."""
@@ -89,13 +83,6 @@ def test_the_find_bar_says_from_the_first_hit_that_some_are_hidden(cash_win, qap
     assert win.find_bar._label.text() == "1 of 2 · 1 partly cut off"   # "sh" of the second shows
     win.find_bar.find_next()
     assert win.find_bar._label.text() == "2 of 2 · Partly cut off"
-
-
-def test_the_find_bar_count_is_plain_when_nothing_is_hidden(win, qapp):
-    win.find_bar.show_bar()
-    win.find_bar._edit.setText("alpha")
-    qapp.processEvents()
-    assert win.find_bar._label.text() == "1 of 1"
 
 
 def test_a_hidden_row_in_the_list_says_why(cash_win, qapp):

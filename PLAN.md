@@ -477,8 +477,9 @@ cleanup. The sections below record the **design and rationale**; for what is don
   gated job runs `.github/scripts/test_gate.sh`, which also skips when the pull request changed nothing
   the job tests since its previous commit and the job passed there. Code that came in with a merge of
   `main` is not the pull request's change (M210.2). For the installer jobs, a job on
-  Linux decides, so that a Mac is asked for only when it is needed (M221). `tests/test_ci_gates.py` runs
-  that script.
+  Linux decides, so that a Mac is asked for only when it is needed (M221). The functional tests run on
+  every pull request in the same way, from `functional.yml` (M222). `tests/test_ci_gates.py` runs that
+  script.
 - **Flip to public (manual; not a PR):** `gh repo edit --visibility public
   --accept-visibility-change-consequences` (the second flag is required), then — in the same sitting —
   enable private vulnerability reporting, secret scanning + push protection, and Dependabot security

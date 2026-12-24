@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import pytest
 from PySide6.QtGui import QUndoStack
 
 from edit_commands import (
     DeleteCommand,
     InsertCommand,
-    MovePagesCommand,
     RotatePagesCommand,
 )
 from klarpdf.model.virtual_document import PageRef, VirtualDocument
@@ -30,46 +30,20 @@ def test_from_path_seeds_ordered(a_pdf):
 def test_move_delete_insert_rotate(a_pdf):
     vd = VirtualDocument.from_path(a_pdf)
     vd.move_pages([0], 3)
-    assert _indices(vd) == [1, 2, 0]
+    assert (_indices(vd), vd.dirty) == ([1, 2, 0], True)
+    vd.dirty = False
     vd.delete_pages([1])
-    assert _indices(vd) == [1, 0]
+    assert (_indices(vd), vd.dirty) == ([1, 0], True)
+    vd.dirty = False
     vd.rotate_pages([0], 90)
-    assert vd.ordered[0].rotation_override == 90
-    assert vd.dirty is True
+    assert (vd.ordered[0].rotation_override, vd.dirty) == (90, True)
 
 
 def test_rotate_pages_rejects_non_multiples(a_pdf):
     vd = VirtualDocument.from_path(a_pdf)
-    try:
-        vd.rotate_pages([0], 45)
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("expected ValueError for non-multiple-of-90 rotation")
-
-
-def test_rotate_pages_is_relative_to_current_angle(a_pdf):
-    vd = VirtualDocument.from_path(a_pdf)  # fixture pages have native rotation 0
-    vd.rotate_pages([0, 2], 90)
-    assert vd.ordered[0].rotation_override == 90
-    assert vd.ordered[2].rotation_override == 90
-    assert vd.ordered[1].rotation_override is None  # untouched
-    vd.rotate_pages([0], 90)  # 90 -> 180 (relative to current)
-    assert vd.ordered[0].rotation_override == 180
-    vd.rotate_pages([0], -90)  # 180 -> 90, and wraps via %360
-    assert vd.ordered[0].rotation_override == 90
-    assert vd.dirty is True
-
-
-def test_rotate_pages_command_roundtrip(a_pdf):
-    vd = VirtualDocument.from_path(a_pdf)
-    stack = QUndoStack()
-    stack.push(RotatePagesCommand(vd, [0, 1], 90))
-    assert [vd.ordered[i].rotation_override for i in (0, 1, 2)] == [90, 90, None]
-    stack.undo()
-    assert all(r.rotation_override is None for r in vd.ordered)
-    stack.redo()
-    assert [vd.ordered[i].rotation_override for i in (0, 1, 2)] == [90, 90, None]
+    for degrees in (45, 30):
+        with pytest.raises(ValueError, match="multiple of 90"):
+            vd.rotate_pages([0], degrees)
 
 
 def test_merge_requires_registered_source(a_pdf, b_pdf):
@@ -99,24 +73,6 @@ def test_cross_window_copy_registers_the_source_then_inserts(a_pdf, b_pdf):
 # ---- undo/redo via the real QUndoStack --------------------------------------
 
 
-def test_move_pages_command_undo_redo(a_pdf):
-    vd = VirtualDocument.from_path(a_pdf)
-    stack = QUndoStack()
-    before = vd.snapshot()
-
-    stack.push(MovePagesCommand(vd, [0], 3))   # page 1 to the end, as a drag does
-    assert _indices(vd) == [1, 2, 0]
-    assert vd.dirty is True
-
-    stack.undo()
-    assert vd.snapshot() == before  # ordered AND dirty restored exactly
-    assert vd.dirty is False
-
-    stack.redo()
-    assert _indices(vd) == [1, 2, 0]
-    assert vd.dirty is True
-
-
 def test_delete_and_insert_command_undo_redo(a_pdf, b_pdf):
     vd = VirtualDocument.from_path(a_pdf)
     b_id = vd.open_source(b_pdf)
@@ -136,7 +92,7 @@ def test_delete_and_insert_command_undo_redo(a_pdf, b_pdf):
 
 
 def test_rotate_pages_command_labels(a_pdf):
-    """What the Undo menu says (the round trip is test_rotate_pages_command_roundtrip)."""
+    """What the Undo menu says."""
     vd = VirtualDocument.from_path(a_pdf)
     assert RotatePagesCommand(vd, [1], 270).text() == "Rotate page"
     assert RotatePagesCommand(vd, [0, 1], 90).text() == "Rotate 2 pages"

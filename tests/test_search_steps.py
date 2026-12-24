@@ -212,16 +212,6 @@ def test_previous_acts_on_the_hits_found_at_the_moment_of_the_press(win):
     assert search.position() == (2, 2 * PAGES)
 
 
-def test_each_press_moves_once(win):
-    """TC-056 P3: three presses that had to wait moved once."""
-    search = _paused(win, "alpha")
-    search._step()
-    search._step()
-    for _ in range(3):
-        search.next()
-    assert search.position() == (3, 4)
-
-
 def test_next_wraps_to_the_first_after_the_last_hit_found_so_far(win):
     search = _paused(win, "alpha")
     search._step()

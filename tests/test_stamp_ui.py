@@ -665,8 +665,6 @@ def test_parse_page_range(text, expected):
     ("1,x", "'x' is not"),
     ("0", "start at 1"),
     ("1-0", "start at 1"),
-    ("-", "'-' is not"),             # was every page (M220)
-    ("1_2", "'1_2' is not"),         # was page 12, as Python's int reads it (M220)
     ("1-2-3", "'1-2-3' is not"),
 ])
 def test_bad_page_range_raises(text, says):

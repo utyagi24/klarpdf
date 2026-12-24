@@ -98,6 +98,10 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-23 · M222 · The functional tests run in CI, and the unit tests they repeat go · Done
+
+Done: [M222](docs/milestones/M222.md).
+
 ### 2026-12-23 · M221 · A Mac is asked for only when the installer check needs one · Done
 
 Done: [M221](docs/milestones/M221.md).
@@ -819,13 +823,9 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
-- **Functional tests in CI, and the unit tests they repeat** (M212, 2026-12-22). For now they run
-  by hand: `invoke functional`, or the `functional` workflow started by hand. The owner will join them
-  to CI later: "We can define a GH action which we could integrate with our CI later." On 2026-12-23
-  the owner said they want this soon. No unit test goes until then. The first group, organizing pages, runs in 7 s on WSL. Each milestone's Progress
-  lists the unit tests its cases make redundant: 14 in [M212](docs/milestones/M212.md) for organizing
-  pages, and 52 in [M213](docs/milestones/M213.md) for Find and for selecting text. **Open question:**
-  when to run them in CI, and whether they then block a merge. After that, which of the listed unit tests go.
+- **Nothing reads the document's note that it has changed** (M222, 2026-12-23). `VirtualDocument.dirty` is set by every edit
+  and kept by undo, but no shipped code asks for it. The app uses the undo stack to know whether to save. 19 test files
+  use it. **Open question:** whether to remove it.
 
 - **Text typed one character to a box in a form is not found whole** (M213, 2026-12-23). With the characters 20
   points apart, "12345678" and "SMITH" are not found. "1 2 3 4 5 6 7 8", with spaces, is. A heading with its

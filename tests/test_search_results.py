@@ -64,15 +64,6 @@ def _rows(win) -> list[str]:
 # ---- snippets -------------------------------------------------------------------
 
 
-def test_hits_carry_line_snippets(app, prose_pdf):
-    win = _win(app, prose_pdf)
-    assert win.view.search.search("needle") == 3
-    snippets = [s for _p, _b, s in win.view.search.hits()]
-    assert snippets[0] == "a needle in the first haystack"  # whole (short) line, no ellipses
-    assert "needle" in snippets[1]
-    assert snippets[2] == "needle again"
-
-
 def test_long_line_snippet_is_windowed_with_ellipses(app, prose_pdf):
     win = _win(app, prose_pdf)
     win.view.search.search("needle")
@@ -84,40 +75,6 @@ def test_long_line_snippet_is_windowed_with_ellipses(app, prose_pdf):
 
 
 # ---- the results panel ----------------------------------------------------------
-
-
-def test_list_all_populates_and_click_jumps(app, prose_pdf):
-    win = _win(app, prose_pdf)
-    win.find_bar.show_bar()
-    win.find_bar._edit.setText("needle")     # types the query → live search
-    win.find_bar._list_btn.setChecked(True)  # List All → the panel appears, populated
-    assert win.search_results.isVisible()
-    rows = _rows(win)
-    assert len(rows) == 3
-    assert rows[0].startswith("p. 1") and rows[1].startswith("p. 3") and rows[2].startswith("p. 3")
-    win.search_results._on_item_clicked(win.search_results.item(1))  # a row click
-    assert win.view.search.position()[0] == 1  # that hit is now current…
-    page_index, (box, *_rest), _ = win.view.search.hits()[1]
-    viewport_scene = win.view.mapToScene(win.view.viewport().rect()).boundingRect()
-    # …and revealed: the same contract as next/prev. **Containment, not intersection** — an
-    # `intersects` assertion passes on a hit one pixel inside the edge, which is exactly how the
-    # reveal came to park every Next-hit hard against the bottom of the window unnoticed.
-    assert viewport_scene.contains(win.view.scene_rect_for_box(page_index, box))
-
-
-def test_a_click_on_a_row_moves_the_find_bars_count(app, prose_pdf):
-    """#531: the page moved to the clicked match, and the count still named the one before."""
-    win = _win(app, prose_pdf)
-    win.find_bar.show_bar()
-    win.find_bar._edit.setText("needle")
-    win.find_bar._list_btn.setChecked(True)
-    win.find_bar.find_next()
-    assert win.find_bar._label.text() == "2 of 3"
-    panel = win.search_results
-    QTest.mouseClick(panel.viewport(), Qt.MouseButton.LeftButton,
-                     pos=panel.visualItemRect(panel.item(2)).center())
-    assert win.view.search.position() == (2, 3)
-    assert win.find_bar._label.text() == "3 of 3"
 
 
 @pytest.mark.parametrize("key", [Qt.Key.Key_Return, Qt.Key.Key_Enter])
@@ -141,18 +98,6 @@ def test_the_arrow_keys_move_the_highlight_and_enter_goes_to_its_match(app, pros
     assert win.find_bar._label.text() == "3 of 3"
     assert win.view.current_page == 2
     assert win.focusWidget() is panel   # so the next Down and Enter still work in the list
-
-
-def test_panel_follows_the_query_as_typed(app, prose_pdf):
-    win = _win(app, prose_pdf)
-    win.find_bar.show_bar()
-    win.find_bar._list_btn.setChecked(True)
-    win.find_bar._edit.setText("needle")
-    assert len(_rows(win)) == 3
-    win.find_bar._edit.setText("haystack")
-    assert len(_rows(win)) == 1
-    win.find_bar._edit.setText("zzz-no-match")
-    assert _rows(win) == []
 
 
 def test_next_prev_track_the_current_row(app, prose_pdf):

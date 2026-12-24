@@ -229,6 +229,10 @@ worktree. The hook covers the other case, a merge with no session left to do the
   **There is no nightly job to move a test to.** M210.3 looked for tests worth moving and found none.
   A nightly job also finds a problem only after the merge.
 
+  **Why a new case can remove a unit test.** Until M222 the functional tests ran by hand, so each
+  milestone only listed the unit tests its cases repeated. Now both run on every pull request, and a
+  repeat adds upkeep and nothing else. How the lists were checked is in `docs/milestones/M222.md`.
+
 ## Tests before a push
 
 - **Run the tests for your change locally, and let CI run the full suite** (owner, 2026-09-25 and
