@@ -20,6 +20,10 @@ same content as actual rows. It is deliberately over-inclusive — it also names
 in `hidden_text`: text outside the part of the page a viewer shows, and text the page cuts
 off. Other programs read it, so tell the user when a page has some.
 
+A tagged PDF can say that a piece of a page reads as something else than what is drawn there: a
+name for a signature, a letter for a capital drawn as a picture. `text` then has those words
+(ActualText) in its place, once.
+
 # Parameters
 
 - `path` (string, required): the PDF to read.
@@ -32,7 +36,8 @@ off. Other programs read it, so tell the user when a page has some.
 - `page_count` (integer): how many pages the document has.
 - `pages` (array of objects): the text of each page asked for. Each one has:
   - `page` (integer): the page, numbered from 1.
-  - `text` (string): its text, in reading order. A table comes one cell per line.
+  - `text` (string): its text, in reading order. A table comes one cell per line. Where a tag has
+    ActualText, that text is in place of what the page draws. Use `render_page` to see the drawing.
   - `hidden_text` (array of objects, sometimes): text the page holds and does not show, in reading
     order. Only on a page that has some. Each one has:
     - `text` (string): the hidden characters, one run on one line.

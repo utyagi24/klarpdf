@@ -195,7 +195,7 @@ def test_thumbnail_stays_baked_after_removing_last_annotation(qapp, baked_pdf, t
 
 def _selectable_words(view, page_index=0) -> list:
     sel = TextSelection(view)
-    return [w[4] for w in sel._words_for(page_index)]
+    return [w.text for w in sel._words_for(page_index)]
 
 
 def test_in_session_textbox_text_is_not_selectable(qapp, tmp_path):
@@ -247,10 +247,10 @@ def test_word_cache_invalidates_on_reorder(qapp, tmp_path):
     view = PdfView(v)
     view.selection = TextSelection(view)  # wire it as MainWindow does
     try:
-        assert "PAGEZERO" in [w[4] for w in view.selection._words_for(0)]  # prime the cache
+        assert "PAGEZERO" in [w.text for w in view.selection._words_for(0)]  # prime the cache
         v.move_pages([0], 2)  # page 0 → the end; index 0 is now the old page 1
         view.reload()
-        page0_words = [w[4] for w in view.selection._words_for(0)]
+        page0_words = [w.text for w in view.selection._words_for(0)]
         assert "PAGEONE" in page0_words and "PAGEZERO" not in page0_words
     finally:
         view.deleteLater()

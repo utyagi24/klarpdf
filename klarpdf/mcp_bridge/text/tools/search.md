@@ -113,8 +113,10 @@ the page where nothing showed before.
 
 A tag can give screen readers other words than the page draws: `Doctor` for a drawn `Dr.`, or
 `Signed: John Smith` for a signature drawn as a line. `search` finds the drawn letters and the tag's
-words. A hit in the tag's words covers what the page draws in their place, and its `snippet` is the
-line as the page shows it, so it does not hold the query. A place that matches both ways is one hit.
+words, also where a match runs from one into the other: `Once` for a capital O drawn as a picture and
+the letters after it. A hit in the tag's words covers what the page draws in their place, and its
+`snippet` is the line as the page shows it, so it does not hold the query. A place that matches both
+ways is one hit.
 
 ## Characters that match each other
 

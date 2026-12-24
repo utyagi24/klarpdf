@@ -126,7 +126,7 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
   hidden data the reader leaves ticked, with a bridge tool too. *Core, app and bridge.*
   [`M219.md`](docs/milestones/M219.md).
 
-Done: [M213](docs/milestones/M213.md), one search for Find and Find and Redact, in four parts, M213.1 to M213.4.
+Done: [M213](docs/milestones/M213.md), one search for Find and Find and Redact, in five parts, M213.1 to M213.5.
 
 ### 2026-12-19 · M212 · Functional tests in the development process · Done
 
@@ -813,11 +813,11 @@ raising a question again.
 
 - **Functional tests in CI, and the unit tests they repeat** (M212, 2026-12-22). For now they run
   by hand: `invoke functional`, or the `functional` workflow started by hand. The owner will join them
-  to CI later: "We can define a GH action which we could integrate with our CI later." No unit test
-  goes until then. The first group, organizing pages, runs in 7 s on WSL. Each milestone's Progress
+  to CI later: "We can define a GH action which we could integrate with our CI later." On 2026-12-23
+  the owner said they want this soon. No unit test goes until then. The first group, organizing pages, runs in 7 s on WSL. Each milestone's Progress
   lists the unit tests its cases make redundant: 14 in [M212](docs/milestones/M212.md) for organizing
-  pages, and 50 in [M213](docs/milestones/M213.md) for Find. **Open question:** when to run them in
-  CI, and whether they then block a merge. After that, which of the listed unit tests go.
+  pages, and 52 in [M213](docs/milestones/M213.md) for Find and for selecting text. **Open question:**
+  when to run them in CI, and whether they then block a merge. After that, which of the listed unit tests go.
 
 - **Text typed one character to a box in a form is not found whole** (M213, 2026-12-23). With the characters 20
   points apart, "12345678" and "SMITH" are not found. "1 2 3 4 5 6 7 8", with spaces, is. A heading with its

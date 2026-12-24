@@ -85,6 +85,11 @@ class PageLetters:
         return self._read.paints
 
     @property
+    def sizes(self) -> list[float]:
+        """Each letter's font size."""
+        return self._read.sizes
+
+    @property
     def lines(self) -> list[range]:
         """The letters of each line, in reading order."""
         return self._read.lines
@@ -92,6 +97,14 @@ class PageLetters:
     def line_of(self, letter: int) -> range:
         """The line ``letter`` is on."""
         return self.lines[self._read.line_of[letter]]
+
+    def number_of_line(self, letter: int) -> int:
+        """Which of :attr:`lines` ``letter`` is on."""
+        return self._read.line_of[letter]
+
+    def direction_of(self, letter: int) -> Point:
+        """The direction the line of ``letter`` runs in: ``(1, 0)`` for ordinary text."""
+        return self._read.directions[self._read.line_of[letter]]
 
     def runs(self, letters: Iterable[int]) -> list[list[int]]:
         """``letters``, in order, as one list for each line they are on."""
@@ -149,6 +162,7 @@ class _Read:
         self.boxes: list[Box] = []
         self.origins: list[Point] = []
         self.paints: list[tuple[int, int]] = []
+        self.sizes: list[float] = []
         self.lines: list[range] = []
         self.line_of: list[int] = []
         self.directions: list[Point] = []
@@ -162,6 +176,7 @@ class _Read:
                     for char in span["chars"]:
                         self._add(char["c"], tuple(char["bbox"]), tuple(char["origin"]), paint,
                                   joined=len(self.chars) > start)
+                    self.sizes += [span["size"]] * len(span["chars"])
                 if len(self.chars) == start:
                     empty[number] = len(self.lines)
                 self.lines.append(range(start, len(self.chars)))
@@ -215,6 +230,7 @@ class _Read:
         start = len(self.chars)
         for char, (x, y) in line:
             self._add(char, (x, y, x, y), (x, y), (0, 0))
+            self.sizes.append(0.0)
         self.lines.append(range(start, len(self.chars)))
         self.directions.append((1.0, 0.0))
 

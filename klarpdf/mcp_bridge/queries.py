@@ -32,6 +32,7 @@ from klarpdf.model.find_text import Search
 from klarpdf.model.hidden_text import all_text, hidden_lines
 from klarpdf.model.links_remap import internal_link_target
 from klarpdf.model.page_parts import PageParts
+from klarpdf.model.page_reading import page_text
 from klarpdf.model.page_text import PageText, is_tilted, shown_area
 from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_LINK,
@@ -751,6 +752,9 @@ def extract_text(path: str, pages: list[int] | None = None, password: str | None
     ``get_tables`` returns a table, plus 84 where it does not. Missing a table is the expensive
     error; naming one page too many costs a call.
 
+    ``text`` has replacement text (ActualText) in place of what the page draws, as copying in the app does (M213.5,
+    :mod:`klarpdf.model.page_reading`).
+
     ``hidden_text`` lists the text a page holds and does not show (M200, #526): outside the part a
     viewer shows, or cut off on the page. ``text`` stays what the page shows, so an agent cannot
     take hidden text for what the reader sees. Present only on a page that has some. See
@@ -766,8 +770,8 @@ def extract_text(path: str, pages: list[int] | None = None, password: str | None
         ruled: list[int] = []
         for i in indices:
             page = _page_of(vdoc, i)
-            entry: ExtractedPage = {"page": i + 1, "text": page.get_text("text")}
-            hidden = hidden_lines(page, entry["text"])
+            entry: ExtractedPage = {"page": i + 1, "text": page_text(page)}
+            hidden = hidden_lines(page, page.get_text("text"))
             if hidden:
                 entry["hidden_text"] = [
                     {"text": run.text, "reason": run.reason, "line": run.line} for run in hidden

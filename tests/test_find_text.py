@@ -12,7 +12,7 @@ import pytest
 
 from klarpdf.model.find_text import Search
 from klarpdf.model.hidden_text import NO_INK, Hidden
-from tests.conftest import respelled_doc, spoken_doc
+from tests.conftest import drawn_doc, respelled_doc, spoken_doc
 
 
 @pytest.mark.parametrize(("query", "text", "times"), [
@@ -124,6 +124,13 @@ def test_the_words_of_a_tag_over_a_drawing_are_found():
     (jones,) = Search("Jones").on(spoken_doc()[0])
     assert jones.boxes == (pytest.approx((70, 178, 174, 202), abs=0.01),)
     assert (jones.snippet, jones.in_tag) == ("Signed: Jones", True)
+
+
+def test_a_space_that_stands_for_dots_is_the_tags():
+    """The page draws a space, and then dots whose tag says they are one. The match is not what the page shows, so it
+    is one in a tag's words."""
+    page = drawn_doc("BT /F1 12 Tf 72 700 Td (year ) Tj /Span << /ActualText ( ) >> BDC (.....) Tj EMC (7) Tj ET")[0]
+    assert [found.in_tag for found in Search("year 7").on(page)] == [True]
 
 
 @pytest.mark.parametrize(("line", "font_says", "in_tag"), [

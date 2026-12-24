@@ -11,8 +11,8 @@ import unicodedata
 from functools import lru_cache
 
 #: Characters that take no room and do not show: the zero-width space, joiners, marks that change the direction
-#: of the text, and the others Unicode calls ignorable. A search reads past them (scope table, row 4). The soft
-#: hyphen is one too, and has its own rule below.
+#: of the text, and the others Unicode calls ignorable. A search reads past them (scope table,
+#: ``invisible-characters``). The soft hyphen is one too, and has its own rule below.
 _NOT_SHOWN = frozenset(chr(code) for first, last in (
     (0x034F, 0x034F), (0x061C, 0x061C), (0x180B, 0x180E), (0x200B, 0x200F), (0x202A, 0x202E), (0x2060, 0x206F),
     (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF)) for code in range(first, last + 1))

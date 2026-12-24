@@ -1,10 +1,9 @@
 """Word-box text selection + clipboard copy (PLAN.md, Viewer — the feature QPdfView lacks).
 
-Selection is built from ``page.get_text("words")`` — each tuple is
-``(x0, y0, x1, y1, word, block_no, line_no, word_no)``, so reading order comes straight from the
-data (sort by ``(block_no, line_no, word_no)``). Mouse-down hit-tests to an anchor word; drag
-hit-tests to a cursor word; the selection is the inclusive range between them in reading order.
-Selected word boxes are painted as highlight rects; copy joins the words to the clipboard. The
+Selection is built from :func:`klarpdf.model.page_reading.page_words`: the page's words in reading order,
+with replacement text (ActualText) in place of what the page draws (M213.5). Mouse-down hit-tests to an
+anchor word; drag hit-tests to a cursor word; the selection is the inclusive range between them in reading
+order. Selected word boxes are painted as highlight rects; copy joins the words to the clipboard. The
 selected text is exactly the preserved OCR layer.
 
 Cross-page selection falls out of the global (page, word) ordering and is supported
@@ -20,11 +19,13 @@ from PySide6.QtCore import QPointF
 from PySide6.QtGui import QBrush, QColor, QGuiApplication
 from PySide6.QtWidgets import QGraphicsRectItem
 
+from klarpdf.model.page_reading import page_words
 from viewer.blend import MultiplyRectItem
 from viewer.tools import ArmedTool
 
 if TYPE_CHECKING:  # named in annotations only
-    from klarpdf.model.tuples import Box, Word
+    from klarpdf.model.page_reading import PageWord
+    from klarpdf.model.tuples import Box
     from viewer.pdf_view import PdfView
 
 _SELECTION = QColor(0, 120, 215, 80)   # translucent selection blue (normal text selection)
@@ -50,10 +51,24 @@ _ARMED_SELECTION_COLOUR: dict[ArmedTool | None, QColor] = {
 _DRAG_THRESHOLD = 4.0  # scene units the pointer must move before a drag counts as a selection
 
 
+def _word_at(words: list[PageWord], x: float, y: float) -> int | None:
+    """The word whose box holds the point. Letters come before a drawing with replacement text, which can lie under
+    them and be far larger."""
+    drawing = None
+    for i, w in enumerate(words):
+        for bar, (x0, y0, x1, y1) in w.boxes:
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                if bar >= 0:
+                    return i
+                if drawing is None:
+                    drawing = i
+    return drawing
+
+
 class TextSelection:
     def __init__(self, view: PdfView) -> None:
         self._view = view
-        self._words: dict[int, list[Word]] = {}   # page_index -> words sorted in reading order
+        self._words: dict[int, list[PageWord]] = {}   # page_index -> words in reading order
         self._items: list[QGraphicsRectItem] = []
         self._anchor: tuple[int, int] | None = None   # (page_index, word_order_index)
         self._cursor: tuple[int, int] | None = None
@@ -65,12 +80,12 @@ class TextSelection:
 
     # ---- word data --------------------------------------------------------------
 
-    def _words_for(self, page_index: int) -> list[Word]:
+    def _words_for(self, page_index: int) -> list[PageWord]:
         cached = self._words.get(page_index)
         if cached is None:
             ref = self._view._vdoc.ordered[page_index]
             # Read words from the **edits-applied render page** the viewer actually shows (our baked
-            # annotations stripped, form fills applied) — not the raw source. get_text("words")
+            # annotations stripped, form fills applied) — not the raw source. The reading
             # includes a baked FreeText annotation's text at its baked position, so reading the raw
             # source would (a) make a round-tripped text box's text drag-selectable as if it were
             # body text — it is an annotation, edited by double-click — and (b) leave selectable
@@ -80,7 +95,7 @@ class TextSelection:
             page = self._view._render_source_page(ref)
             if page is None:
                 page = self._view._vdoc.sources[ref.source_id][ref.source_page_index]
-            cached = sorted(page.get_text("words"), key=lambda w: (w[5], w[6], w[7]))
+            cached = page_words(page)
             self._words[page_index] = cached
         return cached
 
@@ -101,11 +116,8 @@ class TextSelection:
         page_index, local = self._view.page_and_local_at(scene_pt)
         if page_index is None or local is None:
             return None
-        lx, ly = local.x(), local.y()
-        for i, w in enumerate(self._words_for(page_index)):
-            if w[0] <= lx <= w[2] and w[1] <= ly <= w[3]:
-                return (page_index, i)
-        return None
+        i = _word_at(self._words_for(page_index), local.x(), local.y())
+        return None if i is None else (page_index, i)
 
     def _hit(self, scene_pt: QPointF) -> tuple[int, int] | None:
         page_index, local = self._view.page_and_local_at(scene_pt)
@@ -114,18 +126,21 @@ class TextSelection:
         words = self._words_for(page_index)
         if not words:
             return None
+        exact = self._word_containing(scene_pt)
+        if exact is not None:
+            return exact
         lx, ly = local.x(), local.y()
-        for i, w in enumerate(words):
-            if w[0] <= lx <= w[2] and w[1] <= ly <= w[3]:
-                return (page_index, i)
         # No exact hit: snap to the nearest word, weighting vertical distance so we lock to the
-        # correct line before choosing within it.
+        # correct line before choosing within it. Replacement text of several words is one piece, and can
+        # be as wide as the page. It is as near as its nearest end.
         best_i, best_d = 0, None
         for i, w in enumerate(words):
-            cx, cy = (w[0] + w[2]) / 2, (w[1] + w[3]) / 2
-            d = 4 * (cy - ly) ** 2 + (cx - lx) ** 2
-            if best_d is None or d < best_d:
-                best_i, best_d = i, d
+            for _bar, (x0, y0, x1, y1) in w.boxes:
+                cx = min(max(lx, x0), x1) if " " in w.text else (x0 + x1) / 2
+                cy = (y0 + y1) / 2
+                d = 4 * (cy - ly) ** 2 + (cx - lx) ** 2
+                if best_d is None or d < best_d:
+                    best_i, best_d = i, d
         return (page_index, best_i)
 
     # ---- mouse-driven lifecycle -------------------------------------------------
@@ -210,8 +225,8 @@ class TextSelection:
         self.repaint()
         return True
 
-    def selected_words(self, band: tuple[int, int] | None = None) -> list[tuple[int, int, Word]]:
-        """``(page_index, order_index, word_tuple)`` for the inclusive selection.
+    def selected_words(self, band: tuple[int, int] | None = None) -> list[tuple[int, int, PageWord]]:
+        """``(page_index, order_index, word)`` for the inclusive selection.
 
         ``band`` clips the result to a range of page indices — what :meth:`repaint` passes so that
         painting costs the pages on screen rather than the pages selected (M89.6). Everything that
@@ -223,7 +238,7 @@ class TextSelection:
         first, last = lo[0], hi[0]
         if band is not None:
             first, last = max(first, band[0]), min(last, band[1])
-        out: list[tuple[int, int, Word]] = []
+        out: list[tuple[int, int, PageWord]] = []
         for page_index in range(first, last + 1):
             words = self._words_for(page_index)
             start = lo[1] if page_index == lo[0] else 0
@@ -236,8 +251,10 @@ class TextSelection:
         """The selection as one unioned box **per line, per page** — ``{page_index: [box, …]}``,
         each box a ``(x0, y0, x1, y1)`` tuple in page coordinates.
 
-        Words already carry their block and line numbers, so a selected run on one line is a
-        contiguous index range whose boxes union cleanly. This is not a new shape: it is exactly
+        Words already carry the numbers of the lines they are drawn on, so a selected run on one line is
+        a contiguous index range whose boxes union cleanly. A drawing with replacement text, such as a
+        signature, is a bar of its own: a drawn capital can be two lines high, and one bar with its line
+        would cover the line below. This is not a new shape: it is exactly
         what :meth:`MainWindow._selection_line_bars` has always built before committing a highlight
         or a redaction bar — a continuous strip with no inter-word gaps, which for redaction also
         hides word lengths. Painting the *preview* per word was the odd one out, and coalescing it
@@ -245,18 +262,17 @@ class TextSelection:
 
         ``band`` clips to a page range; see :meth:`selected_words`.
         """
-        bars: dict[tuple[int, int, int], list[float]] = {}
+        bars: dict[tuple[int, int], list[float]] = {}
         for page_index, _i, w in self.selected_words(band):
-            key = (page_index, w[5], w[6])          # (page, block_no, line_no)
-            x0, y0, x1, y1 = w[:4]
-            bar = bars.get(key)
-            if bar is None:
-                bars[key] = [x0, y0, x1, y1]
-            else:
-                bar[0], bar[1] = min(bar[0], x0), min(bar[1], y0)
-                bar[2], bar[3] = max(bar[2], x1), max(bar[3], y1)
+            for number, (x0, y0, x1, y1) in w.boxes:
+                bar = bars.get((page_index, number))
+                if bar is None:
+                    bars[page_index, number] = [x0, y0, x1, y1]
+                else:
+                    bar[0], bar[1] = min(bar[0], x0), min(bar[1], y0)
+                    bar[2], bar[3] = max(bar[2], x1), max(bar[3], y1)
         by_page: dict[int, list[Box]] = {}
-        for (page_index, _b, _l), bar in bars.items():
+        for (page_index, _number), bar in bars.items():
             by_page.setdefault(page_index, []).append((bar[0], bar[1], bar[2], bar[3]))
         return by_page
 
@@ -264,10 +280,10 @@ class TextSelection:
         parts: list[str] = []
         last_line = None
         for page_index, _i, w in self.selected_words():
-            line_key = (page_index, w[5], w[6])
+            line_key = (page_index, w.line)
             if last_line is not None:
                 parts.append("\n" if line_key != last_line else " ")
-            parts.append(w[4])
+            parts.append(w.text)
             last_line = line_key
         return "".join(parts)
 

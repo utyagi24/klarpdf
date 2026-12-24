@@ -17,7 +17,15 @@ import pytest
 
 from klarpdf.mcp_bridge import queries
 from klarpdf.model.virtual_document import PasswordRequired
-from tests.conftest import A_TEXT, covered_doc, cropped_doc, grounded_doc, record_drawings, write_hidden_text_pdf
+from tests.conftest import (
+    A_TEXT,
+    covered_doc,
+    cropped_doc,
+    drawn_doc,
+    grounded_doc,
+    record_drawings,
+    write_hidden_text_pdf,
+)
 
 
 @pytest.fixture
@@ -334,6 +342,16 @@ def test_extract_text_keeps_hidden_text_apart(hidden_pdf):
     ]
     assert second["text"].split() == ["sh", "equivalents"]
     assert second["hidden_text"] == [{"text": "Ca", "reason": "clipped", "line": "Cash equivalents"}]
+
+
+def test_hidden_text_is_named_beside_replacement_text(tmp_path):
+    """The page has a drawing that says "Jo", and "no" outside the page. MuPDF's text leaves both out, so the text given
+    has as many letters as the whole file, and must not be what tells whether a page hides some."""
+    path = str(tmp_path / "both.pdf")
+    drawn_doc("BT /F1 12 Tf 72 700 Td (By) Tj 0 200 Td (no) Tj ET "
+              "/Span << /ActualText (Jo) >> BDC 72 600 9 9 re f EMC").save(path)
+    (page,) = queries.extract_text(path)["pages"]
+    assert (page["text"], [hidden["text"] for hidden in page["hidden_text"]]) == ("By\nJo\n", ["no"])
 
 
 def test_a_page_that_hides_nothing_has_no_hidden_text(a_pdf):

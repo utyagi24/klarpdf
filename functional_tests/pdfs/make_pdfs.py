@@ -475,6 +475,30 @@ def layers(path: Path) -> None:
     _save(doc, path)
 
 
+def _tag(page: fitz.Page, tags: list[str], lost: str = "") -> None:
+    """Give the file its tree of tags: one for each marked piece of ``page``, in order. ``lost`` is one more, which
+    points at nothing."""
+    doc = page.parent
+    root, whole, tree = (doc.get_new_xref() for _ in range(3))
+    children = []
+    for tag in tags:
+        xref = doc.get_new_xref()
+        doc.update_object(xref, f"<< /Type /StructElem /P {whole} 0 R /Pg {page.xref} 0 R {tag} >>")
+        children.append(xref)
+    parents = " ".join(f"{xref} 0 R" for xref in children)
+    last = ""
+    if lost:
+        xref = doc.get_new_xref()
+        doc.update_object(xref, f"<< /Type /StructElem /P {whole} 0 R {lost} >>")
+        last = f" {xref} 0 R"
+    doc.update_object(whole, f"<< /Type /StructElem /S /Document /P {root} 0 R /K [{parents}{last}] >>")
+    doc.update_object(tree, f"<< /Nums [0 [{parents}]] >>")
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K {whole} 0 R /ParentTree {tree} 0 R >>")
+    doc.xref_set_key(page.xref, "StructParents", "0")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+
+
 def screen_reader(path: Path) -> None:
     """The scope table's section *Screen-reader layer*: a page tagged for screen readers. Some of its
     tags say something else than the letters on the page."""
@@ -511,23 +535,69 @@ def screen_reader(path: Path) -> None:
            Alt="Photo of the ALTWORD bridge")
     _add_content(page, "\n".join(parts))
 
-    root, whole = doc.get_new_xref(), doc.get_new_xref()
-    children = []
-    for tag in tags:
-        xref = doc.get_new_xref()
-        doc.update_object(xref, f"<< /Type /StructElem /P {whole} 0 R /Pg {page.xref} 0 R {tag} >>")
-        children.append(xref)
-    parents = " ".join(f"{xref} 0 R" for xref in children)
     # A tag left behind by an editor: it points at nothing on the page, and still holds its words.
-    lost = doc.get_new_xref()
-    doc.update_object(lost, f"<< /Type /StructElem /P {whole} 0 R /S /Span /ActualText (Signed: LOSTWORD) >>")
-    doc.update_object(whole, f"<< /Type /StructElem /S /Document /P {root} 0 R /K [{parents} {lost} 0 R] >>")
-    tree = doc.get_new_xref()
-    doc.update_object(tree, f"<< /Nums [0 [{parents}]] >>")
-    doc.update_object(root, f"<< /Type /StructTreeRoot /K {whole} 0 R /ParentTree {tree} 0 R >>")
-    doc.xref_set_key(page.xref, "StructParents", "0")
-    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
-    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    _tag(page, tags, lost="/S /Span /ActualText (Signed: LOSTWORD)")
+    _save(doc, path)
+
+
+def lease(path: Path) -> None:
+    """A short lease, tagged. Some of its tags say what a drawing or a joined letter reads as, and some say something
+    else than the page shows: a drawn capital, dots that lead to a number, a name over two lines, a signature."""
+    doc = fitz.open()
+    page = doc.new_page(width=_WIDTH, height=_HEIGHT)
+    _resource(page, "Font", "F1", _plain_font(doc))
+    _resource(page, "Font", "Lig", _font_with_joined_letters(doc))
+    parts: list[str] = []
+    tags: list[str] = []
+
+    def piece(drawing: str, kind: str = "Span", **says: str) -> None:
+        parts.append(f"/{kind} << /MCID {len(tags)} >> BDC {drawing} EMC")
+        tags.append(f"/S /{kind} /K {len(tags)} " + " ".join(f"/{key} ({value})" for key, value in says.items()))
+
+    def write(x: float, y: float, text: str, *, size: float = 14, font: str = "F1", **says: str) -> float:
+        """A piece of a line. Gives where the next one starts."""
+        piece(f"BT /{font} {size} Tf {x} {_HEIGHT - y} Td ({text}) Tj ET", **says)
+        return x + _long(text.replace("\\001", "fi"), size)
+
+    write(72, 90, "Deed of Lease", size=24)
+
+    # A capital O, drawn as shapes in a blue square two lines high. The text goes on right beside it.
+    ring = " ".join(f"{r} 0 m {r} {k} {k} {r} 0 {r} c -{k} {r} -{r} {k} -{r} 0 c -{r} -{k} -{k} -{r} 0 -{r} c "
+                    f"{k} -{r} {r} -{k} {r} 0 c" for r, k in ((15, 8.3), (9, 5)))
+    piece(f"q 1 0 0 1 72 {_HEIGHT - 164} cm 0.09 0.2 0.36 rg 0 0 40 40 re f 1 0 0 1 20 20 cm 1 0.85 0.4 rg {ring} f* Q",
+          ActualText="O")
+    write(114, 138, "nce a year the tenant pays the rent, in cash or by cheque,")
+    x = write(114, 160, "at the harbour of")
+    x = write(x, 160, "\\001", font="Lig", ActualText="fi")
+    write(x, 160, "ce on the quay.")
+
+    x = write(72, 210, "Rent for the first year")
+    x = write(x, 210, " " + "." * 40 + " ", ActualText=" ")
+    write(x, 210, "1,250")
+
+    x = write(72, 250, "The quay is let to ")
+    piece(f"BT /F1 14 Tf {x} {_HEIGHT - 250} Td (the party named in the first) Tj "
+          f"{72 - x} -20 Td (schedule and its heirs) Tj ET", ActualText="Northgate Stone Ltd")
+    write(72 + _long("schedule and its heirs"), 270, " for ten years.")
+
+    x = write(72, 310, "The first payment was ")
+    x = write(x, 310, "paid in full on 3 May", ActualText="paid in full on 3 May")
+    write(x, 310, ".")
+
+    x = write(72, 350, "Seen by ")
+    x = write(x, 350, "Dr. Lee", E="Doctor Lee")
+    write(x, 350, ", harbour master.")
+
+    x = write(72, 420, "For the landlord: ")
+    piece(f"q 1.5 w 1 0 0 1 {x} {_HEIGHT - 422} cm 0 0 m 12 30 18 30 20 2 c 28 24 36 24 40 2 c 54 18 82 18 124 8 c S Q",
+          ActualText="John Smith")
+    write(360, 420, "24 March 2026")
+
+    # The seal: a picture. Its tag describes it.
+    piece(f"q 1 0 0 1 480 {_HEIGHT - 440} cm 0.6 0.1 0.1 rg 0 0 50 50 re f 1 1 1 RG 2 w 8 8 34 34 re S Q", "Figure",
+          Alt="Seal of the ALTWORD Trust")
+    _add_content(page, "\n".join(parts))
+    _tag(page, tags)
     _save(doc, path)
 
 
@@ -687,6 +757,7 @@ _FILES: dict[str, Callable[[Path], None]] = {
     "page-content.pdf": page_content,
     "layers.pdf": layers,
     "screen-reader.pdf": screen_reader,
+    "lease.pdf": lease,
     "annotations.pdf": annotations,
     "form-fields.pdf": form_fields,
     "whole-file.pdf": whole_file,

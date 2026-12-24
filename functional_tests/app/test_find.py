@@ -9,7 +9,8 @@ import pymupdf as fitz
 import pytest
 
 from functional_tests import find_expected as expected
-from functional_tests.app.find_bar import FindBar, tilted
+from functional_tests.app.find_bar import FindBar
+from functional_tests.app.highlights import tilted
 from functional_tests.app.window import User, Window
 from functional_tests.conftest import only
 from functional_tests.find_expected import (
@@ -22,7 +23,7 @@ from functional_tests.find_expected import (
     WHOLE_WORDS,
     Row,
 )
-from functional_tests.letters import line_at, plain, same_place, tilted_word
+from functional_tests.letters import drawings, line_at, plain, same_place, tilted_word
 
 CopyPdf = Callable[..., Path]
 
@@ -452,22 +453,14 @@ def test_text_given_to_screen_readers(user: User, copy_pdf: CopyPdf) -> None:
     bar = user.open(path).find_bar
     wrong = differences(bar, expected.FIND_22)
     bar.search_for("Smith")
-    with fitz.open(path) as doc:
-        signature = doc[0].get_drawings()[0]["rect"]
-    covered = [h for h in bar.current() if _around(h.corners, signature)]
+    signature = drawings(path)[0]
+    covered = [h for h in bar.current() if h.around(signature)]
     if len(covered) != 1:
         wrong.append("Smith: the whole signature is not highlighted")
     bar.search_for("WORD")
     if (labels := [row.label for row in bar.rows()]) != [label for _covers, label in expected.FIND_22_WORD]:
         wrong.append(f"WORD: the labels are {labels}")
     assert not wrong, "\n" + "\n".join(wrong)
-
-
-def _around(corners: list[tuple[float, float]], area: fitz.Rect) -> bool:
-    """Whether a shape's own box reaches round all of ``area``, to within a point."""
-    xs, ys = [x for x, _y in corners], [y for _x, y in corners]
-    return (min(xs) <= area.x0 + 1 and min(ys) <= area.y0 + 1
-            and max(xs) >= area.x1 - 1 and max(ys) >= area.y1 - 1)
 
 
 @pytest.mark.case("FIND-23")
@@ -494,7 +487,7 @@ def test_comments_and_the_notes_of_highlights(user: User, copy_pdf: CopyPdf) -> 
     note = window.open_note()
     assert note is not None and (note.text, note.marked) == ("Ask Priya about the NOTEWORD figure.", ["NOTEWORD"])
     icon = fitz.Rect(330, 98, 346, 114)  # where the page shows the sticky note
-    assert [h.on_screen and _around(h.corners, icon) for h in bar.current()] == [True], "the icon is highlighted"
+    assert [h.on_screen and h.around(icon) for h in bar.current()] == [True], "the icon is highlighted"
     window.click_in_note()
     window.click_on_page(1, 200, 700)  # empty
     assert window.open_note() is None, "clicking away closes it"
@@ -671,3 +664,16 @@ def test_accents_dashes_and_other_alphabets(user: User, copy_pdf: CopyPdf) -> No
 @pytest.mark.case("FIND-38")
 def test_a_heading_with_its_letters_spaced_out(user: User, copy_pdf: CopyPdf) -> None:
     no_differences(user.open(copy_pdf("annual-report.pdf")).find_bar, expected.FIND_38)
+
+
+@pytest.mark.case("FIND-39")
+def test_text_that_runs_on_from_a_drawing(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("lease.pdf")
+    bar = user.open(path).find_bar
+    wrong = differences(bar, expected.FIND_39)
+    capital, _ring, signature, *_seal = drawings(path)
+    for search, drawing in (("Once a year", capital), ("landlord: John Smith", signature)):
+        bar.search_for(search)
+        if not any(h.around(drawing) for h in bar.current()):
+            wrong.append(f"{search}: the whole drawing is not highlighted")
+    assert not wrong, "\n" + "\n".join(wrong)

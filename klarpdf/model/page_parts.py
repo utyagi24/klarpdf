@@ -1,9 +1,9 @@
 """A page in the parts a search tells apart: the page itself, each mark on it, and each form field (M213.3).
 
 A match in a text box, a stamp or a form field says so, and one in a comment does too (``docs/redaction-scope.md``,
-rows 17, 18 and 22). MuPDF draws a page in this order: what is in the page itself, its marks, its form
-fields. It can also draw each alone. So which of them a letter is in is read from the file. It is not worked out
-from where the letter lies: a text box can lie over a line of the page.
+rows ``comments``, ``text-boxes-and-stamps`` and ``field-filled``). MuPDF draws a page in this order: what is in
+the page itself, its marks, its form fields. It can also draw each alone. So which of them a letter is in is read
+from the file. It is not worked out from where the letter lies: a text box can lie over a line of the page.
 
 **Marks not saved yet.** The app holds those apart from the file, and draws them itself. It gives
 :class:`PageParts` the parts the window shows, so a search reads what the reader sees (``viewer/edited_page.py``).
@@ -49,7 +49,8 @@ _mupdf = fitz.mupdf
 PartKind = Literal["page", "text box", "stamp", "mark", "field"]
 _KINDS: dict[int, PartKind] = {PDF_ANNOT_FREE_TEXT: "text box", PDF_ANNOT_STAMP: "stamp"}
 #: The marks whose text is a comment. A text box's is a plain copy of what it shows, which can differ (scope table,
-#: row 18). A file attached to the page, a video and a sound have a description, which Find leaves alone.
+#: ``text-boxes-and-stamps``). A file attached to the page, a video and a sound have a description, which Find
+#: leaves alone.
 _COMMENTED = frozenset({
     PDF_ANNOT_TEXT, PDF_ANNOT_LINE, PDF_ANNOT_SQUARE, PDF_ANNOT_CIRCLE, PDF_ANNOT_POLYGON, PDF_ANNOT_POLY_LINE,
     PDF_ANNOT_HIGHLIGHT, PDF_ANNOT_UNDERLINE, PDF_ANNOT_SQUIGGLY, PDF_ANNOT_STRIKE_OUT, PDF_ANNOT_STAMP,

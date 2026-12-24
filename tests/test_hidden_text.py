@@ -209,7 +209,7 @@ def test_a_word_part_black_and_part_white_is_partly_shown():
 def test_a_word_is_covered_only_when_it_would_show_without_what_is_over_it():
     """A photograph is not one flat colour, so over a word it reads as ink. The page without its text looks the
     same there, so the word is covered. Text that is not painted, as a scan's text layer is, is not: the reader
-    sees the same words in the picture (scope table, row 2). White words on the page, or on a white box, would
+    sees the same words in the picture (scope table, `ocr-text`). White words on the page, or on a white box, would
     not show without the box over them. On a black box they would."""
     black, white, grey = (0, 0, 0), (1, 1, 1), (0.5, 0.5, 0.5)
     photograph = fitz.Pixmap(fitz.csGRAY, 64, 8, bytes(x * 97 % 256 for x in range(512)), False)
