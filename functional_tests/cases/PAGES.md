@@ -207,16 +207,16 @@ Pages that are not there:
 4. [-1]. The error says there is no page -1. It does not mean the last page.
 5. []. The error says the list is empty.
 
-Text that is not a page or a range:
+Text that is not a page number or a range:
 
 6. [1, "two"]. The error says "two" is not a page number.
-7. ["4 9"], ["4..9"] and ["1_2"], which have no hyphen. The error says the text is not a page or a range. "1_2" is
-   not read as page 12.
+7. ["4 9"], ["4..9"] and ["1_2"], which have no hyphen. The error says the text is not a page number or a range.
+   "1_2" is not read as page 12.
 8. ["4–9"] and ["4—9"], with a long dash in place of the hyphen. The error says to write "4-9", with an ordinary
    hyphen.
 9. ["-3"]. It could mean page 1 to page 3, or the third page from the end. The error says to write "1-3" for the
    first three pages.
-10. ["-"]. The error says the text is not a page or a range. It does not mean every page.
+10. ["-"]. The error says the text is not a page number or a range. It does not mean every page.
 
 Text in place of the list:
 
@@ -239,3 +239,15 @@ Start Claude Code with the bridge connected. Give it each of these requests in a
 
 You should see one call to `organize_pages` for each request, and no other program used to change the PDF. The
 new file has the pages you asked for.
+
+## PAGES-15: `split` refuses ranges it cannot read (bridge, not built yet)
+
+Call `split` on `long-report.pdf` with each of these as `ranges`, each time with an empty folder as `out_dir`.
+Each one should give an error that says what is wrong, and write no file in the folder:
+
+1. ["1-2", "-"]. The error says "-" is not a page number or a range. It does not mean every page.
+2. ["1_2"]. The error says "1_2" is not a page number or a range. It is not read as page 12.
+3. ["4–9"], with a long dash. The error says to write "4-9", with an ordinary hyphen.
+
+Then call it with ["-3"]. `split` still reads that as page 1 to page 3, so it writes one file with those three
+pages.

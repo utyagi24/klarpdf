@@ -103,10 +103,11 @@ everything not yet done:
 `organize_pages` takes the list of pages the new file should hold, in order. A page listed twice is
 copied, and a page left out is deleted. The list can hold ranges, such as `"4-500"`. It replaces
 `reorder` and `extract_pages`, and `delete_pages` stays. Each copy of a page gets marks of its own. From
-the owner's answer to [#596](https://github.com/utyagi24/klarpdf/issues/596). *Bridge only.*
+the owner's answer to [#596](https://github.com/utyagi24/klarpdf/issues/596). It also corrects two page
+ranges that `split` and the app's window for stamps and watermarks misread. *Core, app and bridge.*
 
-It needs no other milestone. Its functional cases are PAGES-10 to PAGES-14, for the owner's review
-before any code. Design: [`docs/milestones/M220.md`](docs/milestones/M220.md).
+It needs no other milestone. Its functional cases are PAGES-10 to PAGES-15 and STAMP-01. Design:
+[`docs/milestones/M220.md`](docs/milestones/M220.md).
 
 ### 2026-12-22 · M213–M219 · Find, redaction, Flatten and Sanitize as the scope table says · In progress
 
