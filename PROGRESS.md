@@ -125,8 +125,6 @@ comes first: it sets up functional tests for every milestone. M181 comes after M
 M180 name the old redaction tools, and each is updated when it is built. Design: one file for each
 milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
 
-- **M214** · In progress · **Reports: the extra look** — the places that hold the words but get no
-  mark, each with its kind and advice. For #564. *Core.* [`M214.md`](docs/milestones/M214.md).
 - **M215** · Not started · **Marks in the core: what each mark covers, and applying them safely** —
   everything under a mark goes, editable items are flattened then cut, flags and warnings, a clean
   file, and the checks. For #572, #574 and #605. *Core.* [`M215.md`](docs/milestones/M215.md).
@@ -143,6 +141,8 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
   [`M219.md`](docs/milestones/M219.md).
 
 Done: [M213](docs/milestones/M213.md), one search for Find and Find and Redact, in five parts, M213.1 to M213.5.
+[M214](docs/milestones/M214.md), the reports: the places that hold the words but get no mark, in four parts, M214.1 to
+M214.4. M216 and M217 show them.
 
 ### 2026-12-19 · M212 · Functional tests in the development process · Done
 
@@ -827,6 +827,11 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Find misses most words where a page draws its letters out of order** (M214.4, 2026-12-24). One real file, made by a
+  common program library, draws some letters of a line, and then goes back and draws the ones between them. On 3 of its
+  16 pages Find misses about two thirds of the words: 104 of 157 on one of them. Copying gives the letters in the
+  wrong order too. Chrome's engine reads those pages well. Find and Redact will report the words, since PDFium reads
+  them (M214.4), but will not mark them. To decide: a GitHub issue, or a part of the roadmap M213–M219.
 - **Two places that Find and Redact does not look in** (M214.3, 2026-12-24). The text drawn on a stamp that does not show,
   because it is hidden or in a layer that is off. MuPDF does not draw such a stamp, so there is nothing to read. And the
   answer in a form field that is on no page. Of 94 real files, none has either. To decide: whether to look there too.

@@ -63,6 +63,9 @@ pinned/offline toolchain.)
 - **PyMuPDF / `fitz`** (MuPDF by Artifex, **AGPL** — see note), minimum **1.25.5**, pinned to an
   **exact** version in the lockfile — renders pages/thumbnails **and** does lossless object-level
   page editing.
+- **PDFium**, through `pypdfium2` (BSD and Apache) — the second check of Find and Redact since M214. It
+  reads the pages again for the same words, and what it finds that KlarPDF did not is reported. It
+  edits and shows nothing (`docs/milestones/M214.md`).
 - **pypdf** (BSD, pure Python) — **test-only** since M156: an independent second reader the tests use
   to cross-check what PyMuPDF wrote. It was planned here as an optional fallback edit engine; that
   engine was built in M1, never used outside the tests, and removed (§M156).
@@ -277,7 +280,7 @@ flowchart LR
 
 **1. Dependency pinning & integrity (versions never drift).**
 - `requirements.in` lists the few top-level libs (PySide6, and through `requirements-core.in`
-  PyMuPDF and, since M202.2, `cryptography`; pypdf until M156). `pip-compile
+  PyMuPDF, since M202.2 `cryptography`, and since M214 `pypdfium2`; pypdf until M156). `pip-compile
   --generate-hashes` (from **pip-tools**, itself pinned) produces `requirements-win.txt` with **exact
   `==` versions for the full transitive tree plus a `--hash=sha256:` for every wheel**.
 - All installs use `pip install --require-hashes --no-index --find-links vendor/wheels` — pip
@@ -1161,6 +1164,11 @@ bugs cannot happen.
   `requirements-core.in` next to PyMuPDF, so the app and the bridge pin the same version; `cffi`
   and `pycparser` come with it, and its wheel links OpenSSL. The MCP SDK itself stays out of the
   installer (`tests/test_mcp_packaging.py`).
+- **PDFium is the core's since M214, so the installer and the bridge carry it.** The check it makes
+  has to run on every computer, and Poppler ran only where the user had installed it. Its package,
+  `pypdfium2`, is a 4.3 MB download for Windows and needs no other package. On a Mac it needs
+  macOS 13. PDFium works for one thread at a time, so every call to it is in
+  `klarpdf/model/second_reader.py`, under one lock.
 - The `mcp` SDK goes in a **separate optional lock** (`requirements-mcp.in` → `requirements-mcp.txt`),
   same `pip-compile` discipline, **not** in the GUI ship lock. Budget for it honestly: `mcp` 2.0.0
   carries **14 direct runtime deps** and the HTTP server stack is non-optional even for stdio-only use

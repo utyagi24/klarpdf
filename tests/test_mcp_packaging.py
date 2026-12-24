@@ -890,8 +890,11 @@ def _wheel_covers(filename: str, minor: int) -> bool:
     `abi3` is the stable ABI: `cp310-abi3` is ONE wheel that serves 3.10 and every later version,
     which is why PyMuPDF needs no per-version build and why nothing here imposes a ceiling. A `t`
     suffix (`cp314t`) is the free-threaded build — a separate ABI that a normal interpreter cannot
-    load, so it must not be counted as coverage.
+    load, so it must not be counted as coverage. `py3-none-win_amd64` is not built for a Python at
+    all: pypdfium2 loads PDFium as a plain library, so one wheel for each platform serves them all.
     """
+    if "-py3-none-" in filename:
+        return True
     match = re.search(r"-cp3(\d+)-(abi3|cp3\d+t?)-", filename)
     if not match:
         return False

@@ -34,6 +34,7 @@ ADVICE = {
     "Hidden form field": SANITIZE,
     "Old form data": SANITIZE,
     "Bookmark": SANITIZE,
+    "Second check": "Draw a region over the word",
     "Document properties": SANITIZE,
 }
 
@@ -168,5 +169,9 @@ CASES: dict[str, tuple[Search, ...]] = {
         Search("annual-report.pdf", "in", (31,), None, ticked=(WHOLE_WORDS,), left_out=59,
                names=("meeting", "spring", "begin", "winter", "Corvina", "inner", "basin", "findings", "footing",
                       "engineers")),
+    ),
+    "REDACT-11": (
+        Search("settlement.pdf", "44179902", reports=_on_page(3, "Second check", "44179902")),
+        Search("settlement.pdf", "4 4 1 7 9 9 0 2", (0, 0, 1)),
     ),
 }
