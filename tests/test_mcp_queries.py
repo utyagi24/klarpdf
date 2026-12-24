@@ -19,7 +19,6 @@ from klarpdf.mcp_bridge import queries
 from klarpdf.model.virtual_document import PasswordRequired
 from tests.conftest import (
     A_TEXT,
-    covered_doc,
     cropped_doc,
     drawn_doc,
     grounded_doc,
@@ -154,35 +153,6 @@ def test_outline_of_a_document_without_one_is_empty(b_pdf):
 # ---- search ------------------------------------------------------------------
 
 
-def test_search_finds_the_page_and_a_snippet(a_pdf):
-    hits = queries.search(a_pdf, A_TEXT[1])
-    assert len(hits) == 1
-    assert hits[0]["page"] == 2  # 1-based: A_TEXT[1] is on the second page
-    assert A_TEXT[1] in hits[0]["snippet"]
-    assert len(hits[0]["boxes"]) == 1 and len(hits[0]["boxes"][0]) == 4
-
-
-def test_search_is_case_insensitive_by_default_and_match_case_filters(a_pdf):
-    assert queries.search(a_pdf, A_TEXT[0].lower()) != []
-    assert queries.search(a_pdf, A_TEXT[0].lower(), match_case=True) == []
-    assert queries.search(a_pdf, A_TEXT[0], match_case=True) != []
-
-
-def test_several_words_are_one_phrase(tmp_path):
-    """"fast car" finds the two words together, never one of them alone (M211). Without
-    ``whole_words``, the phrase may start and end inside longer words."""
-    path = str(tmp_path / "phrase.pdf")
-    doc = fitz.open()
-    page = doc.new_page()
-    for y, line in enumerate(("a fast car", "fast boats, red cars", "two superfast cars")):
-        page.insert_text((72, 100 + 30 * y), line, fontsize=11)
-    doc.save(path)
-    doc.close()
-
-    assert [hit["snippet"] for hit in queries.search(path, "fast car")] == ["a fast car", "two superfast cars"]
-    assert [hit["snippet"] for hit in queries.search(path, "fast car", whole_words=True)] == ["a fast car"]
-
-
 def test_text_drawn_twice_in_one_place_is_one_hit(drawn_twice_pdf):
     """A file can draw its lines again in the same place, as some do to make them look bold."""
     assert len(queries.search(drawn_twice_pdf, "fast car")) == 2
@@ -198,10 +168,6 @@ def test_search_for_nothing_as_whole_words_returns_nothing(a_pdf):
     and a query of spaces found the gaps between words."""
     assert queries.search(a_pdf, "", whole_words=True) == []
     assert queries.search(a_pdf, "   ", whole_words=True) == []
-
-
-def test_search_misses_are_empty_not_an_error(a_pdf):
-    assert queries.search(a_pdf, "no-such-string-anywhere") == []
 
 
 # ---- extract_text -------------------------------------------------------------
@@ -266,35 +232,6 @@ def test_the_whole_page_is_measured_as_search_measures(tmp_path, media, crop, wh
 def hidden_pdf(tmp_path) -> str:
     """Page 1 shows part of itself, with text outside it. Page 2 cuts off "Ca" of "Cash"."""
     return write_hidden_text_pdf(str(tmp_path / "hidden.pdf"))
-
-
-def test_search_leaves_out_text_wholly_cut_off_or_outside_the_page(hidden_pdf):
-    """As the find bar does (M213.4). `redact_text` still finds and removes it, and `extract_text` lists it."""
-    found = {hit["snippet"]: (hit["page"], hit["label"])
-             for word in ("alpha", "bravo", "charlie", "delta", "Cash")
-             for hit in queries.search(hidden_pdf, word)}
-    assert found == {"Shown alpha": (1, None), "Cash equivalents": (2, "Partly cut off")}   # "sh" shows
-
-
-def test_text_under_a_box_or_a_picture_says_so(tmp_path):
-    """#533 and #536, the shapes of the owner's `f11_covered.pdf` and `f14_half_ink.pdf`. A box
-    over text that stays in the file is the usual shape of a redaction done wrong."""
-    path = str(tmp_path / "covered.pdf")
-    covered_doc().save(path)
-    found = {hit["snippet"]: hit["label"]
-             for word in ("Shown", "Whitecovered", "Greycovered", "Imagecovered", "Halfwhite", "Onground",
-                          "Onblack", "Visibleword Whiteword")
-             for hit in queries.search(path, word)}
-    assert found == {
-        "Shown words": None,
-        "Whitecovered": "Covered text",
-        "Greycovered": "Covered text",
-        "Imagecovered": "Covered text",
-        "Halfwhite": "Covered text",   # "Half" shows
-        "Onground": None,
-        "Onblack": "Hidden text",   # dark on dark, as white on white (2026-12-06)
-        "Visibleword Whiteword": "Hidden text",
-    }
 
 
 def test_info_counts_text_a_viewer_does_not_show(tmp_path):
@@ -553,23 +490,6 @@ def test_a_longer_query_never_matches_more_often_than_a_word_inside_it(tight_lea
     short = queries.search(tight_leading_pdf, "Social", whole_words=True)
     long = queries.search(tight_leading_pdf, "Social Security Number", whole_words=True)
     assert len(long) <= len(short)
-
-
-def test_sub_word_matches_are_still_rejected(tmp_path):
-    """The fix must not buy recall with precision: the plain longer-word case, and TC-001's trailing
-    period. A hyphen ends a word (M213)."""
-    path = str(tmp_path / "reject.pdf")
-    doc = fitz.open()
-    page = doc.new_page()
-    page.insert_text((40, 100), "Smith and Smithsonian", fontsize=12)
-    page.insert_text((40, 130), "ALPHA-zero-A0 and ALPHA", fontsize=12)
-    page.insert_text((40, 160), "expression. and expressionless", fontsize=12)
-    doc.save(path)
-    doc.close()
-
-    assert len(queries.search(path, "Smith", whole_words=True)) == 1
-    assert len(queries.search(path, "ALPHA", whole_words=True)) == 2
-    assert len(queries.search(path, "expression", whole_words=True)) == 1
 
 
 # ---- M99: a region clip on the imaging tools ------------------------------------

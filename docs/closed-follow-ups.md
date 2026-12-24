@@ -6,6 +6,9 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **Functional tests in CI, and the unit tests they repeat** (M212, 2026-12-22) — became M222 on
+  2026-12-23. They run on every pull request and on every push to `main`, on Linux and on Windows, and
+  the unit tests they repeat are removed. `docs/milestones/M222.md`.
 - **A typo unticks Hidden text** (the owner's retest TC-054, note 2, 2026-12-09) — closed by M213.3 on
   2026-12-23. The find bar has no Hidden text box any more: hidden text is always found, and labelled.
   `docs/milestones/M213.md`.

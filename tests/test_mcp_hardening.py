@@ -232,17 +232,6 @@ def test_an_uncapped_extract_says_nothing_about_truncation(a_pdf):
     assert len(result["pages"]) == 3
 
 
-def test_search_hits_are_capped_with_the_real_total(a_pdf):
-    """The count that matters when a query is too broad is how many there *are*, not how many came
-    back — that is what tells the caller to narrow it."""
-    server = create_server(Config(limits=Limits(max_search_hits=1)))
-    result = payload(server, "search", path=a_pdf, query="ALPHA")
-    assert result["count"] == 1
-    assert result["truncated"] is True
-    assert result["total_matches"] == 3
-    assert "Narrow the search" in result["note"]
-
-
 def test_render_page_refuses_an_oversized_image_with_advice(a_pdf):
     server = create_server(Config(limits=Limits(max_image_bytes=1024)))
     with pytest.raises(ToolError, match="lower dpi"):

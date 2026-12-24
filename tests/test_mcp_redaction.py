@@ -876,30 +876,6 @@ def test_a_matcher_that_cannot_see_an_occurrence_no_longer_passes_verification(
 # ---- invisible text (TC-003 ISSUE 2) -------------------------------------------------
 
 
-def test_hidden_text_is_labelled_on_a_search_hit(tagged_pdf):
-    """A caller has no other way to learn this: the hit, the snippet and the box are identical to
-    visible text, and `render_page` shows nothing there."""
-    hits = queries.search(tagged_pdf, TAGGED, whole_words=False)
-    assert [hit["label"] for hit in hits] == [None, None, "Hidden text", "Hidden text"]
-
-
-def test_visible_text_is_not_labelled_merely_for_being_white(tmp_path):
-    """The rule is "was anything drawn", not "is it white" — and that distinction is the whole
-    reason this renders instead of reading the colour. The bill this came from had 21 white spans,
-    19 of them ordinary table headers on dark banners; flagging those would have made the flag
-    worthless on the two that mattered."""
-    path = str(tmp_path / "banner.pdf")
-    doc = fitz.open()
-    page = doc.new_page()
-    page.draw_rect(fitz.Rect(60, 80, 300, 110), fill=(0, 0, 0))       # a dark banner…
-    page.insert_text((72, 100), "HEADERWORD", fontsize=12, color=(1, 1, 1))  # …with white text on it
-    doc.save(path)
-    doc.close()
-
-    hit = queries.search(path, "HEADERWORD")[0]
-    assert hit["label"] is None
-
-
 def test_redacting_invisible_text_says_so(tagged_pdf, out):
     """It was removed — and the caller is told, because the render they would check it against
     never showed it in the first place."""

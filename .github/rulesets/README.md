@@ -56,7 +56,7 @@ Full rationale: `PLAN.md` §Public-release readiness. In short:
 ## Gotchas
 
 - **Required checks are addressed by *job* name** — `emails` is a job in `author-email-guard.yml`,
-  and the rest are jobs in `test.yml` — not by workflow name. Renaming a job silently un-enforces it:
+  and the rest are jobs in `test.yml` — not by workflow name. A job's `name:` counts, when it has one. Renaming a job silently un-enforces it:
   a required check naming a job that no longer exists is simply never evaluated. Grep before
   renaming. For the same reason a required job is never made a matrix, which renames its checks.
 - **Every required check must report on every PR, or PRs wedge.** A required check that never reports leaves a

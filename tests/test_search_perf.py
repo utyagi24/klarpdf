@@ -139,17 +139,6 @@ def test_match_case_keeps_a_hit_whose_neighbour_shares_its_band(stacked_win):
     assert stacked_win.view.search.position()[1] == 1
 
 
-def test_match_case_still_rejects_a_genuine_case_mismatch(stacked_win):
-    """The filter is tightened, not loosened: the page has no lowercase "spx"."""
-    stacked_win.find_bar.show_bar()
-    stacked_win.find_bar._case_box.setChecked(True)
-    stacked_win.find_bar._edit.setText("spx")
-
-    assert stacked_win.view.search.position()[1] == 0
-    stacked_win.find_bar._case_box.setChecked(False)   # …and without the filter it is found
-    assert stacked_win.view.search.position()[1] == 1
-
-
 def test_page_index_agrees_with_a_full_scan(dense_pdf):
     """The per-line index is an optimisation, so it must return what scanning every word did."""
     doc = fitz.open(dense_pdf)

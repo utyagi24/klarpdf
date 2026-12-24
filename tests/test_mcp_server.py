@@ -127,18 +127,6 @@ def test_get_outline_through_the_server(a_pdf):
     ]
 
 
-def test_search_through_the_server(a_pdf):
-    result = payload("search", path=a_pdf, query=A_TEXT[2])
-    assert result["count"] == 1
-    assert [hit["page"] for hit in result["hits"]] == [3]
-
-
-def test_search_flags_reach_the_helper(a_pdf):
-    """A flag that is declared but never forwarded is the classic adapter bug."""
-    assert payload("search", path=a_pdf, query=A_TEXT[0].lower())["count"] == 1
-    assert payload("search", path=a_pdf, query=A_TEXT[0].lower(), match_case=True)["count"] == 0
-
-
 @pytest.mark.parametrize("name, key", [("search", "hits"), ("get_outline", "entries"),
                                        ("get_form_fields", "fields")])
 def test_a_list_result_is_one_block_carrying_its_own_count(a_pdf, name, key):
@@ -156,10 +144,6 @@ def test_extract_text_through_the_server(a_pdf):
     result = payload("extract_text", path=a_pdf, pages=[2])
     assert [p["page"] for p in result["pages"]] == [2]
     assert A_TEXT[1] in result["pages"][0]["text"]
-
-
-def test_get_form_fields_through_the_server(a_pdf):
-    assert [f["name"] for f in payload("get_form_fields", path=a_pdf)["fields"]] == ["name"]
 
 
 def test_render_page_comes_back_as_an_image_block(a_pdf):
@@ -324,12 +308,6 @@ def test_delete_pages_through_the_server(a_pdf, tmp_path):
     assert result["pages"] == 2
     assert result["source_unchanged"] is True
     assert os.path.exists(out)
-
-
-def test_organize_pages_through_the_server(a_pdf, tmp_path):
-    """The list can hold numbers and text side by side, and the server passes on each as it is."""
-    out = str(tmp_path / "r.pdf")
-    assert payload("organize_pages", path=a_pdf, pages=[3, "1-2"], out=out)["pages"] == 3
 
 
 def test_rotate_through_the_server(a_pdf, tmp_path):

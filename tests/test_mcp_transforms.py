@@ -67,13 +67,6 @@ def out(tmp_path) -> str:
 # ---- delete_pages ---------------------------------------------------------------
 
 
-def test_delete_removes_the_page_and_keeps_the_rest(a_pdf, out):
-    result = T.delete_pages(a_pdf, [2], out)
-    assert result["pages"] == 2
-    assert A_TEXT[0] in _text(out, 0)
-    assert A_TEXT[2] in _text(out, 1)
-
-
 def test_delete_remaps_the_outline_and_drops_dangling_bookmarks(a_pdf, out):
     """The `test_materialize.py` invariant: "Section 1.1" targeted the deleted page, so it goes;
     the survivors point at their NEW 1-based positions and the levels are repaired."""
@@ -81,24 +74,7 @@ def test_delete_remaps_the_outline_and_drops_dangling_bookmarks(a_pdf, out):
     assert _toc(out) == [[1, "Chapter 1", 1], [1, "Chapter 2", 2]]
 
 
-def test_delete_refuses_to_empty_the_document(a_pdf, out):
-    with pytest.raises(ValueError, match="every page"):
-        T.delete_pages(a_pdf, [1, 2, 3], out)
-    assert not os.path.exists(out)
-
-
 # ---- organize_pages ----------------------------------------------------------------
-
-
-def test_organize_moves_copies_and_leaves_out_pages(a_pdf, out):
-    """One list says what the new file holds: page 3 first, page 1 twice, and no page 2 (M220)."""
-    result = T.organize_pages(a_pdf, [3, 1, 1], out)
-    assert [A_TEXT.index(next(t for t in A_TEXT if t in _text(out, i))) for i in range(3)] == [2, 0, 0]
-    assert (result["pages"], result["copied"], result["left_out"]) == (3, ["1"], ["2"])
-    titles = {entry[1]: entry[2] for entry in _toc(out)}
-    assert (titles["Chapter 2"], titles["Chapter 1"]) == (1, 2)  # and not the second copy
-    first, second = _field_names(out)
-    assert first == "name" and second.startswith("name ")  # a field of its own, to fill on its own
 
 
 def test_a_page_list_keeps_its_order_and_repeats():
@@ -110,7 +86,6 @@ def test_a_page_list_keeps_its_order_and_repeats():
 
 @pytest.mark.parametrize("items, says", [
     (["8-"], "no page 8"),  # it starts past the end, so it would run backwards from the last page
-    (["-3"], "Write '1-3'"),
     (["1-3,"], "'' is not a page number"),
 ])
 def test_a_page_list_is_refused(items, says):
@@ -126,46 +101,6 @@ def test_page_ranges_are_written_short():
 
     assert format_page_ranges([8, 0, 1, 3, 4, 5, 1]) == ["1-2", "4-6", "9"]
     assert format_page_ranges([]) == []
-
-
-# ---- rotate -----------------------------------------------------------------------
-
-
-def test_rotate_turns_every_page_by_default(a_pdf, out):
-    T.rotate(a_pdf, 90, out)
-    doc = fitz.open(out)
-    try:
-        assert [page.rotation for page in doc] == [90, 90, 90]
-    finally:
-        doc.close()
-
-
-def test_rotate_takes_a_page_subset(a_pdf, out):
-    T.rotate(a_pdf, 180, out, pages=[2])
-    doc = fitz.open(out)
-    try:
-        assert [page.rotation for page in doc] == [0, 180, 0]
-    finally:
-        doc.close()
-
-
-def test_rotation_is_a_delta_not_an_absolute(a_pdf, tmp_path):
-    """90 twice is 180 — the verb's meaning, and what keeps an already-rotated scan consistent."""
-    once = str(tmp_path / "once.pdf")
-    twice = str(tmp_path / "twice.pdf")
-    T.rotate(a_pdf, 90, once)
-    T.rotate(once, 90, twice)
-    doc = fitz.open(twice)
-    try:
-        assert doc[0].rotation == 180
-    finally:
-        doc.close()
-
-
-@pytest.mark.parametrize("degrees", [45, 1, -30, 100])
-def test_rotate_rejects_a_non_quarter_turn(a_pdf, out, degrees):
-    with pytest.raises(ValueError, match="multiple of 90"):
-        T.rotate(a_pdf, degrees, out)
 
 
 # ---- split --------------------------------------------------------------------------
@@ -219,13 +154,6 @@ def test_split_refuses_a_page_past_the_end(a_pdf, tmp_path, ranges):
     with pytest.raises(PageRangeError, match="past the end"):
         T.split(a_pdf, str(parts), ranges=ranges)
     assert os.listdir(parts) == []
-
-
-def test_split_rejects_a_nonsense_range(a_pdf, tmp_path):
-    from klarpdf.util.page_range import PageRangeError
-
-    with pytest.raises(PageRangeError):
-        T.split(a_pdf, str(tmp_path), ranges=["not-a-page"])
 
 
 def test_split_rejects_a_missing_directory(a_pdf, tmp_path):
@@ -312,17 +240,6 @@ def test_merge_needs_at_least_two_documents(a_pdf, out):
 
 
 # ---- fill_form ---------------------------------------------------------------------------
-
-
-def test_fill_form_writes_the_value_and_keeps_the_field_editable(a_pdf, out):
-    T.fill_form(a_pdf, {"name": "Ada Lovelace"}, out)
-    doc = fitz.open(out)
-    try:
-        widgets = [w for page in doc for w in page.widgets()]
-        assert len(widgets) == 1  # still a widget, not baked away
-        assert widgets[0].field_value == "Ada Lovelace"
-    finally:
-        doc.close()
 
 
 def test_fill_form_clears_a_field_without_a_null_appearance(a_pdf, out, tmp_path):

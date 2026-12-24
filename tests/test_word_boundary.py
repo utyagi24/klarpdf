@@ -49,22 +49,6 @@ def boundaries_pdf(tmp_path) -> str:
     return path
 
 
-@pytest.fixture
-def wrapped_pdf(tmp_path) -> str:
-    """A phrase broken by a line break, the way a justified paragraph breaks one.
-
-    Both halves end in the trap: ``regular`` ends a line, ``expression`` is followed by a period.
-    """
-    path = str(tmp_path / "wrapped.pdf")
-    doc = fitz.open()
-    page = doc.new_page()
-    page.insert_text((60, 100), "Splits this string around matches of the given regular", fontsize=11)
-    page.insert_text((60, 120), "expression. Trailing words follow.", fontsize=11)
-    doc.save(path)
-    doc.close()
-    return path
-
-
 # ---- the boundary itself --------------------------------------------------------
 
 
@@ -72,70 +56,6 @@ def test_a_whole_word_survives_every_delimiter(boundaries_pdf):
     """The regression TC-001 found: `expression.` matched 2 of 5 times, never at a sentence end."""
     with fitz.open(boundaries_pdf) as doc:
         assert _hits(doc[0], "expression") == [1] * len(BOUNDARIES)
-
-
-def test_a_substring_is_still_rejected(tmp_path):
-    """The whole point of the toggle — widening the boundary must not widen the match."""
-    path = str(tmp_path / "decoy.pdf")
-    doc = fitz.open()
-    doc.new_page().insert_text((60, 100), "the expressionless face said Smithsonian", fontsize=11)
-    doc.save(path)
-    doc.close()
-    with fitz.open(path) as opened:
-        assert _hits(opened[0], "expression") == []      # inside "expressionless"
-        assert _hits(opened[0], "Smith") == []           # inside "Smithsonian"
-        assert _hits(opened[0], "face") == [1]           # a real whole word on the same line
-
-
-def test_a_neighbouring_word_is_not_mistaken_for_an_overhang(boundaries_pdf):
-    """``given`` sits immediately left of ``expression``, and its ``n`` must not count against it."""
-    with fitz.open(boundaries_pdf) as doc:
-        assert _hits(doc[0], "given") == [1] * 6
-
-
-def test_a_hyphen_ends_a_word_and_an_underscore_does_not(tmp_path):
-    """The owner, 2026-12-22: a search for "ZX4471" with Whole words must find "ZX4471-old" (M213). Until
-    then a word ended only at a space."""
-    path = str(tmp_path / "compound.pdf")
-    doc = fitz.open()
-    doc.new_page().insert_text((60, 100), "ALPHA-zero-A0, ALPHA_one and <ALPHA:2>", fontsize=11)
-    doc.save(path)
-    doc.close()
-    with fitz.open(path) as opened:
-        assert _hits(opened[0], "ALPHA") == [1, 1]
-        assert _hits(opened[0], "zero") == [1]
-        assert _hits(opened[0], "one") == []
-
-
-# ---- phrases that wrap ----------------------------------------------------------
-
-
-def test_a_wrapped_phrase_yields_a_box_per_line_fragment(wrapped_pdf):
-    """One match, with a box on each line. Keeping only the first is what left a legible `expression.`
-    under the black box in TC-001.
-    """
-    with fitz.open(wrapped_pdf) as doc:
-        assert _hits(doc[0], "regular expression") == [2]
-
-
-def test_a_wrapped_phrase_survives_the_case_filter(tmp_path):
-    path = str(tmp_path / "wrapped_case.pdf")
-    doc = fitz.open()
-    page = doc.new_page()
-    page.insert_text((60, 100), "matches of the given Regular", fontsize=11)
-    page.insert_text((60, 120), "Expression. Trailing words follow.", fontsize=11)
-    doc.save(path)
-    doc.close()
-    with fitz.open(path) as opened:
-        assert _hits(opened[0], "Regular Expression", match_case=True) == [2]
-        # …and the filter still filters: the document does not carry a lowercase phrase.
-        assert _hits(opened[0], "regular expression", match_case=True) == []
-
-
-def test_the_case_filter_still_rejects_a_wrong_case_word(boundaries_pdf):
-    with fitz.open(boundaries_pdf) as doc:
-        assert _hits(doc[0], "EXPRESSION", match_case=True) == []
-        assert len(_hits(doc[0], "expression", match_case=True)) == len(BOUNDARIES)
 
 
 # ---- M97 / TC-005: a box covering two lines must not weld them together ----------------------

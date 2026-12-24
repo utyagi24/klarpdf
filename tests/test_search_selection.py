@@ -5,13 +5,12 @@ from __future__ import annotations
 import pymupdf as fitz
 import pytest
 from PySide6.QtCore import QPointF
-from PySide6.QtGui import QGuiApplication
 
 from app import PdfApp
 from klarpdf.model.virtual_document import VirtualDocument
 from tests.conftest import drawn_doc
 from viewer.pdf_view import PdfView
-from viewer.search import FindBar, SearchController
+from viewer.search import SearchController
 from viewer.text_selection import TextSelection
 
 
@@ -72,12 +71,6 @@ def _drag(view: PdfView, start: QPointF, end: QPointF) -> None:
 # ---- selection --------------------------------------------------------------
 
 
-def test_drag_across_a_word_selects_it(qapp, text_pdf):
-    view = _view(qapp, text_pdf)
-    _drag(view, _word_point(view, 0, "world", 0.1), _word_point(view, 0, "world", 0.9))
-    assert view.selection.selected_text() == "world"
-
-
 def test_a_drag_from_the_margin_starts_on_the_line_beside_it(qapp, tmp_path):
     """All of the second line is one piece, with replacement text. Its middle is further from the margin than the
     line above is."""
@@ -88,12 +81,6 @@ def test_a_drag_from_the_margin_starts_on_the_line_beside_it(qapp, tmp_path):
     beside, end = (view.scene_rect_for_box(0, (x, 151, x + 1, 153)).center() for x in (60, 300))
     _drag(view, beside, end)
     assert view.selection.selected_text() == "Read it so"
-
-
-def test_double_click_selects_word(qapp, text_pdf):
-    view = _view(qapp, text_pdf)
-    assert view.selection.select_word_at(_scene_center(view, 0, "world")) is True
-    assert view.selection.selected_text() == "world"
 
 
 def test_double_click_selects_a_word_that_lies_on_a_drawing(qapp, tmp_path):
@@ -144,13 +131,6 @@ def test_select_across_lines_inserts_newline(qapp, text_pdf):
     assert text.startswith("Hello") and text.endswith("bar")
 
 
-def test_copy_puts_selection_on_clipboard(qapp, text_pdf):
-    view = _view(qapp, text_pdf)
-    _drag(view, _word_point(view, 0, "Hello", 0.2), _word_point(view, 0, "foo", 0.8))
-    assert view.selection.copy() is True
-    assert QGuiApplication.clipboard().text() == "Hello world foo"
-
-
 def test_copy_with_no_selection_is_noop(qapp, text_pdf):
     view = _view(qapp, text_pdf)
     assert view.selection.copy() is False
@@ -168,39 +148,9 @@ def test_selection_highlights_rescale_on_zoom(qapp, text_pdf):
 # ---- search -----------------------------------------------------------------
 
 
-def test_search_finds_all_and_navigates(qapp, text_pdf):
-    view = _view(qapp, text_pdf)
-    count = view.search.search("world")
-    assert count == 2
-    assert view.search.position() == (0, 2)
-    view.search.next()
-    assert view.search.position() == (1, 2)
-    view.search.next()  # wraps
-    assert view.search.position() == (0, 2)
-    view.search.prev()  # wraps backward
-    assert view.search.position() == (1, 2)
-
-
-def test_search_no_results(qapp, text_pdf):
-    view = _view(qapp, text_pdf)
-    assert view.search.search("zzzznotpresent") == 0
-    assert view.search.position() == (-1, 0)
-
-
 def test_search_clear_removes_highlights(qapp, text_pdf):
     view = _view(qapp, text_pdf)
     view.search.search("world")
     assert len(view.search._items) == 2
     view.search.clear()
     assert view.search._items == []
-
-
-def test_findbar_label_reports_matches(qapp, text_pdf):
-    view = _view(qapp, text_pdf)
-    bar = FindBar(view)
-    bar._edit.setText("world")  # textChanged → search + label
-    assert bar._label.text() == "1 of 2"
-    bar.find_next()
-    assert bar._label.text() == "2 of 2"
-    bar._edit.setText("nope")
-    assert bar._label.text() == "No results"

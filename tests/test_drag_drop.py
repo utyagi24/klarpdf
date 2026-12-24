@@ -58,16 +58,6 @@ def test_drag_pixmap_multi_has_badge_and_stack(panel):
     assert many.width() > one.width() and many.height() > one.height()
 
 
-def test_drop_row_tracks_drag_move(panel):
-    top = panel.visualItemRect(panel.item(0)).top()
-    panel.dragMoveEvent(_move(top + 1))
-    assert panel._drop_row == 0  # above the first page's centre → insert before it
-
-    bottom = panel.visualItemRect(panel.item(panel.count() - 1)).bottom()
-    panel.dragMoveEvent(_move(bottom + 50))
-    assert panel._drop_row == panel.count()  # below the last page → append
-
-
 def test_drag_leave_clears_marker(panel):
     panel.dragMoveEvent(_move(5))
     assert panel._drop_row is not None

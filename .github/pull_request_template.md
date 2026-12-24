@@ -27,6 +27,7 @@ Collaborators: keep changes focused — one PR per logical unit — branched fro
       I added and how many seconds they take (`CLAUDE.md` §How we work, *A new test earns its place*).
 - [ ] The summary names the functional cases I added or changed in `functional_tests/cases/`, or says
       why none changed. For a defect fix, it names the case that would have caught the defect.
+- [ ] I removed the unit tests that my new cases repeat, and the summary names them.
 - [ ] I updated the docs where relevant (status → `PROGRESS.md`, one milestone →
       `docs/milestones/<id>.md`, design across milestones → `PLAN.md`, conventions → `CLAUDE.md`,
       shop window → `README.md`).

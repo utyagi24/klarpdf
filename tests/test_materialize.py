@@ -71,17 +71,3 @@ def test_merge_preserves_both_form_fields_dedup(a_pdf, b_pdf, tmp_path):
 
     fields = PdfReader(out).get_fields()
     assert fields is not None and len(fields) == 2
-
-
-def test_two_turns_save_as_one_absolute_rotation(a_pdf, tmp_path):
-    vd = VirtualDocument.from_path(a_pdf)
-    vd.rotate_pages([0], 90)
-    vd.rotate_pages([0], 180)  # turns combine into one stored angle: 90 + 180
-    out = str(tmp_path / "rot.pdf")
-    PyMuPDFEngine().materialize(vd, out)
-
-    doc = fitz.open(out)
-    try:
-        assert doc[0].rotation == 270
-    finally:
-        doc.close()
