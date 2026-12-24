@@ -34,9 +34,10 @@ pytest-xdist>=3.9
 # floor, because the dev lock is audited too: first set 2026-09-05 (CVE-2026-84309/84310/84311,
 # fixed 6.16.1), raised 2026-10-02 in M158 for seven crafted-PDF DoS advisories fixed across
 # 6.18.0-6.19.0 (GHSA-5jq2-8x83-x246 and six more, PLAN.md section M158), and raised 2026-11-02 in
-# M162 for eighteen more fixed across 6.20.0-6.21.4 (issue #419). A floor, not a pin:
+# M162 for eighteen more fixed across 6.20.0-6.21.4 (issue #419), and raised 2026-12-24 in M225 for
+# CVE-2026-150312, fixed in 7.2.0, and the security fixes after it, up to 7.4.2. A floor, not a pin:
 # `pip-compile` resolves it to the newest release satisfying it.
-pypdf>=6.21.4
+pypdf>=7.4.2
 invoke>=3.0   # task runner — `invoke <task>` orchestrates build steps (tasks.py); see RELEASE.md
 # The MCP SDK is a *dev* dependency because tests/test_mcp_*.py are part of the headless suite and
 # CI installs only this lock — without it those files fail at collection and the required `pytest`
