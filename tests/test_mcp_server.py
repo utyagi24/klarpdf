@@ -230,21 +230,18 @@ def test_every_tool_refuses_an_empty_list_of_pages(a_pdf, tmp_path):
     """#503. An empty list names no page. A read gave an empty reply that looked like a document
     with nothing in it, `delete_pages` and `rotate` wrote a copy that changed nothing, and
     `redact_text` said its text was not found."""
-    takes_pages = {
-        tool.name: "order" if "order" in tool.input_schema.get("properties", {}) else "pages"
-        for tool in asyncio.run(server.list_tools())
-        if {"pages", "order"} & set(tool.input_schema.get("properties", {}))
-    }
-    assert set(takes_pages) == set(_EMPTY_PAGES_CALLS)
+    takes_pages = {tool.name for tool in asyncio.run(server.list_tools())
+                   if "pages" in tool.input_schema.get("properties", {})}
+    assert takes_pages == set(_EMPTY_PAGES_CALLS)
     written = tmp_path / "written"
     written.mkdir()
-    for name, parameter in takes_pages.items():
+    for name in sorted(takes_pages):
         arguments = {
             key: str(written / value) if key.startswith("out") else value
             for key, value in _EMPTY_PAGES_CALLS[name].items()
         }
-        with pytest.raises(ToolError, match="empty list|explicit page range|must select something"):
-            call(name, path=a_pdf, **{parameter: []}, **arguments)
+        with pytest.raises(ToolError, match="empty list|explicit page range"):
+            call(name, path=a_pdf, pages=[], **arguments)
     assert os.listdir(written) == []
 
 

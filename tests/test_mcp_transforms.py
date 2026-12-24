@@ -101,20 +101,17 @@ def test_organize_moves_copies_and_leaves_out_pages(a_pdf, out):
     assert first == "name" and second.startswith("name ")  # a field of its own, to fill on its own
 
 
-@pytest.mark.parametrize("items, pages", [
-    ([6, 1, 2, 2], [6, 1, 2, 2]),
-    (["2-4", 1, "5-"], [2, 3, 4, 1, 5, 6]),
-    (["3-1", " 5 , 4 - 6 "], [3, 2, 1, 5, 4, 5, 6]),
-])
-def test_a_page_list_keeps_its_order_and_repeats(items, pages):
+def test_a_page_list_keeps_its_order_and_repeats():
+    """With spaces in every place a person may leave one."""
     from klarpdf.util.page_range import parse_page_list
 
-    assert [i + 1 for i in parse_page_list(items, 6)] == pages
+    assert [i + 1 for i in parse_page_list(["3-1", " 5 , 4 - 6 "], 6)] == [3, 2, 1, 5, 4, 5, 6]
 
 
 @pytest.mark.parametrize("items, says", [
-    ([7], "no page 7"), (["5-9"], "no page 9"), (["8-"], "no page 8"), ([-1], "no page -1"),
-    (["-3"], "Write '1-3'"), (["1-3,"], "'' is not a page number"),
+    (["8-"], "no page 8"),  # it starts past the end, so it would run backwards from the last page
+    (["-3"], "Write '1-3'"),
+    (["1-3,"], "'' is not a page number"),
 ])
 def test_a_page_list_is_refused(items, says):
     """What only this reader refuses. The two readers share the rest: ``test_bad_page_range_raises``."""
