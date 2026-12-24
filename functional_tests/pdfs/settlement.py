@@ -131,6 +131,9 @@ def _claim_form(doc: fitz.Document) -> None:
     page.insert_text((_LEFT, 90), "Claim form", fontname=_BOLD, fontsize=18, color=_NAVY)
     page.insert_text((_LEFT, 110), "To be filled in by the claimant, or by somebody who helps the claimant.",
                      fontname=_SERIF, fontsize=11)
+    # The digits stand apart, as on a printed form. The search never joins digits, and other PDF programs do.
+    page.insert_text((_RIGHT - 150, 90), "Claim number", fontname=_SANS, fontsize=8)
+    add_content(page, f"q BT /{_SANS} 11 Tf 3 Tc {_RIGHT - 92} {HEIGHT - 90} Td (44179902) Tj ET Q")
     at = {"y": 140.0}
 
     def field(label: str, name: str, value: str, *, kind: int = fitz.PDF_WIDGET_TYPE_TEXT, wide: float = 220,

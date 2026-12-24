@@ -35,9 +35,13 @@ from the marks, which says that they will not be redacted. In the bridge, they a
   | Hidden form field | What a hidden field holds | Run Sanitize |
   | Old form data | The second copy of the answers, in an older format | Run Sanitize |
   | Bookmark | A bookmark, or the name of a place in the file | Run Sanitize |
+  | Second check | A word on the page that only PDFium finds (see below) | Draw a region over the word |
   | Document properties | The title, the author, the keywords and other details of the file, of a page or of a picture | Run Sanitize |
 
 * **Its text**: the words, with a few words around them.
+
+**The second check.** PDFium, the PDF program inside Chrome, reads the same pages for the same words. A place where only
+PDFium finds the words is a report. Such a word is on the page, so Sanitize would leave it there.
 
 **One report for each place.** Where one text holds the words twice, it is one report. So is a title that the file
 keeps in two places. The name on 40 comments is one report too.
@@ -236,7 +240,18 @@ footing and engineers. Then it says that there are 34 others.
 
 In the app, you can open the full list. In the bridge, the reply names them all.
 
-## REDACT-11: What you changed and did not save (app, not built yet)
+## REDACT-11: A number only the second check finds (app and bridge, not built yet)
+
+Scope table: `visible-text`
+
+Open `settlement.pdf`, and look at the top of page 3. The claim number is "44179902", with its digits set apart. The
+search never joins digits that stand apart, because in a table they are often separate cells.
+
+1. Search for "44179902". You should see no marks, and 1 report: Second check, on page 3, with an outline around the
+   number. The advice is to draw a region over it.
+2. Search for "4 4 1 7 9 9 0 2". You should see 1 mark, on the same number, and no report.
+
+## REDACT-12: What you changed and did not save (app, not built yet)
 
 Scope table: `outside-visible-area`, `comments`, `metadata`, `field-filled`
 
