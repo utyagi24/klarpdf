@@ -22,6 +22,10 @@ Organizing pages has been in the app and the bridge for a long time, so these ca
 ones (decision 12 in [M212](../../docs/milestones/M212.md)). They were written for M212. The rest of
 the group is written later, in an order the owner chooses.
 
+PAGES-10 to PAGES-14 are for `organize_pages`, a tool planned in [M220](../../docs/milestones/M220.md). It
+takes the list of pages the new file should hold, in order. It will replace `reorder` and `extract_pages`.
+These cases also use `long-report.pdf`, `annotations.pdf` and `form-fields.pdf`, described in the same place.
+
 ## PAGES-01: Turns add up, and four quarter turns are none (app)
 
 Open `six-pages.pdf`. Choose View ▸ Sidebar. In the Pages tab, click page 2, then Ctrl+click page 6.
@@ -146,3 +150,104 @@ You should see the saved file read the same way by KlarPDF, Poppler and pypdf:
 * The last page, page 4, is wider than it is tall.
 * The bookmarks "Page 1", "Page 2", "Page 3", "Page 5" and "Page 6" are there, and each goes to the
   page with its name.
+
+## PAGES-10: Move, copy and delete pages in one call (bridge, not built yet)
+
+Call `organize_pages` on `six-pages.pdf` with `pages` [6, 1, 2, 2, 4, 5] and a new file as `out`. This moves
+page 6 to the front, copies page 2 and leaves out page 3.
+
+You should see six pages in the new file: Page 6, Page 1, Page 2, Page 2, Page 4, Page 5. The first page keeps
+its turn of 90. The fifth page is page 4, still wider than it is tall.
+
+The bookmark "Page 3" is gone. Each of the others goes to the page with its name. "Page 2" goes to the first of
+the two copies, which is the third page.
+
+The reply says the new file has 6 pages. Its `copied` is ["2"], and its `left_out` is ["3"].
+
+The file you gave is unchanged.
+
+## PAGES-11: Extract pages, with ranges (bridge, not built yet)
+
+Call `organize_pages` on `long-report.pdf`, which has 30 pages, three times. Each time, use a new file as `out`.
+
+1. `pages` ["10-12", 3, "28-"]. You should see seven pages: Page 10, Page 11, Page 12, Page 3, Page 28, Page 29
+   and Page 30. The new file has seven bookmarks, and each goes to the page with its name. The reply's `copied`
+   is empty. Its `left_out` is ["1-2", "4-9", "13-27"].
+2. `pages` ["3-1"]. A range written backwards gives the pages backwards: Page 3, Page 2, Page 1.
+3. `pages` ["1-3, 2"]. You should see Page 1, Page 2, Page 3 and Page 2 again. The reply's `copied` is ["2"].
+
+The file you gave is unchanged after all three.
+
+## PAGES-12: Each copy of a page has marks and answers of its own (bridge, not built yet)
+
+1. Call `organize_pages` on `annotations.pdf`, which has one page, with `pages` [1, 1] and a new file as `out`.
+   Call `get_annotations` on the new file. You should see the same marks on both pages, and no two marks with
+   the same `id`.
+2. Open that new file in another PDF program. On page 2, change the note of the highlight to "changed on page
+   2", and save. The highlight on page 1 should still say "Check the REMARKWORD here." The test uses pypdf for
+   this step.
+3. Call `organize_pages` on `form-fields.pdf` with `pages` [1, 1, 2] and a new file as `out`. Call
+   `get_form_fields` on the new file. Page 2 has a field for each field on page 1, each with a name of its own.
+   The name of the copy starts with the first one's name, such as "status". Call `fill_form` to write "Second
+   answer" in page 2's copy of "status". In that file, page 1's "status" still stores "STOREDWORD".
+
+Today `reorder` fails steps 1 and 2. Both copies' marks have the same `id`, and a change to one in another
+program changes both.
+
+## PAGES-13: Page lists `organize_pages` refuses (bridge, not built yet)
+
+Call `organize_pages` on `long-report.pdf`, which has 30 pages, with each of these as `pages`. Use a new file as
+`out` each time. Each call should give an error that says what is wrong, and write no file at `out`.
+
+Pages that are not there:
+
+1. [1, 2, 31]. The error says there is no page 31.
+2. ["28-33"]. The error says there is no page 33.
+3. [0]. The error says there is no page 0.
+4. [-1]. The error says there is no page -1. It does not mean the last page.
+5. []. The error says the list is empty.
+
+Text that is not a page number or a range:
+
+6. [1, "two"]. The error says "two" is not a page number.
+7. ["4 9"], ["4..9"] and ["1_2"], which have no hyphen. The error says the text is not a page number or a range.
+   "1_2" is not read as page 12.
+8. ["4–9"] and ["4—9"], with a long dash in place of the hyphen. The error says to write "4-9", with an ordinary
+   hyphen.
+9. ["-3"]. It could mean page 1 to page 3, or the third page from the end. The error says to write "1-3" for the
+   first three pages.
+10. ["-"]. The error says the text is not a page number or a range. It does not mean every page.
+
+Text in place of the list:
+
+11. "4-9" and "[4-9]", each sent as text. The error says `pages` must be a list.
+
+The file you gave is unchanged after all of them.
+
+An agent cannot send [4-9] with no quotes at all, because a call written that way is not valid JSON. If a script
+works it out first, 4 minus 9 gives [-5], which is refused as in step 4.
+
+## PAGES-14: An agent finds the tool from an ordinary request (bridge, by hand, not built yet)
+
+Start Claude Code with the bridge connected. Give it each of these requests in a new session, with the path of
+`six-pages.pdf`. Do not name a tool.
+
+1. "Give me pages 2 to 4 of this PDF as a separate file."
+2. "Move the last page of this PDF to the front."
+3. "Make a copy of page 2 of this PDF, right after it."
+4. "Remove page 3 from this PDF, and put page 5 first."
+
+You should see one call to `organize_pages` for each request, and no other program used to change the PDF. The
+new file has the pages you asked for.
+
+## PAGES-15: `split` refuses ranges it cannot read (bridge, not built yet)
+
+Call `split` on `long-report.pdf` with each of these as `ranges`, each time with an empty folder as `out_dir`.
+Each one should give an error that says what is wrong, and write no file in the folder:
+
+1. ["1-2", "-"]. The error says "-" is not a page number or a range. It does not mean every page.
+2. ["1_2"]. The error says "1_2" is not a page number or a range. It is not read as page 12.
+3. ["4–9"], with a long dash. The error says to write "4-9", with an ordinary hyphen.
+
+Then call it with ["-3"]. `split` still reads that as page 1 to page 3, so it writes one file with those three
+pages.
