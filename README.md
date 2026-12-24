@@ -263,7 +263,8 @@ removal, names anything that still matches the query literally, and tells you wh
 **invisible** on the page, and why: white on white or covered by a box, outside the part of the page
 a viewer shows, or cut off. Such text is live to copy-paste and absent from every render, so it is where a
 machine-generated document hides identifiers. Preview before you delete: with
-`whole_words` off, "Smith" also matches inside "Smithsonian".
+`whole_words` off, "Smith" also matches inside "Smithsonian". `search` also finds words in comments, and
+labels them. `redact_text` leaves those: delete the comment with `edit_annotations`.
 
 **"Fill this form and lock it."**
 `get_form_fields` (names, types, current values, and what each field will accept — a checkbox's

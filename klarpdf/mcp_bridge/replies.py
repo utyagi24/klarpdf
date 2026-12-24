@@ -25,6 +25,7 @@ from typing import NotRequired, TypedDict
 
 # Imported when the code runs, not for type checking only: tests/test_mcp_replies.py reads these
 # types with `typing.get_type_hints`, which needs every name they use.
+from klarpdf.model.find_text import Label
 from klarpdf.model.hidden_text import HiddenReason
 
 # ---- reads ---------------------------------------------------------------------
@@ -96,9 +97,7 @@ class SearchHit(TypedDict):
     page: int
     snippet: str
     boxes: list[list[float]]
-    invisible: bool
-    invisible_reason: HiddenReason | None
-    partly_shown: bool
+    label: Label | None
     outlines: NotRequired[list[list[list[float]]]]
 
 

@@ -13,8 +13,8 @@ question that changes everything else — a document with no text layer is a sca
 and `extract_text` will come back empty and `render_page` is the only way in.
 
 `has_text_layer` is sampled over the first 20 pages, so `false` means "no text that far in".
-Text a viewer does not show counts: `search` finds it, and `extract_text` lists it in
-`hidden_text`.
+Text a viewer does not show counts too. `extract_text` lists text that is cut off or outside the
+page in `hidden_text`.
 
 `page_sizes` gives the **displayed** dimensions, and each entry carries the page
 `rotation`. Read it before computing a box by hand: `clip` and `redact_regions` take

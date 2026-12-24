@@ -109,11 +109,6 @@ comes first: it sets up functional tests for every milestone. M181 comes after M
 M180 name the old redaction tools, and each is updated when it is built. Design: one file for each
 milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
 
-- **M213** · In progress · **One search for Find and Find and Redact** — hidden and covered text
-  always searched and labelled, with no Hidden text tick box; screen-reader text found with the
-  drawn letters, one result per place; partly cut-off words found whole; the bridge's `search` the
-  same. For #579, #576, #571 and #601. M213.1, the functional cases for Find, M213.2, the search in the
-  core, and M213.3, the find bar, are done. *Core, app and bridge.* [`M213.md`](docs/milestones/M213.md).
 - **M214** · Not started · **Reports: the extra look** — the places that hold the words but get no
   mark, each with its kind and advice. For #564. *Core.* [`M214.md`](docs/milestones/M214.md).
 - **M215** · Not started · **Marks in the core: what each mark covers, and applying them safely** —
@@ -130,6 +125,8 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
 - **M219** · Not started · **Sanitize** — a new command that looks first, then removes the kinds of
   hidden data the reader leaves ticked, with a bridge tool too. *Core, app and bridge.*
   [`M219.md`](docs/milestones/M219.md).
+
+Done: [M213](docs/milestones/M213.md), one search for Find and Find and Redact, in four parts, M213.1 to M213.4.
 
 ### 2026-12-19 · M212 · Functional tests in the development process · Done
 
@@ -819,8 +816,14 @@ raising a question again.
   to CI later: "We can define a GH action which we could integrate with our CI later." No unit test
   goes until then. The first group, organizing pages, runs in 7 s on WSL. Each milestone's Progress
   lists the unit tests its cases make redundant: 14 in [M212](docs/milestones/M212.md) for organizing
-  pages, and 45 in [M213](docs/milestones/M213.md) for Find. **Open question:** when to run them in
+  pages, and 50 in [M213](docs/milestones/M213.md) for Find. **Open question:** when to run them in
   CI, and whether they then block a merge. After that, which of the listed unit tests go.
+
+- **Text typed one character to a box in a form is not found whole** (M213, 2026-12-23). With the characters 20
+  points apart, "12345678" and "SMITH" are not found. "1 2 3 4 5 6 7 8", with spaces, is. A heading with its
+  letters spaced out is found by its words, but its letters stand closer, and single digits are never joined,
+  because in a table they are often separate cells. **Open question:** whether a search can tell a row of boxes
+  from a row of cells by something the page shows.
 
 - **Add and edit a sticky note** (the owner, 2026-12-23, while testing M213.3). KlarPDF can put a note
   on a highlight, an underline or a strikeout, but not on a place of the page by itself. Another program's
@@ -1096,8 +1099,8 @@ raising a question again.
   where such text comes from, 2026-09-13). A market report's page carries a regular-weight copy of a
   table's Total row at 0.1 pt, drawn just before the bold row a reader sees, so `extract_text` returns
   the figures twice and `search` finds a second hit of 0.56 × 0.12 pt. Whether the text tools should
-  flag or skip it is a change to those tools; TC-033 separately notes `search`'s `invisible` flag does
-  not cover text that is invisible by size. Decision owed.
+  flag or skip it is a change to those tools. Since M213, `search` labels a match in letters 0.1 point high
+  `Hidden text`, which answers TC-033 for `search`. Decision owed for `extract_text`.
 
 - **A table border drawn in white takes the title in as the first row** (M141; found 2026-09-17
   while measuring M145). On Tesla's Q2 2026 update p7, `get_tables` returns *Installed Annual

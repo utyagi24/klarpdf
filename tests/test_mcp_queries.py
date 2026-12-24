@@ -260,56 +260,33 @@ def hidden_pdf(tmp_path) -> str:
     return write_hidden_text_pdf(str(tmp_path / "hidden.pdf"))
 
 
-def test_search_finds_text_the_page_does_not_show_and_says_why(hidden_pdf):
-    """TC-045 found `search` blind to both. Other programs read them."""
-    found = {hit["snippet"]: (hit["page"], hit["invisible"], hit["invisible_reason"], hit["partly_shown"])
+def test_search_leaves_out_text_wholly_cut_off_or_outside_the_page(hidden_pdf):
+    """As the find bar does (M213.4). `redact_text` still finds and removes it, and `extract_text` lists it."""
+    found = {hit["snippet"]: (hit["page"], hit["label"])
              for word in ("alpha", "bravo", "charlie", "delta", "Cash")
              for hit in queries.search(hidden_pdf, word)}
-    assert found == {
-        "Shown alpha": (1, False, None, False),
-        "Left bravo": (1, True, "outside_visible_area", False),
-        "Below charlie": (1, True, "outside_visible_area", False),
-        "Beyond delta": (1, True, "outside_visible_area", False),
-        "Cash equivalents": (2, True, "clipped", True),   # "sh" shows (TC-048 N1)
-    }
+    assert found == {"Shown alpha": (1, None), "Cash equivalents": (2, "Partly cut off")}   # "sh" shows
 
 
-def test_a_hit_outside_the_part_shown_has_boxes_outside_it(hidden_pdf):
-    (hit,) = queries.search(hidden_pdf, "Left bravo", whole_words=True)
-    ((x0, y0, _x1, _y1),) = hit["boxes"]
-    assert x0 < 0 and y0 < 0   # left of and above the part shown, which starts at (0, 0)
-
-
-def test_white_on_white_says_why(tmp_path):
-    path = str(tmp_path / "pale.pdf")
-    doc = fitz.open()
-    doc.new_page().insert_text((72, 100), "Pale words", fontsize=11, color=(1, 1, 1))
-    doc.save(path)
-    doc.close()
-    (hit,) = queries.search(path, "Pale")
-    assert (hit["invisible"], hit["invisible_reason"]) == (True, "no_visible_ink")
-
-
-def test_text_under_a_box_or_a_picture_is_not_shown(tmp_path):
+def test_text_under_a_box_or_a_picture_says_so(tmp_path):
     """#533 and #536, the shapes of the owner's `f11_covered.pdf` and `f14_half_ink.pdf`. A box
     over text that stays in the file is the usual shape of a redaction done wrong."""
     path = str(tmp_path / "covered.pdf")
     covered_doc().save(path)
-    found = {hit["snippet"]: (hit["invisible"], hit["invisible_reason"], hit["partly_shown"])
+    found = {hit["snippet"]: hit["label"]
              for word in ("Shown", "Whitecovered", "Greycovered", "Imagecovered", "Halfwhite", "Onground",
-                          "Onblack")
+                          "Onblack", "Visibleword Whiteword")
              for hit in queries.search(path, word)}
     assert found == {
-        "Shown words": (False, None, False),
-        "Whitecovered": (True, "no_visible_ink", False),
-        "Greycovered": (True, "no_visible_ink", False),
-        "Imagecovered": (True, "no_visible_ink", False),
-        "Halfwhite": (True, "no_visible_ink", True),   # "Half" shows
-        "Onground": (False, None, False),
-        "Onblack": (True, "no_visible_ink", False),   # dark on dark, as white on white (2026-12-06)
+        "Shown words": None,
+        "Whitecovered": "Covered text",
+        "Greycovered": "Covered text",
+        "Imagecovered": "Covered text",
+        "Halfwhite": "Covered text",   # "Half" shows
+        "Onground": None,
+        "Onblack": "Hidden text",   # dark on dark, as white on white (2026-12-06)
+        "Visibleword Whiteword": "Hidden text",
     }
-    (hit,) = queries.search(path, "Visibleword Whiteword", whole_words=True)
-    assert (hit["invisible"], hit["invisible_reason"], hit["partly_shown"]) == (True, "no_visible_ink", True)
 
 
 def test_info_counts_text_a_viewer_does_not_show(tmp_path):
@@ -330,7 +307,7 @@ def test_search_draws_a_page_with_a_ground_under_its_text_once(tmp_path, monkeyp
     grounded_doc().save(path)
     zooms = record_drawings(monkeypatch)
     hits = queries.search(path, "c")
-    assert [hit["invisible_reason"] for hit in hits] == [None] * 15 + ["no_visible_ink"]
+    assert [hit["label"] for hit in hits] == [None] * 15 + ["Hidden text"]
     assert zooms == [1.0, 4.0]
 
 
@@ -341,7 +318,7 @@ def test_search_draws_a_page_too_large_to_draw_whole_at_288_dpi_alone(tmp_path, 
     grounded_doc(3000, 3000).save(path)
     zooms = record_drawings(monkeypatch)
     hits = queries.search(path, "c")
-    assert [hit["invisible_reason"] for hit in hits] == [None] * 15 + ["no_visible_ink"]
+    assert [hit["label"] for hit in hits] == [None] * 15 + ["Hidden text"]
     assert zooms == [4.0] * 16
 
 
@@ -827,12 +804,9 @@ def test_the_search_cap_note_does_not_advise_a_flag_that_is_already_set(tmp_path
 
     server = create_server(Config())
 
-    def note(whole_words: bool) -> str:
-        reply = server.call_tool(
-            "search", {"path": path, "query": "alpha", "whole_words": whole_words}
-        )
+    def note(**settings: bool) -> str:
+        reply = server.call_tool("search", {"path": path, "query": "alpha", **settings})
         return json.loads(asyncio.run(reply).content[0].text)["note"]
 
-    strict, loose = note(True), note(False)
-    assert "set `whole_words`" not in strict and "already on" in strict
-    assert "set `whole_words`" in loose
+    assert "`whole_words`" in note(match_case=True) and "`match_case`" not in note(match_case=True)
+    assert "`match_case`" in note(whole_words=True) and "`whole_words`" not in note(whole_words=True)

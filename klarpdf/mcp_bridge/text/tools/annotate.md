@@ -218,8 +218,8 @@ comment written in them is readable by `get_annotations`. There is no standalone
 tool: pass `note` with no `type` and it creates a highlight to carry it, which is what the app does
 when a note is dropped on unmarked text.
 
-Note text is **not** body text: `search` and `extract_text` will not find it, in this tool or in the
-app's find bar.
+Note text is **not** body text: `extract_text` does not return it. `search` and the app's find bar find it,
+and label it `Comment`.
 
 ## What is not here
 

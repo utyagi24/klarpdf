@@ -365,16 +365,44 @@ def test_redacting_text_under_a_box_says_it_could_not_be_seen(tmp_path, out):
     assert "Why they could not be seen: 1 white on white, dark on dark, transparent, or painted over." in warning
 
 
-def test_a_search_hit_beyond_the_whole_page_can_go_to_redact_regions(tmp_path, out):
-    """A page can draw text beyond its media box, and `search` finds it there (M200). A box there
-    is still refused when nothing lies under it: the test above."""
+def test_a_box_beyond_the_whole_page_is_accepted_when_text_lies_under_it(tmp_path, out):
+    """A page can draw text beyond its media box, and it must be possible to remove it (M200). A box there
+    is still refused when nothing lies under it: the test above. `search` leaves such text out (M213.4)."""
     path = write_hidden_text_pdf(str(tmp_path / "hidden.pdf"))
-    (hit,) = queries.search(path, "delta")
-    assert hit["invisible_reason"] == "outside_visible_area"
-    reply = redaction.redact_regions(path, [hit], out)
+    with fitz.open(path) as doc:
+        (found,) = find_text.Search("delta").on(doc[0])
+    reply = redaction.redact_regions(path, [{"page": 1, "boxes": [list(box) for box in found.boxes]}], out)
     assert "delta" not in _whole_text(out, 0)
     assert reply["verified_text"] == {"1": ["delta"]}
     assert "delta" not in _pypdf_text(out, 0)
+
+
+@pytest.fixture
+def noted_pdf(tmp_path) -> str:
+    """A page that shows "Northgate", and a sticky note whose text holds the word too."""
+    path = str(tmp_path / "noted.pdf")
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "Paid to Northgate", fontsize=11)
+    page.add_text_annot((300, 90), "Ask Northgate for a receipt")
+    doc.save(path)
+    doc.close()
+    return path
+
+
+def test_a_search_hit_in_a_comment_is_refused(noted_pdf, out):
+    """`search` finds comments since M213.4. A box over the note's icon leaves the note's words in the file, and
+    the reply would say the redaction worked."""
+    on_page, in_note = queries.search(noted_pdf, "Northgate")
+    with pytest.raises(ValueError, match="region 2 is a `search` hit in a comment.*`edit_annotations`"):
+        redaction.redact_regions(noted_pdf, [on_page, in_note], out)
+    assert not os.path.exists(out)
+
+
+def test_a_word_that_is_also_in_a_comment_is_redacted_from_the_page(noted_pdf, out):
+    """The check after a redaction does not read comments: they are not redacted, and must not fail it."""
+    assert redaction.redact_text(noted_pdf, "Northgate", out)["matches"] == 1
+    assert _text(out, 0).split() == ["Paid", "to"]
 
 
 @pytest.mark.parametrize("reads", [
@@ -848,14 +876,14 @@ def test_a_matcher_that_cannot_see_an_occurrence_no_longer_passes_verification(
 # ---- invisible text (TC-003 ISSUE 2) -------------------------------------------------
 
 
-def test_invisible_text_is_flagged_on_a_search_hit(tagged_pdf):
+def test_hidden_text_is_labelled_on_a_search_hit(tagged_pdf):
     """A caller has no other way to learn this: the hit, the snippet and the box are identical to
     visible text, and `render_page` shows nothing there."""
     hits = queries.search(tagged_pdf, TAGGED, whole_words=False)
-    assert [hit["invisible"] for hit in hits] == [False, False, True, True]
+    assert [hit["label"] for hit in hits] == [None, None, "Hidden text", "Hidden text"]
 
 
-def test_visible_text_is_not_flagged_merely_for_being_white(tmp_path):
+def test_visible_text_is_not_labelled_merely_for_being_white(tmp_path):
     """The rule is "was anything drawn", not "is it white" — and that distinction is the whole
     reason this renders instead of reading the colour. The bill this came from had 21 white spans,
     19 of them ordinary table headers on dark banners; flagging those would have made the flag
@@ -869,7 +897,7 @@ def test_visible_text_is_not_flagged_merely_for_being_white(tmp_path):
     doc.close()
 
     hit = queries.search(path, "HEADERWORD")[0]
-    assert hit["invisible"] is False
+    assert hit["label"] is None
 
 
 def test_redacting_invisible_text_says_so(tagged_pdf, out):

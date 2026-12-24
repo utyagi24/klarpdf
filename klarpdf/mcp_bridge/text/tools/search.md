@@ -8,9 +8,9 @@ Find text across the whole document. Returns a `count` and `hits` — one entry 
 occurrence with `page`, a `snippet` of the surrounding text, and `boxes`, the rectangles it
 occupies in page points.
 
-Use this to locate content before extracting it, and to check what a phrase actually
-matches before acting on it — the snippet is what tells you a search for "Smith" also
-caught "Smithsonian". Always run it before `redact_text`.
+Use this to locate content before extracting it, and to check what a phrase matches before
+acting on it: the snippet tells you a search for "Smith" also caught "Smithsonian". Always run
+it before `redact_text`.
 
 The query is one phrase: its words together, in order. "fast car" does not match "fast" or
 "car" alone. With `whole_words` off (the default), either end may sit inside a longer word:
@@ -24,11 +24,11 @@ For an ID, `whole_words: false` is usually right.
 A word split by a hyphen at a line's end is found with the hyphen and without it. Words a
 tag gives screen readers are searched too, so a snippet may not hold the query.
 
-Each hit carries `invisible`. When true, the text is in the file but the reader cannot see
-it, and it will not appear in `render_page`. `invisible_reason` says why: the text is
-outside the part of the page a viewer shows, cut off on the page, or drawn so nothing shows
-(white on white, transparent, covered). Tell the user, with the reason: it is where
-sensitive values hide, and other programs still read it.
+Each hit has a `label`: `null` for ordinary text the reader sees. `Hidden text`, `Covered
+text` and `Partly cut off` do not show, or not all of them, though other programs read them.
+Tell the user, because sensitive values hide there. `Comment`, `Text box`, `Stamp`, `Form
+field` and `Screen-reader text` say where else a hit is. Text wholly cut off or outside the
+page is not found. `redact_text` removes it, but leaves comments.
 
 `boxes` is normally one rectangle. A phrase that wraps a line break occupies one on
 **each** line, and all of them come back under the one hit, so `count` counts occurrences
@@ -55,15 +55,9 @@ of the phrase legible. Handing hits to `redact_regions` is covered in
   - `boxes` (array of arrays of numbers): the rectangles the match covers, `[x0, y0, x1, y1]` in
     unrotated page points from the top-left. A match that wraps a line has a box on each line. See
     *Feeding hits straight to `redact_regions`* below.
-  - `invisible` (boolean): `true` when the text is in the file but the reader cannot see it. Tell the
-    user.
-  - `invisible_reason` (string or null): why the reader cannot see it, or `null` when they can.
-    `outside_visible_area`: the text lies outside the part of the page a viewer shows.
-    `clipped`: the page cuts it off. `no_visible_ink`: nothing shows where it is drawn: white on
-    white, dark on dark, transparent, or covered. See *Text the reader cannot see* below.
-  - `partly_shown` (boolean): `true` when part of the match shows and the rest does not. The match
-    crosses the edge of the part of the page a viewer shows, the page cuts part of it off, or part
-    of it is drawn with no visible ink. Only with `invisible: true`.
+  - `label` (string or null): where the match is, when it is not ordinary text the reader sees:
+    `Hidden text`, `Covered text`, `Partly cut off`, `Screen-reader text`, `Comment`, `Text box`,
+    `Stamp` or `Form field`. `null` for ordinary text. See *What each label means* below.
   - `outlines` (array of arrays of arrays of numbers, sometimes): the shape the match covers, when
     it is drawn at an angle. A box is upright, so the box of a word drawn at an angle also covers
     text around the word. One entry for each box: four corners `[x, y]`, in order around the shape,
@@ -84,29 +78,36 @@ so `count` counts occurrences, not fragments. Redact every box of a hit: clearin
 leaves the tail of the phrase legible. Passing the whole hit to `redact_regions` as
 `{"page": hit["page"], "boxes": hit["boxes"]}` does that for you.
 
-## Text the reader cannot see
+## What each label means
 
-A PDF can hold text that no viewer shows. Other programs read it: copy and paste, an indexer,
-another PDF library. So `search` finds it, and says why it cannot be seen:
+`search` finds what the app's find bar finds, and gives a match the same label.
 
-- `outside_visible_area`: a page can show only part of itself. Text in the rest is still in the
-  file. Its boxes lie outside the page's width and height, and can be negative. `render_page`
-  refuses a `clip` there, because nothing there is drawn. `redact_regions` and `redact_text`
-  remove it. A match that crosses the edge has `partly_shown: true`.
-- `clipped`: the page draws the text inside a region that cuts it off. A table cell narrower than
-  its words is the usual case: the page shows `sh equivalents` and the file holds
-  `Cash equivalents`. A search for `Cash` there has `partly_shown: true`, because `sh` shows.
-- `no_visible_ink`: the text is drawn, but nothing shows where it is: white on white, transparent,
-  under a box or picture drawn over it, or dark on a dark ground. Each letter is judged by what the
-  page draws where it is, so a match part black and part white, or half under a box, has
-  `partly_shown: true`. The text layer of a scan is not reported: the reader sees the same words in
-  the picture.
+Three labels say the reader cannot see the words, or not all of them. Other programs still read them: copy
+and paste, an indexer, another PDF library. `render_page` does not show them.
 
-`extract_text` keeps the first two apart from a page's `text`, in `hidden_text`.
+- `Hidden text`: nothing shows where the words are drawn: white on white, transparent, too small to see. The
+  text layer of a scan has no label, because the reader sees the same words in the picture.
+- `Covered text`: a box, a picture or a mark drawn over the words hides them. A black box over words that are
+  still in the file is a redaction done wrong.
+- `Partly cut off`: part of the match shows, and the page cuts off the rest. A table cell narrower than its
+  words is the usual case: the page shows `sh equivalents` and the file holds `Cash equivalents`.
 
-Redacting such text draws a black box where it was, as every redaction does. For text that is cut
-off or drawn with no visible ink, that box shows on the page where nothing showed before. For text
-outside the part of the page a viewer shows, it falls outside what a viewer shows.
+The others say what the match is in:
+
+- `Comment`: the text of a sticky note, or of a note on a highlight or another mark. The page does not show
+  it. Its boxes are the note's icon, or the words the mark is on. `redact_text` and `redact_regions` do not
+  remove it: delete the mark with `edit_annotations`.
+- `Text box`, `Stamp`, `Form field`: words the reader sees, drawn by a mark or a field and not by the page.
+- `Screen-reader text`: words a tag gives in place of what the page draws. See the next part.
+
+A hit has one label. What it is in comes first: a covered word in a stamp is labelled `Stamp`.
+
+**Text wholly cut off or outside the page is not found here.** `redact_text` finds and removes it, and says so
+in `warnings`. `extract_text` lists it in `hidden_text`, apart from the page's `text`. Text in a layer that is
+off is not found either.
+
+Redacting text that does not show draws a black box where it was, as every redaction does. So a box shows on
+the page where nothing showed before.
 
 ## Words a tag gives screen readers
 

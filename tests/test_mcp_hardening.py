@@ -240,7 +240,7 @@ def test_search_hits_are_capped_with_the_real_total(a_pdf):
     assert result["count"] == 1
     assert result["truncated"] is True
     assert result["total_matches"] == 3
-    assert "Narrow the query" in result["note"]
+    assert "Narrow the search" in result["note"]
 
 
 def test_render_page_refuses_an_oversized_image_with_advice(a_pdf):
