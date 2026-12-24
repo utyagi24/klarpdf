@@ -43,6 +43,18 @@ a rule's short form does not settle a question. The rule in `CLAUDE.md` is the o
   `install.py` prints. `PLAN.md`, `PROGRESS.md` and the milestone files are records, not instructions — do not rewrite their
   history to match.
 
+## Refresh after a merge
+
+On 2026-12-23 the session building M220 worked from old rules. `~/pdfproj` was 13 commits behind
+`main`, and three of those commits had changed `CLAUDE.md`. One of them added the rules on how unit
+tests and functional cases share the work. So the session wrote test values that repeated its cases,
+and its list of redundant unit tests was incomplete.
+
+The rule then said to run `git checkout main && git pull --ff-only` after a merge. Sessions work in
+worktrees, and there the first command fails: `fatal: 'main' is already used by worktree at
+'/home/umesh/pdfproj'`. The rest of the line then does not run. The rule now gives the commands for a
+worktree. The hook covers the other case, a merge with no session left to do the refresh.
+
 ## Issues and follow-ups
 
 - **A reproducible defect in shipped code goes to GitHub Issues; anything still open to
