@@ -177,9 +177,9 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   session that changes a feature reviews that feature's cases and updates them, as it does its unit
   tests. For a feature that has been there for some time, start with hard cases: values past the
   limits, and steps combined. Run the groups a change touches with `invoke functional --group PAGES`.
-  The run does the app's cases first, then the bridge's. It runs by hand, or in the `functional`
-  workflow started by hand, and does not block a merge. Cases marked *by hand* are advisory. How to
-  write and run them: `functional_tests/README.md`. The decisions: `docs/milestones/M212.md`.
+  The run does the app's cases first, then the bridge's. CI runs every group on every pull request, on
+  Linux and on Windows (M222). Cases marked *by hand* are advisory. How to write and run them:
+  `functional_tests/README.md`. The decisions: `docs/milestones/M212.md` and `docs/milestones/M222.md`.
 - **Every non-trivial change belongs to a milestone, and its PR fills in the milestone's file**
   (`docs/milestones/<id>.md`). For a planned milestone, the file exists and the PR adds `## Progress`.
   For an unplanned one, the PR creates the file (*Where things live*, above). Non-trivial means it changes how the app behaves or how it is built; a typo fix is not.
@@ -226,14 +226,12 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
     piece of code: a rule with its edge values, an error, or a state that is hard to reach from the
     window. A functional case checks what a person or an agent sees, with steps combined. So a detail
     is checked in one of them, not in both. Before adding a unit test, make its mistake and run the
-    functional group too. If a case catches it, add the unit test only for the main mistake in that
-    behaviour, because the cases do not run on every pull request yet.
-  * **Name the unit tests that are redundant now** (owner, 2026-12-23). A unit test is redundant when
-    functional cases that pass check everything it checks. Read the test to see that, and make its main
-    mistake to see a case catch it. The pull request that adds or builds the cases names each redundant
-    unit test, new or old, in its description. The milestone's file lists each one with the case that
-    repeats it. **None is removed until the functional tests run in CI** (M212, decision 16). Then the
-    owner decides which go.
+    functional group too. If a case catches it, the unit test is not needed.
+  * **Remove the unit tests that new cases make redundant** (owner, 2026-12-23, M222). A unit test is
+    redundant when functional cases that pass check everything it checks. Read the test to see that, and
+    make its mistakes to see a case catch each one. The pull request that adds or builds the cases
+    removes it, and names it in its description. The milestone's file lists each one with the case that
+    repeats it.
 
   Why: `docs/why-the-rules.md` §New tests.
 

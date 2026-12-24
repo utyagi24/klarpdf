@@ -1,6 +1,7 @@
 """The test workflow's gates: which pull requests skip which tests (M179.5, M193).
 
-Each test job in `.github/workflows/test.yml` starts by running `.github/scripts/test_gate.sh`.
+Each test job in `.github/workflows/test.yml`, and the functional tests' jobs in `functional.yml` (M222),
+starts by running `.github/scripts/test_gate.sh`.
 For the installer jobs, a job of its own runs it (M221). The script decides whether the job's tests
 are needed. A job skips when nothing it tests changed in the whole pull request, or when the pull
 request changed nothing it tests since its previous commit and the job passed there (M193). Code that
@@ -25,6 +26,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "test.yml"
+FUNCTIONAL = WORKFLOW.with_name("functional.yml")
 GATE = ROOT / ".github" / "scripts" / "test_gate.sh"
 
 BASE = "one\ntwo\nthree\n"
@@ -113,6 +115,11 @@ APP = "main_window.py"
         ("installer", [APP, DOC, "requirements-dev.txt"], None, {}, True),
         ("installer", [CODE], None, {}, False),                 # it goes into the wheel
         ("installer", ["packaging/mcp/installer/install.py"], None, {}, False),
+        ("functional", [DOC, "tests/test_editing.py"], None, {}, True),
+        ("functional", [APP], None, {}, False),
+        ("functional", [TEXT], None, {}, False),                # the run reads these three
+        ("functional", ["functional_tests/cases/PAGES.md"], None, {}, False),
+        ("functional", ["docs/redaction-scope.md"], None, {}, False),
         # A later commit (M193): skip only when nothing tested changed since a commit that passed.
         ("full", [CODE, DOC], [DOC], {}, True),
         ("full", [CODE, DOC], [DOC], {"previous": "failure"}, False),
@@ -131,6 +138,7 @@ APP = "main_window.py"
         "readme", "plan-and-milestone", "bridge-readme", "tool-text", "server-text", "readme-and-text",
         "code", "nothing", "bridge-untouched", "bridge-code", "bridge-gate-script",
         "bridge-fixtures", "installer-untouched", "installer-wheel", "installer-itself",
+        "functional-untouched", "functional-code", "functional-bridge-text", "functional-cases", "functional-scope",
         "docs-since-a-pass", "docs-since-a-failure", "docs-since-no-result", "docs-since-a-cancel",
         "code-since", "text-since", "previous-commit-gone", "nothing-since",
         "bridge-app-since-a-pass", "bridge-app-since-a-failure", "bridge-code-since", "bridge-nothing-since",
@@ -207,13 +215,15 @@ GATED_JOBS = {
     "bridge": ("bridge", "bridge"),
     "bridge-windows": ("bridge-windows", "bridge"),
     "bridge-pyver": ('"bridge-pyver (${{ matrix.python-version }})"', "bridge"),
+    "functional": ("functional", "functional"),
+    "functional-windows": ("functional-windows", "functional"),
 }
 """Each gated job, the name GitHub gives its check, and what it tests. A job's gate reads that check
 on the previous commit, so a wrong name would never find a pass and would only run more often."""
 
 
 def test_every_gated_job_runs_the_gate_with_its_own_check_name():
-    workflow = WORKFLOW.read_text(encoding="utf-8")
+    workflow = WORKFLOW.read_text(encoding="utf-8") + FUNCTIONAL.read_text(encoding="utf-8")
     found = {}
     for job in re.finditer(r"^  ([a-z-]+):\n(.*?)(?=^  [a-z-]+:\n|\Z)", workflow, re.M | re.S):
         step = re.search(r"- name: Does this job need to run\?\n(.*?)\n        run: (.*?)\n", job.group(2), re.S)
@@ -226,15 +236,27 @@ def test_every_gated_job_runs_the_gate_with_its_own_check_name():
     assert found == GATED_JOBS
 
 
-def test_the_gates_may_read_check_results():
-    assert re.search(r"^permissions:\n(?:  .*\n)*?  checks: read", WORKFLOW.read_text(encoding="utf-8"), re.M)
+def test_a_functional_run_started_by_hand_has_names_of_its_own():
+    """It can be for one group. Under the check's own name, its pass would count as the whole run's."""
+    names = re.findall(r"^    name: (.*)", FUNCTIONAL.read_text(encoding="utf-8"), re.M)
+    by_hand = "${{ github.event_name == 'workflow_dispatch' && ' (by hand)' || '' }}"
+    assert names == [f"functional{by_hand}", f"functional-windows{by_hand}"]
 
 
-def test_a_push_to_main_runs_for_the_bridges_text():
+@pytest.mark.parametrize("path", [WORKFLOW, FUNCTIONAL], ids=["test", "functional"])
+def test_the_gates_may_read_check_results(path):
+    assert re.search(r"^permissions:\n(?:  .*\n)*?  checks: read", path.read_text(encoding="utf-8"), re.M)
+
+
+@pytest.mark.parametrize(("path", "brought_back"), [
+    (WORKFLOW, ["klarpdf/mcp_bridge/text/**"]),
+    (FUNCTIONAL, ["klarpdf/mcp_bridge/text/**", "functional_tests/cases/**", "docs/redaction-scope.md"]),
+], ids=["test", "functional"])
+def test_a_push_to_main_runs_for_the_markdown_its_tests_read(path, brought_back):
     """GitHub applies the patterns in order, and a later one overrides an earlier one: run for
-    everything, drop Markdown, then take the bridge's text back."""
-    workflow = WORKFLOW.read_text(encoding="utf-8")
+    everything, drop Markdown, then take back what the tests read."""
+    workflow = path.read_text(encoding="utf-8")
     push = re.search(r"\n  push:\n(.*?)\n  pull_request:", workflow, re.S)
-    assert push, "no push trigger before pull_request in test.yml"
+    assert push, f"no push trigger before pull_request in {path.name}"
     assert not re.search(r"^\s+paths-ignore:", push.group(1), re.M), "paths-ignore cannot bring the text back"
-    assert re.findall(r'^\s+- "([^"]+)"', push.group(1), re.M) == ["**", "!**.md", "klarpdf/mcp_bridge/text/**"]
+    assert re.findall(r'^\s+- "([^"]+)"', push.group(1), re.M) == ["**", "!**.md", *brought_back]
