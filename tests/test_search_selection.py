@@ -9,6 +9,7 @@ from PySide6.QtGui import QGuiApplication
 
 from app import PdfApp
 from klarpdf.model.virtual_document import VirtualDocument
+from tests.conftest import drawn_doc
 from viewer.pdf_view import PdfView
 from viewer.search import FindBar, SearchController
 from viewer.text_selection import TextSelection
@@ -77,10 +78,33 @@ def test_drag_across_a_word_selects_it(qapp, text_pdf):
     assert view.selection.selected_text() == "world"
 
 
+def test_a_drag_from_the_margin_starts_on_the_line_beside_it(qapp, tmp_path):
+    """All of the second line is one piece, with replacement text. Its middle is further from the margin than the
+    line above is."""
+    path = str(tmp_path / "replaced.pdf")
+    drawn_doc("BT /F1 12 Tf 72 700 Td (The first line) Tj 0 -14 Td /Span << /ActualText (Read it so) >> BDC "
+              "(A line that is far longer than what is read for it) Tj EMC ET").save(path)
+    view = _view(qapp, path)
+    beside, end = (view.scene_rect_for_box(0, (x, 151, x + 1, 153)).center() for x in (60, 300))
+    _drag(view, beside, end)
+    assert view.selection.selected_text() == "Read it so"
+
+
 def test_double_click_selects_word(qapp, text_pdf):
     view = _view(qapp, text_pdf)
     assert view.selection.select_word_at(_scene_center(view, 0, "world")) is True
     assert view.selection.selected_text() == "world"
+
+
+def test_double_click_selects_a_word_that_lies_on_a_drawing(qapp, tmp_path):
+    """The drawing has replacement text, so it is a word too. It comes first in the file, and is far larger."""
+    path = str(tmp_path / "map.pdf")
+    drawn_doc("/Figure << /ActualText (Map) >> BDC 0.8 g 72 500 300 200 re f EMC "
+              "0 g BT /F1 12 Tf 200 600 Td (Quay) Tj ET").save(path)
+    view = _view(qapp, path)
+    for (x, y), word in (((205, 238), "Quay"), ((100, 160), "Map")):
+        assert view.selection.select_word_at(view.scene_rect_for_box(0, (x, y, x + 1, y + 1)).center())
+        assert view.selection.selected_text() == word
 
 
 def test_double_click_off_word_clears(qapp, text_pdf):

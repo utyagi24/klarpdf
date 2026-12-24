@@ -109,9 +109,6 @@ comes first: it sets up functional tests for every milestone. M181 comes after M
 M180 name the old redaction tools, and each is updated when it is built. Design: one file for each
 milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
 
-- **M213** · In progress · **One search for Find and Find and Redact** — M213.1 to M213.4, the search in the core, the
-  find bar and the bridge, are built. M213.5 is left: selecting, copying and `extract_text` use the text a tag gives
-  what the page draws. For #579. *Core, app and bridge.* [`M213.md`](docs/milestones/M213.md).
 - **M214** · Not started · **Reports: the extra look** — the places that hold the words but get no
   mark, each with its kind and advice. For #564. *Core.* [`M214.md`](docs/milestones/M214.md).
 - **M215** · Not started · **Marks in the core: what each mark covers, and applying them safely** —
@@ -128,6 +125,8 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
 - **M219** · Not started · **Sanitize** — a new command that looks first, then removes the kinds of
   hidden data the reader leaves ticked, with a bridge tool too. *Core, app and bridge.*
   [`M219.md`](docs/milestones/M219.md).
+
+Done: [M213](docs/milestones/M213.md), one search for Find and Find and Redact, in five parts, M213.1 to M213.5.
 
 ### 2026-12-19 · M212 · Functional tests in the development process · Done
 
@@ -817,8 +816,8 @@ raising a question again.
   to CI later: "We can define a GH action which we could integrate with our CI later." On 2026-12-23
   the owner said they want this soon. No unit test goes until then. The first group, organizing pages, runs in 7 s on WSL. Each milestone's Progress
   lists the unit tests its cases make redundant: 14 in [M212](docs/milestones/M212.md) for organizing
-  pages, and 50 in [M213](docs/milestones/M213.md) for Find. **Open question:** when to run them in
-  CI, and whether they then block a merge. After that, which of the listed unit tests go.
+  pages, and 52 in [M213](docs/milestones/M213.md) for Find and for selecting text. **Open question:**
+  when to run them in CI, and whether they then block a merge. After that, which of the listed unit tests go.
 
 - **Text typed one character to a box in a form is not found whole** (M213, 2026-12-23). With the characters 20
   points apart, "12345678" and "SMITH" are not found. "1 2 3 4 5 6 7 8", with spaces, is. A heading with its

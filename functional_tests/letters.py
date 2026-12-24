@@ -57,11 +57,18 @@ def same_place(shape: Shape, other: Shape, within: float = 1.5) -> bool:
 
 
 def line_at(path: Path, page: int, text: str) -> fitz.Rect:
-    """Where page ``page`` shows ``text``, which it holds once."""
+    """Where page ``page`` draws ``text``, which it holds once, on one line."""
     with fitz.open(path) as doc:
-        found = doc[page - 1].search_for(text)
+        sheet = doc[page - 1]
+        found = sheet.search_for(text, textpage=sheet.get_textpage(flags=fitz.TEXT_IGNORE_ACTUALTEXT))
     assert len(found) == 1, f"{path.name}, page {page}: {text!r} is there {len(found)} times"
     return found[0]
+
+
+def drawings(path: Path, page: int = 1) -> list[fitz.Rect]:
+    """The box around each shape that page ``page`` draws, in the order it draws them."""
+    with fitz.open(path) as doc:
+        return [drawn["rect"] for drawn in doc[page - 1].get_drawings()]
 
 
 @lru_cache(maxsize=64)

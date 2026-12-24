@@ -365,7 +365,9 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   nothing. After a redaction, MuPDF keeps a piece's replacement text in the tags only if, spaces
   aside, it begins with the drawn letters. It keeps the words of a tag over a drawing, and of a tag
   that holds other tags. The search reads the two apart (M213): the letters with
-  `klarpdf/model/page_letters.py`, and the tags' words with `klarpdf/model/tag_words.py`. A device is
+  `klarpdf/model/page_letters.py`, and the tags' words with `klarpdf/model/tag_words.py`. To read a
+  page as copying gives it, use `klarpdf/model/page_reading.py` (M213.5), as the app's selection,
+  `extract_text` and the search do. A device is
   told where a tag starts and not where it ends, so drawing that is in no tag seems to belong to the
   tag before it. Details: `docs/why-the-rules.md` §Replacement text.
 - **Text boxes are measured on the unturned page, and the page's drawing on the page as

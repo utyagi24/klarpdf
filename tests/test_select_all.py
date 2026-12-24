@@ -225,7 +225,7 @@ def test_the_band_includes_the_prefetch_margin(view, qapp):
 
 
 def test_a_lines_run_is_one_rect(view, qapp):
-    """Words are sorted `(block, line, word_no)`, so a selected run on one line is a contiguous
+    """Words are in reading order, so a selected run on one line is a contiguous
     index range whose boxes union cleanly."""
     view.selection.select_all()
     qapp.processEvents()
@@ -241,11 +241,11 @@ def test_a_bar_spans_its_whole_line(view, qapp):
     view.selection.select_all()
     qapp.processEvents()
     words = [w for _p, _i, w in view.selection.selected_words((0, 0))]
-    line0 = [w for w in words if (w[5], w[6]) == (words[0][5], words[0][6])]
+    line0 = [box for w in words if w.line == words[0].line for _bar, box in w.boxes]
     bar = next(b for b in view.selection.line_bars((0, 0))[0]
-               if b[1] == pytest.approx(min(w[1] for w in line0)))
-    assert bar[0] == pytest.approx(min(w[0] for w in line0))
-    assert bar[2] == pytest.approx(max(w[2] for w in line0))
+               if b[1] == pytest.approx(min(box[1] for box in line0)))
+    assert bar[0] == pytest.approx(min(box[0] for box in line0))
+    assert bar[2] == pytest.approx(max(box[2] for box in line0))
 
 
 def test_the_preview_and_the_committed_mark_are_the_same_bars(qapp, tmp_path):

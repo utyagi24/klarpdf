@@ -11,10 +11,9 @@ table, [`docs/redaction-scope.md`](../../docs/redaction-scope.md), decides this.
 The cases use [`lease.pdf`](../pdfs/README.md#leasepdf), a page that looks like an ordinary lease.
 
 "Drag from A to B" means: press the mouse button on A, move to B, and let go. Then press Ctrl+C, and paste into a
-text editor to see what was copied. A line that starts with "Today" says what happens now, where that is
-different.
+text editor to see what was copied.
 
-## TEXT-01: Copy lines that hold ActualText (app, not built yet)
+## TEXT-01: Copy lines that hold ActualText (app)
 
 Scope table: `actualtext`, `abbreviation`, `alt-text`
 
@@ -39,14 +38,11 @@ Stone Ltd". The copy does not hold "party" or "heirs".
 Open `screen-reader.pdf`. Drag over its first line, "Patent No. US 8,301", and copy. You should get "Patent Number
 United States 8,301".
 
-Then choose Edit ▸ Select All in `lease.pdf`, and copy. Each of the texts above is there once, in the order of the
+Then press Ctrl+A in `lease.pdf`, and copy. Each of the texts above is there once, in the order of the
 page. The red seal at the bottom has a description for screen readers, "Seal of the ALTWORD Trust". That is not its
 text, so "ALTWORD" is not in the copy.
 
-Today, the drawn "O" and the signature are left out, the drag that starts on the "O" copies "cheque," and "at", and
-"1,250" comes on a line of its own. The first line of `screen-reader.pdf` gives "Patent Number 8,301".
-
-## TEXT-02: What a double-click selects (app, not built yet)
+## TEXT-02: What a double-click selects (app)
 
 Scope table: `actualtext`, `abbreviation`, `alt-text`
 
@@ -70,10 +66,7 @@ says the same as the page, so its words are selected one by one.
 Now choose Edit ▸ Rotate Right, and double-click the signature again. The whole signature is highlighted, and copying
 gives "John Smith".
 
-Today, a double-click on "named" copies "Stone", and one on "full" copies "in". Nothing is selected on the signature
-or on the "O".
-
-## TEXT-03: Read a page that holds ActualText (bridge, not built yet)
+## TEXT-03: Read a page that holds ActualText (bridge)
 
 Scope table: `actualtext`, `abbreviation`, `alt-text`, `tags-to-nothing`
 
@@ -92,5 +85,3 @@ It holds none of "party", "heirs", "Doctor" and "ALTWORD".
 
 Call it on `screen-reader.pdf`. The `text` holds "Patent Number United States 8,301" and "Signed: John Smith", once
 each. It does not hold "LOSTWORD", which belongs to a tag that points at nothing on the page.
-
-Today, the drawn "O" and both signatures are left out, and "1,250" and "for ten years." each start a new line.

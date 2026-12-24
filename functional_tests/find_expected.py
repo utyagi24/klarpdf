@@ -354,3 +354,15 @@ FIND_38 = tuple(
     for search, matches in (("STATEMENT OF ACCOUNTS", 1), ("ACCOUNTS", 1), ("S T A T E M E N T", 1),
                             ("STATE", part_of_a_word))
 )
+
+#: What each search in ``lease.pdf`` covers in letters. The drawings it covers too are checked apart.
+FIND_39 = (
+    Row("Once a year", label=SCREEN_READER, covers="nce a year"),
+    Row("nce a year"),
+    Row("first year 1,250", label=SCREEN_READER, covers="first year" + "." * 40 + "1,250"),
+    Row("landlord: John Smith", label=SCREEN_READER, covers="landlord:"),
+    Row("let to Northgate Stone Ltd for ten years", label=SCREEN_READER,
+        covers="let to the party named in the first schedule and its heirs for ten years"),
+    Row("harbour office"),
+    Row("Once", label=SCREEN_READER, ticked=(WHOLE_WORDS,), covers="nce"),
+)

@@ -12,28 +12,21 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QGuiApplication, QPolygonF
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QAbstractButton,
-    QAbstractGraphicsShapeItem,
     QCheckBox,
-    QGraphicsPolygonItem,
-    QGraphicsRectItem,
     QLabel,
     QLineEdit,
     QPushButton,
 )
 
-from functional_tests.letters import letters_under
+from functional_tests.app.highlights import ORANGE, YELLOW, Highlight, highlights
 
 if TYPE_CHECKING:
     from functional_tests.app.window import Window
-
-#: The colours of the highlights over the page: every match, and the current one.
-_YELLOW = (255, 235, 59)
-_ORANGE = (255, 138, 0)
 
 #: A search that takes longer than this has hung.
 _SEARCH_TIME_LIMIT_S = 60
@@ -48,36 +41,6 @@ class Listed:
     page: int
     text: str
     label: str | None
-
-
-@dataclass(frozen=True)
-class Highlight:
-    """One coloured shape over the page. A match that runs over two lines has two."""
-
-    #: The place of the page in the window, counting from 1.
-    page: int
-    #: Orange, for the current match. The others are yellow.
-    current: bool
-    #: Its corners, in points on the unturned page.
-    corners: list[tuple[float, float]]
-    #: The letters it covers, without spaces.
-    covers: str
-    #: Whether all of it is inside the window.
-    on_screen: bool
-
-    def left(self) -> float:
-        """Its left edge."""
-        return min(x for x, _y in self.corners)
-
-    def right(self) -> float:
-        """Its right edge."""
-        return max(x for x, _y in self.corners)
-
-    def width(self) -> float:
-        return self.right() - self.left()
-
-    def height(self) -> float:
-        return max(y for _x, y in self.corners) - min(y for _x, y in self.corners)
 
 
 class FindBar:
@@ -281,38 +244,11 @@ class FindBar:
     def highlights(self, page: int | None = None) -> list[Highlight]:
         """The yellow and orange shapes over the pages, in the order of the pages. With ``page``, only
         those on the page at that place in the window."""
-        return self._shapes((_YELLOW, _ORANGE), page)
+        return highlights(self.window, (YELLOW, ORANGE), page)
 
     def current(self) -> list[Highlight]:
         """The orange shapes: the current match, one for each line it is on."""
-        return self._shapes((_ORANGE,), None)
-
-    def _shapes(self, colours: tuple[tuple[int, int, int], ...], page: int | None) -> list[Highlight]:
-        view = self.window.qt.view
-        by_page: dict[int, list[tuple[QPolygonF, bool]]] = {}
-        for item in view.scene().items(Qt.SortOrder.AscendingOrder):
-            if not isinstance(item, QAbstractGraphicsShapeItem) or not item.isVisible():
-                continue
-            colour = item.brush().color().getRgb()[:3]
-            if item.brush().style() == Qt.BrushStyle.NoBrush or colour not in colours:
-                continue
-            outline = item.mapToScene(_filled(item))
-            place = self.window.page_at(outline.boundingRect().center())
-            assert place is not None, "a highlight lies on no page"
-            if page in (None, place):
-                by_page.setdefault(place, []).append((outline, colour == _ORANGE))
-        on_screen = view.mapToScene(view.viewport().rect()).boundingRect()
-        found = []
-        for place in sorted(by_page):
-            with self.window.sheet(place) as sheet:
-                for outline, current in by_page[place]:
-                    corners = [sheet.to_points(QPointF(p)) for p in outline.toList()]
-                    if corners[0] == corners[-1]:
-                        corners.pop()
-                    covers = letters_under(self.window.path, sheet.number, [corners])
-                    found.append(Highlight(place, current, corners, covers,
-                                           on_screen.contains(outline.boundingRect())))
-        return found
+        return highlights(self.window, (ORANGE,))
 
     def current_page(self) -> int:
         """The page of the current match, which is on screen."""
@@ -320,18 +256,3 @@ class FindBar:
         assert shapes, "no match is orange"
         assert all(s.on_screen for s in shapes), "the current match is not on screen"
         return shapes[0].page
-
-
-def _filled(item: QAbstractGraphicsShapeItem) -> QPolygonF:
-    """The part of a shape that is coloured in, without the outline around it."""
-    if isinstance(item, QGraphicsPolygonItem):
-        return item.polygon()
-    if isinstance(item, QGraphicsRectItem):
-        return QPolygonF(item.rect())
-    return QPolygonF(item.boundingRect())
-
-
-def tilted(corners: list[tuple[float, float]]) -> bool:
-    """Whether a shape's edges are at an angle to the page's."""
-    (x0, y0), (x1, y1) = corners[0], corners[1]
-    return abs(x1 - x0) > 1 and abs(y1 - y0) > 1

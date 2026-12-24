@@ -714,6 +714,12 @@ def respelled_doc(line: str, spelled: dict[str, str]) -> fitz.Document:
     How a test puts characters on a page that no built-in font draws: a narrow no-break space, a
     control character, a letter written right to left. Each is drawn as the letter it replaces.
     """
+    return drawn_doc(f"BT /F1 12 Tf 72 700 Td ({line}) Tj ET", spelled)
+
+
+def drawn_doc(content: str, spelled: dict[str, str] | None = None) -> fitz.Document:
+    """A page with this page content. Its font F1 is Helvetica, with ``spelled`` as in :func:`respelled_doc`."""
+    spelled = spelled or {}
     pairs = "".join(f"<{ord(a):02X}> <{b.encode('utf-16-be').hex()}>\n" for a, b in spelled.items())
     cmap = ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n"
             "/CMapName /Respelled def /CMapType 2 def\n"
@@ -728,11 +734,11 @@ def respelled_doc(line: str, spelled: dict[str, str]) -> fitz.Document:
     font = doc.get_new_xref()
     doc.update_object(font, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica "
                             f"/Encoding /WinAnsiEncoding /ToUnicode {unicode_map} 0 R >>")
-    content = doc.get_new_xref()
-    doc.update_object(content, "<<>>")
-    doc.update_stream(content, f"BT /F1 12 Tf 72 700 Td ({line}) Tj ET".encode())
+    stream = doc.get_new_xref()
+    doc.update_object(stream, "<<>>")
+    doc.update_stream(stream, content.encode())
     doc.xref_set_key(page.xref, "Resources", f"<< /Font << /F1 {font} 0 R >> >>")
-    doc.xref_set_key(page.xref, "Contents", f"{content} 0 R")
+    doc.xref_set_key(page.xref, "Contents", f"{stream} 0 R")
     return fitz.open("pdf", doc.tobytes())
 
 

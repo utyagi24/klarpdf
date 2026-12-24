@@ -153,8 +153,8 @@ def _moves(win):
 
 
 def _words(win):
-    """The selected words' text. ``selected_words`` yields ``(page_index, order, word_tuple)``."""
-    return [w[2][4] for w in win.view.selection.selected_words()]
+    """The selected words' text. ``selected_words`` yields ``(page_index, order, word)``."""
+    return [w[2].text for w in win.view.selection.selected_words()]
 
 
 # ---- M82.1 the drag gate --------------------------------------------------------

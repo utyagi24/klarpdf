@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QGraphicsRectItem, QGraphicsSimpleTextItem
 
 from app import PdfApp
 from klarpdf.model.page_edits import Highlight, TextBox
+from klarpdf.model.page_reading import PageWord
 from store.settings import Settings
 from viewer.annotations import _TextBoxFrame
 from viewer.text_format_bar import TextBoxStyle, TextFormatBar
@@ -57,12 +58,12 @@ def test_highlight_with_no_selection_does_nothing(win):
 
 
 def test_highlight_unions_words_into_one_bar_per_line(win):
-    # Two words on line (block 0, line 0) and one on line (0, 1): expect two continuous bars,
-    # the first spanning both words (no inter-word gap).
+    # Two words on line 0 and one on line 1: expect two continuous bars, the first spanning both
+    # words (no inter-word gap).
     words = [
-        (10, 10, 30, 20, "foo", 0, 0, 0),
-        (35, 10, 60, 20, "bar", 0, 0, 1),
-        (10, 30, 40, 40, "baz", 0, 1, 0),
+        PageWord("foo", 0, ((0, (10, 10, 30, 20)),)),
+        PageWord("bar", 0, ((0, (35, 10, 60, 20)),)),
+        PageWord("baz", 1, ((1, (10, 30, 40, 40)),)),
     ]
     # `band` is M89.6's page-range clip — the preview passes one, the commit path never does.
     win.view.selection.selected_words = lambda band=None: [(0, i, w) for i, w in enumerate(words)]

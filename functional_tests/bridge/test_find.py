@@ -14,7 +14,7 @@ from functional_tests import find_expected as expected
 from functional_tests.bridge.conftest import Agent
 from functional_tests.conftest import fingerprint, only
 from functional_tests.find_expected import FORM_FIELD, MATCH_CASE, NO_LETTERS, WHOLE_WORDS, Row
-from functional_tests.letters import Shape, box, letters_under, line_at, plain, same_place, tilted_word
+from functional_tests.letters import Shape, box, drawings, letters_under, line_at, plain, same_place, tilted_word
 
 CopyPdf = Callable[..., Path]
 BOTH = (MATCH_CASE, WHOLE_WORDS)
@@ -190,8 +190,7 @@ def test_layers_that_are_on_and_off(agent: Agent, copy_pdf: CopyPdf) -> None:
 def test_text_given_to_screen_readers(agent: Agent, copy_pdf: CopyPdf) -> None:
     path = copy_pdf("screen-reader.pdf")
     wrong = differences(agent, path, expected.FIND_22)
-    with fitz.open(path) as doc:
-        signature = doc[0].get_drawings()[0]["rect"]
+    signature = drawings(path)[0]
     if not any((b + (-1, -1, 1, 1)).contains(signature) for hit in find(agent, path, "Smith") for b in hit.boxes):
         wrong.append("Smith: no box covers the whole signature")
     found = [(hit.covers, hit.label) for hit in find(agent, path, "WORD")]
@@ -334,3 +333,14 @@ def test_accents_dashes_and_other_alphabets(agent: Agent, copy_pdf: CopyPdf) -> 
 @pytest.mark.case("FIND-38")
 def test_a_heading_with_its_letters_spaced_out(agent: Agent, copy_pdf: CopyPdf) -> None:
     no_differences(agent, copy_pdf("annual-report.pdf"), expected.FIND_38)
+
+
+@pytest.mark.case("FIND-39")
+def test_text_that_runs_on_from_a_drawing(agent: Agent, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("lease.pdf")
+    wrong = differences(agent, path, expected.FIND_39)
+    capital, _ring, signature, *_seal = drawings(path)
+    for search, drawing in (("Once a year", capital), ("landlord: John Smith", signature)):
+        if not any((b + (-1, -1, 1, 1)).contains(drawing) for hit in find(agent, path, search) for b in hit.boxes):
+            wrong.append(f"{search}: no box covers the whole drawing")
+    assert not wrong, "\n" + "\n".join(wrong)

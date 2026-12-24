@@ -19,8 +19,8 @@ Nothing is worked out from where a box happens to lie. Before M213, each of thos
 angle (#573), a change of letter size (#576) and white text beside a word (#571) each broke one.
 
 **The words given to screen readers** (ActualText, and the full form of an abbreviation) are searched too.
-The page is spelled out once more, with those words in place of the letters they stand for
-(:mod:`klarpdf.model.tag_words`). A match there covers all the letters its tag stands for. What the scope
+The page is spelled out once more, with those words in place of the letters or the drawing they stand for
+(:mod:`klarpdf.model.page_reading`). A match there covers all that its tag stands for. What the scope
 table wants is in ``docs/redaction-scope.md``, rows ``actualtext`` and ``abbreviation``.
 
 **Where a match is** (M213.3). :meth:`Search.among` reads the page itself, each mark and each form field apart
@@ -42,6 +42,7 @@ from klarpdf.model.hidden_text import CLIPPED, COVERED, NO_INK, OUTSIDE
 from klarpdf.model.letters_shown import Drawings, LettersShown
 from klarpdf.model.page_letters import PageLetters, box_outline
 from klarpdf.model.page_parts import PageParts
+from klarpdf.model.page_reading import SPACE, in_lines, tag_entry
 from klarpdf.model.page_text import shown_area
 from klarpdf.model.spelling import (
     LETTER_GAP,
@@ -246,8 +247,8 @@ class _Spelling:
     def __init__(self, tags: tuple[TagWords, ...] = ()) -> None:
         self.tags = tags
         self._chars: list[str] = []
-        #: The letter each character came from, or :data:`_NOWHERE`, or ``-2 - n`` for tag ``n``. In a plain text, a
-        #: letter is known by its place there.
+        #: What each character came from: a letter, or :data:`_NOWHERE`, or a tag
+        #: (:func:`~klarpdf.model.page_reading.tag_entry`). In a plain text, a letter is known by its place there.
         self.at: list[int] = []
         #: The accents stored as characters of their own, by the letter each is on. A match has its accents too, so
         #: a redaction leaves none behind.
@@ -282,23 +283,24 @@ class _Spelling:
         return lower(self.exact)
 
     def _write_page(self, letters: PageLetters) -> None:
-        tags = self.tags
-        tag_of = {i: n for n, tag in enumerate(tags) for i in tag.letters}
-        told: set[int] = set()
-        for line in letters.lines:
-            gaps = letter_gaps("".join(letters.chars[line.start:line.stop]))
-            for i in line:
-                n = tag_of.get(i)
-                if n is None:
-                    self._write_letter(letters.chars[i], i, in_gap=i - line.start in gaps)
-                elif n not in told:
-                    told.add(n)
-                    self._write(tags[n].words, -2 - n)
+        chars = letters.chars
+        gaps = {line.start + i for line in letters.lines for i in letter_gaps("".join(chars[line.start:line.stop]))}
+        for line in in_lines(letters, self.tags):
+            for entry in line:
+                if entry >= 0:
+                    self._write_letter(chars[entry], entry, in_gap=entry in gaps)
+                elif entry == SPACE:
+                    self._write(" ", _NOWHERE)
+                else:
+                    self._write_tag(self.tags[tag_entry(entry)].words, entry)
             self._end_line()
-        for n, tag in enumerate(tags):
-            if n not in told:   # it stands for a drawing, with no letters
-                self._write(tag.words, -2 - n)
-                self._end_line()
+
+    def _write_tag(self, words: str, entry: int) -> None:
+        """Write a tag's words. Words that are only a space can come after one. Then that space is the tag's, so a match
+        over it covers what the tag stands for."""
+        self._write(words, entry)
+        if words.isspace() and self.at:
+            self.at[-1] = entry
 
     def _write_letter(self, ch: str, source: int, *, in_gap: bool) -> None:
         if in_gap:
@@ -338,12 +340,12 @@ class _Spelling:
                 found.add(source)
                 found.update(self._accents.get(source, ()))
             elif source != _NOWHERE:
-                found.update(self.tags[-2 - source].letters)
+                found.update(self.tags[tag_entry(source)].letters)
         return sorted(found)
 
     def tags_in(self, start: int, end: int) -> list[TagWords]:
         """The tags whose words the characters ``start`` to ``end`` hold."""
-        return [self.tags[n] for n in sorted({-2 - source for source in self.at[start:end] if source < _NOWHERE})]
+        return [self.tags[n] for n in sorted({tag_entry(source) for source in self.at[start:end] if source < _NOWHERE})]
 
 
 class _Finds:

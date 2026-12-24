@@ -30,6 +30,7 @@ from PySide6.QtGui import (
     QDragEnterEvent,
     QDragMoveEvent,
     QDropEvent,
+    QGuiApplication,
     QImage,
     QKeySequence,
     QMouseEvent,
@@ -46,6 +47,7 @@ from PySide6.QtWidgets import (
 )
 
 from functional_tests.app.find_bar import FindBar
+from functional_tests.app.highlights import BLUE, Highlight, highlights
 
 if TYPE_CHECKING:
     from app import PdfApp
@@ -289,6 +291,16 @@ class Window:
         settle(HELD_MS)
         self._click(spot, second=True)
         self.step_done()
+
+    def copied(self) -> str:
+        """Press Ctrl+C, and give what a text editor would then paste."""
+        QGuiApplication.clipboard().clear()
+        self.press("Ctrl+C")
+        return QGuiApplication.clipboard().text()
+
+    def selected(self) -> list[Highlight]:
+        """The blue shapes over the pages: the selected text, one for each line or drawing it is on."""
+        return highlights(self, (BLUE,))
 
     def drag_on_page(self, position: int, start: tuple[float, float], end: tuple[float, float]) -> None:
         """Press on one place on a page, move to another, and let go."""
