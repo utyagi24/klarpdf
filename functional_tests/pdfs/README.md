@@ -1,8 +1,8 @@
 # The functional tests' PDFs
 
 The cases in [`../cases/`](../cases/) use these files. We make them ourselves, with
-[`make_pdfs.py`](make_pdfs.py), [`documents.py`](documents.py) and [`settlement.py`](settlement.py), and keep them
-here (M212):
+[`make_pdfs.py`](make_pdfs.py), [`documents.py`](documents.py), [`settlement.py`](settlement.py) and
+[`overlaps.py`](overlaps.py), and keep them here (M212):
 
 * **Only files we make.** A document such as a company's annual report is not ours to publish. Once
   added, it stays in the repository's history for good. A case can name a public document as an extra
@@ -138,6 +138,23 @@ Page 1 also has a sticky note, with a reply by T. Harkness, and a highlight with
 for a place on page 4, a name for page 4 ("Harkness-A"), a second copy of the form's answers in an older format, and
 its title, keywords and an instruction in its details. "Tobias Harkness" is in the file five times, and no page shows
 that name.
+
+## overlaps.pdf
+
+Made for M224, for the cases in [`FIND.md`](../cases/FIND.md). Four pages, US Letter. On each line, some text lies over
+other text. The left of the line says how.
+
+* Page 1, the same size: nine lines read "The rent is … a month". The page holds an amount from 1,101 to 1,109, and
+  something lies over it. Over the first four is a filled text box, field or box with an amount on it, so only the new
+  amount shows. Over the fifth is a blank white field. Over the last four is a see-through text box or field, so both
+  amounts show. On lines 4, 8 and 9, the two amounts are the same.
+* Page 2, larger and smaller: "FINAL" in a text box and "COPY" in a field, each over a line of small text. "see page
+  nine" in a small text box, over a large "INVOICE". "tide", in tiny letters, wholly under a thick "I". A large "DRAFT"
+  over the end of a line, where it hides the "i" of "Friday". A large "VOID" right after the end of another line.
+* Page 3, other directions: a text box on its side, a slanted stamp and an upside-down word, each over ordinary lines,
+  and two words that cross.
+* Page 4, printed twice: PHONE, WALLET and PASSPORT, each in a line printed twice to look bold, in three ways. The
+  letters of LUGGAGE are each printed twice, 2 points apart.
 
 ## The PDFs for the scope table
 

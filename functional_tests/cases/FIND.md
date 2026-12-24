@@ -702,3 +702,95 @@ and search for each of these:
 | PAY | 1 | 0 |
 
 None has a label. Each highlight covers the letters searched for.
+
+## FIND-42: Text over text of the same size (app and bridge, not built yet)
+
+Scope table: `covered-content`, `text-boxes-and-stamps`, `field-filled`, `field-blank`
+
+Open `overlaps.pdf`, and look at page 1. Each line reads "The rent is … a month", and something lies over its amount.
+Search for each of these ([#621](https://github.com/utyagi24/klarpdf/issues/621)):
+
+| Search for | What lies over it | Matches | Label |
+| --- | --- | ---: | --- |
+| 1,101 | A yellow text box that says 8,201 | 1 | Covered text |
+| 1,102 | A white form field that says 8,202 | 1 | Covered text |
+| 1,103 | A white box, and 8,203 typed on it | 1 | Covered text |
+| 1,104 | A white text box that says 1,104 too | 2 | Covered text, and Text box |
+| 1,105 | A white form field, left blank | 1 | Covered text |
+| 1,106 | A see-through text box that says 8,206 | 1 | none |
+| 1,107 | A see-through form field that says 8,207 | 1 | none |
+| 1,108 | A see-through text box that says 1,108 too | 2 | none, and Text box |
+| 1,109 | A see-through form field that says 1,109 too | 2 | none, and Form field |
+
+Then search for each new amount. You should see one match each time. 8,201 and 8,206 are labelled "Text box", and 8,202
+and 8,207 "Form field". 8,203 has no label.
+
+The text of a match never mixes the two. For 1,106, it is "The rent is 1,106 a month", and for 8,206 it is "8,206".
+
+## FIND-43: Large text and small text over each other (app and bridge, not built yet)
+
+Scope table: `visible-text`, `covered-content`, `text-boxes-and-stamps`, `field-filled`
+
+Open `overlaps.pdf`, and look at page 2. Tick Match case, and search for each of these. The results are the same with
+Whole words ticked ([#622](https://github.com/utyagi24/klarpdf/issues/622)):
+
+| Search for | What the page shows | Label |
+| --- | --- | --- |
+| Paid by Ashdown Marine | A line of small text, with a large red "FINAL" over it. Every letter still shows in part | none |
+| FINAL | The large word, in a text box | Text box |
+| Paid by Pelican Dredging | A line of small text, with a large "COPY" over it | none |
+| COPY | The large word, in a form field | Form field |
+| INVOICE | A large, pale word, with small text over it | none |
+| see page nine | The small text, in a text box | Text box |
+| tide | Nothing: a thick "I" covers the whole word | Covered text |
+| next rent is due on Friday | The line, with a large, pale "DRAFT" over its end. It hides the "i" of "Friday" | Covered text |
+| Friday | The same | Covered text |
+| DRAFT | The large word | none |
+| lease ends in October | The line, with a large, pale "VOID" right after it | none |
+| October | The same | none |
+| VOID | The large word | none |
+
+You should see one match each time. The highlight covers the word searched for, in its own size. The text of the match
+for "October", in List All and in the bridge's `snippet`, is "The lease ends in October", without "VOID".
+
+## FIND-44: Text over text in another direction (app and bridge)
+
+Scope table: `visible-text`, `text-boxes-and-stamps`
+
+1. Open `overlaps.pdf`, and look at page 3. Tick Match case and Whole words, and search for each of these:
+
+   | Search for | What the page shows | Matches | Label |
+   | --- | --- | ---: | --- |
+   | Mary Jones, account | Three lines, with a word on its side over them | 3 | none |
+   | CHECKED | The word on its side, in a text box | 1 | Text box |
+   | Peter Brown, account | Three lines, with a slanted word over them | 3 | none |
+   | RECEIVED | The slanted word, in a stamp | 1 | Stamp |
+   | Alice Green, account | Three lines, with a word upside down over the second | 3 | none |
+   | FLIPPED | The word upside down | 1 | none |
+   | ACROSS | A word with another crossing it | 1 | none |
+   | UPWARD | The word that crosses it, from the foot up | 1 | none |
+
+   The highlight of CHECKED and of UPWARD stands upright, over the word. The highlight of RECEIVED slants with it. In
+   the bridge, the hit of RECEIVED has `outlines`, the slanted shape.
+2. In the app, search for "RECEIVED", and choose Edit ▸ Rotate Right. The count is still "1 of 1", and the highlight
+   still covers the word, now turned with the page.
+
+## FIND-45: A word printed twice, to look bold (app and bridge, not built yet)
+
+Some programs print a word twice, the second time a little to the right, to make it look bold. The reader sees one word.
+Open `overlaps.pdf`, and look at page 4. Tick Match case, and search for each of these. The results are the same with
+Whole words ticked:
+
+| Search for | How it is printed | Matches |
+| --- | --- | ---: |
+| PHONE | The word, and then the word again | 1 |
+| My PHONE is lost | The same. The other words are printed once | 1 |
+| WALLET | Each letter twice, one after the other | 1 |
+| My WALLET is lost | The same, for the whole line | 1 |
+| PASSPORT | The whole line, and then the line again | 1 |
+| My PASSPORT is lost | The same | 1 |
+| LUGGAGE | Each letter twice, 2 points apart, so it looks like a shadow | 1 |
+| My LUGGAGE is lost | The same, for the whole line | 1 |
+| LLUUGGGGAAGGEE | The same. No reader sees this word | 0 |
+
+None of the matches has a label. The text of each match is the line, with each word once, such as "My PHONE is lost".
