@@ -34,13 +34,16 @@ from the marks, which says that they will not be redacted. In the bridge, they a
   | Form data | What a form field holds and does not show | Flatten the field |
   | Hidden form field | What a hidden field holds | Run Sanitize |
   | Old form data | The second copy of the answers, in an older format | Run Sanitize |
-  | Bookmark | A bookmark, the name of a place in the file, or the name of a page | Run Sanitize |
+  | Bookmark | A bookmark, or the name of a place in the file | Run Sanitize |
   | Document properties | The title, the author, the keywords and other details of the file, of a page or of a picture | Run Sanitize |
 
 * **Its text**: the words, with a few words around them.
 
 **One report for each place.** Where one text holds the words twice, it is one report. So is a title that the file
 keeps in two places. The name on 40 comments is one report too.
+
+**What is not reported.** The name and the tip of a form field, and the names the file gives to its pages. They say what
+the form or the page is, and not what somebody wrote in it. Flatten removes the first two, and Sanitize the last.
 
 **The order.** The reports go page by page, and those of the whole file come last.
 
@@ -110,8 +113,8 @@ Scope table: `comments`, `highlight-marks`, `text-boxes-and-stamps`
 
 Scope table: `field-filled`, `field-blank`, `field-hidden`
 
-1. Open `form-fields.pdf`, and search for "WORD". You should see 6 marks, the same words Find finds (FIND-25), and 11
-   reports. Ten are Form data, on page 1, with an outline around the field. The advice is to flatten the field:
+1. Open `form-fields.pdf`, and search for "WORD". You should see 6 marks, the same words Find finds (FIND-25), and 9
+   reports. Eight are Form data, on page 1, with an outline around the field. The advice is to flatten the field:
 
    | Report | What it is |
    | --- | --- |
@@ -123,10 +126,9 @@ Scope table: `field-filled`, `field-blank`, `field-hidden`
    | UNPICKEDWORD | A choice in a dropdown with no choice made |
    | BELOWWORD | A row of a list that is out of view |
    | DEFAULTWORD | The default answer of a blank field |
-   | TIPWORD | The tip of the same field |
-   | NAMEWORD | The name of the same field |
 
-   The last is HIDDENWORD: Hidden form field. The advice is Sanitize.
+   The last is HIDDENWORD: Hidden form field. The advice is Sanitize. TIPWORD and NAMEWORD, the tip and the name of the
+   blank field, are not reported.
 2. Search for "1000". You should see no marks, and 1 report: the field that shows "$1,000" stores "1000.4375".
 3. Search for "FIELDWORD". You should see 2 marks and no report. The field stores just what it shows.
 4. Search for "long answer". You should see 1 mark and no report. The field shows these words, and only the end of its
@@ -136,7 +138,7 @@ Scope table: `field-filled`, `field-blank`, `field-hidden`
 
 Scope table: `bookmarks`, `metadata`, `xfa-data`, `links`, `javascript`, `attachments`, `media`, `search-index`, `app-private-data`, `earlier-versions`, `unused-objects`
 
-Open `whole-file.pdf`, and search for "WORD". You should see 1 mark, on PAGEWORD, and 8 reports. None has a place on a
+Open `whole-file.pdf`, and search for "WORD". You should see 1 mark, on PAGEWORD, and 7 reports. None has a place on a
 page, and each advises Sanitize:
 
 | Report | Kind |
@@ -144,12 +146,11 @@ page, and each advises Sanitize:
 | TITLEWORD, AUTHORWORD, KEYWORDWORD and XMPWORD, one report each | Document properties |
 | About the BOOKMARKWORD | Bookmark |
 | DESTWORD, the name of a place in the file | Bookmark |
-| LABELWORD-, the name of the pages | Bookmark |
 | XFAWORD | Old form data |
 
-The file holds ten more such words, and Find and Redact says nothing about them: in the address of a link, in an
-attached file, in a script, in a video, in search data and private data for other programs, in an earlier version of
-the page, and in a part that nothing uses.
+The file holds eleven more such words, and Find and Redact says nothing about them: in the names of its pages, in the
+address of a link, in an attached file, in a script, in a video, in search data and private data for other programs, in
+an earlier version of the page, and in a part that nothing uses.
 
 ## REDACT-07: One name, all over a file (app and bridge, not built yet)
 
@@ -161,7 +162,7 @@ You should see 12 marks: 5 on page 1, 4 on page 2, 1 on page 3 and 2 on page 4. 
 text": the name is still under the black box. The one on page 3 is labelled "Form field". The signature on page 4 is
 labelled "Screen-reader text".
 
-You should see 27 reports, in this order. A report for each page:
+You should see 24 reports, in this order. A report for each page:
 
 | Page | Kind | Text |
 | ---: | --- | --- |
@@ -178,8 +179,6 @@ You should see 27 reports, in this order. A report for each page:
 | 3 | Form data | harkness-i, the code for "The claimant" |
 | 3 | Form data | HARKNESS-014, the default reference |
 | 3 | Form data | T. Harkness, on 16 March, where the field shows "Nobody yet" |
-| 3 | Form data | Signature of Imogen Harkness, a tip |
-| 3 | Form data | harkness_signature, the name of the same field |
 | 3 | Hidden form field | Harkness file: hold until paid |
 | 4 | Picture description | Imogen Harkness on the fish quay, beside the broken rail |
 | 4 | Deleted content | Witness: Tobias Harkness |
@@ -191,7 +190,6 @@ And for the whole file:
 | --- | --- |
 | Bookmark | Payments to Imogen Harkness |
 | Bookmark | harkness-photo, the name of a place in the file |
-| Bookmark | Harkness-, the name of page 4 |
 | Old form data | Imogen Harkness |
 | Old form data | 14 Quay Street, Lower Meridian, care of Tobias Harkness |
 | Document properties | Settlement agreement: Harkness, the title. The file keeps it in two places, and it is one report |
@@ -214,13 +212,13 @@ Scope table: `field-filled`, `field-blank`, `tags-to-nothing`, `xfa-data`, `meta
 ## REDACT-09: Match case and Whole words, on marks and on reports (app and bridge, not built yet)
 
 With either option ticked, Find and Redact also says how many matches and reports it leaves out, and names the words
-they are in. For example: "11 matches. 2 more are not included: Harknesses, harkness_signature." Each word is named
+they are in. For example: "11 matches. 1 more is not included: Harknesses." Each word is named
 once, in the order of the file, without the comma or the full stop after it.
 
 | File | Search for | Ticked | Marks | Reports | Not included |
 | --- | --- | --- | ---: | ---: | --- |
-| `settlement.pdf` | Harkness | Whole words | 11 | 26 | 2: Harknesses, harkness_signature |
-| `settlement.pdf` | Harkness | Match case | 11 | 21 | 7: HARKNESS, harkness-settlement-v3.indd, harkness-i, HARKNESS-014, harkness_signature, harkness-photo, harkness |
+| `settlement.pdf` | Harkness | Whole words | 11 | 24 | 1: Harknesses |
+| `settlement.pdf` | Harkness | Match case | 11 | 19 | 6: HARKNESS, harkness-settlement-v3.indd, harkness-i, HARKNESS-014, harkness-photo, harkness |
 | `words.pdf` | ZX4471 | Whole words | 8 | 0 | 2: ZX4471_old, ZX4471old |
 | `words.pdf` | smith | Match case | 0 | 0 | 2: Smith-Jones. One of the two is split over two lines |
 | `phrases.pdf` | fast car | both | 3 | 0 | 2: superfast cars, FAST CAR |

@@ -357,6 +357,11 @@ None.
 - **Selection:** No
 - **Find:** Match, labelled "Comment". In the app, going to the match shows the note's icon and opens the note, with the match marked in it (the owner, 2026-12-22).
 - **Find and Redact:** Report, labelled "Comment". The note's text does not show on the page, so there is no place for a mark. The advice is to edit or delete the comment.
+
+  Also a report, with the advice to run Sanitize:
+
+  1. the author's name, on a comment or on any other mark, once for each name;
+  1. the text of a comment that is set not to show.
 - **Redact (in the area):** If a mark overlaps it: flatten it first, after a warning the user confirms. Flattening removes the note and its icon. Then redact the area as page content.
 - **Flatten:** Remove the note and its icon. Nothing is drawn into the page. Flatten's message says how many notes it removed.
 - **Sanitize:** Delete all, with their icons. Nothing is drawn into the page. Ticked by default.
@@ -367,7 +372,7 @@ None.
 - **Name:** `text-boxes-and-stamps`
 - **Selection:** No
 - **Find:** Match, labelled "Text box" or "Stamp"
-- **Find and Redact:** Match, labelled "Text box" or "Stamp"
+- **Find and Redact:** Match, labelled "Text box" or "Stamp". If the plain copy of a text box's text holds a match that the box does not show: a report. The advice is Sanitize.
 - **Redact (in the area):** If the area overlaps it or its text holds a match: flatten it first, after a warning the user confirms. Its text becomes page text. Then redact the area as page content.
 - **Flatten:** Draw into the page. Its text becomes page text.
 - **Sanitize:** Keep them. Remove their attached notes and replies, their author names and their dates. Make the plain copy of a text box's text match what shows.
@@ -421,6 +426,8 @@ None.
   1. a choice that is not selected;
   1. an export value;
   1. a default value.
+
+  The name of a field and its tip are not reported. They say what the form asks for, not what somebody entered.
 - **Redact (in the area):** If a mark overlaps it: flatten every copy of the field first, on every page, after a warning the user confirms. Its value becomes page text. Then redact the area as page content. Any part of the value that does not show in the field is not drawn, so it goes.
 - **Flatten:** Draw what the field shows into the page, then remove the field. It becomes page text. Everything stored in the field goes with it:
 
@@ -502,7 +509,7 @@ None.
 - **Redact (in the area):** —
 - **Flatten:** —
 - **Sanitize:** Remove, or keep as an option
-- **Notes:** Find does not look here, and has no setting for it (the owner, 2026-12-22). Named destinations (the names that links and bookmarks use for a place in the document) and page labels (the names shown in place of page numbers) can also hold words, such as a person's name. They belong to the bookmarks category in Sanitize.
+- **Notes:** Find does not look here, and has no setting for it (the owner, 2026-12-22). Named destinations (the names that links and bookmarks use for a place in the document) and page labels (the names shown in place of page numbers) can also hold words, such as a person's name. They belong to the bookmarks category in Sanitize. Some page-layout programs copy a paragraph's text into the name of a place, so a word redacted on the page can stay there. Find and Redact reports a match in the name of a place, as in a bookmark. It does not report one in a page label.
 
 #### 29. Links, and references to other files
 
