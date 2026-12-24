@@ -98,6 +98,10 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-23 · M221 · A Mac is asked for only when the installer check needs one · Done
+
+Done: [M221](docs/milestones/M221.md).
+
 ### 2026-12-23 · M220 · One bridge tool to move, copy, delete and extract pages · Done
 
 Done: [M220](docs/milestones/M220.md).
@@ -850,8 +854,10 @@ raising a question again.
   `installer (macos-latest)` job then never starts, and GitHub cancels it after 15 minutes. This was
   the only thing wrong in 9 of the 16 failed runs of `test.yml` between 2026-11-18 and 2026-12-18,
   three of them on `main`. The job is not a required check, so it does not block a merge. But a
-  failed run on `main` looks like a defect until someone opens it. **Open question:** leave it, run
-  the Mac job only before a release, or keep it out of the run's result?
+  failed run on `main` looks like a defect until someone opens it. Since
+  [M221](docs/milestones/M221.md), a Mac is asked for only when the check needs one. Over 100 runs up to
+  2026-12-24, that would have avoided 22 of the 31 cancelled Mac jobs. **Open question:** for the rest,
+  leave it, run the Mac job only before a release, or keep it out of the run's result?
 
 - **Passwords and limits: five things for later** (the owner, 2026-12-06, while deciding M202).
   M202 keeps room for the first two. **Open question:** whether and when to do each.

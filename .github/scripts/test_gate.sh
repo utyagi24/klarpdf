@@ -4,6 +4,7 @@
 # Each test job in .github/workflows/test.yml calls this in its first step, as
 #     bash .github/scripts/test_gate.sh full      # the full suites: `pytest` and `windows`
 #     bash .github/scripts/test_gate.sh bridge    # the bridge jobs
+#     bash .github/scripts/test_gate.sh installer # the installer jobs, asked from `installer-gate` (M221)
 # and skips its tests when it writes `skip=true` to $GITHUB_OUTPUT. A skipped job still reports
 # success, so the required checks are satisfied (PLAN.md §Public-release readiness, G7).
 #
@@ -24,6 +25,7 @@
 #   full    every file except Markdown, and the bridge's text, which is Markdown that the server
 #           reads when it starts and the tests check (M179).
 #   bridge  the files that could change what the bridge does; see the `bridge` job for why each.
+#   installer  install.py, and what goes into the wheel it installs.
 #
 # A previous run on an older `main` counts as a pass (owner, 2026-12-01): a pull request is tested
 # merged into the current `main`, but `main` runs the full tests itself after every merge.
@@ -35,14 +37,16 @@
 
 set -u
 
-kind=${1:?usage: test_gate.sh full|bridge}
+kind=${1:?usage: test_gate.sh full|bridge|installer}
 BRIDGE_FILES='^(klarpdf/|packaging/mcp/mcpb/|tests/(test_mcp_|conftest\.py$)|requirements-(core|mcp)\.(in|txt)$|pyproject\.toml$|\.github/workflows/test\.yml$|\.github/scripts/test_gate\.sh$)'
+INSTALLER_FILES='^(klarpdf/|packaging/mcp/installer/|pyproject\.toml$|LICENSE$|THIRD_PARTY_LICENSES$|\.github/workflows/test\.yml$|\.github/scripts/test_gate\.sh$)'
 
 # Does a newline-separated list of files hold something this job tests?
 tested() {
     case "$kind" in
         full) printf '%s\n' "$1" | grep -qvE '\.md$' || printf '%s\n' "$1" | grep -qE '^klarpdf/mcp_bridge/text/' ;;
         bridge) printf '%s\n' "$1" | grep -qE "$BRIDGE_FILES" ;;
+        installer) printf '%s\n' "$1" | grep -qE "$INSTALLER_FILES" ;;
         *) echo "unknown kind: $kind" >&2; exit 2 ;;
     esac
 }
