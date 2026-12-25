@@ -97,15 +97,17 @@ def test_letters_outside_mupdfs_own_alphabets_are_in_the_box(words: str, size: f
     assert 60 < where.y0 and where.y1 < 80 and abs((where.y0 + where.y1) / 2 - 70) < 3, "not in the middle of its box"
 
 
-@pytest.mark.parametrize("turn", [0, 90, 270])
-def test_the_row_chosen_is_on_blue_whichever_way_the_form_turns_its_list(turn: int) -> None:
+@pytest.mark.parametrize(("turn", "place"), [(0, 2), (90, 0), (270, 0)])
+def test_the_row_chosen_is_on_blue_whichever_way_the_form_turns_its_list(turn: int, place: int) -> None:
     """The size of the letters is open, one row is wider than the box, and one has a line break."""
     options = f"[(Water) <FEFF{'Łódź, for the whole length of the stay'.encode('utf-16-be').hex()}> (Re\\nfuse)]"
-    page = filled(form(LIST, options, {"MK": f"<< /R {turn} >>"}, box=fitz.Rect(60, 60, 140, 140), size=0), "Re\nfuse")
+    page = filled(form(LIST, options, {"MK": f"<< /R {turn} >>", "Q": str(place)}, box=fitz.Rect(60, 60, 140, 140),
+                       size=0), "Re\nfuse")
     lines, picture = ink(page), page.get_pixmap()
     assert [text for text, _ in lines][::2] == ["Water", "Re fuse"] and len(lines) == 3
     runs = {line["dir"] for block in page.get_text("dict")["blocks"] for line in block["lines"]}
     assert runs == {{0: (1, 0), 90: (0, -1), 270: (0, 1)}[turn]}
+    assert lines[0][1].x1 > 135 or not place, "its rows are not at the right"
     colours = []
     for _, where in lines:
         x, y = (where.tl + where.br) / 2
