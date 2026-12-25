@@ -1,0 +1,170 @@
+# FORM: Forms
+
+Filling in a form's fields, and creating fields. In the app, a person clicks a field on the page and types, ticks or
+chooses. In the bridge, an agent reads the fields with `get_form_fields` and fills them in with `fill_form`.
+
+These cases were written for [M227](../../docs/milestones/M227.md). They are about filling in fields. The cases for
+creating fields are written later.
+
+They use [`berth-form.pdf`](../pdfs/README.md#berth-formpdf), an application for a berth in a harbour that is partly filled
+in. FORM-06, FORM-08 and FORM-09 also use [`form-fields.pdf`](../pdfs/README.md#form-fieldspdf).
+
+**A choice and its code.** A dropdown or a list can keep two texts for each choice: the words the reader sees, and a short
+code for the program that receives the form. The page always shows the words. The answer the file stores is the code. Chrome
+does the same. Some programs, and KlarPDF until M227, stored the words as the answer. Such a file reads the same way.
+
+"Nothing changed" means that Edit ▸ Undo and File ▸ Revert to Saved cannot be chosen.
+
+## FORM-01: Choose from a dropdown (app)
+
+Open `berth-form.pdf`. Click each of these fields. A list opens with the rows below, and the row of the current answer is
+selected. Then choose another row:
+
+| Field | Rows of the list | Selected at first | Choose | The page then shows | The file stores |
+| --- | --- | --- | --- | --- | --- |
+| Type of boat | Sailing boat, Motor boat, Fishing boat | Motor boat | Fishing boat | Fishing boat | FV |
+| Quay | North quay, Fish quay, Long quay | Fish quay | Long quay | Long quay | Q3 |
+| Length of stay | One week, One month, One year | No row | One month | One month | One month |
+| Home port | Bergen, Newport, Newport | The second Newport | The first Newport | Newport | GB-NWP |
+
+The file stores "Motor boat" in words, and the answers of Quay and Home port as codes. The choices of Length of stay have
+no codes. The two rows "Newport" are two ports, and only their codes differ.
+
+Choose Edit ▸ Undo four times. The fields show Motor boat, Fish quay, nothing and Newport again. Choose Edit ▸ Redo four
+times, and save with Ctrl+S. In the saved file, each field shows and stores what the table says.
+
+## FORM-02: Choose from a list (app and bridge)
+
+In `berth-form.pdf`, the field "Service wanted" is a list that shows its three rows: Water, Power and Refuse. The row
+chosen, Power, is white on blue.
+
+In the app, click it, and choose Water. The page now shows Water in white on blue, and Power as an ordinary row. Save with
+Ctrl+S. The saved file shows the same, and stores the code "W".
+
+In the bridge, call `fill_form` with `values` {"service": "Refuse"} and a new file as `out`. Then draw page 1 of the new
+file with `render_page`. Refuse is white on blue, and the two others are ordinary rows.
+
+## FORM-03: Open a dropdown and choose nothing (app)
+
+Open `berth-form.pdf`, and click "Length of stay". Its list opens, and no row is selected. Press Esc. The list closes, and
+the field is empty, as before. Click the field again, and then click the page beside it. The field is empty.
+
+Do the same with "Quay". It shows "Fish quay" each time.
+
+Nothing changed.
+
+## FORM-04: A dropdown that also takes your own answer (app)
+
+Open `berth-form.pdf`, and click "Fuel". It shows its answer, "Rapeseed oil", which is not one of its choices. Its list has
+Diesel and Petrol.
+
+1. Type "Coal" in place of the answer, and press Enter. The page shows Coal.
+2. Click the field again, and choose Diesel. The page shows Diesel.
+3. Choose Edit ▸ Undo twice. The page shows Rapeseed oil.
+
+## FORM-05: Type, tick and undo (app)
+
+Open `berth-form.pdf`.
+
+1. Click "Applicant", type "Tobias Reed" in place of the name, and press Enter. The field shows it on page 1 and on page 2,
+   because it is one field on two pages.
+2. Click "Insured". It is ticked.
+3. Choose Edit ▸ Undo twice. First the tick goes, and then both pages show "Eleanor Whitcombe" again. Nothing changed.
+4. Click "Applicant", delete the name, and press Enter. The field is empty on both pages.
+5. Click "Boat", and type "Meridian Dawn" in place of the name. Do not press Enter. Press Ctrl+S. The saved file has
+   "Meridian Dawn" in Boat, and nothing in Applicant.
+
+## FORM-06: Click in a field and leave it (app)
+
+Open `berth-form.pdf`. The field "Fee" shows "$1,200.00", and the file stores 1200. Click it, and then click the page beside
+it. The field still shows "$1,200.00", and nothing changed.
+
+Do the same with "Remarks", which has two lines, and with "A field that shows an old answer" in `form-fields.pdf`, which
+shows SHOWNWORD. Each shows what it did before, and nothing changed.
+
+## FORM-07: Esc puts the answer back (app)
+
+Open `berth-form.pdf`. Click "Boat", type "Meridian Dawn" in place of the name, and press Esc. The field closes, and shows
+"Meridian Star". Click another part of the page. It still shows "Meridian Star", and nothing changed.
+
+## FORM-08: Fields that are not to be filled in (app)
+
+KlarPDF paints a light blue over each field that can be filled in.
+
+* In `berth-form.pdf`, the form's maker locked "Reference, set by the office". It has no blue, and a click on it opens
+  nothing.
+* In `form-fields.pdf`, the field beside "A hidden field" is hidden. The page shows nothing there: no field, no blue, and
+  not its answer, HIDDENWORD. A click there opens nothing.
+
+Nothing changed in either file.
+
+## FORM-09: A password field never shows its answer (app and bridge)
+
+In `form-fields.pdf`, "A field that shows stars" is a field for a password.
+
+In the app, click it. It shows a star or a dot for each character, and not SECRETWORD. Type "harbour7" in its place, and
+press Enter. The page shows a star or a dot for each character. Save with Ctrl+S. The saved file's page does not show
+"harbour7" either.
+
+In the bridge, call `fill_form` with `values` {"code": "harbour7"}, and draw page 1 of the new file with `render_page`. The
+page does not show "harbour7".
+
+## FORM-10: An answer longer than its field takes (app and bridge)
+
+In `berth-form.pdf`, "Postcode" takes 8 characters at most.
+
+In the app, click it, type "SW1A 1AA99" in place of the answer, and press Enter. The field takes the first 8 characters, and
+shows "SW1A 1AA".
+
+In the bridge, call `fill_form` with `values` {"postcode": "SW1A 1AA99"}. It refuses. The error names the field, and says that
+it takes 8 characters and got 10. No file is written.
+
+## FORM-11: An answer of several lines (app)
+
+Open `berth-form.pdf`, and click "Remarks". Both of its lines show while you type: "Two masts." and "Arrives after dark."
+Press Ctrl+End, press Enter, and type "Needs water." Enter starts a new line, and does not end the answer. Then click the
+page beside the field. The page shows the three lines, each on its own. Save with Ctrl+S. The saved file has them too.
+
+## FORM-12: Read what a dropdown holds (bridge)
+
+Call `get_form_fields` on `berth-form.pdf`. For the dropdowns and the list, it gives:
+
+| `name` | `value` | `choices` | `code` | `codes` |
+| --- | --- | --- | --- | --- |
+| type | Motor boat | Sailing boat, Motor boat, Fishing boat | MB | SB, MB, FV |
+| quay | Fish quay | North quay, Fish quay, Long quay | Q2 | Q1, Q2, Q3 |
+| stay | Empty text | One week, One month, One year | null | null |
+| port | Newport | Bergen, Newport, Newport | US-NPT | NO-BGO, GB-NWP, US-NPT |
+| fuel | Rapeseed oil | Diesel, Petrol | null | null |
+| service | Power | Water, Power, Refuse | P | W, P, R |
+
+`value` and `choices` are the words the page shows. `codes` has the code of each choice, in the same order, and `code` is the
+code of the current answer. Fields of other kinds have null for `choices`, `code` and `codes`.
+
+## FORM-13: Fill in dropdowns (bridge)
+
+Call `fill_form` on `berth-form.pdf` with a new file as `out`, and these `values`. An answer can be the words of a choice or its
+code. "Fuel" also takes an answer that is not in its list. Then call `get_form_fields` on the new file, and draw its page 1 with
+`render_page`:
+
+| Name | Value sent | The page shows | `value` | `code` |
+| --- | --- | --- | --- | --- |
+| type | Fishing boat | Fishing boat | Fishing boat | FV |
+| quay | Q1 | North quay | North quay | Q1 |
+| stay | One year | One year | One year | null |
+| port | GB-NWP | Newport | Newport | GB-NWP |
+| fuel | Coal | Coal | Coal | null |
+
+Then call `fill_form` on the new file with {"quay": null}. The field is empty, and the others stay as they are.
+
+## FORM-14: Answers the bridge refuses (bridge)
+
+Call `fill_form` on `berth-form.pdf` with each of these `values`. It refuses each one, and no file is written:
+
+| `values` | What the error says |
+| --- | --- |
+| {"type": "Submarine"} | It is not a choice of this field. It lists the three choices |
+| {"stay": "A week"} | The same, with the choices of this field |
+| {"port": "Newport"} | Two choices read "Newport". It gives the code of each, GB-NWP and US-NPT, and says to send one |
+| {"boat": 42} | The answer has to be text. It says to send "42", in quotes |
+| {"boat": "Meridian Dawn", "type": "Submarine"} | The same as the first. The boat's name is not written either |

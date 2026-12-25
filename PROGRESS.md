@@ -98,6 +98,13 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-25 · M227 · Filling in a form · In progress
+
+A dropdown whose choices have codes opens with blank rows, and picking one erases the answer (#636). A dropdown closed
+without choosing shows a choice that is not the answer (#637). The cases for filling in a form come first, FORM-01 to
+FORM-14, and then the corrections. They also found defects in other kinds of fields. The design:
+[M227](docs/milestones/M227.md).
+
 ### 2026-12-24 · M226 · Functional cases for known defects · Done
 
 Done: [M226](docs/milestones/M226.md).
