@@ -672,3 +672,25 @@ signature. Each has a text of its own, which is what copying gives (TEXT-01). Se
 | harbour office | 1 | none | "harbour office" |
 
 Tick Whole words, and search for "Once". You should see 1 match.
+
+## FIND-40: A word that starts with a large letter (app and bridge, not built yet)
+
+Some paragraphs start with a letter several lines tall. The rest of its word is beside it, in small letters. Tick Match
+case, and search for each of these:
+
+| File | Search for | What the page shows | Matches | With Whole words too |
+| --- | --- | --- | ---: | ---: |
+| `settlement.pdf` | Harkness was carrying | On page 4, "Harkness was carrying a crate", with a large "H" | 1 | 1 |
+| `settlement.pdf` | arkness was | The same | 1 | 0 |
+| `annual-report.pdf` | The auditors visited | On page 3, the same words, with a large "T" | 1 | 1 |
+
+None has a label. The highlight covers the large letter too, where it is searched for. In the bridge, the match is one
+hit with a box for the large letter and one for the rest. The text of the first match, in List All and in the bridge's
+`snippet`, starts with "Harkness was carrying".
+
+## FIND-41: A spaced-out heading with two letters close together (app and bridge, not built yet)
+
+Page-layout programs space out the letters of a heading, and still put some pairs closer together, such as "A" and
+"Y". Open `settlement.pdf`, and look at the heading of page 2: "P A Y M E N T S". Tick Match case, and search for
+"PAYMENTS". You should see 1 match, with no label, and its highlight covers the whole heading. Tick Whole words: still
+1 match.

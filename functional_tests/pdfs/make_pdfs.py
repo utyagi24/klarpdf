@@ -20,7 +20,9 @@ import pymupdf as fitz
 from documents import HEIGHT as _HEIGHT
 from documents import WIDTH as _WIDTH
 from documents import add_content as _add_content
+from documents import add_tags as _tag
 from documents import annual_report, draw_lines, scanned_letter, tables, wrap
+from settlement import settlement
 
 HERE = Path(__file__).resolve().parent
 
@@ -475,30 +477,6 @@ def layers(path: Path) -> None:
     _save(doc, path)
 
 
-def _tag(page: fitz.Page, tags: list[str], lost: str = "") -> None:
-    """Give the file its tree of tags: one for each marked piece of ``page``, in order. ``lost`` is one more, which
-    points at nothing."""
-    doc = page.parent
-    root, whole, tree = (doc.get_new_xref() for _ in range(3))
-    children = []
-    for tag in tags:
-        xref = doc.get_new_xref()
-        doc.update_object(xref, f"<< /Type /StructElem /P {whole} 0 R /Pg {page.xref} 0 R {tag} >>")
-        children.append(xref)
-    parents = " ".join(f"{xref} 0 R" for xref in children)
-    last = ""
-    if lost:
-        xref = doc.get_new_xref()
-        doc.update_object(xref, f"<< /Type /StructElem /P {whole} 0 R {lost} >>")
-        last = f" {xref} 0 R"
-    doc.update_object(whole, f"<< /Type /StructElem /S /Document /P {root} 0 R /K [{parents}{last}] >>")
-    doc.update_object(tree, f"<< /Nums [0 [{parents}]] >>")
-    doc.update_object(root, f"<< /Type /StructTreeRoot /K {whole} 0 R /ParentTree {tree} 0 R >>")
-    doc.xref_set_key(page.xref, "StructParents", "0")
-    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
-    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
-
-
 def screen_reader(path: Path) -> None:
     """The scope table's section *Screen-reader layer*: a page tagged for screen readers. Some of its
     tags say something else than the letters on the page."""
@@ -764,6 +742,7 @@ _FILES: dict[str, Callable[[Path], None]] = {
     "annual-report.pdf": lambda path: _save(annual_report(), path),
     "tables.pdf": lambda path: _save(tables(), path),
     "scanned-letter.pdf": lambda path: _save(scanned_letter(), path),
+    "settlement.pdf": lambda path: settlement().save(path, garbage=3, deflate=True),
 }
 
 

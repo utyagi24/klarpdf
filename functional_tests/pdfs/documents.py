@@ -40,6 +40,30 @@ def add_content(page: fitz.Page, content: str) -> None:
     doc.xref_set_key(page.xref, "Contents", "[" + " ".join(f"{n} 0 R" for n in [*first, xref]) + "]")
 
 
+def add_tags(page: fitz.Page, tags: list[str], lost: str = "") -> None:
+    """Give the file its tree of tags: one for each marked piece of ``page``, in order. ``lost`` is one more, which
+    points at nothing."""
+    doc = page.parent
+    root, whole, tree = (doc.get_new_xref() for _ in range(3))
+    children = []
+    for tag in tags:
+        xref = doc.get_new_xref()
+        doc.update_object(xref, f"<< /Type /StructElem /P {whole} 0 R /Pg {page.xref} 0 R {tag} >>")
+        children.append(xref)
+    parents = " ".join(f"{xref} 0 R" for xref in children)
+    last = ""
+    if lost:
+        xref = doc.get_new_xref()
+        doc.update_object(xref, f"<< /Type /StructElem /P {whole} 0 R {lost} >>")
+        last = f" {xref} 0 R"
+    doc.update_object(whole, f"<< /Type /StructElem /S /Document /P {root} 0 R /K [{parents}{last}] >>")
+    doc.update_object(tree, f"<< /Nums [0 [{parents}]] >>")
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K {whole} 0 R /ParentTree {tree} 0 R >>")
+    doc.xref_set_key(page.xref, "StructParents", "0")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+
+
 def _long(text: str, font: str, size: float) -> float:
     return float(fitz.get_text_length(text, fontname=font, fontsize=size))
 
@@ -104,7 +128,7 @@ def _paragraph(page: fitz.Page, at: tuple[float, float], width: float, text: str
 # ---- pictures --------------------------------------------------------------------------------------
 
 
-def _photograph(width: int = 260, height: int = 170, seed: int = 1) -> bytes:
+def photograph(width: int = 260, height: int = 170, seed: int = 1) -> bytes:
     """A harbour at sunset, made up: sky, sun, hills and water, in a photograph's many colours."""
     pick = random.Random(seed)
     horizon = height * 0.55
@@ -264,7 +288,7 @@ def _article(page: fitz.Page) -> str:
 def _picture_page(page: fitz.Page, rest: str) -> None:
     """Page 2: text beside a photograph and on it, on a dark panel, and under pictures."""
     y = _paragraph(page, (54, 80), 504, rest)[0]
-    page.insert_image(fitz.Rect(318, y + 8, 558, y + 165), stream=_photograph())
+    page.insert_image(fitz.Rect(318, y + 8, 558, y + 165), stream=photograph())
     page.insert_text((326, y + 158), "Photograph: the outer wall at dusk", fontname=_SANS, fontsize=9, color=_WHITE)
     page.insert_text((318, y + 178), "Figure 1. The harbour from the old lighthouse.", fontname=_ITALIC, fontsize=9)
     _paragraph(page, (54, y + 18), 250, _BESIDE_THE_PHOTOGRAPH)
@@ -277,7 +301,7 @@ def _picture_page(page: fitz.Page, rest: str) -> None:
     page.insert_text((54, y), "Pictures over the words", fontname=_BOLD, fontsize=14, color=_NAVY)
     y = _paragraph(page, (54, y + 20), 504, _UNDER_THE_PHOTOGRAPH)[0]
     # over the middle of the second and third of its four lines
-    page.insert_image(fitz.Rect(330, y - 54.3, 470, y - 25.6), stream=_photograph(seed=4), keep_proportion=False)
+    page.insert_image(fitz.Rect(330, y - 54.3, 470, y - 25.6), stream=photograph(seed=4), keep_proportion=False)
 
     y += 16
     before = "Signed for the Trust by "

@@ -1,7 +1,8 @@
 # The functional tests' PDFs
 
 The cases in [`../cases/`](../cases/) use these files. We make them ourselves, with
-[`make_pdfs.py`](make_pdfs.py) and [`documents.py`](documents.py), and keep them here (M212):
+[`make_pdfs.py`](make_pdfs.py), [`documents.py`](documents.py) and [`settlement.py`](settlement.py), and keep them
+here (M212):
 
 * **Only files we make.** A document such as a company's annual report is not ours to publish. Once
   added, it stays in the repository's history for good. A case can name a public document as an extra
@@ -119,6 +120,24 @@ look the same. They differ in the text the file keeps with the picture.
 | 4 | As on page 1, with nothing misread. The file stores the page on its side |
 
 The account number is 5520-7713-0846. The names are Whitcombe, Abernathy and Penhaligon.
+
+## settlement.pdf
+
+Made for M214, for the cases in [`REDACT.md`](../cases/REDACT.md). [`settlement.py`](settlement.py) makes it. Four pages, US
+Letter: an agreement between a harbour and Imogen Harkness, a claimant. It looks like an ordinary file. The name
+"Harkness" is on every page, and in each kind of place that a page does not show.
+
+| Page | What the page shows | What it does not show |
+| --- | --- | --- |
+| 1 | The agreement. The name is in it five times, once as "HARKNESS" and once as "Harknesses" | A lawyer's remark in a layer that is off. The name of the layout program's file, below the edge of the page. A hidden comment. An old copy of the text box "Copy for the file" |
+| 2 | A table of payments, with the name twice, and a sentence with it. The heading "PAYMENTS" is spaced out, with "A" and "Y" close together | The end of "Abara & Finch Solicitors, for Imogen Harkness", cut off at the edge of its cell. "I. Harkness, 5520-1187-0346", under a black box |
+| 3 | A claim form. "Full name" shows the name. The digits of the claim number, 44179902, stand apart | In the other fields: the end of a long address, a choice not made, the code of a choice, a default, a newer answer than the one that shows, a tip, a name, and a hidden field |
+| 4 | A photograph, a paragraph that starts "Harkness" with a large "H", and a signature | The photograph's description, and who took it. The signature's text. A tag for a second signature, which somebody deleted |
+
+Page 1 also has a sticky note, with a reply by T. Harkness, and a highlight with a note. The file has bookmarks, a name
+for a place on page 4, a name for page 4 ("Harkness-A"), a second copy of the form's answers in an older format, and
+its title, keywords and an instruction in its details. "Tobias Harkness" is in the file five times, and no page shows
+that name.
 
 ## The PDFs for the scope table
 
