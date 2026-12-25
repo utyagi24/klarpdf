@@ -111,7 +111,8 @@ page does not show "harbour7".
 
 ## FORM-10: An answer longer than its field takes (app and bridge)
 
-In `berth-form.pdf`, "Postcode" takes 8 characters at most.
+The person who makes a form can set the most characters a text field takes. Most fields have no such limit. In
+`berth-form.pdf`, only "Postcode" has one: 8 characters.
 
 In the app, click it, type "SW1A 1AA99" in place of the answer, and press Enter. The field takes the first 8 characters, and
 shows "SW1A 1AA".
@@ -129,19 +130,20 @@ page beside the field. The page shows the three lines, each on its own. Save wit
 
 Call `get_form_fields` on `berth-form.pdf`. For the dropdowns and the list, it gives:
 
-| `name` | `value` | `choices` | `code` | `codes` |
-| --- | --- | --- | --- | --- |
-| type | Motor boat | Sailing boat, Motor boat, Fishing boat | MB | SB, MB, FV |
-| quay | Fish quay | North quay, Fish quay, Long quay | Q2 | Q1, Q2, Q3 |
-| stay | Empty text | One week, One month, One year | null | null |
-| port | Newport | Bergen, Newport, Newport | US-NPT | NO-BGO, GB-NWP, US-NPT |
-| fuel | Rapeseed oil | Diesel, Petrol | null | null |
-| service | Power | Water, Power, Refuse | P | W, P, R |
+| `name` | `value` | `choices` | `code` | `codes` | `other_allowed` |
+| --- | --- | --- | --- | --- | --- |
+| type | Motor boat | Sailing boat, Motor boat, Fishing boat | MB | SB, MB, FV | false |
+| quay | Fish quay | North quay, Fish quay, Long quay | Q2 | Q1, Q2, Q3 | false |
+| stay | Empty text | One week, One month, One year | null | null | false |
+| port | Newport | Bergen, Newport, Newport | US-NPT | NO-BGO, GB-NWP, US-NPT | false |
+| fuel | Rapeseed oil | Diesel, Petrol | null | null | true |
+| service | Power | Water, Power, Refuse | P | W, P, R | false |
 
 The list "months" takes several answers. It is in FORM-16.
 
 `value` and `choices` are the words the page shows. `codes` has the code of each choice, in the same order, and `code` is the
-code of the current answer. Fields of other kinds have null for `choices`, `code` and `codes`.
+code of the current answer. `other_allowed` is true for a dropdown that also takes an answer that is not in its list. Fields
+of other kinds have null for `choices`, `code`, `codes` and `other_allowed`.
 
 ## FORM-13: Fill in dropdowns (bridge)
 
@@ -160,6 +162,9 @@ code. "Fuel" also takes an answer that is not in its list. Then call `get_form_f
 Then call `fill_form` on the new file with {"quay": null}. The field is empty, and the others stay as they are.
 
 ## FORM-14: Answers the bridge refuses (bridge)
+
+The person who makes a form decides whether a dropdown takes only the choices in its list, or also an answer of one's own. In
+`berth-form.pdf`, only "Fuel" takes one (FORM-13). A list never does.
 
 Call `fill_form` on `berth-form.pdf` with each of these `values`. It refuses each one, and no file is written:
 
