@@ -14,9 +14,9 @@ _LEFT, _FIELDS, _WIDE = 72.0, 260.0, 240.0
 _GREY = (0.35, 0.35, 0.35)
 _MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
            "December"]
-_FLAGS = [("BE", "Belgium"), ("DK", "Denmark"), ("EE", "Estonia"), ("FI", "Finland"), ("FR", "France"), ("DE", "Germany"),
-          ("IS", "Iceland"), ("IE", "Ireland"), ("LV", "Latvia"), ("NL", "Netherlands"), ("NO", "Norway"),
-          ("PL", "Poland"), ("ES", "Spain"), ("SE", "Sweden")]
+_FLAGS = [("BE", "Belgium"), ("DK", "Denmark"), ("EE", "Estonia"), ("FI", "Finland"), ("FR", "France"),
+          ("DE", "Germany"), ("IS", "Iceland"), ("IE", "Ireland"), ("LV", "Latvia"), ("NL", "Netherlands"),
+          ("NO", "Norway"), ("PL", "Poland"), ("ES", "Spain"), ("SE", "Sweden")]
 
 
 def berth_form() -> fitz.Document:
