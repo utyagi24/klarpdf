@@ -71,6 +71,12 @@ def drawings(path: Path, page: int = 1) -> list[fitz.Rect]:
         return [drawn["rect"] for drawn in doc[page - 1].get_drawings()]
 
 
+def pictures(path: Path, page: int = 1) -> list[fitz.Rect]:
+    """The box around each picture that page ``page`` shows, in the order it draws them."""
+    with fitz.open(path) as doc:
+        return [fitz.Rect(shown["bbox"]) for shown in doc[page - 1].get_image_info()]
+
+
 @lru_cache(maxsize=64)
 def _letters(path: Path, _changed: int, page: int) -> list[tuple[str, float, float]]:
     """Each letter the page draws, and its middle. ``_changed`` is when the file was last written, so

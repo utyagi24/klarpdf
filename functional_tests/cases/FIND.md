@@ -305,6 +305,10 @@ Choose Tools ▸ Crop Pages, drag over the lower half of page 4, and choose This
 longer shows, so the count starts with "5 matches", and none of them is current. Click Next: page 9,
 "1 of 5". Choose Edit ▸ Undo. You stay on that match, and the count is "2 of 6".
 
+The same goes for a drawing whose words only screen readers get. Open `settlement.pdf`, go to page 4, and search for
+"Imogen Harkness". You see "6 of 6", on the signature. Crop page 4 to the photograph and the text below it. The count
+starts with "5 matches".
+
 ## FIND-20: Scans, pictures and drawn shapes (app and bridge)
 
 Scope table: `ocr-text`, `images`, `vector-graphics`
@@ -366,6 +370,10 @@ together they are one match, with no label.
 
 The text of each match, in List All and in the bridge's `snippet`, is the line as the page shows it. The
 signature has no letters, so its text is what screen readers get: "Signed: John Smith".
+
+A signature can also be a scanned picture. Page 4 of `settlement.pdf` has one, and gives screen readers "Imogen
+Harkness" for it. Open the file, and search for "Imogen Harkness". The last match is on page 4, with the label
+Screen-reader text. The highlight covers the whole signature, and nothing else.
 
 ## FIND-23: Comments, and the notes of highlights (app and bridge)
 

@@ -71,6 +71,7 @@ Problems in the case documents and tests: none
 | `saved_file.py` | What a saved file holds, read the same way for both sides |
 | `letters.py` | Which letters of a page a highlight or a hit's box covers |
 | `find_expected.py` | What each Find case should find. Both sides check against it, as they should give the same matches |
+| `redact_expected.py` | What each Redaction case should mark, report and leave out. `tests/test_reports.py` checks the core against it until those cases are built |
 | `case_documents.py` | Reads the case documents |
 | `conftest.py` | The run: which cases, in what order, and the report |
 
