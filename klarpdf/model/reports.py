@@ -10,6 +10,10 @@ and then once for the whole file (``in_file``). It remembers what it has reporte
 one report. The app gives it each page with the changes not saved yet. It takes the crop, the bookmarks and the details
 of the file from the document.
 
+**The second check.** PDFium reads the same pages for the same words (:mod:`klarpdf.model.second_reader`). A match
+counts as known when the middle of each of its letters lies in a match of ours, whether that one gets a mark or a
+report. That is a yes or a no, with no distance to choose. ``not_checked`` has the pages that PDFium could not read.
+
 **One report for each place.** Text on a page has a place of its own for each match. Any other text is one place,
 however often it holds the words: a comment, a choice in a form field, a title.
 
@@ -29,8 +33,10 @@ from klarpdf.model.field_texts import field_texts, plain_text
 from klarpdf.model.file_texts import FileTexts
 from klarpdf.model.find_text import ReadPage, Search, in_place, touches
 from klarpdf.model.hidden_text import OUTSIDE
-from klarpdf.model.page_letters import box_outline
+from klarpdf.model.page_letters import box_outline, union
 from klarpdf.model.page_parts import PageParts, Part
+from klarpdf.model.page_text import boxes_touch, shares_line
+from klarpdf.model.second_reader import SecondReader
 from klarpdf.model.spelling import is_word_char, squeezed
 
 if TYPE_CHECKING:  # named in annotations only
@@ -44,7 +50,7 @@ if TYPE_CHECKING:  # named in annotations only
 #: The kind of place a report is about, and what to do about it.
 Kind = Literal["Cut off", "Outside the page", "Hidden layer", "Picture description", "Deleted content", "Comment",
                "Hidden comment", "Comment author", "Form data", "Hidden form field", "Old form data", "Bookmark",
-               "Document properties"]
+               "Second check", "Document properties"]
 _SANITIZE = "Run Sanitize"
 ADVICE: dict[Kind, str] = {
     "Cut off": _SANITIZE,
@@ -59,6 +65,7 @@ ADVICE: dict[Kind, str] = {
     "Hidden form field": _SANITIZE,
     "Old form data": _SANITIZE,
     "Bookmark": _SANITIZE,
+    "Second check": "Draw a region over the word",
     "Document properties": _SANITIZE,
 }
 
@@ -114,6 +121,9 @@ class RedactionSearch:
         self._found_wide: set[Hashable] = set()
         self._files: dict[str, FileTexts] = {}
         self._tags: dict[str, list[Tag]] = {}
+        self._second: dict[str, SecondReader] = {}
+        #: The pages that PDFium could not read, counted from 0. There, only KlarPDF looked for the words.
+        self.not_checked: list[int] = []
 
     def on_page(self, number: int, parts: PageParts | None = None) -> Finds:
         """What page ``number`` of the document holds, counted from 0. ``parts`` is the page as the reader sees it, when
@@ -121,7 +131,12 @@ class RedactionSearch:
         ref = self._vdoc.ordered[number]
         in_file = self._vdoc.sources[ref.source_id][ref.source_page_index]
         read = ReadPage(parts or PageParts(in_file), ref.crop_override)
-        page = _PageLook(number, read, in_file, self._texts_of(ref.source_id), self._tags_of(ref.source_id))
+        if ref.source_id not in self._second:
+            self._second[ref.source_id] = SecondReader(self._vdoc.sources[ref.source_id])
+        page = _PageLook(number, read, in_file, self._texts_of(ref.source_id), self._tags_of(ref.source_id),
+                         self._second[ref.source_id])
+        if page.second_text is None:
+            self.not_checked.append(number)
         return self._sorted_out(lambda search: [*page.places(search)])
 
     def in_file(self) -> Finds:
@@ -186,12 +201,16 @@ def _new(places: Iterable[_Place], known: set[Hashable]) -> list[_Place]:
 class _PageLook:
     """One page, read once, to look through with one search after another."""
 
-    def __init__(self, number: int, read: ReadPage, page: fitz.Page, texts: FileTexts, tags: list[Tag]) -> None:
+    def __init__(self, number: int, read: ReadPage, page: fitz.Page, texts: FileTexts, tags: list[Tag],
+                 second: SecondReader) -> None:
         self._number = number
         self._read = read
         self._page = page   # as the file has it
         self._texts = texts
         self._tags = tags   # those of the file that hold the words
+        self._second = second
+        #: What PDFium reads on it.
+        self.second_text = second.text(page.number)
 
     def places(self, search: Search) -> Iterator[_Place]:
         """Every place on the page that ``search`` finds: the marks first, and then the reports in their order."""
@@ -211,6 +230,7 @@ class _PageLook:
         for part in self._read.over:
             if part.kind == "field":
                 yield from self._in_field(search, part, found_in.get(id(part), []))
+        yield from self._by_the_second(search, by_part)
         for text, picture in self._texts.details_on(self._page):
             for place in _held(search, "Document properties", (text,), ("details of a page", text), self._number):
                 rects = self._page.get_image_rects(picture) if picture else []
@@ -221,6 +241,33 @@ class _PageLook:
         """``report`` with those of ``shapes`` that a viewer shows."""
         seen = [shape for shape in shapes if touches([shape], self._read.shown)]
         return Report(report.kind, report.text, self._number, tuple(b for b, _o in seen), tuple(o for _b, o in seen))
+
+    def _by_the_second(self, search: Search, by_part: list[tuple[Part, list[Found]]]) -> Iterator[_Place]:
+        """The matches that only PDFium finds."""
+        text = self.second_text
+        if text is None or not (matches := search.within(text)):
+            return
+        ours = [*by_part, *(search.by_part(self._every_layer) if self._every_layer else ())]
+        known = [shape for _part, found in ours for one in found for shape in zip(one.boxes, one.outlines, strict=True)]
+        inked = [[i for i in range(match.start, match.end) if not text[i].isspace()] for match in matches]
+        boxes = self._second.boxes(self._page.number, {i for one in inked for i in one})   # at once: it opens the page
+        for match, one in zip(matches, inked, strict=True):
+            letters = [boxes[i] for i in one]
+            if all(_lies_in_one(letter, known) for letter in letters):
+                continue
+            lines = letters[:1]
+            for letter in letters[1:]:   # a box for each line the match is on
+                if shares_line(letter, lines[-1]):
+                    lines[-1] = union([lines[-1], letter])
+                else:
+                    lines.append(letter)
+            on_page = any(boxes_touch(box, self._read.shown) for box in lines)
+            kind: Kind = "Second check" if on_page else "Outside the page"
+            first, end = text.rfind("\n", 0, match.start) + 1, text.find("\n", match.end)
+            line = match._replace(text=text[first:end if end > 0 else None], start=match.start - first,
+                                  end=match.end - first)
+            report = self._with_shapes(Report(kind, line.snippet), ((box, box_outline(box)) for box in lines))
+            yield _Place((self._number, "second", match.start), _tidy([match.words]), report)
 
     # ---- text the page draws, and nobody sees ---------------------------------------
 
@@ -368,6 +415,13 @@ def _tidy(words: Iterable[str]) -> tuple[str, ...]:
 def _has_size(shape: tuple[Box, Quad]) -> bool:
     (x0, y0, x1, y1), _outline = shape
     return x0 < x1 and y0 < y1
+
+
+def _lies_in_one(letter: Box, shapes: list[tuple[Box, Quad]]) -> bool:
+    """Is the middle of ``letter`` inside one of ``shapes``? Its box answers for most of them, and is far quicker."""
+    x, y = (letter[0] + letter[2]) / 2, (letter[1] + letter[3]) / 2
+    return any(box[0] <= x <= box[2] and box[1] <= y <= box[3] and fitz.Point(x, y) in fitz.Quad(outline)
+               for box, outline in shapes)
 
 
 def _spot(at: tuple[float, float], letter: str) -> tuple[float, float, str]:

@@ -82,8 +82,9 @@ is to hand it accurate material and then do exactly what it is told.
 
 | | |
 |---|---|
-| **[`uv`](https://docs.astral.sh/uv/)** | What the examples here use. It puts the bridge in an environment of its own — which is what you want, because it pins all 29 of its dependencies exactly and will conflict with anything you co-install. `uv` is a single binary rather than a Python program, so it is also the one option that does not presuppose the next row. |
+| **[`uv`](https://docs.astral.sh/uv/)** | What the examples here use. It puts the bridge in an environment of its own — which is what you want, because it pins all 30 of its dependencies exactly and will conflict with anything you co-install. `uv` is a single binary rather than a Python program, so it is also the one option that does not presuppose the next row. |
 | **Python 3.11 – 3.14** | Any version in that range; each is tested in CI on Linux and Windows. **`uv` will fetch one** if you have none that fits — `uv python list` shows what it can download. Every other route needs you to already have it. |
+| **macOS 13 or later**, on a Mac | PDFium, which comes with the bridge, has no ready-made package for an older one. |
 | **or [`pipx`](https://pipx.pypa.io)** | Does the same job and is equally supported; every `uv` command below names its `pipx` equivalent. It is a Python application itself, so it needs a suitable Python first, and it cannot launch the Claude Desktop bundle (next row). |
 | **`uv` for Claude Desktop, specifically** | The `.mcpb` bundle is launched with `uv run`, so there `uv` is required rather than preferred — and it must be on the PATH *Desktop* sees, which is not always the PATH your terminal has. Nothing warns you if it is missing; the symptom is the server failing to start. |
 | **An MCP client** | The app your AI assistant runs in — Claude Code, Claude Desktop, Codex CLI, Gemini CLI and others. It starts `klarpdf-mcp` as a local subprocess and relays the model's tool calls to it. |
@@ -93,7 +94,7 @@ is to hand it accurate material and then do exactly what it is told.
 Python you already have, and plain `pip` works too, into a virtualenv you made for it. `uv` leads
 here because it is the one route that also covers Claude Desktop and can supply the Python.
 
-No GUI toolkit is installed. The bridge's only dependencies are PyMuPDF and the MCP SDK.
+No GUI toolkit is installed. The bridge's only dependencies are PyMuPDF, PDFium, `cryptography` and the MCP SDK.
 
 ## Install
 

@@ -8,6 +8,7 @@ are about places those cases do not reach.
 from __future__ import annotations
 
 import struct
+import threading
 from pathlib import Path
 
 import pymupdf as fitz
@@ -18,6 +19,7 @@ from functional_tests.redact_expected import ADVICE, CASES, MATCH_CASE, WHOLE_WO
 from klarpdf.model.page_edits import Highlight, Redaction
 from klarpdf.model.picture_details import picture_details
 from klarpdf.model.reports import RedactionSearch
+from klarpdf.model.second_reader import SecondReader
 from klarpdf.model.tag_tree import TagTree
 from klarpdf.model.virtual_document import VirtualDocument
 from viewer.edited_page import edited_page
@@ -288,3 +290,94 @@ def test_places_the_test_pdfs_do_not_have(tmp_path):
         ("Document properties", "pageWORD"), ("Document properties", "placedWORD"),
         ("Document properties", "fontWORD"),
         ("Bookmark", "placeWORD"), ("Old form data", "dataWORD")]
+
+
+# ---- the second check --------------------------------------------------------------------------
+
+
+def test_where_the_second_check_says_a_word_is(tmp_path):
+    """Digits that stand apart, which only PDFium reads as a number: over two lines, and on a page that is turned and
+    has a visible area of its own. One of them is below that area."""
+    split = "BT FONT 3 Tc 72 700 Td (4417) Tj 0 -20 Td (9902) Tj ET"
+    apart = "BT FONT 3 Tc 72 {} Td (44179902) Tj ET "
+    for turned, query, drawing, lines in ((0, "4417 9902", split, 2),
+                                          (90, "44179902", apart.format(700) + apart.format(90), 1)):
+        doc = page_of(drawing)
+        page = doc[0]
+        if turned:
+            page.set_cropbox(fitz.Rect(50, 40, 560, 600))
+            page.set_rotation(turned)
+        marks, reports, _left_out = look(saved(doc, tmp_path / f"{turned}.pdf"), query)
+        assert marks == [[]] and {report.kind: report.text for report in reports} == (
+            {"Second check": query, "Outside the page": query} if turned else {"Second check": query})
+        reports = sorted(reports, key=lambda report: report.kind == "Outside the page")   # PDFium has its own order
+        letters = [char["bbox"] for block in page.get_text("rawdict")["blocks"] for line in block["lines"]
+                   for span in line["spans"] for char in span["chars"] if char["c"].isdigit()]
+        for box, first in zip(reports[0].boxes, range(0, 8, 8 // lines), strict=True):
+            drawn = fitz.Rect(letters[first]) | letters[first + 8 // lines - 1]
+            assert box in drawn and box[2] - box[0] > 0.8 * drawn.width
+        assert not any(report.boxes for report in reports[1:])
+
+
+@pytest.mark.parametrize(("query", "drawing"), [
+    ("4417", "BT FONT 0.7 0.7 -0.7 0.7 72 500 Tm 40 Tf (4417) Tj ET BT FONT 3 Tc 100 510 Td (4417) Tj ET"),
+    ("111", "BT FONT 72 700 Td 3 Tc (11) Tj 0 Tc 16.34 0 Td (111) Tj ET"),
+], ids=["it is beside a tilted mark, and inside its upright box", "a mark covers only a part of it"])
+def test_a_word_near_a_mark_is_not_under_it(tmp_path, query, drawing):
+    marks, reports, _left_out = look(saved(page_of(drawing), tmp_path / "a.pdf"), query)
+    assert len(marks[0]) == 1 and [report.kind for report in reports] == ["Second check"]
+
+
+def test_the_second_check_reads_a_split_word_as_one():
+    """PDFium has a character of its own for the hyphen that ends a line."""
+    vdoc = VirtualDocument.from_path(str(PDFS / "words.pdf"))
+    assert "Second check" not in {report.kind for report in look(vdoc, "tele", whole_words=True)[1]}
+
+
+def test_a_page_that_only_klarpdf_can_read(tmp_path):
+    doc = fitz.open()
+    for number in range(2):
+        doc.new_page().insert_text((72, 72), f"WORD {number}")
+    doc.xref_set_key(doc[1].xref, "Type", "null")
+    vdoc = saved(doc, tmp_path / "a.pdf")
+    vdoc.append_pages(vdoc.source_pages(vdoc.open_blank_source(200, 200)))   # it was never a file
+    search = RedactionSearch(vdoc, "WORD")
+    assert [len(search.on_page(number).marks) for number in range(3)] == [1, 1, 0]
+    assert search.not_checked == [1]
+
+    (tmp_path / "b.pdf").write_bytes((tmp_path / "a.pdf").read_bytes()[9:])   # without the line that says it is a PDF
+    search = RedactionSearch(VirtualDocument.from_path(str(tmp_path / "b.pdf")), "WORD")
+    assert [len(search.on_page(number).marks) for number in range(2)] == [1, 1] and search.not_checked == [0, 1]
+
+
+def test_a_code_that_is_no_character():
+    """PDFium gives the code itself when the font names no character for it. This one is half of a pair, which no text
+    can hold when it is sent on."""
+    doc = page_of("BT /Own 20 Tf 72 500 Td <D801 0041> Tj ET")
+    font, inner = doc.get_new_xref(), doc.get_new_xref()
+    doc.update_object(inner, "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /Any "
+                             "/FontDescriptor << /FontName /Any >> "
+                             "/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> >>")
+    doc.update_object(font, "<< /Type /Font /Subtype /Type0 /BaseFont /Any /Encoding /Identity-H "
+                            f"/DescendantFonts [{inner} 0 R] >>")
+    doc.xref_set_key(int(doc.xref_get_key(doc[0].xref, "Resources")[1].split()[0]), "Font/Own", f"{font} 0 R")
+    assert SecondReader(doc).text(0) == "The rest.\r\n\ufffdA"
+
+
+def test_searches_in_several_threads():
+    """PDFium reads for one at a time. Without that, this ends the program."""
+    data = (PDFS / "annual-report.pdf").read_bytes()
+    files = [fitz.open(stream=data) for _ in range(4)]
+    read = []
+
+    def search(file):
+        for _ in range(3):
+            second = SecondReader(file)
+            read.append([second.text(number) for number in range(file.page_count)])
+
+    threads = [threading.Thread(target=search, args=(file,)) for file in files]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(read) == 12 and all(one == read[0] for one in read)

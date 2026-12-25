@@ -133,13 +133,17 @@ class InText(NamedTuple):
     """One match of a search in a text that is not a page's, such as a comment."""
 
     #: The match is ``text[start:end]``.
+    text: str
     start: int
     end: int
-    #: The match, with a few words either side of it.
-    snippet: str
     #: As in :class:`Found`.
     words: str
     whole: bool
+
+    @property
+    def snippet(self) -> str:
+        """The match, with a few words either side of it."""
+        return _windowed((written_out(ch), self.start <= i < self.end) for i, ch in enumerate(self.text))
 
 
 class _ReadPart:
@@ -290,11 +294,10 @@ class Search:
         spelling = _Spelling.of_text(text)
         found: list[InText] = []
         for start, end, spaced_out in self._matches(spelling):
-            first, last = spelling.at[start], spelling.at[end - 1]
             found.append(InText(
-                start=first,
-                end=last + 1,
-                snippet=_windowed((written_out(ch), first <= i <= last) for i, ch in enumerate(text)),
+                text=text,
+                start=spelling.at[start],
+                end=spelling.at[end - 1] + 1,
                 words=_words_around(spelling.exact, start, end),
                 whole=stands_alone(spelling.exact, start, end, spaced_out=spaced_out),
             ))
