@@ -26,3 +26,11 @@ PyMuPDF==1.27.2.3
 # app's installer gains it here. An exact pin for the reason PyMuPDF's is: both locks read this
 # line, so they cannot drift apart.
 cryptography==50.0.0
+
+# PDFium, the PDF engine of Chrome, for the second check of Find and Redact (M214). It reads the pages
+# again, and what it finds that KlarPDF did not is reported (`klarpdf/model/second_reader.py`). It is
+# in the wheel, so the check runs on every computer. An exact pin, as PyMuPDF's is.
+#
+# NO ADVISORY WILL NAME THIS PACKAGE when a flaw is found in PDFium: Google publishes those for
+# Chrome. The fix arrives as a newer pypdfium2. So look for one at every release (RELEASE.md §3).
+pypdfium2==5.16.0

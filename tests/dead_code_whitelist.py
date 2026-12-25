@@ -41,6 +41,13 @@ KEEP: dict[tuple[str, str], str] = {
             "begin_structure", "end_structure", "begin_metatext", "end_metatext", "fill_text", "stroke_text",
             "ignore_text", "clip_text", "fill_path", "stroke_path", "fill_image_mask", "fill_shade")],
         "a device callback: MuPDF calls it for each tag, letter and drawing on the page"),
+    **dict.fromkeys(
+        [("klarpdf/model/tag_tree.py", name) for name in ("op_BMC", "op_BDC", "op_EMC")],
+        "MuPDF calls it for each of these instructions as it reads a page"),
+    # ---- built before the surfaces that use it (M214) -------------------------------------------
+    **dict.fromkeys(
+        [("klarpdf/model/reports.py", name) for name in ("RedactionSearch", "advice")],
+        "the app's Find and Redact (M216) and the bridge's mark_text (M217) are built on it. Remove this then"),
     # ---- read by the MCP SDK --------------------------------------------------------------------
     ("klarpdf/mcp_bridge/server.py", "identifier"):
         "the SDK reads an extension's identifier to advertise it in capabilities.extensions",
