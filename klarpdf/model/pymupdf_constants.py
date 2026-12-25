@@ -33,8 +33,10 @@ def _constant(name: str) -> int:
 # Annotation kinds: ``Annot.type[0]``.
 PDF_ANNOT_TEXT: Final = _constant("PDF_ANNOT_TEXT")
 PDF_ANNOT_LINK: Final = _constant("PDF_ANNOT_LINK")
+PDF_ANNOT_FILE_ATTACHMENT: Final = _constant("PDF_ANNOT_FILE_ATTACHMENT")
 PDF_ANNOT_FREE_TEXT: Final = _constant("PDF_ANNOT_FREE_TEXT")
 PDF_ANNOT_LINE: Final = _constant("PDF_ANNOT_LINE")
+PDF_ANNOT_SOUND: Final = _constant("PDF_ANNOT_SOUND")
 PDF_ANNOT_SQUARE: Final = _constant("PDF_ANNOT_SQUARE")
 PDF_ANNOT_CIRCLE: Final = _constant("PDF_ANNOT_CIRCLE")
 PDF_ANNOT_POLYGON: Final = _constant("PDF_ANNOT_POLYGON")

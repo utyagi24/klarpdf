@@ -41,8 +41,8 @@ INFO_KEYS = (
 # What the Properties dialog lets the user change; the rest is view-only provenance.
 EDITABLE_KEYS = ("title", "author", "subject", "keywords")
 
-# How the Info dict spells each of ``INFO_KEYS``.
-_PDF_KEYS = {
+#: How the Info dict spells each of ``INFO_KEYS``.
+PDF_KEYS = {
     "title": "Title",
     "author": "Author",
     "subject": "Subject",
@@ -74,7 +74,7 @@ def write_info(doc: fitz.Document, values: dict[str, str]) -> None:
 
     from klarpdf.model.pdf_keys import delete_key
 
-    kept = {_PDF_KEYS[key]: value for key, value in values.items() if key in _PDF_KEYS and value}
+    kept = {PDF_KEYS[key]: value for key, value in values.items() if key in PDF_KEYS and value}
     kind, ref = doc.xref_get_key(-1, "Info")
     if kind == "xref":
         info = int(ref.split()[0])
@@ -84,7 +84,7 @@ def write_info(doc: fitz.Document, values: dict[str, str]) -> None:
         info = doc.get_new_xref()
         doc.update_object(info, "<<>>")
         doc.xref_set_key(-1, "Info", f"{info} 0 R")
-    for pdf_key in _PDF_KEYS.values():
+    for pdf_key in PDF_KEYS.values():
         if pdf_key in kept:
             doc.xref_set_key(info, pdf_key, get_pdf_str(kept[pdf_key]))
         else:
