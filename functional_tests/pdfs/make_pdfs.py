@@ -23,6 +23,7 @@ from documents import add_content as _add_content
 from documents import add_tags as _tag
 from documents import annual_report, draw_lines, scanned_letter, tables, wrap
 from overlaps import overlaps
+from pieces import pieces
 from settlement import settlement
 
 HERE = Path(__file__).resolve().parent
@@ -745,6 +746,7 @@ _FILES: dict[str, Callable[[Path], None]] = {
     "scanned-letter.pdf": lambda path: _save(scanned_letter(), path),
     "settlement.pdf": lambda path: settlement().save(path, garbage=3, deflate=True),
     "overlaps.pdf": lambda path: _save(overlaps(), path),
+    "pieces.pdf": lambda path: _save(pieces(), path),
 }
 
 

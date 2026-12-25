@@ -303,7 +303,7 @@ def test_a_letter_flat_at_the_pages_own_size_is_drawn_at_288_dpi(monkeypatch):
     page.insert_text((72.125, 100), "e", fontsize=5)
     page = _reopened(doc)[0]
     letters = PageLetters(page)
-    (letters.boxes[0],) = PageLetters(page, inks=True).boxes
+    (letters.boxes[0],) = PageLetters(page).inks
     zooms = record_drawings(monkeypatch)
     assert LettersShown(letters).hidden([0]) is None
     assert zooms == [1.0, 4.0]

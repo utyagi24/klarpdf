@@ -3,7 +3,8 @@
 The search reads a page through this. It holds every letter the page draws, or one part of it, whether a viewer
 shows it or not, and in the order MuPDF reads them. The letters are the drawn ones. Where a tag gives other words for
 them, those are left out (``TEXT_IGNORE_ACTUALTEXT``, #579), and :mod:`klarpdf.model.tag_words` reads them. Where text
-lies over other text, the lines are the ones the reader sees (:mod:`klarpdf.model.text_over_text`).
+lies over other text, or a line is drawn in pieces, the lines are the ones the reader sees
+(:mod:`klarpdf.model.text_over_text`, :mod:`klarpdf.model.line_in_pieces`).
 
 :class:`~klarpdf.model.page_text.PageText` answers another question: which text is under a box.
 """
@@ -17,22 +18,19 @@ from typing import TYPE_CHECKING, Any
 
 import pymupdf as fitz
 
+from klarpdf.model.line_in_pieces import added_space, in_one_piece, may_be_in_pieces
 from klarpdf.model.page_text import box_outline, read_page, shown_area
-from klarpdf.model.text_over_text import as_seen, on_another_line
+from klarpdf.model.text_over_text import LEVEL, as_seen, on_another_line
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Iterable, Iterator, Sequence
 
     from klarpdf.model.page_parts import Part
-    from klarpdf.model.text_over_text import AsSeen
     from klarpdf.model.tuples import Box, Point, Quad
 
 _mupdf = fitz.mupdf
 #: The drawn letters, as ``extract_text`` reads them, but never the words a tag gives instead.
 _DRAWN = fitz.TEXTFLAGS_TEXT | fitz.TEXT_IGNORE_ACTUALTEXT
-#: How far a line's direction may be from level or upright, as a sine, before it counts as tilted. It only
-#: takes up the rounding in a direction MuPDF worked out.
-_LEVEL = 1e-3
 #: A point on a page, to a tenth of a point.
 Spot = tuple[int, int]
 
@@ -41,14 +39,12 @@ class PageLetters:
     """The letters of ``page``, or of one ``part`` of it (:mod:`klarpdf.model.page_parts`).
 
     ``everything`` reads the text outside the visible area and the text the page cuts off too, as
-    :func:`~klarpdf.model.page_text.read_page` does. ``inks`` gives each letter the box of its ink, in
-    place of its ordinary box, which reaches above and below it.
+    :func:`~klarpdf.model.page_text.read_page` does.
 
     A letter is known by its number: its place in :attr:`chars`, :attr:`boxes` and the rest.
     """
 
-    def __init__(self, page: fitz.Page, part: Part | None = None, *, everything: bool = True,
-                 inks: bool = False) -> None:
+    def __init__(self, page: fitz.Page, part: Part | None = None, *, everything: bool = True) -> None:
         self.page = page
         self.part = part
         #: What a letter reads as in a line of text, where a tag gives one letter for that one letter: some
@@ -56,13 +52,18 @@ class PageLetters:
         self.read_as: dict[int, str] = {}
         #: A tag has corrected some of :attr:`chars`, so :meth:`text` is not the page's letters any more.
         self.mended = False
-        flags = _DRAWN | (fitz.TEXT_ACCURATE_BBOXES if inks else 0)
-        self._textpage = (read_page(page, flags, everything=everything) if part is None
-                          else _read_part(part, flags, everything=everything))
+        self._everything = everything
+        self._textpage = self._run(_DRAWN)
+
+    def _run(self, flags: int) -> fitz.TextPage:
+        return (read_page(self.page, flags, everything=self._everything) if self.part is None
+                else _read_part(self.part, flags, everything=self._everything))
 
     def text(self) -> str:
-        """All the letters as one string, in MuPDF's own lines. MuPDF writes it, so it is far quicker than
-        :attr:`chars`. A word printed twice is in it twice."""
+        """All the letters as one string. MuPDF writes it, in its own lines, so it is far quicker than :attr:`chars`. A
+        word printed twice is in it twice. A page that may have a line in pieces is read letter by letter."""
+        if may_be_in_pieces(self._textpage.extractWORDS()):
+            return "\n".join("".join(self.chars[line.start:line.stop]) for line in self.lines)
         buffer = fitz.mupdf.fz_new_buffer_from_stext_page(self._textpage.this)
         return str(buffer.fz_buffer_extract().decode("utf-8", "replace"))
 
@@ -79,6 +80,20 @@ class PageLetters:
     def boxes(self) -> list[Box]:
         """Each letter's box, on the unturned page. One that is printed twice has a box around both prints."""
         return self._read.boxes
+
+    @cached_property
+    def inks(self) -> list[Box]:
+        """The box of each letter's ink. An ordinary box runs from the font's highest point to its lowest, so it reaches
+        above and below the ink.
+
+        One more reading of the page. It gives the same letters in the same order, which is how each is paired with its
+        ink. If the two ever disagree, each letter has its own box.
+        """
+        drawn = _Read(self._run(_DRAWN | fitz.TEXT_ACCURATE_BBOXES), as_drawn=True)
+        if len(drawn.chars) != self._read.drawn:
+            return self.boxes
+        inks = [union(drawn.boxes[n] for n in self._read.prints(i)) for i in range(self._read.sized)]
+        return inks + self.boxes[self._read.sized:]
 
     @property
     def origins(self) -> list[Point]:
@@ -129,7 +144,7 @@ class PageLetters:
         an angle, and covers only its letters (M208.2, #573)."""
         line = self._read.line_of[run[0]]
         along = self._read.directions[line]
-        if min(abs(along[0]), abs(along[1])) < _LEVEL:
+        if min(abs(along[0]), abs(along[1])) < LEVEL:
             box = union(self.boxes[i] for i in run)
             return [(box, box_outline(box))]
         outline = _around([self._quads[n] for i in run for n in self._read.prints(i)], along)
@@ -161,9 +176,10 @@ def _read_part(part: Part, flags: int, *, everything: bool) -> fitz.TextPage:
 
 
 class _Read:
-    """What a text page holds, as lists with one entry for each letter."""
+    """What a text page holds, as lists with one entry for each letter. With ``as_drawn``, in MuPDF's own order and
+    lines, and without letters of no size."""
 
-    def __init__(self, textpage: fitz.TextPage) -> None:
+    def __init__(self, textpage: fitz.TextPage, *, as_drawn: bool = False) -> None:
         self.chars: list[str] = []
         self.boxes: list[Box] = []
         self.origins: list[Point] = []
@@ -176,6 +192,7 @@ class _Read:
         self._in_order: list[list[int]] | None = None
         #: MuPDF's lines that PyMuPDF gives no letter of.
         self.without_letters: set[int] = set()
+        added: set[int] = set()   # the spaces that MuPDF adds
         number = 0
         for block in textpage.extractRAWDICT()["blocks"]:
             for line in block.get("lines", []):
@@ -186,6 +203,8 @@ class _Read:
                         start = len(self.chars)
                     paint = (span["color"], span["alpha"])
                     for char in span["chars"]:
+                        if char["synthetic"]:
+                            added.add(len(self.chars))
                         self._add(char["c"], tuple(char["bbox"]), tuple(char["origin"]), paint,
                                   joined=len(self.chars) > start)
                     self.sizes += [span["size"]] * len(span["chars"])
@@ -193,9 +212,18 @@ class _Read:
                     self.without_letters.add(number)
                 self._end_line(start, line["dir"])
                 number += 1
+        #: How many letters MuPDF gives with a size.
+        self.drawn = len(self.chars)
+        if as_drawn:
+            return
+        whole = in_one_piece(self, added)
+        if whole:
+            self._set_in_order(whole, {})
         seen = as_seen(self)
         if seen:
-            self._set_in_order(seen)
+            self._set_in_order(seen.lines, seen.again)
+        #: How many letters have a size, each of them once.
+        self.sized = len(self.chars)
         if self.without_letters:
             self._add_unsized(textpage)
         for n, letters in enumerate(self.lines):
@@ -217,18 +245,22 @@ class _Read:
         self.lines.append(range(start, len(self.chars)))
         self.directions.append((direction[0], direction[1]))
 
-    def _set_in_order(self, seen: AsSeen) -> None:
-        """Put the letters in the lines the reader sees, each of them once."""
-        prints = {i: [i] for _line, letters in seen.lines for i in letters}
-        for again, first in seen.again.items():
-            prints[first].append(again)
-        order = self._in_order = list(prints.values())
+    def _set_in_order(self, lines: Sequence[tuple[int, Sequence[int]]], again: dict[int, int]) -> None:
+        """Put the letters in the ``lines`` the reader sees, each of them once. For each line: which of the lines so far
+        gives its direction, and its letters. ``again`` has each letter that prints another one again, and that one."""
+        firsts = [i for _line, letters in lines for i in letters]
+        prints = {i: [i if i >= 0 else added_space(i)] for i in firsts}   # an added space is where the letter before is
+        for later, first in again.items():
+            prints[first].append(later)
+        order = list(prints.values())
         self.boxes = [union(self.boxes[n] for n in numbers) for numbers in order]
         kept = [numbers[0] for numbers in order]
-        self.chars, self.origins = [self.chars[i] for i in kept], [self.origins[i] for i in kept]
+        self.chars = [self.chars[i] if i >= 0 else " " for i in firsts]
+        self.origins = [self.origins[i] for i in kept]
         self.paints, self.sizes = [self.paints[i] for i in kept], [self.sizes[i] for i in kept]
-        self.directions = [self.directions[n] for n, _letters in seen.lines]
-        ends = list(accumulate((len(letters) for _n, letters in seen.lines), initial=0))
+        self.directions = [self.directions[n] for n, _letters in lines]
+        self._in_order = [[drawn for n in numbers for drawn in self.prints(n)] for numbers in order]
+        ends = list(accumulate((len(letters) for _n, letters in lines), initial=0))
         self.lines = [range(start, end) for start, end in pairwise(ends)]
 
     def prints(self, letter: int) -> list[int]:

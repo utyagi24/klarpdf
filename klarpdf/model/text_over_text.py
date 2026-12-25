@@ -28,12 +28,12 @@ if TYPE_CHECKING:  # named in annotations only
 ROOM_FOR_A_SPACE = 0.15
 #: How far from where a line ends a letter can start and still be on it, in font sizes: off the line, or back over it.
 #: MuPDF asks this of the new letter's size alone.
-_ON_LINE = 0.8
+ON_LINE = 0.8
 #: How far apart two prints of one letter can be, in font sizes. MuPDF leaves out a letter drawn this close to the same
 #: letter, when it comes straight after it.
-_ONE_PRINT = 0.1
+ONE_PRINT = 0.1
 #: How a direction along the page's edges is told from one at an angle. It takes up rounding.
-_LEVEL = 1e-3
+LEVEL = 1e-3
 
 
 class Printed(Protocol):
@@ -52,6 +52,8 @@ class Printed(Protocol):
 class Letters(Printed, Protocol):
     """The letters of a page, in MuPDF's lines."""
 
+    @property
+    def boxes(self) -> list[Box]: ...
     @property
     def lines(self) -> list[range]: ...
     @property
@@ -77,14 +79,14 @@ def on_another_line(before: tuple[Box, Point, float], letter: tuple[Box, Point],
     box, (x, y), size = before
     after, (to_x, to_y) = letter
     dx, dy = along
-    if min(abs(dx), abs(dy)) > _LEVEL:
+    if min(abs(dx), abs(dy)) > LEVEL:
         return False
     off = abs((to_y - y) * dx - (to_x - x) * dy)
     if abs(dx) > abs(dy):
         gap = after[0] - box[2] if dx > 0 else box[0] - after[2]
     else:
         gap = after[1] - box[3] if dy > 0 else box[1] - after[3]
-    return gap <= -_ON_LINE * size or (off >= _ON_LINE * size and abs(gap) >= ROOM_FOR_A_SPACE * size)
+    return gap <= -ON_LINE * size or (off >= ON_LINE * size and abs(gap) >= ROOM_FOR_A_SPACE * size)
 
 
 def runs_through(phrase: str, text: str) -> bool:
@@ -107,7 +109,7 @@ def runs_through(phrase: str, text: str) -> bool:
 def one_print(letters: Printed, one: int, other: int) -> bool:
     """Do two letters print one: the same letter, in one colour, in one place?"""
     return (letters.chars[one] == letters.chars[other] and letters.paints[one] == letters.paints[other]
-            and math.dist(letters.origins[one], letters.origins[other]) < _ONE_PRINT * letters.sizes[one])
+            and math.dist(letters.origins[one], letters.origins[other]) < ONE_PRINT * letters.sizes[one])
 
 
 def as_seen(letters: Letters) -> AsSeen | None:
@@ -154,7 +156,7 @@ def _level(letters: Letters, n: int, stretch: range, printed: list[int]) -> bool
     if not stretch or not printed:
         return False
     (dx, dy), (x, y), (to_x, to_y) = letters.directions[n], letters.origins[printed[-1]], letters.origins[stretch[0]]
-    return abs((to_y - y) * dx - (to_x - x) * dy) < _ONE_PRINT * letters.sizes[stretch[0]]
+    return abs((to_y - y) * dx - (to_x - x) * dy) < ONE_PRINT * letters.sizes[stretch[0]]
 
 
 def _second_print(letters: Letters, stretch: range, printed: list[int]) -> dict[int, int]:

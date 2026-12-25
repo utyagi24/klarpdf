@@ -423,3 +423,14 @@ def test_text_over_text_in_another_direction(agent: Agent, copy_pdf: CopyPdf) ->
 def test_a_word_printed_twice_to_look_bold(agent: Agent, copy_pdf: CopyPdf) -> None:
     wrong = not_as_expected(agent, copy_pdf("overlaps.pdf"), expected.FIND_45, (MATCH_CASE,), BOTH)
     assert not wrong, "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("FIND-46")
+def test_a_line_drawn_in_pieces(agent: Agent, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("pieces.pdf")
+    wrong = not_as_expected(agent, path, expected.FIND_46, BOTH)
+    for search in expected.FIND_46:
+        for hit in find(agent, path, search, BOTH):   # the letters are in the order the file draws them
+            if len(hit.boxes) != 1 or sorted(hit.covers) != sorted(plain(search)):
+                wrong.append(f"{search!r}: its boxes {hit.boxes} cover {hit.covers!r}")
+    assert not wrong, "\n" + "\n".join(wrong)

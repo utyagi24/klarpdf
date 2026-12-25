@@ -134,11 +134,11 @@ class LettersShown:
         """Is ``letter`` outside the visible area, or cut off by the page?
 
         MuPDF's own rule for the visible area: it keeps a letter whose ink reaches inside
-        (:data:`_inks`). Measured on one letter moved across the edge in steps (TC-049 N2).
+        (:attr:`PageLetters.inks`). Measured on one letter moved across the edge in steps (TC-049 N2).
         """
         if self._kept is not None and _place(self._letters, letter) not in self._kept:
-            return CLIPPED if boxes_touch(self._inks[letter], self._area) else OUTSIDE
-        if self._frame is not None and not boxes_touch(self._inks[letter], self._frame):
+            return CLIPPED if boxes_touch(self._letters.inks[letter], self._area) else OUTSIDE
+        if self._frame is not None and not boxes_touch(self._letters.inks[letter], self._frame):
             return OUTSIDE
         return None
 
@@ -154,18 +154,6 @@ class LettersShown:
     @cached_property
     def _area(self) -> Box:
         return shown_area(self._page)
-
-    @cached_property
-    def _inks(self) -> list[Box]:
-        """The box of each letter's ink. An ordinary box runs from the font's highest point to its lowest, so
-        it reaches above and below the ink.
-
-        One more reading of the page. It gives the same letters in the same order, which is how each is paired
-        with its ink. If the two ever disagree, each letter is judged by its own box.
-        """
-        inks = PageLetters(self._letters.page, self._letters.part, inks=True)
-        same = len(inks.chars) == len(self._letters.chars)
-        return inks.boxes if same else self._letters.boxes
 
     # ---- the drawing ------------------------------------------------------------
 
@@ -201,7 +189,7 @@ class LettersShown:
         top of page 86 of the SpaceX prospectus, an "h" has 0.0009 pt of ink inside it. Where such a letter
         shows nothing, the edge is why.
         """
-        ink, area = self._inks[letter], self._area
+        ink, area = self._letters.inks[letter], self._area
         if not (area[0] <= ink[0] and area[1] <= ink[1] and ink[2] <= area[2] and ink[3] <= area[3]):
             return OUTSIDE
         return self._why_covered(letter) or (COVERED if self._under_text(letter) else NO_INK)
