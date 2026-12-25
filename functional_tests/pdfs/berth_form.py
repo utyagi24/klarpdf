@@ -12,6 +12,8 @@ from documents import HEIGHT, WIDTH
 
 _LEFT, _FIELDS, _WIDE = 72.0, 260.0, 240.0
 _GREY = (0.35, 0.35, 0.35)
+_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
+           "December"]
 
 
 def berth_form() -> fitz.Document:
@@ -41,7 +43,7 @@ def berth_form() -> fitz.Document:
     service = _field(page, 330, "Service wanted", "service", "Power", a_list, height=48, choice_values=services)
     doc.xref_set_key(service, "V", "(P)")
     doc.xref_set_key(service, "I", "[1]")
-    _draw_list(doc, service, [words for _, words in services], chosen=1)
+    _draw_list(doc, service, [words for _, words in services], chosen=[1], height=48)
     _field(page, 390, "Insured", "insured", False, fitz.PDF_WIDGET_TYPE_CHECKBOX, wide=16, height=16)
     _field(page, 420, "Remarks", "remarks", "Two masts.\nArrives after dark.", text, height=48,
            field_flags=fitz.PDF_TX_FIELD_IS_MULTILINE)
@@ -53,6 +55,12 @@ def berth_form() -> fitz.Document:
 
     second.insert_text((_LEFT, 72), "Signed for the boat", fontsize=16)
     _field(second, 120, "Applicant", "applicant", "Eleanor Whitcombe", text)
+    months = _field(second, 150, "Months the berth is needed", "months", "March", a_list, height=174,
+                    choice_values=[(f"{n:02}", month) for n, month in enumerate(_MONTHS, 1)],
+                    field_flags=fitz.PDF_CH_FIELD_IS_MULTI_SELECT)
+    doc.xref_set_key(months, "V", "[(03)(04)(10)]")
+    doc.xref_set_key(months, "I", "[2 3 9]")
+    _draw_list(doc, months, _MONTHS, chosen=[2, 3, 9], height=174)
     return doc
 
 
@@ -70,17 +78,17 @@ def _field(page: fitz.Page, y: float, label: str, name: str, value: Any, kind: i
     return next(int(w.xref) for w in page.widgets() if w.field_name == name)
 
 
-def _draw_list(doc: fitz.Document, xref: int, rows: list[str], chosen: int) -> None:
-    """Draw a list as Chrome does, with the chosen row in white on blue. PyMuPDF does not mark it."""
-    lines = ["0.35 G 1 w 0.5 0.5 239 47 re S"]
+def _draw_list(doc: fitz.Document, xref: int, rows: list[str], chosen: list[int], height: int) -> None:
+    """Draw a list as Chrome does, with the chosen rows in white on blue. PyMuPDF does not mark them."""
+    lines = [f"0.35 G 1 w 0.5 0.5 239 {height - 1} re S"]
     for n, words in enumerate(rows):
-        base = 35 - n * 14
-        if n == chosen:
+        base = height - 13 - n * 14
+        if n in chosen:
             lines.append(f"0 0.2 0.44 rg 1 {base - 4} 238 14 re f")
-        lines.append(f"{'1' if n == chosen else '0'} g BT /F1 11 Tf 2 {base} Td ({words}) Tj ET")
+        lines.append(f"{'1' if n in chosen else '0'} g BT /F1 11 Tf 2 {base} Td ({words}) Tj ET")
     font, look = doc.get_new_xref(), doc.get_new_xref()
     doc.update_object(font, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
-    doc.update_object(look, f"<< /Type /XObject /Subtype /Form /BBox [0 0 {_WIDE} 48] "
+    doc.update_object(look, f"<< /Type /XObject /Subtype /Form /BBox [0 0 {_WIDE} {height}] "
                             f"/Resources << /Font << /F1 {font} 0 R >> >> >>")
     doc.update_stream(look, "\n".join(lines).encode("latin-1"))
     doc.xref_set_key(xref, "AP", f"<< /N {look} 0 R >>")

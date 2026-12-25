@@ -193,6 +193,7 @@ in. [`berth_form.py`](berth_form.py) makes it.
 | Postcode | postcode | NW1 4RY | The same. It takes 8 characters at most |
 | Fee | fee | $1,200.00 | 1200 |
 | Reference | reference | HB-2217 | The same. It is locked |
+| Months the berth is needed, on page 2 | months | A list of the twelve months, with March, April and October in white on blue | The codes 03, 04 and 10. The codes are 01 to 12. It takes several answers |
 
 ## The PDFs for the scope table
 

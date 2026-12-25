@@ -138,6 +138,8 @@ Call `get_form_fields` on `berth-form.pdf`. For the dropdowns and the list, it g
 | fuel | Rapeseed oil | Diesel, Petrol | null | null |
 | service | Power | Water, Power, Refuse | P | W, P, R |
 
+The list "months" takes several answers. It is in FORM-16.
+
 `value` and `choices` are the words the page shows. `codes` has the code of each choice, in the same order, and `code` is the
 code of the current answer. Fields of other kinds have null for `choices`, `code` and `codes`.
 
@@ -166,5 +168,44 @@ Call `fill_form` on `berth-form.pdf` with each of these `values`. It refuses eac
 | {"type": "Submarine"} | It is not a choice of this field. It lists the three choices |
 | {"stay": "A week"} | The same, with the choices of this field |
 | {"port": "Newport"} | Two choices read "Newport". It gives the code of each, GB-NWP and US-NPT, and says to send one |
+| {"service": ["Water", "Power"]} | This field takes one answer |
+| {"months": ["June", "Juno"]} | "Juno" is not a choice of this field. It lists the twelve choices |
 | {"boat": 42} | The answer has to be text. It says to send "42", in quotes |
 | {"boat": "Meridian Dawn", "type": "Submarine"} | The same as the first. The boat's name is not written either |
+
+## FORM-15: Choose several rows of a list (app)
+
+On page 2 of `berth-form.pdf`, the field "Months the berth is needed" is a list of the twelve months. It takes several
+answers. March, April and October are white on blue. Then:
+
+| Step | Do this | Months chosen |
+| --- | --- | --- |
+| 1 | Hold Ctrl and click June | March, April, June, October |
+| 2 | Hold Ctrl and click April | March, June, October |
+| 3 | Click August | August |
+| 4 | Hold Shift and click October | August, September, October |
+
+After each step, the page shows the months chosen in white on blue, and the others as ordinary rows.
+
+Choose Edit ▸ Undo four times. Each one takes back one step, and March, April and October are chosen again. Nothing changed.
+Choose Edit ▸ Redo four times, and save with Ctrl+S. The saved file shows August, September and October in white on blue, and
+stores their codes, 08, 09 and 10.
+
+## FORM-16: Read and fill in a list that takes several answers (bridge)
+
+Call `get_form_fields` on `berth-form.pdf`. For the field "months", `value` is ["March", "April", "October"] and `code` is
+["03", "04", "10"]. `choices` has the twelve months, and `codes` has "01" to "12".
+
+Call `fill_form` on `berth-form.pdf` with each of these `values` and a new file as `out`. The new answers take the place of the
+old ones. Then call `get_form_fields` on each new file, and draw its page 2 with `render_page`. The page shows the months
+in `value` in white on blue, and no others:
+
+| `values` | `value` | `code` |
+| --- | --- | --- |
+| {"months": ["June", "July"]} | ["June", "July"] | ["06", "07"] |
+| {"months": ["11", "June"]} | ["June", "November"], in the order of the list | ["06", "11"] |
+| {"months": "August"} | ["August"] | ["08"] |
+| {"months": []} | [] | [] |
+| {"months": null} | [] | [] |
+
+For such a field, `value` and `code` are always lists, also when there is one answer or none.
