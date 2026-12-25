@@ -82,11 +82,12 @@ def with_downward_text_right(textpage: fitz.TextPage) -> fitz.TextPage:
     """
     for block in textpage.this:
         lines = list(itertools.takewhile(lambda line: line.m_internal.wmode, block))   # a block has one kind of line
+        letters = [list(line) for line in lines]   # Python 3.13 cannot loop over MuPDF's own list in brackets
         if lines:
             along = lines[0].m_internal.dir
-            _put_right([letter.m_internal for line in lines for letter in line], along.x, along.y)
-        for line in lines:
-            corners = [at for letter in line for at in _corners_of(letter.m_internal.quad)]
+            _put_right([letter.m_internal for here in letters for letter in here], along.x, along.y)
+        for line, here in zip(lines, letters, strict=True):
+            corners = [at for letter in here for at in _corners_of(letter.m_internal.quad)]
             box = line.m_internal.bbox
             box.x0, box.x1 = min(at.x for at in corners), max(at.x for at in corners)
             box.y0, box.y1 = min(at.y for at in corners), max(at.y for at in corners)

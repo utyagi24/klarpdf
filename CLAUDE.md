@@ -400,6 +400,9 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   `page.get_text`, `search_for` or `page.get_textpage`, does not: pass it through `with_downward_text_right`
   (`klarpdf/model/page_text.py`). A test that compares with PyMuPDF's own boxes is wrong for such text. Details:
   `docs/why-the-rules.md` §Text from top to bottom.
+- **On Python 3.13, a list comprehension over one of MuPDF's own lists fails** (M215.6): `[c for c in line]` raises
+  *'IteratorWrap' object is not iterable*. This is so for `textpage.this`, its blocks and its lines. A `for` statement
+  and `list(line)` work. The bridge runs on 3.13 and the app does not, so only CI's `bridge-pyver` check sees it.
 - **Text boxes are measured on the unturned page, and the page's drawing on the page as
   displayed** (M201, [#547](https://github.com/utyagi24/klarpdf/issues/547)). `get_text`,
   `search_for` and every text box read as if `/Rotate` were 0. `page.get_pixmap(clip=…)`, a display
