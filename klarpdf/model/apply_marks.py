@@ -38,7 +38,7 @@ from klarpdf.model.redaction_marks import overlap
 from klarpdf.model.shared_drawings import place_of
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Iterable, Iterator, Mapping, Sequence
+    from collections.abc import Iterator, Mapping, Sequence
 
     from klarpdf.model.page_parts import Part
     from klarpdf.model.tuples import Box
@@ -92,13 +92,24 @@ def apply_marks(doc: fitz.Document, marks: Mapping[int, Sequence[Area]]) -> Appl
     items = _Items(doc, marks)
     if not items.areas:
         return Applied()
-    items.settle()
     applying = Applying(doc)
+    items.settle()
     applying.gone |= items.gone
     left = [(number, box) for number, areas in sorted(items.areas.items()) for box in applying.page(doc[number], areas)]
     settled = applying.finish()
     return Applied(tuple(items.flattened), tuple(items.removed), items.marks_in_file, items.signed_by,
                    items.reader_extensions, items.answers_kept, settled.descriptions, settled.pictures, tuple(left))
+
+
+def all_marks(doc: fitz.Document, marks: Mapping[int, Sequence[Area]]) -> tuple[dict[int, list[Area]], int]:
+    """``marks`` and the redaction marks that ``doc`` holds, by page, and how many it holds."""
+    areas = {number: list(here) for number, here in marks.items() if here}
+    in_file = 0
+    for number in range(doc.page_count):
+        for part in _of_kind(doc, number, "Redact"):
+            in_file += 1
+            areas.setdefault(number, []).extend(Area(shape, _fill_of(part)) for _box, shape in part.shapes())
+    return areas, in_file
 
 
 class _Items:
@@ -109,13 +120,7 @@ class _Items:
         self._pdf = _mupdf.pdf_document_from_fz_document(doc.this)
         self._catalog = _mupdf.pdf_dict_gets(_mupdf.pdf_trailer(self._pdf), "Root")
         self._form = _mupdf.pdf_dict_gets(self._catalog, "AcroForm")
-        #: All the marks: those given, and those in the file.
-        self.areas: dict[int, list[Area]] = {number: list(areas) for number, areas in marks.items() if areas}
-        self.marks_in_file = 0
-        for number in range(doc.page_count):
-            for part in self._of_kinds(number, ("Redact",)):
-                self.marks_in_file += 1
-                self.areas.setdefault(number, []).extend(Area(shape, _fill_of(part)) for _box, shape in part.shapes())
+        self.areas, self.marks_in_file = all_marks(doc, marks)
         #: The fields that go, each with the pages it is on and whether it shows on one.
         self._fields: dict[str, tuple[list[int], list[bool]]] = {}
         self.flattened: list[Item] = []
@@ -126,33 +131,20 @@ class _Items:
         #: The numbers of the items that went.
         self.gone: set[int] = set()
 
-    def _list_of(self, number: int) -> Any:
-        """The list of the items on page ``number``."""
-        return _mupdf.pdf_dict_gets(_mupdf.pdf_new_indirect(self._pdf, self._doc.page_xref(number), 0), "Annots")
-
     def _number_items(self) -> None:
         """Give a number to each item that is written in its page itself. MuPDF works on a copy of one with none."""
-        for items in map(self._list_of, range(self._doc.page_count)):
+        for number in range(self._doc.page_count):
+            items = _list_of(self._doc, number)
             for n in range(_mupdf.pdf_array_len(items)):
                 item = _mupdf.pdf_array_get(items, n)
                 if _mupdf.pdf_is_dict(item) and not _mupdf.pdf_is_indirect(item):
                     _mupdf.pdf_array_put(items, n, _mupdf.pdf_add_object(self._pdf, item))
 
-    def _of_kinds(self, number: int, kinds: Iterable[str]) -> Iterator[Part]:
-        """The items on page ``number`` that are of one of ``kinds``. A page with none is not opened."""
-        items = self._list_of(number)
-        on_page = {_mupdf.pdf_to_name(_mupdf.pdf_dict_gets(_mupdf.pdf_array_get(items, n), "Subtype"))
-                   for n in range(_mupdf.pdf_array_len(items))}
-        if on_page.intersection(kinds):
-            for part in parts_of(self._doc[number]):
-                if part.annot is not None and _kind(part) in kinds:
-                    yield part
-
     def settle(self) -> None:
         """Draw into the pages what is to stay of the items, and take the items out of the file."""
         self._number_items()
         for number in self.areas:
-            for part in self._of_kinds(number, ("Widget",)):
+            for part in _of_kind(self._doc, number, "Widget"):
                 if self._touched(number, part):
                     self._fields[_field_name(part.object)] = [], []
         self.answers_kept = bool(self._fields) and not _mupdf.pdf_is_null(_mupdf.pdf_dict_gets(self._form, "XFA"))
@@ -182,7 +174,7 @@ class _Items:
 
     def _settle_page(self, number: int) -> None:
         page = self._doc[number]
-        parts = [part for part in parts_of(page) if part.annot is not None and _kind(part) not in GO_WHOLE]
+        parts = [part for part in parts_of(page) if part.annot is not None and kind_of(part) not in GO_WHOLE]
         going = [part for part in parts if self._goes(number, part)]
         if not going:
             return
@@ -195,35 +187,50 @@ class _Items:
                 pages, shown = self._fields[_field_name(part.object)]
                 pages.append(number)
                 shown.append(shows)
-            elif _kind(part) != "Redact":
-                (self.flattened if shows else self.removed).append(_item(number, part))
+            elif kind_of(part) != "Redact":
+                (self.flattened if shows else self.removed).append(item_of(part))
         draw_into(page, drawn)
         places = {place_of(part.object) for part in going}
-        items = self._list_of(number)
+        items = _list_of(self._doc, number)
         everything = [_mupdf.pdf_array_get(items, n) for n in range(_mupdf.pdf_array_len(items))]
         while more := [one for one in everything if place_of(one) not in places and _goes_with(one, places)]:
             places.update(map(place_of, more))
             replies = {place_of(one) for one in more}
-            self.removed += [_item(number, part) for part in parts if place_of(part.object) in replies]
+            self.removed += [item_of(part) for part in parts if place_of(part.object) in replies]
         self.gone.update(int(_mupdf.pdf_to_num(one)) for one in everything if place_of(one) in places)
         take_off(items, places)
 
     def _goes(self, number: int, part: Part) -> bool:
         if part.kind == "field":
             return _field_name(part.object) in self._fields
-        return _kind(part) == "Redact" or self._touched(number, part)
+        return kind_of(part) == "Redact" or self._touched(number, part)
 
     def _touched(self, number: int, part: Part) -> bool:
         """Does a mark touch the item, or one of the words it is on?"""
         return any(overlap(shape, area.outline) for _box, shape in part.shapes() for area in self.areas.get(number, ()))
 
 
-def _kind(part: Part) -> str:
+def _list_of(doc: fitz.Document, number: int) -> Any:
+    """The list of the items on page ``number``."""
+    pdf = _mupdf.pdf_document_from_fz_document(doc.this)
+    return _mupdf.pdf_dict_gets(_mupdf.pdf_new_indirect(pdf, doc.page_xref(number), 0), "Annots")
+
+
+def _of_kind(doc: fitz.Document, number: int, kind: str) -> Iterator[Part]:
+    """The items on page ``number`` that are of this ``kind``. A page with none is not opened."""
+    items = _list_of(doc, number)
+    if any(_mupdf.pdf_to_name(_mupdf.pdf_dict_gets(_mupdf.pdf_array_get(items, n), "Subtype")) == kind
+           for n in range(_mupdf.pdf_array_len(items))):
+        yield from (part for part in parts_of(doc[number]) if part.annot is not None and kind_of(part) == kind)
+
+
+def kind_of(part: Part) -> str:
     return str(_mupdf.pdf_to_name(_mupdf.pdf_dict_gets(part.object, "Subtype")))
 
 
-def _item(number: int, part: Part) -> Item:
-    return Item(_kind(part), part.text("Contents"), (number,))
+def item_of(part: Part) -> Item:
+    """How :class:`Applied` names ``part``, unless it is a form field."""
+    return Item(kind_of(part), part.text("Contents"), (part.page.number or 0,))
 
 
 def _field_name(field: Any) -> str:

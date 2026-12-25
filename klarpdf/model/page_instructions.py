@@ -27,6 +27,7 @@ _TOKEN = re.compile(rb"""BI\s.*?\sID\s[^>]*>\s*EI(?=\s|$) | \((?:[^()\\]|\\.)*\)
                          | /[^\s()<>\[\]{}/%]* | [^\s()<>\[\]{}/%]+""", re.DOTALL | re.VERBOSE)
 _LETTER = re.compile(rb"\\(?:[0-7]{1,3}|.)|[^\\]", re.DOTALL)
 _WRITES = frozenset((b"Tj", b"TJ", b"'", b'"'))
+_NEW_LINES = frozenset((b"Td", b"TD", b"T*", b"Tm"))
 #: What ends a shape, and which of the two colours it is painted in.
 _ENDS = {b"n": "", b"f": "f", b"F": "f", b"f*": "f", b"S": "s", b"s": "s", b"B": "fs", b"B*": "fs", b"b": "fs",
          b"b*": "fs"}
@@ -44,7 +45,7 @@ START = b"1 w 0 J 0 j 10 M 0 Tc 0 Tw 100 Tz 0 TL 0 Ts 0 Tr "
 #: The name that MuPDF writes for a font that a graphics state sets. No list has it.
 _STATE_FONT = b"/ExtGState"
 #: A shape that draws nothing. MuPDF asks for it, so it shows how far a pass has come.
-_SIGN = b" 0 0 0 0 re n "
+SIGN = b" 0 0 0 0 re n "
 
 #: How something is moved, scaled and turned: the six numbers of a ``cm`` instruction.
 Move: TypeAlias = tuple[float, float, float, float, float, float]
@@ -150,11 +151,24 @@ class ClipText(NamedTuple):
     mode: int
 
 
+class Gap(NamedTuple):
+    """A number that moves the next letter along its line. It is at the start of a line, or right after the size or the
+    width of letters has changed. There MuPDF can write the number for another size, and then it is wrong."""
+
+    drawing: Drawing
+    #: Where it starts in the instructions.
+    start: int
+    #: How many shapes MuPDF asks for before it.
+    shapes: int
+
+
 class _State(NamedTuple):
     """What the instructions have set, as far as it matters here."""
 
     moved: Move = _NOT_MOVED
     mode: int = 0
+    #: The size of letters, and how wide they are drawn, in hundredths.
+    size: tuple[float, float] = (0.0, 100.0)
     #: The font that a graphics state has set.
     font: Any = None
     clips: tuple[range, ...] = ()
@@ -166,9 +180,9 @@ class _State(NamedTuple):
 class Drawing:
     """The instructions of a page, or of a shared drawing on it."""
 
-    def __init__(self, holder: Any, resources: Any, instructions: bytes, *, paints: list[Paint] | None = None,
+    def __init__(self, holder: Any, resources: Any, instructions: bytes, *, around: Drawing | None = None,
                  state: _State | None = None, start: Move = _NOT_MOVED) -> None:
-        """``paints`` gets the shapes, ``state`` is what holds where the drawing starts, and ``start`` is how it is
+        """``around`` is the drawing that draws it, ``state`` is what holds where it starts, and ``start`` is how it is
         moved and scaled on the page."""
         self.holder = holder
         self.resources = resources
@@ -186,7 +200,9 @@ class Drawing:
         self.in_two: list[tuple[int, int, bytes]] = []
         self.draws = 0
         #: Every shape on the page, in the order MuPDF asks for them.
-        self.paints: list[Paint] = [] if paints is None else paints
+        self.paints: list[Paint] = around.paints if around else []
+        #: The same for the gaps that can be wrong.
+        self.gaps: list[Gap] = around.gaps if around else []
         self.start = start
         self._read(state or _State())
 
@@ -231,6 +247,7 @@ class Drawing:
         text_at, clips_text = 0, False   # the text that is being written
         clipping: list[tuple[int, ClipText]] = []   # each with how many states were saved there
         parts, clips_at, shape_at = 0, None, 0   # of the shape that is being drawn
+        line_size: tuple[float, float] | None = None   # of the last letter or gap in the line
         before: list[re.Match[bytes]] = []   # what stands before an operator
         for token in _TOKEN.finditer(self.instructions):
             text = token.group()
@@ -241,10 +258,17 @@ class Drawing:
             drawn = 0
             if text in _WRITES:
                 drawn = sum(map(_length, (one.group() for one in before)))
+                if text == b"TJ" and before[1].group()[:1] in b"-.0123456789" and line_size != state.size:
+                    self.gaps.append(Gap(self, before[0].start(), len(self.paints)))
+                line_size = state.size
                 _painted_with(state, fill=state.mode % 4 in (0, 2), line=state.mode % 4 in (1, 2))
                 clips_text = clips_text or state.mode >= 4
             elif text == b"BT":
-                text_at, clips_text = token.start(), False
+                text_at, clips_text, line_size = token.start(), False, None
+            elif text in _NEW_LINES:
+                line_size = None
+            elif text == b"Tz":
+                state = state._replace(size=(state.size[0], float(before[-1].group())))
             elif text == b"ET":
                 if clips_text:
                     span = text_at, token.start()
@@ -304,8 +328,10 @@ class Drawing:
                 font = _mupdf.pdf_dict_gets(sets, "Font")
                 if _mupdf.pdf_is_array(font):
                     state = state._replace(font=_mupdf.pdf_array_get(font, 0))
-            elif text == b"Tf" and before[0].group() == _STATE_FONT:
-                self.state_fonts.append((before[0].span(), state.font))
+            elif text == b"Tf":
+                state = state._replace(size=(float(before[-1].group()), state.size[1]))
+                if before[0].group() == _STATE_FONT:
+                    self.state_fonts.append((before[0].span(), state.font))
             elif first == b"B" and text.endswith(b"EI"):
                 fill, _line = _painted_with(state, fill=b"/IM true" in text)
                 self.items.append(Picture(None, token.start(), token.end(), fill is not None and fill.of_things))
@@ -335,8 +361,9 @@ class Drawing:
             return 1
         written = bytes(_mupdf.fz_buffer_extract_copy(_mupdf.pdf_load_stream(what)))
         start = joined(matrix_of(what), joined(state.moved, self.start))
-        drawing = Drawing(what, _mupdf.pdf_dict_gets(what, "Resources"), written, paints=self.paints,
-                          state=state._replace(moved=_NOT_MOVED), start=start)
+        # MuPDF writes a drawing as if these had no other value before it. The drawing says it itself when they have.
+        drawing = Drawing(what, _mupdf.pdf_dict_gets(what, "Resources"), written, around=self,
+                          state=state._replace(moved=_NOT_MOVED, mode=0, size=_State().size), start=start)
         self.items.append(Inner(name, drawing, (token.start(), end)))
         return drawing.draws
 
@@ -366,9 +393,9 @@ class Drawing:
         they all go, MuPDF would leave out the rest up to the ``Q`` and not say so. It does not when ``Tr`` is 0 at the
         end."""
         for (start, end), until, mode in ((text.span, text.until, text.mode) for text in self.clip_texts):
-            yield start, start, _SIGN
-            yield end, end + len(b"ET"), b" 0 Tr ET %d Tr" % mode + _SIGN
-            yield until, until, _SIGN
+            yield start, start, SIGN
+            yield end, end + len(b"ET"), b" 0 Tr ET %d Tr" % mode + SIGN
+            yield until, until, SIGN
 
     def counted(self) -> Iterator[tuple[int, int, bytes]]:
         """What to write so that each piece can be found again after a pass, which leaves out some with nothing in them:

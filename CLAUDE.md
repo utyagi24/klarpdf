@@ -387,6 +387,9 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
 - **`xref_set_key` makes a new object** (M215.3). PyMuPDF writes the object as text and reads it back. A MuPDF
   dictionary that code took from the object before then belongs to the old one, and a change to it is lost without a
   word. Take it from the object again. Details: `docs/why-the-rules.md` §MuPDF's filter.
+- **A copy of a PDF object can share its inner parts with the original** (M215.5, #644). `pdf_copy_dict` makes such a
+  copy, and so does MuPDF's filter. A save that renumbers the file then changes the shared part twice, and it points to
+  the wrong parts. Give the copy parts of its own with `pdf_deep_copy_obj`. Details: the same section.
 - **MuPDF gives the letters in the order the file draws them, and starts a new line where the file goes
   back** (M224.4, #629). A file can draw most letters of a line, and then the ones between them. So
   `get_text` and `search_for` read "Your policy" as "Yo", "po cy", "ur" and "li". Read a page's letters

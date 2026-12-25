@@ -137,9 +137,6 @@ comes first: it sets up functional tests for every milestone. M181 comes after M
 M180 name the old redaction tools, and each is updated when it is built. Design: one file for each
 milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
 
-- **M215** · In progress · **Marks in the core: what each mark covers, and applying them safely** —
-  everything under a mark goes, editable items are flattened then cut, flags and warnings, a clean
-  file, and the checks. For #572, #574 and #605. *Core.* [`M215.md`](docs/milestones/M215.md).
 - **M216** · Not started · **Find and Redact in the app, with marks** — marks the reader can remove,
   the reports, the flags and warnings, and saving applies the marks. For #567. *App.*
   [`M216.md`](docs/milestones/M216.md).
@@ -154,7 +151,8 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
 
 Done: [M213](docs/milestones/M213.md), one search for Find and Find and Redact, in five parts, M213.1 to M213.5.
 [M214](docs/milestones/M214.md), the reports: the places that hold the words but get no mark, in four parts, M214.1 to
-M214.4. M216 and M217 show them.
+M214.4. M216 and M217 show them. [M215](docs/milestones/M215.md), marks in the core: what each mark covers, and applying
+them safely, in five parts, M215.1 to M215.5. M216 and M217 use them.
 
 ### 2026-12-19 · M212 · Functional tests in the development process · Done
 

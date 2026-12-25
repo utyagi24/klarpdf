@@ -5,7 +5,8 @@ letter goes, and not the word it is in, and nothing else on the page changes. It
 copy of its own on the way, so other pages with the same drawing stay as they are.
 
 There are things that the filter does not do, or does in the wrong place. :mod:`klarpdf.model.ready_page` makes up for
-them, and comes first.
+them, and comes first. One fault is put right here, after each pass: where a line has letters of two sizes, the filter
+can write a gap in the wrong size, and the rest of the line moves (:meth:`FilteredPage.passed`).
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 import pymupdf as fitz
 
-from klarpdf.model.page_instructions import Drawing
+from klarpdf.model.page_instructions import SIGN, Drawing, rewritten
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Callable
@@ -24,6 +25,28 @@ if TYPE_CHECKING:  # named in annotations only
     from klarpdf.model.tuples import Box, Point
 
 _mupdf = fitz.mupdf
+
+
+class Places(_mupdf.PdfSanitizeFilterOptions2):  # type: ignore[name-defined]  # MuPDF's classes have no types
+    """Leaves out nothing, and notes where the letters stand."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        #: Each letter that stays: how it is moved, scaled and turned.
+        self.letters: list[Any] = []
+        #: How many letters come before each shape.
+        self.before: list[int] = []
+        self.use_virtual_text_filter()
+        self.use_virtual_culler()
+
+    def text_filter(self, _ctx: Any, _chars: Any, _count: int, trm: Any, ctm: Any, *_how: Any) -> int:
+        self.letters.append(_mupdf.ll_fz_concat(trm, ctm))
+        return 0
+
+    def culler(self, _ctx: Any, _box: Any, kind: int) -> int:
+        if kind not in _NOT_SHAPES:
+            self.before.append(len(self.letters))
+        return 0
 
 
 class Cut(_mupdf.PdfSanitizeFilterOptions2):  # type: ignore[name-defined]  # MuPDF's classes have no types
@@ -46,6 +69,8 @@ class Cut(_mupdf.PdfSanitizeFilterOptions2):  # type: ignore[name-defined]  # Mu
         self._clip_texts = {text.ends: text.after for drawing in whole.every() for text in drawing.clip_texts}
         #: How many letters that clip have gone and stayed since the last shape, and up to which shape all goes.
         self._gone, self._stayed, self._all_until = 0, 0, -1
+        #: Each letter that stays: how it is moved, scaled and turned.
+        self.letters: list[Any] = []
         #: What went wrong. MuPDF cannot pass an error on.
         self.error: Exception | None = None
         self.use_virtual_text_filter()
@@ -66,6 +91,8 @@ class Cut(_mupdf.PdfSanitizeFilterOptions2):  # type: ignore[name-defined]  # Mu
             text = "".join(chr(max(0, code)) for code in codes)
             place = around.x0, around.y0, around.x1, around.y1
             goes = self._unseen or self._letter(text, (placed.e, placed.f), place)
+            if not goes:
+                self.letters.append(placed)
             if mode >= 4 and not text.isspace():
                 self._gone += goes
                 self._stayed += not goes
@@ -159,6 +186,55 @@ class FilteredPage:
 
     def passed(self, cut: Cut | None = None) -> Drawing:
         """Pass the page through the filter, and leave it as it comes out."""
+        before = self._now()
+        drawing = self._through(cut)
+        if not drawing.gaps:
+            return drawing
+        if cut is not None:
+            return self._put_right(drawing, cut.letters)
+        after = self._now()
+        self._be(before)
+        places = Places()
+        self._through(places)
+        self._be(after)
+        return self._put_right(drawing, places.letters)
+
+    def _put_right(self, drawing: Drawing, letters: list[Any]) -> Drawing:
+        """Correct the gaps in ``drawing``, so that its letters stand where these ``letters`` do. MuPDF counts a gap in
+        the size of the letters before it. It writes the gap after the instruction that sets another size."""
+        gaps: dict[Drawing, list[tuple[int, int, bytes]]] = {}
+        for gap in drawing.gaps:
+            gaps.setdefault(gap.drawing, []).append((gap.start, gap.start, SIGN))
+        for one, signs in gaps.items():
+            self.write(one, rewritten(one, signs))
+        now = self._now()
+        places = Places()
+        self._through(places)
+        self._be(now)
+        if len(places.letters) != len(letters):
+            raise RuntimeError(f"MuPDF found {len(places.letters)} letters on page {self._page.number + 1}, and "
+                               f"{len(letters)} before")
+        gaps = {one: [] for one in gaps}
+        for n, gap in enumerate(drawing.gaps):
+            next_one = places.before[gap.shapes + n]
+            if next_one < len(letters):
+                stands, right = places.letters[next_one], letters[next_one]
+                along = (right.e - stands.e) * stands.a + (right.f - stands.f) * stands.b
+                if length := stands.a ** 2 + stands.b ** 2:   # it is 0 for letters with no size
+                    gaps[gap.drawing].append((gap.start, gap.start, b"[%.4f]TJ " % (-1000 * along / length)))
+        for one, numbers in gaps.items():
+            self.write(one, rewritten(one, numbers))
+        return self.read()
+
+    def _now(self) -> dict[str, Any]:
+        return {key: _mupdf.pdf_dict_gets(self.object, key) for key in ("Contents", "Resources")}
+
+    def _be(self, before: dict[str, Any]) -> None:
+        for key, value in before.items():
+            _mupdf.pdf_dict_puts(self.object, key, value)
+
+    def _through(self, cut: Cut | Places | None) -> Drawing:
+        """The page after one pass."""
         before = self._contents()
         options = _mupdf.PdfFilterOptions()
         options.recurse = options.instance_forms = options.ascii = 1
@@ -167,7 +243,7 @@ class FilteredPage:
         factory = _Factory(cut or _mupdf.PdfSanitizeFilterOptions())
         options.add_factory(factory.internal())
         _mupdf.pdf_filter_page_contents(self._pdf, self._own, options)
-        if cut is not None:
+        if isinstance(cut, Cut):
             cut.check()
         if self._contents() == before:
             raise RuntimeError(f"MuPDF did not write page {self._page.number + 1} again")
@@ -175,10 +251,9 @@ class FilteredPage:
 
     def try_out(self, cut: Cut) -> Drawing:
         """What a pass that leaves out ``cut`` makes of the page. The page stays as it is."""
-        before = {key: _mupdf.pdf_dict_gets(self.object, key) for key in ("Contents", "Resources")}
-        drawing = self.passed(cut)
-        for key, value in before.items():
-            _mupdf.pdf_dict_puts(self.object, key, value)
+        before = self._now()
+        drawing = self._through(cut)
+        self._be(before)
         return drawing
 
     def read(self) -> Drawing:

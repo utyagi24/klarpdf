@@ -73,6 +73,8 @@ class Applying:
     def __init__(self, doc: fitz.Document) -> None:
         self._doc = doc
         self._pdf = _mupdf.pdf_document_from_fz_document(doc.this)
+        #: The number of the first part that is added to the file from here on.
+        self._first_new = int(doc.xref_length())
         #: The copy of a picture for each picture and what is blank in it.
         self._blanked: dict[tuple[int, tuple[Quad, ...]], int] = {}
         #: The numbers of the pieces that a mark touches, by the page and the drawing they are in.
@@ -146,7 +148,7 @@ class Applying:
             if new is not cut:
                 content.write(new, START + instructions, to_keep=True)
         left = self._left_whole(page, content, cut, instructions, under, areas)
-        content.write(cut, instructions + _painted(areas, under.to_file), to_keep=True)
+        content.write(cut, instructions + painted(areas, under.to_file), to_keep=True)
         self._replaced |= content.patterns()
         return left
 
@@ -164,16 +166,10 @@ class Applying:
 
     def _drop_annotations(self, page: fitz.Page, areas: Sequence[Area]) -> None:
         """Take the links and the videos that a mark touches off the page."""
-        annotations = _mupdf.pdf_dict_gets(self._object(page.xref), "Annots")
-        from_file = _from_file(page)
-        for n in reversed(range(_mupdf.pdf_array_len(annotations))):
-            one = _mupdf.pdf_array_get(annotations, n)
-            if _mupdf.pdf_to_name(_mupdf.pdf_dict_gets(one, "Subtype")) not in GO_WHOLE:
-                continue
-            if any(overlap(_moved(place, from_file), area.outline) for place in _places(one) for area in areas):
-                if number := int(_mupdf.pdf_to_num(one)):   # none for one that is written in the page
-                    self.gone.add(number)
-                _mupdf.pdf_array_delete(annotations, n)
+        for items, n in reversed(list(links_under(page, areas))):
+            if number := int(_mupdf.pdf_to_num(_mupdf.pdf_array_get(items, n))):   # one in the page itself has none
+                self.gone.add(number)
+            _mupdf.pdf_array_delete(items, n)
 
     def blank(self, picture: int, areas: Sequence[Quad]) -> int:
         """A copy of the stored picture ``picture`` that is blank in ``areas``. Asked again, it gives the same one."""
@@ -216,6 +212,7 @@ class Applying:
         copies_now = {key: same[copy] for key, copy in self._copy_of.items()}
         self.gone -= items_on_pages(self._doc)   # two pages can have the same one
         descriptions = settle_tags(self._doc, self._touched, copies_now, self.gone)
+        self._give_own_pieces()
         for xref in self.gone:
             _mupdf.pdf_delete_object(self._pdf, xref)
         still: dict[int, set[int]] = {}
@@ -225,6 +222,14 @@ class Applying:
                     for xref, cut in self._cut_on.items()]
         return Settled(tuple(descriptions), tuple((cut, others) for cut, others in pictures if others))
 
+    def _give_own_pieces(self) -> None:
+        """Copy what is written in the new parts of the file and in its pages. In memory, a copy of a drawing shares its
+        box, its list of fonts and more with the drawing. MuPDF gives the parts of a file new numbers when it saves it.
+        In a shared piece it would do that twice, and the piece would then point to the wrong parts."""
+        pages = (self._doc.page_xref(number) for number in range(self._doc.page_count))
+        for xref in (*pages, *range(self._first_new, self._doc.xref_length())):
+            _mupdf.pdf_update_object(self._pdf, xref, _mupdf.pdf_deep_copy_obj(_mupdf.pdf_load_object(self._pdf, xref)))
+
 
 class Under:
     """What is under the ``outlines`` of some marks on ``page``. All of it is placed as the file places it."""
@@ -232,7 +237,7 @@ class Under:
     def __init__(self, outlines: Iterable[Quad], page: fitz.Page) -> None:
         self._page = page
         #: How a place on the unturned page is turned into one in the file's own measure.
-        self.to_file = _from_file(page)
+        self.to_file = from_file(page)
         self.to_file.invert()
         self.outlines = [_moved(outline, self.to_file) for outline in outlines]
         #: Whether a shape that is not left out touches a mark.
@@ -256,11 +261,14 @@ class Under:
         is_space = chars.isspace()
         if not is_space:
             across, down = _cell(at)
-            here = [(char in chars, under) for x in (across - 1, across, across + 1) for y in (down - 1, down, down + 1)
-                    for place, char, under in self._letters.get((x, y), ())
-                    if abs(place[0] - at[0]) < _SAME and abs(place[1] - at[1]) < _SAME]
-            if here:   # another letter can stand on the same point
-                return any(under for is_it, under in here if is_it or not any(one for one, _under in here))
+            here = [(far, char in chars, under) for x in (across - 1, across, across + 1)
+                    for y in (down - 1, down, down + 1) for place, char, under in self._letters.get((x, y), ())
+                    if (far := max(abs(place[0] - at[0]), abs(place[1] - at[1]))) < _SAME]
+            if here := [one for one in here if one[1]] or here:   # another letter can stand on the same point
+                # Text can lie twice on a page: as print, and as a hidden copy a little beside it. Two that stand on the
+                # same point go together.
+                nearest = min(far for far, _is_it, _under in here)
+                return any(under for far, _is_it, under in here if far == nearest)
         middle = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
         return self._any((middle,) * 4 if is_space else box_outline(box))
 
@@ -398,7 +406,9 @@ class _Pictures:
 
 # ---- shapes and places -----------------------------------------------------------------------------
 
-_SAME = 0.02   # two readings of one page place a letter this close, in points
+#: Two readings of one page place a letter this close, in points. MuPDF rounds the numbers when it writes a page again.
+#: The most that this moved a letter, on 1,065 files, is a tenth of this.
+_SAME = 0.02
 _CELL = 1.0
 
 
@@ -406,7 +416,7 @@ def _cell(at: Point) -> tuple[int, int]:
     return round(at[0] / _CELL), round(at[1] / _CELL)
 
 
-def _from_file(page: fitz.Page) -> fitz.Matrix:
+def from_file(page: fitz.Page) -> fitz.Matrix:
     """How a place in the file's own measure is turned into one on the unturned page."""
     box, to_page = _mupdf.FzRect(), _mupdf.FzMatrix()
     _mupdf.pdf_page_transform(_mupdf.pdf_page_from_fz_page(page.this), box, to_page)
@@ -440,6 +450,17 @@ def _inside(shape: Quad, outline: Quad) -> bool:
             if not -TOUCHING <= along <= length + TOUCHING:
                 return False
     return True
+
+
+def links_under(page: fitz.Page, areas: Sequence[Area]) -> Iterator[tuple[Any, int]]:
+    """The links and the videos on ``page`` that a mark touches: the page's list, and the place in it."""
+    annotations = _mupdf.pdf_dict_gets(_mupdf.pdf_page_from_fz_page(page.this).obj(), "Annots")
+    to_page = from_file(page)
+    for n in range(_mupdf.pdf_array_len(annotations)):
+        one = _mupdf.pdf_array_get(annotations, n)
+        if _mupdf.pdf_to_name(_mupdf.pdf_dict_gets(one, "Subtype")) in GO_WHOLE and any(
+                overlap(_moved(place, to_page), area.outline) for place in _places(one) for area in areas):
+            yield annotations, n
 
 
 def _places(annotation: Any) -> Iterator[Quad]:
@@ -533,7 +554,7 @@ def _curve(points: Sequence[Point]) -> list[Point]:
 _COLOURS = {1: "g", 3: "rg", 4: "k"}
 
 
-def _painted(areas: Sequence[Area], to_file: fitz.Matrix) -> bytes:
+def painted(areas: Sequence[Area], to_file: fitz.Matrix) -> bytes:
     """The instructions that paint the marks. They are no part of what the page says, so no tag has them."""
     if not areas:
         return b""
