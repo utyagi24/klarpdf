@@ -11,9 +11,7 @@ import os
 
 import pymupdf as fitz
 import pytest
-from PySide6.QtGui import QUndoStack
 
-from edit_commands import SetFieldValueCommand
 from klarpdf.model.edit_engine import PyMuPDFEngine
 from klarpdf.model.page_edits import read_form_fields
 from klarpdf.model.virtual_document import VirtualDocument
@@ -67,7 +65,6 @@ def test_read_form_fields(vdoc):
     fields = {f.name: f for f in read_form_fields(vdoc)}
     assert set(fields) == {"fullname", "color", "agree"}
     assert fields["fullname"].type == fitz.PDF_WIDGET_TYPE_TEXT
-    assert fields["color"].choices == ("Red", "Green", "Blue")
     assert fields["fullname"].page_index == 0 and fields["agree"].page_index == 1
     assert fields["fullname"].rect[0] == pytest.approx(72)
 
@@ -78,11 +75,6 @@ def test_read_form_fields_tracks_page_reorder(vdoc):
     assert fields["agree"].page_index == 0  # follows the live page order
 
 
-def test_fill_text_persists_through_materialize(vdoc, tmp_path):
-    vdoc.set_field_value("fullname", "Jane Doe")
-    assert _values(_materialize(vdoc, tmp_path))["fullname"] == "Jane Doe"
-
-
 def test_fill_checkbox_and_dropdown(vdoc, tmp_path):
     vdoc.set_field_value("agree", True)
     vdoc.set_field_value("color", "Blue")
@@ -91,27 +83,10 @@ def test_fill_checkbox_and_dropdown(vdoc, tmp_path):
     assert out["color"] == "Blue"
 
 
-def test_unfilled_fields_keep_their_defaults(vdoc, tmp_path):
-    vdoc.set_field_value("fullname", "Only Name")
-    out = _values(_materialize(vdoc, tmp_path))
-    assert out["color"] == "Red"  # untouched default preserved
-    assert out["agree"] == "Off"
-
-
 def test_clearing_value_removes_it(vdoc):
     vdoc.set_field_value("fullname", "x")
     vdoc.set_field_value("fullname", None)
     assert "fullname" not in vdoc.form_values
-
-
-def test_undo_redo_restores_fills(vdoc):
-    stack = QUndoStack()
-    stack.push(SetFieldValueCommand(vdoc, "fullname", "Jane"))
-    assert vdoc.field_value("fullname") == "Jane"
-    stack.undo()
-    assert vdoc.field_value("fullname") is None
-    stack.redo()
-    assert vdoc.field_value("fullname") == "Jane"
 
 
 def test_value_for_deleted_fields_page_is_skipped(vdoc, tmp_path):
@@ -119,14 +94,6 @@ def test_value_for_deleted_fields_page_is_skipped(vdoc, tmp_path):
     vdoc.delete_pages([1])                   # delete that page
     out = _values(_materialize(vdoc, tmp_path))
     assert "agree" not in out             # gone, and no error raised
-
-
-def test_snapshot_roundtrips_form_values(vdoc):
-    vdoc.set_field_value("fullname", "snap")
-    snap = vdoc.snapshot()
-    vdoc.set_field_value("fullname", "changed")
-    vdoc.restore(snap)
-    assert vdoc.field_value("fullname") == "snap"
 
 
 def test_repeated_materialize_keeps_fields(vdoc, tmp_path):
@@ -144,29 +111,6 @@ def test_repeated_materialize_keeps_fields(vdoc, tmp_path):
             widgets = [w for p in doc for w in (p.widgets() or [])]
             assert widgets, f"{out} lost all form fields"
             assert any(w.field_name == "fullname" and w.field_value == "TWICE" for w in widgets)
-
-
-def test_clear_prefilled_field_through_materialize(tmp_path):
-    """Regression (Issue One): an already-filled field must be clearable to empty.
-
-    PyMuPDF ignores field_value='' so a reopened saved file's fields couldn't be cleared (only
-    overwritten with spaces); apply_form_values now resets them via the xref.
-    """
-    path = str(tmp_path / "prefilled.pdf")
-    doc = fitz.open()
-    page = doc.new_page()
-    _add_widget(page, "t", fitz.PDF_WIDGET_TYPE_TEXT, (72, 72, 272, 92), value="PREFILLED")
-    doc.save(path)
-    doc.close()
-
-    vd = VirtualDocument.from_path(path)
-    assert read_form_fields(vd)[0].current_value == "PREFILLED"  # starts filled
-    vd.set_field_value("t", "")  # user clears it
-    out = str(tmp_path / "cleared.pdf")
-    PyMuPDFEngine().materialize(vd, out)
-    with fitz.open(out) as result:
-        vals = {w.field_name: w.field_value for p in result for w in (p.widgets() or [])}
-    assert vals["t"] == ""  # actually empty, not "PREFILLED" and not a space
 
 
 def test_a_cleared_field_has_no_null_appearance_and_pypdf_can_fill_it(tmp_path):

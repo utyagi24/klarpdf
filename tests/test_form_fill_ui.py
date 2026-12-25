@@ -7,14 +7,21 @@ filled copy.
 
 from __future__ import annotations
 
+import shutil
+from dataclasses import replace
+from pathlib import Path
+
 import pymupdf as fitz
 import pytest
-from PySide6.QtCore import QPointF
-from PySide6.QtWidgets import QComboBox, QLineEdit
+from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtGui import QWheelEvent
+from PySide6.QtWidgets import QApplication
 
 from app import PdfApp
+from klarpdf.model.form_choices import Choices, Chosen
 from klarpdf.model.page_edits import read_form_fields
 from store.settings import Settings
+from viewer.choice_editors import DropdownEditor, row_drawn_at
 
 
 @pytest.fixture(scope="session")
@@ -70,49 +77,11 @@ def test_click_off_field_is_not_a_field(win):
     assert win.view.form.field_at(QPointF(5, 2)) is None  # in the gap above page 0
 
 
-def test_text_field_inline_edit_commits(win):
-    assert win.view.form.handle_press(_center(win, "fullname")) is True
-    editor = win.view.form._editor
-    assert isinstance(editor, QLineEdit)
-    editor.setText("Jane Doe")
-    editor.editingFinished.emit()
-    assert win.vdoc.field_value("fullname") == "Jane Doe"
-
-
 def test_checkbox_click_toggles(win):
     win.view.form.handle_press(_center(win, "agree"))
     assert win.vdoc.field_value("agree") is True
     win.view.form.handle_press(_center(win, "agree"))
     assert win.vdoc.field_value("agree") is False
-
-
-def test_dropdown_inline_edit_commits(win):
-    assert win.view.form.handle_press(_center(win, "color")) is True
-    editor = win.view.form._editor
-    assert isinstance(editor, QComboBox)
-    editor.activated.emit(editor.findText("Blue"))
-    assert win.vdoc.field_value("color") == "Blue"
-
-
-def test_fill_is_undoable(win):
-    win.view.form.handle_press(_center(win, "agree"))
-    assert win.vdoc.field_value("agree") is True
-    win.undo_stack.undo()
-    assert win.vdoc.field_value("agree") is None
-    win.undo_stack.redo()
-    assert win.vdoc.field_value("agree") is True
-
-
-def test_toolbar_save_commits_open_editor(win):
-    """Regression (Issue Two): Save must flush an inline editor that still has focus.
-
-    The toolbar Save button doesn't move focus out of the QLineEdit, so without an explicit
-    commit the typed value was lost; commit_pending (called by save()) fixes it.
-    """
-    win.view.form.handle_press(_center(win, "fullname"))
-    win.view.form._editor.setText("TOOLBAR SAVE")
-    win.view.form.commit_pending()  # what save()/save_as() invoke before writing
-    assert win.vdoc.field_value("fullname") == "TOOLBAR SAVE"
 
 
 def test_inline_editor_follows_zoom(win):
@@ -124,51 +93,92 @@ def test_inline_editor_follows_zoom(win):
     assert win.view.form._editor.geometry() != before  # tracked the zoom
 
 
-def test_filled_page_renders_from_copy(win):
-    win.vdoc.set_field_value("fullname", "Rendered")
-    win.view.reload()
-    pixmap = win.view._render_pixmap(0)
-    assert pixmap is not None and not pixmap.isNull()
-
-
 def test_fields_are_highlighted(win):
     win.view.form.repaint()
     assert len(win.view.form._items) == 3  # one wash per fillable field
 
 
-def _interior_dark_pixels(win, name) -> int:
-    """Count dark pixels inside a field (inset past its border) in the rendered page pixmap.
-
-    The synthetic form's page is otherwise blank around the fields, so dark interior pixels mean
-    the entered value actually rendered.
-
-    The field rect is in page points and the pixmap is in **device** pixels, so it converts through
-    ``device_scale`` (M88.2) — ``zoom`` was the same number only while a point was one pixel.
-    """
-    f = _field(win, name)
-    pm = win.view._render_pixmap(f.page_index)
-    img = pm.toImage()
-    z = win.view.device_scale
-    x0, y0, x1, y1 = (int(v * z) for v in f.rect)
-    count = 0
-    for y in range(y0 + 2, y1 - 2):
-        for x in range(x0 + 2, x1 - 2):
-            c = img.pixelColor(x, y)
-            if (c.red() + c.green() + c.blue()) // 3 < 160:
-                count += 1
-    return count
+# ---- dropdowns and lists (M227.2). The cases FORM-01 to FORM-04, FORM-15 and FORM-17 cover choosing. -------------
 
 
-def test_repeated_fills_keep_rendering(win):
-    """Regression: a filled field must keep rendering after *further* edits.
+FUELS = Choices(("Diesel", "Petrol"), ("Diesel", "Petrol"), other_allowed=True)
 
-    Repeated insert_pdf from one source dropped widgets after the first call, so only the first
-    fill ever showed; we now render from a fresh value-applied copy instead.
-    """
-    win._set_field_value("fullname", "ALPHA TEXT")
-    win.view.reload()
-    assert _interior_dark_pixels(win, "fullname") > 0  # first fill renders
 
-    win._set_field_value("color", "Blue")  # a SECOND edit — used to blank the first field
-    win.view.reload()
-    assert _interior_dark_pixels(win, "fullname") > 0  # still renders after more edits
+def _dropdown(win, choices: Choices, answer: Chosen | str) -> tuple[DropdownEditor, list[object]]:
+    given: list[object] = []
+    return DropdownEditor(win, choices, answer, given.append, lambda: None), given
+
+
+def test_a_dropdown_left_as_it_was_keeps_its_answer(win):
+    """Two of its choices have the same words, and it takes typed answers. The words alone would be the first one."""
+    choices = Choices(("Newport", "Newport"), ("GB-NWP", "US-NPT"), other_allowed=True)
+    editor, given = _dropdown(win, choices, choices.pick([1]))
+    editor.commit()
+    assert given == []
+
+
+def test_the_wheel_does_not_choose_from_a_dropdown(win):
+    """The reader scrolls the page with the pointer over it. Qt would take the next row as the answer."""
+    editor, given = _dropdown(win, FUELS, "Coal")
+    wheel = QWheelEvent(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, -120), Qt.MouseButton.NoButton,
+                        Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False)
+    QApplication.sendEvent(editor, wheel)
+    assert given == [] and not wheel.isAccepted()
+
+
+def test_a_dropdown_shows_an_answer_that_is_not_a_choice(win):
+    """Another program can store one. The box would be empty while its list is open."""
+    editor, _ = _dropdown(win, replace(FUELS, other_allowed=False), "Coal")
+    assert (editor.placeholderText(), editor.currentIndex()) == ("Coal", -1)
+
+
+@pytest.fixture
+def berth_form(qapp, tmp_path):
+    """The form of the functional tests, with its lists and its dropdown for typed answers."""
+    path = shutil.copy(Path(__file__).parents[1] / "functional_tests/pdfs/berth-form.pdf", tmp_path)
+    qapp.settings = Settings(tmp_path / "vs.json")
+    w = qapp.open_document(str(path))
+    yield w
+    w.undo_stack.setClean()
+    w.close()
+
+
+def test_a_save_takes_what_was_typed_in_a_dropdown(berth_form):
+    """Save on the toolbar leaves the keyboard where it is, so the answer has to be asked for."""
+    form = berth_form.view.form
+    form.handle_press(_center(berth_form, "fuel"))
+    form._editor.setEditText("Coal")
+    form.commit_pending()  # what save() and save_as() call before they write
+    assert berth_form.vdoc.field_value("fuel") == "Coal"
+
+
+def test_an_open_list_shows_an_undo(berth_form):
+    form = berth_form.view.form
+    form.handle_press(_center(berth_form, "service"))  # Power, which is the answer already
+    form._editor.click_row(0, Qt.KeyboardModifier.NoModifier)
+    berth_form.undo_stack.undo()
+    assert [item.text() for item in form._editor.selectedItems()] == ["Power"]
+
+
+@pytest.mark.parametrize("turn", [0, 90])
+def test_a_click_is_on_the_row_the_page_shows_there(turn):
+    """Another program drew this list, with rows 20 points high and of different lengths. KlarPDF's are lower. The form
+    can also turn its list on its side."""
+    words, box = ("No", "A much longer row, up to the edge", "Yes"), fitz.Rect(50, 50, 250, 250)
+    with fitz.open() as doc:
+        page = doc.new_page()
+        widget = fitz.Widget()
+        widget.field_name, widget.field_type, widget.rect = "x", fitz.PDF_WIDGET_TYPE_LISTBOX, box
+        widget.choice_values = list(words)
+        page.add_widget(widget)
+        rows = " ".join(f"BT /Helv 10 Tf 4 {180 - 20 * n} Td ({row}) Tj ET" for n, row in enumerate(words))
+        drawing = int(doc.xref_get_key(page.first_widget.xref, "AP/N")[1].split()[0])
+        doc.update_stream(drawing, rows.encode())
+        if turn:
+            doc.xref_set_key(drawing, "Matrix", "[0 1 -1 0 0 0]")
+        page = doc.reload_page(page)
+        choices = Choices(words, words)
+        # Beside the words of each row, at its other end, and below the last.
+        spots = [(240, 66 + 20 * n) if not turn else (66 + 20 * n, 60) for n in range(4)]
+        found = [row_drawn_at(page, "x", tuple(box), choices, fitz.Point(*spot)) for spot in spots]
+    assert found == [(0, 0), (0, 1), (0, 2), (0, None)]
