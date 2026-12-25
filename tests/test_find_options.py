@@ -76,13 +76,6 @@ def test_toggles_survive_hide_and_revive_with_the_query(win):
     assert _hits(win) == 0
 
 
-def test_text_drawn_twice_in_one_place_is_one_hit(qapp, drawn_twice_pdf, tmp_path):
-    qapp.settings = Settings(tmp_path / "vs3.json")
-    w = qapp.open_document(drawn_twice_pdf)
-    assert w.view.search.search("fast car") == 2
-    w.close()
-
-
 def test_an_empty_box_with_both_options_ticked_shows_no_count(phrase_win):
     """#537, the steps of the owner's TC-049 note N3. With Whole words ticked, an empty box made
     the search fail, and the bar kept the last count and its highlights."""

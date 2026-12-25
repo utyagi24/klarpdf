@@ -21,11 +21,13 @@ from functional_tests.find_expected import (
     NO_LETTERS,
     TEXT_BOX,
     WHOLE_WORDS,
+    Matches,
     Row,
 )
 from functional_tests.letters import box, drawings, line_at, pictures, plain, same_place, tilted_word
 
 CopyPdf = Callable[..., Path]
+BOTH = (MATCH_CASE, WHOLE_WORDS)
 
 
 def differences(bar: FindBar, rows: Sequence[Row]) -> list[str]:
@@ -707,3 +709,70 @@ def test_a_word_that_starts_with_a_large_letter(user: User, copy_pdf: CopyPdf) -
 @pytest.mark.case("FIND-41")
 def test_a_spaced_out_heading_with_two_letters_close_together(user: User, copy_pdf: CopyPdf) -> None:
     no_differences(user.open(copy_pdf("settlement.pdf")).find_bar, expected.FIND_41)
+
+
+def not_as_expected(bar: FindBar, right: Matches, *ticked: tuple[str, ...]) -> list[str]:
+    """Search for each of ``right``, with each set of options, and say where the count, and the text and the labels in
+    List All, differ."""
+    wrong = []
+    bar.open()
+    for options in ticked:
+        bar.tick_only(options)
+        for search, matches in right.items():
+            bar.search_for(search)
+            if bar.count() != f"1 of {len(matches)}":
+                wrong.append(f"{search!r} with {options}: the count is {bar.count()!r}, not 1 of {len(matches)}")
+            if bar.count() == "No results":
+                continue
+            if not bar.list_is_open():
+                bar.click("List All")
+            listed = [(row.text, row.label) for row in bar.rows()]
+            if listed != matches:
+                wrong.append(f"{search!r} with {options}: {listed}, not {matches}")
+    return wrong
+
+
+@pytest.mark.case("FIND-42")
+def test_text_over_text_of_the_same_size(user: User, copy_pdf: CopyPdf) -> None:
+    wrong = not_as_expected(user.open(copy_pdf("overlaps.pdf")).find_bar, expected.FIND_42, ())
+    assert not wrong, "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("FIND-43")
+def test_large_and_small_text_over_each_other(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("overlaps.pdf")
+    bar = user.open(path).find_bar
+    wrong = not_as_expected(bar, expected.FIND_43, (MATCH_CASE,), BOTH)
+    for search in expected.FIND_43:
+        bar.search_for(search)
+        corners = [h.corners for h in bar.current()]
+        if len(corners) != 1 or not same_place(corners[0], box(*line_at(path, 2, search))):
+            wrong.append(f"{search!r}: its highlight is {corners}")
+    assert not wrong, "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("FIND-44")
+def test_text_over_text_in_another_direction(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("overlaps.pdf")
+    window = user.open(path)
+    bar = window.find_bar
+    wrong = not_as_expected(bar, expected.FIND_44, BOTH)
+    for search in ("CHECKED", "UPWARD"):
+        bar.search_for(search)
+        if not same_place(only(bar.current(), search).corners, box(*line_at(path, 3, search))):
+            wrong.append(f"{search}: its highlight is {bar.current()}")
+    word = tilted_word(path, 3, "RECEIVED")
+    bar.search_for("RECEIVED")
+    for when in ("", "after Rotate Right"):
+        if when:
+            window.choose("Edit ▸ Rotate Right")
+        highlight = only(bar.current(), f"RECEIVED {when}")
+        if bar.count() != "1 of 1" or not tilted(highlight.corners) or not same_place(highlight.corners, word):
+            wrong.append(f"RECEIVED {when}: {bar.count()}, and its highlight is {highlight.corners}")
+    assert not wrong, "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("FIND-45")
+def test_a_word_printed_twice_to_look_bold(user: User, copy_pdf: CopyPdf) -> None:
+    wrong = not_as_expected(user.open(copy_pdf("overlaps.pdf")).find_bar, expected.FIND_45, (MATCH_CASE,), BOTH)
+    assert not wrong, "\n" + "\n".join(wrong)

@@ -13,7 +13,7 @@ import pytest
 from functional_tests import find_expected as expected
 from functional_tests.bridge.conftest import Agent
 from functional_tests.conftest import fingerprint, only
-from functional_tests.find_expected import FORM_FIELD, MATCH_CASE, NO_LETTERS, WHOLE_WORDS, Row
+from functional_tests.find_expected import FORM_FIELD, MATCH_CASE, NO_LETTERS, WHOLE_WORDS, Matches, Row
 from functional_tests.letters import (
     Shape,
     box,
@@ -375,3 +375,51 @@ def test_a_word_that_starts_with_a_large_letter(agent: Agent, copy_pdf: CopyPdf)
 @pytest.mark.case("FIND-41")
 def test_a_spaced_out_heading_with_two_letters_close_together(agent: Agent, copy_pdf: CopyPdf) -> None:
     no_differences(agent, copy_pdf("settlement.pdf"), expected.FIND_41)
+
+
+def not_as_expected(agent: Agent, path: Path, right: Matches, *ticked: tuple[str, ...]) -> list[str]:
+    """Search for each of ``right``, with each set of options, and say where the text and the labels differ."""
+    wrong = []
+    for options in ticked:
+        for search, matches in right.items():
+            hits = [(hit.text, hit.label) for hit in find(agent, path, search, options)]
+            if hits != matches:
+                wrong.append(f"{search!r} with {options}: {hits}, not {matches}")
+    return wrong
+
+
+@pytest.mark.case("FIND-42")
+def test_text_over_text_of_the_same_size(agent: Agent, copy_pdf: CopyPdf) -> None:
+    wrong = not_as_expected(agent, copy_pdf("overlaps.pdf"), expected.FIND_42, ())
+    assert not wrong, "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("FIND-43")
+def test_large_and_small_text_over_each_other(agent: Agent, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("overlaps.pdf")
+    wrong = not_as_expected(agent, path, expected.FIND_43, (MATCH_CASE,), BOTH)
+    for search in expected.FIND_43:
+        for hit in find(agent, path, search, (MATCH_CASE,)):
+            if not same_place(box(*only(hit.boxes, f"a box for {search}")), box(*line_at(path, 2, search))):
+                wrong.append(f"{search!r}: its box is {hit.boxes}")
+    assert not wrong, "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("FIND-44")
+def test_text_over_text_in_another_direction(agent: Agent, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("overlaps.pdf")
+    wrong = not_as_expected(agent, path, expected.FIND_44, BOTH)
+    for search in ("CHECKED", "UPWARD"):
+        hit = only(find(agent, path, search, BOTH), search)
+        if hit.outlines or not same_place(box(*hit.boxes[0]), box(*line_at(path, 3, search))):
+            wrong.append(f"{search}: its box is {hit.boxes}, and its outlines {hit.outlines}")
+    received = only(find(agent, path, "RECEIVED", BOTH), "RECEIVED")
+    if not same_place(only(received.outlines, "a slanted shape"), tilted_word(path, 3, "RECEIVED")):
+        wrong.append(f"RECEIVED: its outlines are {received.outlines}")
+    assert not wrong, "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("FIND-45")
+def test_a_word_printed_twice_to_look_bold(agent: Agent, copy_pdf: CopyPdf) -> None:
+    wrong = not_as_expected(agent, copy_pdf("overlaps.pdf"), expected.FIND_45, (MATCH_CASE,), BOTH)
+    assert not wrong, "\n" + "\n".join(wrong)

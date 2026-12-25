@@ -711,7 +711,7 @@ and search for each of these:
 
 None has a label. Each highlight covers the letters searched for.
 
-## FIND-42: Text over text of the same size (app and bridge, not built yet)
+## FIND-42: Text over text of the same size (app and bridge)
 
 Scope table: `covered-content`, `text-boxes-and-stamps`, `field-filled`, `field-blank`
 
@@ -735,7 +735,7 @@ and 8,207 "Form field". 8,203 has no label.
 
 The text of a match never mixes the two. For 1,106, it is "The rent is 1,106 a month", and for 8,206 it is "8,206".
 
-## FIND-43: Large text and small text over each other (app and bridge, not built yet)
+## FIND-43: Large text and small text over each other (app and bridge)
 
 Scope table: `visible-text`, `covered-content`, `text-boxes-and-stamps`, `field-filled`
 
@@ -783,7 +783,7 @@ Scope table: `visible-text`, `text-boxes-and-stamps`
 2. In the app, search for "RECEIVED", and choose Edit ▸ Rotate Right. The count is still "1 of 1", and the highlight
    still covers the word, now turned with the page.
 
-## FIND-45: A word printed twice, to look bold (app and bridge, not built yet)
+## FIND-45: A word printed twice, to look bold (app and bridge)
 
 Some programs print a word twice, the second time a little to the right, to make it look bold. The reader sees one word.
 Open `overlaps.pdf`, and look at page 4. Tick Match case, and search for each of these. The results are the same with

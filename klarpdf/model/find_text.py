@@ -66,6 +66,7 @@ from klarpdf.model.spelling import (
     written_out,
 )
 from klarpdf.model.tag_words import PageTags
+from klarpdf.model.text_over_text import Prints, runs_through
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Iterable, Iterator
@@ -259,14 +260,18 @@ class Search:
                     for match in self._in_comment(part, comment)]
         return in_place(found, comments, parts.page)
 
+    def _can_be_in(self, squeezed_text: str) -> bool:
+        """Can a page with this text, without spaces, hold a match? A word printed twice is in it twice."""
+        return self._needle in squeezed_text or runs_through(self._needle, squeezed_text)
+
     def by_part(self, read: ReadPage) -> list[tuple[Part, list[Found]]]:
         """The matches in what the page draws, for each of its parts that has any. The page itself is first."""
-        over = read.over if read.over and self._needle in read.squeezed_over else []
+        over = read.over if read.over and self._can_be_in(read.squeezed_over) else []
         found = ((part, self._in_letters(read.of(part))) for part in [*read.page_itself, *over])
         return [(part, matches) for part, matches in found if matches]
 
     def _in_letters(self, read: _ReadPart) -> list[Found]:
-        if read.squeezed is not None and self._needle not in read.squeezed:
+        if read.squeezed is not None and not self._can_be_in(read.squeezed):
             return []
         finds = _Finds(read.letters, read.shown)
         for spelling in read.spellings:
@@ -455,14 +460,18 @@ class _Finds:
         self._letters = letters
         self._shown = shown
         self._found: list[tuple[tuple[int, int], Found]] = []
-        self._places: set[tuple[tuple[float, ...], ...]] = set()
+        #: The number of the match at each place, and the letters of each match by line, of all its prints.
+        self._places: dict[tuple[tuple[float, ...], ...], int] = {}
+        self._runs: dict[int, list[list[int]]] = {}
+        self._prints = Prints(letters)
         self._taken: set[int] = set()
 
     def add(self, spelling: _Spelling, start: int, end: int, spaced_out: bool) -> None:
         """Add the match from ``start`` to ``end``, unless its place has one already.
 
-        The same text drawn twice in one place is one match. And a match in a tag's words is left out
-        where the letters that tag covers already have one: a place gives one match (scope table, ``actualtext``).
+        The same text drawn twice in one place is one match, and so is a word printed again a little to the side to look
+        bold (scope table, "Decisions"). Such a match covers both prints. And a match in a tag's words is left out where
+        the letters that tag covers already have one: a place gives one match (scope table, ``actualtext``).
         """
         page = self._letters
         letters = spelling.letters_of(start, end)
@@ -472,10 +481,20 @@ class _Finds:
         shapes = [shape for run in page.runs(letters) for shape in page.shapes(run)]
         shapes += [(tag.drawing, box_outline(tag.drawing)) for tag in tags if not tag.letters and tag.drawing]
         place = tuple(tuple(round(v, 2) for v in box) for box, _outline in shapes)
-        if not shapes or place in self._places:
+        if not shapes:
             return
-        self._places.add(place)
+        first = self._places.get(place)
+        if first is None and letters:
+            first = self._prints.first_of(letters)
+        if first is not None:
+            if letters:
+                self._add_print(first, letters)
+            return
+        number = self._places[place] = len(self._found)
         self._taken.update(letters)
+        if letters:
+            self._runs[number] = page.runs(letters)
+            self._prints.add(letters, number)
         # A label for the part a match is in stands, whether it shows or not, so those letters need no drawing.
         label = _LABEL_OF_PART.get(page.part.kind) if page.part else None
         hidden = self._shown.hidden(letters) if letters and not label else None
@@ -500,6 +519,20 @@ class _Finds:
         )
         order = (0, letters[0]) if letters else (1, len(self._found))
         self._found.append((order, found))
+
+    def _add_print(self, number: int, letters: list[int]) -> None:
+        """Have the match ``number`` cover ``letters`` too, which print it again. The reader sees it when either
+        shows."""
+        order, found = self._found[number]
+        runs, more = self._runs[number], self._letters.runs(letters)
+        if len(runs) == len(more):
+            runs = self._runs[number] = [run + again for run, again in zip(runs, more, strict=True)]
+        shapes = [shape for run in runs for shape in self._letters.shapes(run)]
+        found = found._replace(boxes=tuple(box for box, _outline in shapes),
+                               outlines=tuple(outline for _box, outline in shapes))
+        if found.hidden and not self._shown.hidden(letters):
+            found = found._replace(hidden=None, label=None, in_view=True)
+        self._found[number] = (order, found)
 
     def _snippet(self, found: list[int]) -> str:
         """The lines the letters ``found`` are on, with a few words either side of them. Joined letters read as the

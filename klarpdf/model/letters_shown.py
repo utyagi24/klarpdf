@@ -21,6 +21,10 @@ sees the same words in the picture, and it has no label (scope table, ``ocr-text
 **Text can cover text** (M213.3). A word can lie wholly under the large letters of a watermark. So a letter that
 shows nothing is covered when something showed there before the last text was drawn over it.
 
+**New text can be typed over what covers the old** (M224.2, #621): a new amount on a white box, over the old one. Then
+the page without all its text always differs, because the new amount is gone too. So there, the page is drawn without
+the one call that paints the letter in question.
+
 **Most letters need no drawing.** Paint that stands out from white, on the bare page, shows. Drawing every
 letter of every match made ``search`` two to two and a half times slower on large files (M201), and on a page
 with a box under all its text, a drawing for each match made it 3.6 times slower (#558). So the page is drawn
@@ -36,13 +40,14 @@ from typing import TYPE_CHECKING, Any
 import pymupdf as fitz
 
 from klarpdf.model.hidden_text import CLIPPED, COVERED, NO_INK, OUTSIDE, Hidden, MatchReason
-from klarpdf.model.page_letters import PageLetters
+from klarpdf.model.page_letters import PageLetters, Spots, letters_drawn, spot_of
 from klarpdf.model.page_parts import PageParts
 from klarpdf.model.page_text import boxes_touch, shown_area
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Sequence
 
+    from klarpdf.model.page_parts import Part
     from klarpdf.model.tuples import Box, Point
 
 _mupdf = fitz.mupdf
@@ -214,16 +219,49 @@ class LettersShown:
         without that either, and ``None`` when nothing drawn later is over it, or it shows through."""
         if self._letters.paints[letter][1] == 0:
             return None   # not painted, so nothing is covered
-        at, over, under = self._drawings.around(_middle(self._turned(letter)))
-        if not over:
+        middle = _middle(self._turned(letter))
+        shapes, at = self._drawings.shapes_at(middle), min(self._drawings.texts_at(middle), default=-1)
+        if not any(n > at for n in shapes):
             return None
         pixels = self._pixels(letter)
         if self._drawings.of().differs(self._drawings.of(text=False), pixels):
-            return None
-        if not under:
+            own = self._calls_under_new_text(letter, shapes)
+            if not own or self._drawings.of().differs(self._drawings.less(own), pixels):
+                return None
+            at = max(own)
+        if not any(n < at for n in shapes):
             return COVERED if self._stands_out(letter) else NO_INK
         then, bare = self._drawings.of(until=at), self._drawings.of(text=False, until=at)
         return COVERED if then.differs(bare, pixels) else NO_INK
+
+    def _calls_under_new_text(self, letter: int, shapes: list[int]) -> frozenset[int]:
+        """The calls that paint ``letter``, when one of ``shapes`` is drawn over it later, and more text on that. Else
+        none."""
+        texts = self._drawings.texts_near(self._turned(letter))
+        if not texts or not any(texts[0] < n < texts[-1] for n in shapes):
+            return frozenset()
+        own = self._calls_of(letter)
+        return own if own and any(max(own) < n < texts[-1] for n in shapes) else frozenset()
+
+    def _calls_of(self, letter: int) -> frozenset[int]:
+        """The calls of the page's drawing that paint ``letter``.
+
+        Two letters can stand on one point: the first ones of an old amount and a new one. They are read in the order
+        they are drawn, so the first of them is the first call's.
+        """
+        spot = spot_of(self._letters.origins[letter])
+        letters, calls = self._spots.near(spot), self._drawings.painted(self._letters.part).near(spot)
+        if len(letters) != len(calls):
+            return frozenset(calls)
+        return frozenset({calls[letters.index(letter)]})
+
+    @cached_property
+    def _spots(self) -> Spots:
+        """Where each letter stands."""
+        spots = Spots()
+        for i, origin in enumerate(self._letters.origins):
+            spots.add(spot_of(origin), i)
+        return spots
 
     @cached_property
     def _turn(self) -> tuple[float, float, float, float, float, float]:
@@ -260,6 +298,7 @@ class Drawings:
         self._parts = parts
         self._rect = parts.page.rect
         self._made: dict[tuple[bool, int | None], _Drawing] = {}
+        self._less: tuple[frozenset[int], _Drawing] | None = None
 
     def of(self, *, text: bool = True, until: int | None = None) -> _Drawing:
         """The page's drawing. With ``text`` off, without its text. With ``until``, only what is drawn up to
@@ -269,15 +308,23 @@ class Drawings:
             self._made[key] = _Drawing(self._record(text=text, until=until), self._rect)
         return self._made[key]
 
-    def _record(self, *, text: bool, until: int | None) -> fitz.DisplayList:
-        """The page's drawing as MuPDF records it, without its text, when ``text`` is off, and without what is
-        drawn after call ``until``."""
+    def less(self, calls: frozenset[int]) -> _Drawing:
+        """The page's drawing without ``calls``. Only the last one asked for is kept: the letters of a match are mostly
+        painted by one call, and a page can have a great many."""
+        if self._less is None or self._less[0] != calls:
+            self._less = (calls, _Drawing(self._record(less=calls), self._rect))
+        return self._less[1]
+
+    def _record(self, *, text: bool = True, until: int | None = None,
+                less: frozenset[int] = frozenset()) -> fitz.DisplayList:
+        """The page's drawing as MuPDF records it, without its text, when ``text`` is off, without what is drawn after
+        call ``until``, and without the calls in ``less``."""
         drawing = fitz.DisplayList(self.page.this.fz_bound_page())
         into = _mupdf.fz_new_list_device(drawing.this)
-        if text and until is None:
+        if text and until is None and not less:
             self._parts.draw(into)
         else:
-            device = _Without(into.m_internal, text=text, until=until)
+            device = _Without(into.m_internal, text=text, until=until, less=less)
             self._parts.draw(device)
             _mupdf.fz_close_device(device)
         _mupdf.fz_close_device(into)
@@ -285,16 +332,35 @@ class Drawings:
 
     def any_shape_near(self, box: Box) -> bool:
         """Does a picture or a shape touch ``box``, on the page as displayed?"""
-        x0, y0, x1, y1 = box
-        return any(a0 < x1 and x0 < a1 and b0 < y1 and y0 < b1
-                   for band in self._bands(y0, y1) for _n, (a0, b0, a1, b1) in self._log[0].get(band, ()))
+        return any(_overlap(box, shape) for band in self._bands(box[1], box[3])
+                   for _n, shape in self._log[0].get(band, ()))
 
-    def around(self, point: Point) -> tuple[int, bool, bool]:
-        """Which call of the page's drawing paints the letter with its middle at ``point``, and whether a picture
-        or a shape is drawn there after it, and before it."""
-        shapes, texts = (self._at(point, log) for log in self._log)
-        at = min(texts, default=-1)
-        return at, any(n > at for n in shapes), any(n < at for n in shapes)
+    def texts_near(self, box: Box) -> list[int]:
+        """The calls of the page's drawing that draw text on some of ``box``, in order."""
+        return sorted({n for band in self._bands(box[1], box[3])
+                       for n, text in self._log[1].get(band, ()) if _overlap(box, text)})
+
+    def painted(self, part: Part | None) -> Spots:
+        """Which call paints the letters at each point of ``part``, or of all the page."""
+        return self._painted[None if part is None else self._number_of(part)]
+
+    def _number_of(self, part: Part) -> int:
+        return next(n for n, drawn in enumerate(self._parts.drawn) if drawn is part)
+
+    @cached_property
+    def _painted(self) -> dict[int | None, Spots]:
+        """The parts are run one after another, in the order they are drawn, so the calls have the numbers they have in
+        :attr:`_log`."""
+        device = _Calls()
+        for number, part in enumerate(self._parts.drawn):
+            device.begin_part(number)
+            part.draw(device)
+        _mupdf.fz_close_device(device)
+        return device.painted
+
+    def shapes_at(self, point: Point) -> list[int]:
+        """The calls of the page's drawing that draw a picture or a shape at ``point``, in order."""
+        return self._at(point, self._log[0])
 
     def texts_at(self, point: Point) -> list[int]:
         """The calls of the page's drawing that draw text at ``point``, in order."""
@@ -330,6 +396,10 @@ class Drawings:
             for band in self._bands(box[1], box[3]):
                 (texts if kind.endswith("text") else shapes).setdefault(band, []).append((n, box))
         return shapes, texts
+
+
+def _overlap(one: Box, other: Box) -> bool:
+    return one[0] < other[2] and other[0] < one[2] and one[1] < other[3] and other[1] < one[3]
 
 
 def _middle(box: Box) -> Point:
@@ -442,11 +512,11 @@ def _at_page_size(pixels: _Pixels) -> _Pixels:
 
 
 class _Without(_mupdf.FzDevice2):  # type: ignore[name-defined]  # MuPDF's classes have no types
-    """A device that hands on what a page draws, less its text or what comes after one call."""
+    """A device that hands on what a page draws, less its text, some calls, or what comes after one call."""
 
-    def __init__(self, into: Any, *, text: bool, until: int | None) -> None:
+    def __init__(self, into: Any, *, text: bool, until: int | None, less: frozenset[int]) -> None:
         super().__init__()
-        self.into, self.text, self.until, self.count = into, text, until, -1
+        self.into, self.text, self.until, self.less, self.count = into, text, until, less, -1
         for name in (*_PAINT_TEXT, *_PAINT_REST, *_HANDED_ON, "end_mask", "begin_tile"):
             getattr(self, "use_virtual_" + name)()
 
@@ -468,7 +538,8 @@ def _painter(name: str) -> Any:
 
     def call(self: _Without, _ctx: Any, *args: Any) -> None:
         self.count += 1
-        if (is_text and not self.text) or (self.until is not None and self.count > self.until):
+        if (is_text and not self.text) or (self.until is not None and self.count > self.until) or (
+                self.count in self.less):
             return
         if name == "fill_text":   # PyMuPDF wants this one's colour as numbers
             text, ctm, colorspace, color, alpha, params = args
@@ -488,7 +559,34 @@ def _handed_on(name: str) -> Any:
     return call
 
 
+class _Calls(_mupdf.FzDevice2):  # type: ignore[name-defined]  # MuPDF's classes have no types
+    """A device that notes which call paints the letters at each point. It counts the calls as :class:`_Without`
+    does."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.count = -1
+        self.painted: dict[int | None, Spots] = {None: Spots()}
+        for name in (*_PAINT_TEXT, *_PAINT_REST):
+            getattr(self, "use_virtual_" + name)()
+
+    def begin_part(self, number: int) -> None:
+        self._part = self.painted[number] = Spots()
+
+
+def _counter(name: str) -> Any:
+    def call(self: _Calls, _ctx: Any, *args: Any) -> None:
+        self.count += 1
+        if name in _PAINT_TEXT:   # the matrix comes after the text, and after how a line is drawn
+            for spot, _letter in letters_drawn(args[0], args[2 if name == "stroke_text" else 1]):
+                self._part.add(spot, self.count)
+                self.painted[None].add(spot, self.count)
+
+    return call
+
+
 for _name in (*_PAINT_TEXT, *_PAINT_REST):
     setattr(_Without, _name, _painter(_name))
+    setattr(_Calls, _name, _counter(_name))
 for _name in _HANDED_ON:
     setattr(_Without, _name, _handed_on(_name))
