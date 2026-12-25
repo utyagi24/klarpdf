@@ -380,6 +380,13 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   `extract_text` and the search do. A device is
   told where a tag starts and not where it ends, so drawing that is in no tag seems to belong to the
   tag before it. Details: `docs/why-the-rules.md` §Replacement text.
+- **MuPDF's content filter goes wrong in about ten places, and says nothing** (M215.3). It can take single letters,
+  shapes and pictures out of a page. It also loses settings around shared drawings, changes soft masks and patterns for
+  other pages, and skips what shows in clipping letters. Use `Applying` (`klarpdf/model/redact_page.py`), and never the
+  filter by itself. Its places, one by one: `docs/why-the-rules.md` §MuPDF's filter.
+- **`xref_set_key` makes a new object** (M215.3). PyMuPDF writes the object as text and reads it back. A MuPDF
+  dictionary that code took from the object before then belongs to the old one, and a change to it is lost without a
+  word. Take it from the object again. Details: `docs/why-the-rules.md` §MuPDF's filter.
 - **MuPDF gives the letters in the order the file draws them, and starts a new line where the file goes
   back** (M224.4, #629). A file can draw most letters of a line, and then the ones between them. So
   `get_text` and `search_for` read "Your policy" as "Yo", "po cy", "ur" and "li". Read a page's letters

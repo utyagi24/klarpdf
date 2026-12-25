@@ -41,19 +41,25 @@ class TagTree:
     @cached_property
     def tags(self) -> list[Tag]:
         """Every tag that holds words, in the order of the tree."""
-        found: list[Tag] = []
-        waiting = [_mupdf.pdf_dict_getp(_mupdf.pdf_trailer(self._pdf), "Root/StructTreeRoot")]
+        return [tag for tag in self.every() if tag.texts]
+
+    @cached_property
+    def root(self) -> Any:
+        """The dictionary of the tree itself."""
+        return _mupdf.pdf_dict_getp(_mupdf.pdf_trailer(self._pdf), "Root/StructTreeRoot")
+
+    def every(self) -> Iterator[Tag]:
+        """Every tag, in the order of the tree. The first is the tree itself."""
+        waiting = [Tag(self, self.root)]
         seen: set[int] = set()   # a broken tree can lead back to itself
         while waiting:
-            tag = Tag(self, waiting.pop())
-            if tag.texts:
-                found.append(tag)
+            tag = waiting.pop()
+            yield tag
             for part in reversed(list(tag.parts())):
                 xref = _mupdf.pdf_to_num(part)
-                if _is_tag(part) and not (xref and xref in seen):
+                if is_tag(part) and not (xref and xref in seen):
                     seen.add(xref)
-                    waiting.append(part)
-        return found
+                    waiting.append(Tag(self, part, tag))
 
     def draws(self, xref: int, piece: int) -> bool:
         """Does piece number ``piece`` of the page ``xref``, or of the shared drawing ``xref``, draw anything?"""
@@ -75,21 +81,24 @@ class TagTree:
 class Tag:
     """A tag, and what it holds."""
 
-    def __init__(self, tree: TagTree, tag: Any) -> None:
+    def __init__(self, tree: TagTree, tag: Any, inside: Tag | None = None) -> None:
         self._tree = tree
-        self._tag = tag
+        #: Its dictionary in the file.
+        self.object = tag
+        #: The tag it is in.
+        self.inside = inside
         #: What it says of a picture.
         self.description = self._text("Alt")
         #: Every text it has.
         self.texts = tuple(filter(None, (self._text("ActualText"), self.description, self._text("E"))))
 
     def _text(self, key: str) -> str:
-        text = _mupdf.pdf_dict_gets(self._tag, key)
+        text = _mupdf.pdf_dict_gets(self.object, key)
         return str(_mupdf.pdf_to_text_string(text)) if _mupdf.pdf_is_string(text) else ""
 
     def parts(self) -> Iterator[Any]:
         """What it holds: other tags, pieces of a page, and objects."""
-        parts = _mupdf.pdf_dict_gets(self._tag, "K")
+        parts = _mupdf.pdf_dict_gets(self.object, "K")
         if _mupdf.pdf_is_array(parts):
             yield from (_mupdf.pdf_array_get(parts, n) for n in range(_mupdf.pdf_array_len(parts)))
         elif not _mupdf.pdf_is_null(parts):
@@ -98,7 +107,7 @@ class Tag:
     @cached_property
     def page_xref(self) -> int:
         """The number of the page it says it is on, or 0."""
-        return int(_mupdf.pdf_to_num(_mupdf.pdf_dict_gets(self._tag, "Pg")))
+        return int(_mupdf.pdf_to_num(_mupdf.pdf_dict_gets(self.object, "Pg")))
 
     @cached_property
     def drawn_on(self) -> set[int]:
@@ -118,17 +127,17 @@ class Tag:
         while waiting:
             tag = waiting.pop()
             for part in tag.parts():
-                if _is_tag(part):
+                if is_tag(part):
                     waiting.append(Tag(self._tree, part))
                 elif _mupdf.pdf_is_dict(_mupdf.pdf_dict_gets(part, "Obj")):
                     found.add(0)
                 else:
-                    page, holder, piece = tag._piece(part)
+                    page, holder, piece = tag.piece(part)
                     if self._tree.draws(holder, piece):
                         found.add(page)
         return found
 
-    def _piece(self, part: Any) -> tuple[int, int, int]:
+    def piece(self, part: Any) -> tuple[int, int, int]:
         """The page of ``part``, what holds the piece, and the piece's number there."""
         if _mupdf.pdf_is_int(part):
             return self.page_xref, self.page_xref, _mupdf.pdf_to_int(part)
@@ -137,7 +146,7 @@ class Tag:
         return page, shared or page, _mupdf.pdf_to_int(_mupdf.pdf_dict_gets(part, "MCID"))
 
 
-def _is_tag(part: Any) -> bool:
+def is_tag(part: Any) -> bool:
     """Is ``part`` another tag? A piece of a page is a number or has the type MCR, and an object has the type OBJR."""
     return _mupdf.pdf_is_dict(part) and _mupdf.pdf_to_name(_mupdf.pdf_dict_gets(part, "Type")) not in ("MCR", "OBJR")
 
