@@ -14,6 +14,7 @@ from functional_tests.text_expected import (
     IN_PIECES,
     LEASE,
     PATENT,
+    ROW,
     not_the_pages_own_words,
     not_there_once_in_order,
     not_whole_lines,
@@ -23,9 +24,8 @@ CopyPdf = Callable[..., Path]
 
 
 def text_of(agent: Agent, path: Path) -> str:
-    """The text of a file's one page."""
-    [page] = agent.call("extract_text", path=str(path))["pages"]
-    return str(page["text"])
+    """The text of all pages of a file."""
+    return "\n".join(page["text"] for page in agent.call("extract_text", path=str(path))["pages"])
 
 
 @pytest.mark.case("TEXT-03")
@@ -70,3 +70,29 @@ def test_words_in_text_boxes_stamps_and_fields(agent: Agent, copy_pdf: CopyPdf) 
 def test_a_line_drawn_in_pieces(agent: Agent, copy_pdf: CopyPdf) -> None:
     text = text_of(agent, copy_pdf("pieces.pdf"))
     assert not not_whole_lines(text, IN_PIECES), text
+
+
+@pytest.mark.case("TEXT-07")
+def test_the_cells_of_a_table_row(agent: Agent, copy_pdf: CopyPdf) -> None:
+    text = text_of(agent, copy_pdf("pieces.pdf"))
+    assert not not_there_once_in_order(text, ROW), text
+
+
+@pytest.mark.case("TEXT-08")
+def test_a_table_cell_drawn_in_pieces(agent: Agent, copy_pdf: CopyPdf) -> None:
+    tables = agent.call("get_tables", path=str(copy_pdf("pieces.pdf")), pages=[2])["tables"]
+    assert [table["rows"] for table in tables] == [
+        [["Item", "Amount"], ["Flood cover", "120.00"], ["Fire cover", "450.00"]],
+    ]
+
+
+@pytest.mark.case("TEXT-09")
+def test_a_heading_drawn_in_pieces(agent: Agent, copy_pdf: CopyPdf) -> None:
+    found = agent.call("get_heading_candidates", path=str(copy_pdf("pieces.pdf")))["candidates"]
+    assert "What your policy covers" in [heading["text"] for heading in found if heading["page"] == 2]
+
+
+@pytest.mark.case("TEXT-10")
+def test_highlighted_text_drawn_in_pieces(agent: Agent, copy_pdf: CopyPdf) -> None:
+    marks = agent.call("get_annotations", path=str(copy_pdf("pieces.pdf")))["annotations"]
+    assert [mark["snippet"] for mark in marks] == ["Pay the premium by Friday."]

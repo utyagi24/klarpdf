@@ -180,6 +180,11 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   The run does the app's cases first, then the bridge's. CI runs every group on every pull request, on
   Linux and on Windows, and a failure blocks the merge (M222). Cases marked *by hand* are advisory. How to write and run them:
   `functional_tests/README.md`. The decisions: `docs/milestones/M212.md` and `docs/milestones/M222.md`.
+- **A functional case says what the reader should get, also where KlarPDF gets it wrong today** (owner,
+  2026-12-24, M226). Never write the case or its test to match a wrong result, and never leave out what
+  you know is wrong. File the issue, give the defect a case of its own, and mark it, as in `(app and
+  bridge, known defect #582)`. The run lists it and does not fail. It fails when the case passes, or when
+  the issue is closed, so the fix takes the mark off. How: `functional_tests/README.md` §Write a case.
 - **Every non-trivial change belongs to a milestone, and its PR fills in the milestone's file**
   (`docs/milestones/<id>.md`). For a planned milestone, the file exists and the PR adds `## Progress`.
   For an unplanned one, the PR creates the file (*Where things live*, above). Non-trivial means it changes how the app behaves or how it is built; a typo fix is not.

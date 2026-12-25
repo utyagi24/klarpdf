@@ -434,3 +434,9 @@ def test_a_line_drawn_in_pieces(agent: Agent, copy_pdf: CopyPdf) -> None:
             if len(hit.boxes) != 1 or sorted(hit.covers) != sorted(plain(search)):
                 wrong.append(f"{search!r}: its boxes {hit.boxes} cover {hit.covers!r}")
     assert not wrong, "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("FIND-47")
+def test_a_short_word_drawn_backwards(agent: Agent, copy_pdf: CopyPdf) -> None:
+    wrong = not_as_expected(agent, copy_pdf("pieces.pdf"), expected.FIND_47, ())
+    assert not wrong, "\n" + "\n".join(wrong)

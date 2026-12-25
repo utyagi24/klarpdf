@@ -157,9 +157,9 @@ other text. The left of the line says how.
 
 ## pieces.pdf
 
-Made for M224, for the cases in [`FIND.md`](../cases/FIND.md) and [`TEXT.md`](../cases/TEXT.md). One page, US Letter. It
-looks like ordinary lines, but the file does not draw them from one end to the other. Above each line, small grey text
-says how:
+Made for M224 and M226, for the cases in [`FIND.md`](../cases/FIND.md) and [`TEXT.md`](../cases/TEXT.md). Three pages, US
+Letter. They look like ordinary lines, but the file does not draw them from one end to the other. On page 1, small grey
+text above each line says how:
 
 | The line | How the file draws it |
 | --- | --- |
@@ -168,6 +168,10 @@ says how:
 | Chapter one, a row of dots, and 7 | The words, the 7, and then the dots |
 | Rent, March and 950.00 | Three cells of a table, far apart, from right to left |
 | Keep this page for your records. | As the first line. It runs up the right edge of the page |
+
+Page 2 has a heading, "What your policy covers", a table with lines, and a highlight on "Pay the premium by Friday." The
+heading, the cell "Flood cover" and the highlighted line are each drawn in two goes. On page 3, the letters of "(ii)" in
+"Clause (ii) applies." are drawn from the last to the first, and everything else in the ordinary way.
 
 ## The PDFs for the scope table
 

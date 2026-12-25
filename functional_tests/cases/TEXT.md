@@ -144,3 +144,37 @@ these once, as a line of its own:
 * Claims are paid within ten days.
 * Chapter one .............................. 7
 * Keep this page for your records.
+
+## TEXT-07: The cells of a table row, in order (app and bridge, known defect #582)
+
+Scope table: `visible-text`
+
+Page 1 of `pieces.pdf` shows a row of a table: "Rent", "March" and "950.00", from left to right. The file draws the last
+cell first. In the app, open it, press Ctrl+A, and copy. In the bridge, call `extract_text` on it. Both should give each
+cell once, in the order of the page: Rent, March, 950.00.
+
+Today both give 950.00, March, Rent.
+
+## TEXT-08: A table cell the file draws in pieces (bridge, known defect #631)
+
+Call `get_tables` on page 2 of `pieces.pdf`. It should give one table, with these rows:
+
+| Item | Amount |
+| --- | --- |
+| Flood cover | 120.00 |
+| Fire cover | 450.00 |
+
+Today the first cell of the second row has its letters mixed up.
+
+## TEXT-09: A heading the file draws in pieces (bridge, known defect #631)
+
+Call `get_heading_candidates` on `pieces.pdf`. One of the headings of page 2 should be "What your policy covers".
+
+Today that heading has its letters mixed up.
+
+## TEXT-10: Highlighted text the file draws in pieces (bridge, known defect #631)
+
+Page 2 of `pieces.pdf` has a highlight on "Pay the premium by Friday." Call `get_annotations`. The `snippet` of the
+highlight should be the whole line.
+
+Today it is "P".

@@ -817,3 +817,12 @@ ordinary line. Open `pieces.pdf`, tick Match case and Whole words, and search fo
 
 None of the matches has a label. Each highlight is one box, and covers the words searched for and nothing else. The one
 of "this page for your" stands upright.
+
+## FIND-47: A short word the file draws backwards (app and bridge, known defect #633)
+
+Scope table: `visible-text`
+
+Open `pieces.pdf`, and look at page 3. The page shows "Clause (ii) applies." The file draws the letters of "(ii)" from
+the last one to the first. Search for "(ii)". You should see 1 match, with no label, and its text is the whole line.
+
+Today it is not found.

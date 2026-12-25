@@ -444,3 +444,4 @@ FIND_46: Matches = {
     "this page for your": [("Keep this page for your records.", None)],
     "ur": [],
 }
+FIND_47: Matches = {"(ii)": [("Clause (ii) applies.", None)]}

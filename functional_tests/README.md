@@ -46,6 +46,8 @@ The bridge: 0.7 s in all, of which 0.5 s to start it
 Run by hand: none
 Not built yet: none
 Passes now, though marked not built yet: none
+Known defects: TEXT-07 (app) #582, TEXT-07 (bridge) #582
+Passes now, though marked a known defect, which fails the run: none
 No test yet: none
 Read by other PDF programs: PAGES-09 (app): pypdf and Poppler
 Problems in the case documents and tests: none
@@ -56,9 +58,13 @@ Problems in the case documents and tests: none
 * **Not built yet**: cases for something planned and not built. A check that fails is expected, and
   does not fail the run. Any other error, such as a mistake in the test, does.
 * **Passes now, though marked not built yet**: the thing was built. Take the mark off the case.
+* **Known defects**: cases that KlarPDF gets wrong today, each with its issue on GitHub. A check that
+  fails is expected, and does not fail the run. Any other error does.
+* **Passes now, though marked a known defect**: the defect is gone. This fails the run until the mark
+  is taken off, so from then on the case is an ordinary check.
 * **No test yet**: cases nobody has written the code for.
-* **Problems** fail the run: a case heading written wrongly, a test that names no case, or a case
-  that names a row the scope table does not have.
+* **Problems** fail the run: a case heading written wrongly, a test that names no case, a case
+  that names a row the scope table does not have, or a known defect whose issue is closed.
 
 ## What is here
 
@@ -73,6 +79,7 @@ Problems in the case documents and tests: none
 | `find_expected.py` | What each Find case should find. Both sides check against it, as they should give the same matches |
 | `redact_expected.py` | What each Redaction case should mark, report and leave out. `tests/test_reports.py` checks the core against it until those cases are built |
 | `case_documents.py` | Reads the case documents |
+| `known_defects.py` | Asks GitHub whether the issue of each known defect is open |
 | `conftest.py` | The run: which cases, in what order, and the report |
 
 ## Write a case
@@ -89,13 +96,33 @@ with a heading:
   dropped keeps its number, and no other case gets it.
 * **The brackets** say who the case is for: `app`, `bridge` or `app and bridge`. After a comma they
   can add `by hand`, for a case a person runs, or `not built yet`, `not built yet in the app` or
-  `not built yet in the bridge`.
+  `not built yet in the bridge`. `known defect #582` is for a case that KlarPDF gets wrong today
+  (*A known defect*, below). It can end in `in the app` or `in the bridge` too.
 * **The text** says what to do and what you should then see, in plain English. It names menu items
   as the screen shows them, such as Edit ▸ Rotate Right, and the bridge's tools and arguments by
   name. A person must be able to run it from the text alone.
 * **A case that checks the scope table** names its rows on a line of their own, by their lasting
   names: ``Scope table: `clipped-text`, `outside-visible-area` ``. The table decides what should
   happen, and the case says how to see it happen.
+
+**A known defect** ([M226](../docs/milestones/M226.md)). A case says what the reader should get, also
+where KlarPDF gets it wrong today. Never write the case or its test to match the wrong result, and never
+leave out what you know is wrong. File an issue, and mark the case with it:
+
+```
+## TEXT-07: The cells of a table row, in order (app and bridge, known defect #582)
+```
+
+* **Give each defect a case of its own.** The mark covers the whole case, so anything else in it could
+  break and nobody would see. End the case with what happens today.
+* **While the case fails**, the run lists it and does not fail.
+* **When the case passes**, the run fails until the mark is taken off. So the pull request that corrects
+  the defect also takes off the mark.
+* **When the issue is closed**, the run fails. If the case still fails, open the issue again. If KlarPDF
+  will not change, correct the case.
+
+To see whether an issue is open, the run asks GitHub, and sends only the issue's number. With no
+connection it says that it could not ask, and does not fail. On GitHub it must get an answer.
 
 **Start with hard cases for a feature that has been there for some time** (decision 12): values past
 the limits, such as a turn of 749 degrees, and steps combined, such as rotating a page and then
@@ -139,7 +166,7 @@ def test_rotate_a_page_then_drag_it_with_another(user: User, copy_pdf: Callable[
 * **Both** read saved files with [`saved_file.py`](saved_file.py), and work on copies of the test
   PDFs, made by `copy_pdf`.
 
-**A case marked not built yet** cannot be seen to pass. So run it with pytest's `--runxfail`, which
+**A case marked not built yet or a known defect** cannot be seen to pass. So run it with pytest's `--runxfail`, which
 ignores the mark, and compare every difference it lists with the case's "Today" line. A test that checks
 many searches lists all its differences at once, and does not stop at the first.
 

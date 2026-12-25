@@ -38,6 +38,7 @@ on:
 permissions:
   contents: read
   checks: read           # the gate reads this job's result on the previous commit (M193)
+  issues: read           # the run asks whether the issue of each known defect is open (M226)
 
 env:
   # Read from the environment, never written into a script, so the text typed into a field cannot run
@@ -91,6 +92,8 @@ jobs:
       - name: Run the functional tests
         if: steps.gate.outputs.skip != 'true'
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}   # to read the issues of the known defects
         run: |
           options=()
           if [ -n "$GROUP" ]; then options+=(--group "$GROUP"); fi
@@ -132,6 +135,8 @@ jobs:
       - name: Run the functional tests
         if: steps.gate.outputs.skip != 'true'
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}   # to read the issues of the known defects
         run: |
           options=()
           if [ -n "$GROUP" ]; then options+=(--group "$GROUP"); fi

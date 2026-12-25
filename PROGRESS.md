@@ -98,6 +98,10 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-24 · M226 · Functional cases for known defects · Done
+
+Done: [M226](docs/milestones/M226.md).
+
 ### 2026-12-24 · M225 · `pypdf` 6.21.4 → 7.4.2: a security fix for the tests' second reader · Done
 
 Done: [M225](docs/milestones/M225.md).
