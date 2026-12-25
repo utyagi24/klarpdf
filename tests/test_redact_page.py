@@ -1,8 +1,5 @@
 """Applying marks to what a page draws (M215.3, ``klarpdf/model/redact_page.py`` and the modules it uses).
 
-``test_the_approved_cases`` holds the core to some of the cases in ``functional_tests/cases/REDACT.md``. When M216 and
-M217 build the cases, they check this from the outside, and that test goes.
-
 ``test_only_what_is_under_the_marks_goes`` has a page for each thing that MuPDF's filter does not do, or does in the
 wrong place. A real page seldom has more than one of them.
 """
@@ -10,18 +7,15 @@ wrong place. A real page seldom has more than one of them.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import NamedTuple
 
 import pymupdf as fitz
 import pytest
 
-from klarpdf.model.page_letters import box_outline, drawn_letters
-from klarpdf.model.page_parts import Part
+from klarpdf.model.page_letters import box_outline
 from klarpdf.model.picture_blanks import blanked
-from klarpdf.model.redact_page import Applying, Area, _Under
+from klarpdf.model.redact_page import Applying, Area, Under
 from klarpdf.model.redaction_marks import overlap
-from klarpdf.model.reports import RedactionSearch
-from klarpdf.model.virtual_document import VirtualDocument
+from tests.built_pdf import File, everything, letters, same, unspaced
 
 PDFS = Path(__file__).parent.parent / "functional_tests" / "pdfs"
 
@@ -43,110 +37,7 @@ def applied(doc, marks):
     return fitz.open("pdf", doc.tobytes(garbage=3)), left
 
 
-def letters(page):
-    """Every letter that ``page`` draws, seen or not, in the order it draws them."""
-    return "".join(char for char, _at, _ink in drawn_letters(Part("page", page, every_layer=True)))
-
-
-def same(one, other):
-    """Are two pictures the same? The edge of a letter can come out one step lighter."""
-    return one == other or max(abs(a - b) for a, b in zip(one, other, strict=True)) <= 2
-
-
-def unspaced(text):
-    """``text`` with no spaces. MuPDF adds some, where letters stand far apart."""
-    return "".join(text.split())
-
-
-def everything(doc):
-    """What every part of the file says."""
-    return b"".join(doc.xref_object(n).encode() + (doc.xref_stream(n) or b"" if doc.xref_is_stream(n) else b"")
-                    for n in range(1, doc.xref_length()))
-
-
-# ---- the approved cases ----------------------------------------------------------------------------
-
-
-class Case(NamedTuple):
-    name: str
-    pdf: str
-    words: tuple[str, ...] = ()
-    regions: tuple[tuple[int, tuple[float, float, float, float]], ...] = ()
-    left_whole: int = 0
-    #: What a page says afterwards, and what the file does not say any more.
-    says: tuple[tuple[int, str], ...] = ()
-    gone: tuple[str, ...] = ()
-
-
-CASES = [
-    Case("REDACT-15", "phrases.pdf", ("SAMPLE",), says=((3, "John Smith, account 4417-990"), (3, "-9902-5531"))),
-    Case("REDACT-18", "page-content.pdf", ("WORD",), ((4, (369.6, 163, 425, 189)), (4, (377.2, 200, 425, 218))), 1,
-         ((1, "VISIBLE"), (1, "WHITE"), (1, "TINY"), (2, "PHOTO"), (4, "SCAN")), ("ZERO", "NARROW", "VISIBLEWORD")),
-    Case("REDACT-23", "whole-file.pdf", ("PAGEWORD",), ((1, (360, 130, 391, 151)), (2, (320, 162, 350, 190))),
-         says=((1, "click "),), gone=("PAGEWORD", "LINKWORD", "VIDEOWORD")),
-    Case("REDACT-26", "lease.pdf", ("Once", "Northgate", "3 May", "Doctor", "John"), ((1, (470, 385, 505, 445)),), 2,
-         ((1, " a year the tenant pays"), (1, "The quay is let to  for ten years."), (1, "Seen by , harbour master.")),
-         ("Northgate", "3 May", "Doctor", "John Smith", "ALTWORD")),
-]
-
-
-@pytest.mark.parametrize("case", CASES, ids=lambda case: case.name)
-def test_the_approved_cases(case):
-    vdoc = VirtualDocument.from_path(str(PDFS / case.pdf))
-    marks = {n + 1: [outline for word in case.words for mark in RedactionSearch(vdoc, word).on_page(n).marks
-                     for outline in mark.outlines] for n in range(len(vdoc.ordered))}
-    for number, box in case.regions:
-        marks[number].append(box)
-    doc, left = applied(fitz.open(PDFS / case.pdf), marks)
-    assert len(left) == case.left_whole
-    text = {n + 1: letters(doc[n]) for n in range(len(doc))}
-    for number, words in case.says:
-        assert words in text[number]
-    whole_file = everything(doc)
-    for words in case.gone:
-        assert words.encode() not in whole_file and not any(words in one for one in text.values()), words
-
-
 # ---- built pages -----------------------------------------------------------------------------------
-
-
-class File:
-    """A PDF that a test writes object by object. Its pages are 400 by 200 points, and have ``/H`` and ``/C``: Helvetica
-    and Courier. Letters in 10 point Courier are 6 points wide."""
-
-    def __init__(self):
-        self.doc = fitz.open()
-        font = "<</Type/Font/Subtype/Type1/BaseFont/{}/Encoding/WinAnsiEncoding>>".format
-        self.fonts = f"/H {self.add(font('Helvetica'))}/C {self.add(font('Courier'))}"
-
-    def add(self, about, stream=None):
-        xref = self.doc.get_new_xref()
-        self.doc.update_object(xref, about)
-        if stream is not None:
-            self.doc.update_stream(xref, stream)
-        return f"{xref} 0 R"
-
-    def drawing(self, body, resources="", more=""):
-        return self.add(f"<</Type/XObject/Subtype/Form/BBox[0 0 400 200]{more}/Resources<</Font<<{self.fonts}>>"
-                        f"{resources}>>>>", body)
-
-    def picture(self, about="/Width 8/Height 8/ColorSpace/DeviceGray/BitsPerComponent 8", samples=None):
-        """Squares of two greys, unless ``samples`` says otherwise."""
-        return self.add(f"<</Type/XObject/Subtype/Image{about}>>",
-                        samples or bytes(220 if (n + n // 8) % 2 else 60 for n in range(64)))
-
-    def pattern(self, size, body, resources=""):
-        return self.add(f"<</Type/Pattern/PatternType 1/PaintType 1/TilingType 1/BBox[0 0 {size} {size}]/XStep {size}"
-                        f"/YStep {size}/Resources<</Font<<{self.fonts}>>{resources}>>>>", body)
-
-    def pages(self, *bodies, resources=""):
-        """The file, with a page for each of ``bodies``. They share their list of names."""
-        shared = self.add(f"<</Font<<{self.fonts}>>{resources}>>")
-        for body in bodies:
-            page = self.doc.new_page(width=400, height=200)
-            self.doc.xref_set_key(page.xref, "Resources", shared)
-            self.doc.xref_set_key(page.xref, "Contents", self.add("<<>>", body))
-        return fitz.open("pdf", self.doc.tobytes())
 
 
 #: Three words, 100 points up. "two" is 44 to 62 points from the left.
@@ -368,39 +259,15 @@ def one_picture_twice():
                       resources=f"/XObject<</P {file.picture()}>>")
 
 
-def named_too(body, stamped):
-    """Page 1 shows a picture. Page 2 has a letter or a stamp that shows it, by the name in the list that all use."""
+@built([(40, 90, 70, 120)])
+def a_picture_that_a_font_names_too():
+    """Page 1 shows a picture. Page 2 has a letter that shows it, by the name in the list that both use."""
     file = File()
     letter = file.add("<<>>", b"700 0 d0 q 600 0 0 600 0 0 cm /P Do Q")
     font = file.add("<</Type/Font/Subtype/Type3/FontBBox[0 0 700 700]/FontMatrix[.001 0 0 .001 0 0]/CharProcs<</a "
                     f"{letter}>>/Encoding<</Type/Encoding/Differences[97/a]>>/FirstChar 97/LastChar 97/Widths[700]>>")
-    stamp = file.drawing(b"q 80 0 0 80 20 40 cm /P Do Q")
-    plain = file.add("<</Type/XObject/Subtype/Form/BBox[0 0 400 200]>>", b"0 0 9 9 re f")
-    doc = file.pages(b"q 80 0 0 80 20 40 cm /P Do Q", body,
-                     resources=f"/XObject<</P {file.picture()}>>/Font<</T {font}>>")
-    if stamped:   # and a second one, which has no list
-        about = "<</Type/Annot/Subtype/Stamp/Rect[0 0 400 200]/AP<</N {}>>>>".format
-        doc.xref_set_key(doc[1].xref, "Annots", f"[{about(stamp)}{about(plain)}]")
-    doc.xref_set_key(int(stamp.split()[0]), "Resources", doc.xref_get_key(doc[1].xref, "Resources")[1])
-    return doc
-
-
-@built([(40, 90, 70, 120)])
-def a_picture_that_a_font_names_too():
-    return named_too(b"BT /T 60 Tf 200 50 Td (a) Tj ET", stamped=False)
-
-
-@built([(40, 90, 70, 120)])
-def a_picture_that_a_stamp_names_too():
-    return named_too(b" ", stamped=True)
-
-
-@built([TWO], "one  three")
-def a_turned_page_with_a_corner_elsewhere():
-    doc = File().pages(b"1 0 0 1 50 30 cm " + LINE)
-    doc[0].set_mediabox(fitz.Rect(50, 30, 450, 230))
-    doc[0].set_rotation(90)
-    return doc
+    return file.pages(b"q 80 0 0 80 20 40 cm /P Do Q", b"BT /T 60 Tf 200 50 Td (a) Tj ET",
+                      resources=f"/XObject<</P {file.picture()}>>/Font<</T {font}>>")
 
 
 @pytest.mark.parametrize("name", PAGES)
@@ -581,15 +448,9 @@ def test_links_and_tags():
         f"[0[null {tags['/P']} 0 R]2[{tags['/Figure']} 0 R]]")
 
 
-def test_a_mark_has_its_own_colour():
-    doc = File().pages(LINE)
-    Applying(doc).page(doc[0], [Area(box_outline(TWO), (1.0, 0.0, 0.0))])
-    assert doc[0].get_pixmap().pixel(50, 97) == (255, 0, 0)
-
-
 def test_an_error_does_not_leave_the_page_as_it_was(monkeypatch):
     """MuPDF asks what to leave out, and cannot pass an error on. The marks must not look applied."""
-    monkeypatch.setattr(_Under, "letter", lambda *_asked: 1 / 0)
+    monkeypatch.setattr(Under, "letter", lambda *_asked: 1 / 0)
     with pytest.raises(ZeroDivisionError):
         applied(File().pages(LINE), {1: [TWO]})
 

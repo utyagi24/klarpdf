@@ -154,11 +154,11 @@ class Part:
 
     def shapes(self) -> tuple[tuple[Box, Quad], ...]:
         """The words this mark is on, one shape for each, or its own box."""
-        if _mupdf.pdf_annot_has_quad_points(self.annot):
-            quads = [_mupdf.pdf_annot_quad_point(self.annot, n)
-                     for n in range(_mupdf.pdf_annot_quad_point_count(self.annot))]
+        count = _mupdf.pdf_annot_quad_point_count(self.annot) if _mupdf.pdf_annot_has_quad_points(self.annot) else 0
+        if count:
+            quads = [_mupdf.pdf_annot_quad_point(self.annot, n) for n in range(count)]
             corners = [(q.ul, q.ur, q.ll, q.lr) for q in quads]
-        else:
+        else:   # a redaction mark need not say which words it is on
             r = _mupdf.pdf_bound_annot(self.annot)
             corners = [(fitz.Point(r.x0, r.y0), fitz.Point(r.x1, r.y0), fitz.Point(r.x0, r.y1), fitz.Point(r.x1, r.y1))]
         back = self._to_unturned

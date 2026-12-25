@@ -64,6 +64,9 @@ KEEP: dict[tuple[str, str], str] = {
         "the app's Find and Redact (M216) and the bridge's mark_text (M217) are built on it. Remove this then"),
     ("klarpdf/model/redaction_marks.py", "also_covers"):
         "the words a mark also covers, for the same two (M216, M217). Remove this then",
+    **dict.fromkeys(
+        [("klarpdf/model/apply_marks.py", name) for name in ("apply_marks", "left_whole")],
+        "applies the marks, and names the shapes that stay whole, for the same two (M216, M217). Remove this then"),
     # ---- read by the MCP SDK --------------------------------------------------------------------
     ("klarpdf/mcp_bridge/server.py", "identifier"):
         "the SDK reads an extension's identifier to advertise it in capabilities.extensions",

@@ -839,6 +839,9 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Words that another tool's redaction mark asks for** (M215.4, 2026-12-25). Such a mark can hold words to write on the
+  black bar, such as "Exemption 6". KlarPDF applies the mark and paints the bar, and does not write the words. To decide:
+  whether to write them.
 - **Two places that Find and Redact does not look in** (M214.3, 2026-12-24). The text drawn on a stamp that does not show,
   because it is hidden or in a layer that is off. MuPDF does not draw such a stamp, so there is nothing to read. And the
   answer in a form field that is on no page. Of 94 real files, none has either. To decide: whether to look there too.
