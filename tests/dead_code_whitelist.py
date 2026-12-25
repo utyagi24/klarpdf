@@ -32,7 +32,7 @@ KEEP: dict[tuple[str, str], str] = {
         "a field of Qt's ExtraSelection: Qt reads which letters of the note to mark",
     # ---- read by PyMuPDF ------------------------------------------------------------------------
     **dict.fromkeys(
-        [("klarpdf/model/form_choices.py", "choice_values"), ("klarpdf/model/form_fields.py", "choice_values")],
+        [("klarpdf/model/field_drawing.py", "choice_values"), ("klarpdf/model/form_fields.py", "choice_values")],
         "an attribute of PyMuPDF's Widget: writing the field reads it"),
     # ---- called by MuPDF, by name, as it runs a page through a device (M213) ---------------------
     **dict.fromkeys(

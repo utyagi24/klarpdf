@@ -8,7 +8,15 @@ import pymupdf as fitz
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QImage
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QAbstractItemView, QApplication, QComboBox, QLineEdit, QListWidget, QWidget
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QApplication,
+    QComboBox,
+    QLineEdit,
+    QListWidget,
+    QPlainTextEdit,
+    QWidget,
+)
 
 from functional_tests.app.window import settle
 from functional_tests.form_page import Shown, blue, marked, shown_on
@@ -43,9 +51,38 @@ class Form:
 
     def shows(self, name: str, page: int | None = None) -> str:
         """What the page shows in a field: the one on ``page``, or the first. Nothing may be open over it."""
-        for kind, what in ((QComboBox, "a dropdown"), (QListWidget, "a list"), (QLineEdit, "a text field")):
-            assert self._open(kind) is None, f"{what} is open over the page"
+        assert self.nothing_open(), "a field is open over the page"
         return self._field(name, page).words
+
+    def is_blue(self, name: str) -> bool:
+        """Whether a field has the light blue of one that can be filled in."""
+        shown, view = self._field(name), self.window.qt.view
+        corner = self.window._on_screen(shown.page, shown.box.x1 - 4, shown.box.y0 + 4)
+        picture = view.viewport().grab().toImage()
+        colour = picture.pixelColor(corner * picture.devicePixelRatio())
+        return colour.blue() > colour.red() + 10
+
+    def nothing_open(self) -> bool:
+        """Whether no field is open over the page."""
+        return all(self._open(kind) is None for kind in (QComboBox, QListWidget, QLineEdit, QPlainTextEdit))
+
+    def line_open(self) -> str:
+        """What the open field of one line shows. A field for a password shows a dot for each character."""
+        editor = self._open(QLineEdit)
+        assert isinstance(editor, QLineEdit), "no field of one line is open"
+        return editor.displayText()
+
+    def lines_open(self) -> list[str]:
+        """The lines that show in the open field of several lines."""
+        editor = self._open(QPlainTextEdit)
+        assert isinstance(editor, QPlainTextEdit), "no field of several lines is open"
+        lines, block = [], editor.firstVisibleBlock()
+        while block.isValid():
+            place = editor.blockBoundingGeometry(block).translated(editor.contentOffset())
+            if place.bottom() <= editor.viewport().height() + 1:
+                lines.append(block.text())
+            block = block.next()
+        return lines
 
     def replace(self, name: str, text: str) -> None:
         """Click a text field, and type ``text`` in place of its answer."""

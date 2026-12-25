@@ -101,6 +101,21 @@ def saved(path: Path) -> dict[str, Saved]:
     return fields
 
 
+def stands(path: Path, name: str) -> float:
+    """How far below the top of its box the letters of the field ``name`` stand, on page 1 of a saved file."""
+    with fitz.open(path) as doc:
+        page = doc[0]
+        widget = next(widget for widget in page.widgets() if widget.field_name == name)
+        spans = [span for block in widget._annot.get_text("dict")["blocks"] for line in block["lines"]
+                 for span in line["spans"]]
+        return float(spans[0]["origin"][1] - widget.rect.y0)
+
+
+def stars(text: str, count: int) -> bool:
+    """Whether ``text`` is only ``count`` stars, or as many dots."""
+    return len(text) == count and len(set(text)) == 1 and not text[0].isalnum()
+
+
 def _stored(doc: fitz.Document, xref: int) -> str | list[str] | None:
     own = _mupdf.pdf_load_object(_mupdf.pdf_document_from_fz_document(doc.this), xref)
     value = _mupdf.pdf_dict_get_inheritable(own, _mupdf.pdf_new_name("V"))

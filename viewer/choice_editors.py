@@ -31,6 +31,7 @@ from klarpdf.model.form_choices import Chosen
 
 if TYPE_CHECKING:  # named in annotations only
     from klarpdf.model.form_choices import Choices
+    from viewer.text_editors import Ending
 
 #: The page is white, and a row chosen is white on blue, as a save draws it (klarpdf/model/form_choices.py).
 _LOOK = """
@@ -41,14 +42,12 @@ QListWidget::item:selected { background: rgb(0, 51, 112); color: white; }
 
 
 class DropdownEditor(QComboBox):
-    """The rows of a dropdown, with the row of its answer selected, or none. ``on_choose`` gets a new answer, and
-    ``on_leave`` is called when the reader is done with it."""
+    """The rows of a dropdown, with the row of its answer selected, or none. ``ending`` gets the answer."""
 
-    def __init__(self, parent: QWidget, choices: Choices, answer: Chosen | str,
-                 on_choose: Callable[[Chosen | str], None], on_leave: Callable[[], None]) -> None:
+    def __init__(self, parent: QWidget, choices: Choices, answer: Chosen | str, ending: Ending) -> None:
         super().__init__(parent)
-        self._choices, self._answer, self._on_choose, self._on_leave = choices, answer, on_choose, on_leave
-        self._done, self._shown = False, "".join(choices.shown(answer))
+        self._choices, self._answer, self._ending = choices, answer, ending
+        self._shown = "".join(choices.shown(answer))
         self.addItems(choices.words)
         self.setCurrentIndex(answer.rows[0] if isinstance(answer, Chosen) and answer.rows else -1)
         if choices.other_allowed:
@@ -84,22 +83,10 @@ class DropdownEditor(QComboBox):
         """Take what was typed, if this dropdown takes an answer of one's own."""
         if self.isEditable():
             text = self.currentText()  # when it is as it was, so is the answer: two choices can have the same words
-            self._finish(self._answer if text == self._shown else self._choices.answer(text))
+            self._ending.reach(self._answer if text == self._shown else self._choices.answer(text))
 
     def _pick(self, row: int) -> None:
-        self._finish(self._choices.pick([row]))
-
-    def _finish(self, answer: Chosen | str) -> None:
-        if self._done:
-            return
-        self._done = True  # Enter and the loss of the focus both end here
-        self._on_leave()
-        if answer != self._answer:
-            self._on_choose(answer)
-
-    def _leave(self) -> None:
-        self._done = True
-        self._on_leave()
+        self._ending.reach(self._choices.pick([row]))
 
     # ---- Qt events ---------------------------------------------------------------
 
@@ -119,12 +106,12 @@ class DropdownEditor(QComboBox):
             self.commit()
 
     def _leave_unless_chosen(self) -> None:
-        if not self._done and not self._open and not self.isEditable():
-            self._leave()
+        if not self._open and not self.isEditable():
+            self._ending.reach(self._answer)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Escape:
-            self._leave()
+            self._ending.reach(self._answer)
         elif event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down):
             self.showPopup()  # Qt would take the next row at once
         else:

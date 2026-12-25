@@ -10,7 +10,7 @@ from PySide6.QtCore import Qt
 
 from functional_tests.app.form import Form
 from functional_tests.app.window import User, Window
-from functional_tests.form_page import saved
+from functional_tests.form_page import saved, stands, stars
 
 CopyPdf = Callable[..., Path]
 CTRL, SHIFT = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.ShiftModifier
@@ -135,6 +135,102 @@ def test_type_tick_and_undo(user: User, copy_pdf: CopyPdf) -> None:
     window.save()
     after = saved(path)
     assert (after["boat"].shows, after["applicant"].shows) == ("Meridian Dawn", "")
+
+
+@pytest.mark.case("FORM-06")
+def test_click_in_a_field_and_leave_it(user: User, copy_pdf: CopyPdf) -> None:
+    for file, fields in (("berth-form.pdf", {"fee": "$1,200.00", "remarks": "Two masts.\nArrives after dark."}),
+                         ("form-fields.pdf", {"status": "SHOWNWORD"})):
+        window, form = open_form(user, copy_pdf(file))
+        for name, shows in fields.items():
+            form.click(name)
+            assert not form.nothing_open(), f"{name} did not open"
+            form.click_beside(name)
+            assert form.shows(name) == shows
+            assert nothing_changed(window), name
+
+
+@pytest.mark.case("FORM-07")
+def test_esc_puts_the_answer_back(user: User, copy_pdf: CopyPdf) -> None:
+    window, form = open_form(user, copy_pdf("berth-form.pdf"))
+    form.replace("boat", "Meridian Dawn")
+    window.press("Esc")
+    assert form.shows("boat") == "Meridian Star"
+    form.click_beside("boat")
+    assert form.shows("boat") == "Meridian Star"
+    assert nothing_changed(window)
+
+
+@pytest.mark.case("FORM-08")
+def test_fields_that_are_not_to_be_filled_in(user: User, copy_pdf: CopyPdf) -> None:
+    window, form = open_form(user, copy_pdf("berth-form.pdf"))
+    assert form.is_blue("boat")
+    assert not form.is_blue("reference")
+    form.click("reference")
+    assert form.nothing_open()
+    assert nothing_changed(window)
+
+    window, form = open_form(user, copy_pdf("form-fields.pdf"))
+    assert form.is_blue("client")
+    assert form.shows("hidden") == "" and not form.is_blue("hidden")
+    form.click("hidden")
+    assert form.nothing_open()
+    assert nothing_changed(window)
+
+
+@pytest.mark.case("FORM-09")
+def test_a_password_field_never_shows_its_answer(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("form-fields.pdf")
+    window, form = open_form(user, path)
+    form.click("code")
+    assert stars(form.line_open(), len("SECRETWORD"))
+    window.press("Ctrl+A")
+    window.type("harbour7")
+    window.press("Return")
+    assert stars(form.shows("code"), len("harbour7"))
+    window.save()
+    assert stars(saved(path)["code"].shows, len("harbour7"))
+
+
+@pytest.mark.case("FORM-10")
+def test_an_answer_longer_than_its_field_takes(user: User, copy_pdf: CopyPdf) -> None:
+    window, form = open_form(user, copy_pdf("berth-form.pdf"))
+    form.replace("postcode", "SW1A 1AA99")
+    window.press("Return")
+    assert form.shows("postcode") == "SW1A 1AA"
+
+
+@pytest.mark.case("FORM-11")
+def test_an_answer_of_several_lines(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("berth-form.pdf")
+    window, form = open_form(user, path)
+    form.click("remarks")
+    assert form.lines_open() == ["Two masts.", "Arrives after dark."]
+    window.press("Ctrl+End")
+    window.press("Return")
+    window.type("Needs water.")
+    form.click_beside("remarks")
+    lines = "Two masts.\nArrives after dark.\nNeeds water."
+    assert form.shows("remarks") == lines
+    window.save()
+    assert saved(path)["remarks"].shows == lines
+
+
+@pytest.mark.case("FORM-18")
+def test_letters_such_as_l_with_a_stroke(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("berth-form.pdf")
+    names = {"applicant": "Zoë Dvořák", "boat": "Łódź"}
+    before = {field: stands(path, field) for field in names}
+    window, form = open_form(user, path)
+    for field, name in names.items():
+        form.replace(field, name)
+        window.press("Return")
+        assert form.shows(field) == name
+    window.save()
+    after = saved(path)
+    for field, name in names.items():
+        assert after[field].shows == name
+        assert abs(stands(path, field) - before[field]) < 0.5, f"{name} is not as high as the first answer was"
 
 
 @pytest.mark.case("FORM-15")

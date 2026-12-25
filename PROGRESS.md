@@ -98,16 +98,13 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
-### 2026-12-25 · M227 · Filling in a form · In progress
+### 2026-12-25 · M227 · Filling in a form · Done
 
-A dropdown whose choices have codes opens with blank rows, and picking one erases the answer (#636). A dropdown closed
-without choosing shows a choice that is not the answer (#637). The cases for filling in a form come first, FORM-01 to
-FORM-18, and then the corrections. They also found defects in other kinds of fields. The design:
-[M227](docs/milestones/M227.md).
+A dropdown whose choices have codes opened with blank rows, and picking one erased the answer (#636). A dropdown closed
+without choosing showed a choice that is not the answer (#637). The cases for filling in a form came first, FORM-01 to
+FORM-18, and then the corrections, to text, password, locked and hidden fields too.
 
-- **M227.3** · Not started · **The other fields** — text, password, locked and hidden fields, and letters such as Ł and ř.
-
-Done: M227.1, M227.2.
+Done: [M227](docs/milestones/M227.md) (M227.1, M227.2, M227.3).
 
 ### 2026-12-24 · M226 · Functional cases for known defects · Done
 
@@ -850,6 +847,9 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **`get_form_fields` does not say that a field is hidden** (M227.3, 2026-12-25). The page does not show such a field,
+  and the app no longer opens it. The bridge lists it like the others, so an agent can fill it in and nobody sees the
+  answer. A program that fills forms may want exactly that. To decide: whether the reply should say it.
 - **Two places that Find and Redact does not look in** (M214.3, 2026-12-24). The text drawn on a stamp that does not show,
   because it is hidden or in a layer that is off. MuPDF does not draw such a stamp, so there is nothing to read. And the
   answer in a form field that is on no page. Of 94 real files, none has either. To decide: whether to look there too.

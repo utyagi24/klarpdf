@@ -2,7 +2,8 @@
 
 Click a fillable AcroForm field on the page and edit it in place:
 
-* **text** → a ``QLineEdit`` over the field; Enter / focus-out commits;
+* **text** → a :class:`~viewer.text_editors.LineEditor` over the field, or a
+  :class:`~viewer.text_editors.LinesEditor` for several lines;
 * **dropdown** → its choices, in a :class:`~viewer.choice_editors.DropdownEditor`;
 * **list** → a :class:`~viewer.choice_editors.ListEditor` over its box, and the click chooses the row under it;
 * **checkbox** → a single click toggles it (no editor).
@@ -17,13 +18,14 @@ discoverable.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeAlias
 
 import pymupdf as fitz
 from PySide6.QtCore import QPointF, QRect, Qt
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import QGraphicsRectItem, QLineEdit
+from PySide6.QtWidgets import QGraphicsRectItem
 
+from klarpdf.model.field_drawing import OPEN_SIZE_OF_SEVERAL
 from klarpdf.model.form_choices import ROW_HEIGHT, Choices, Chosen
 from klarpdf.model.page_edits import read_form_fields
 from klarpdf.model.pymupdf_constants import (
@@ -32,10 +34,14 @@ from klarpdf.model.pymupdf_constants import (
     PDF_WIDGET_TYPE_TEXT,
 )
 from viewer.choice_editors import DropdownEditor, ListEditor, row_drawn_at
+from viewer.text_editors import Ending, LineEditor, LinesEditor
 
 if TYPE_CHECKING:  # named in annotations only
     from klarpdf.model.page_edits import FormField
     from viewer.pdf_view import PdfView
+
+#: What is open over a field while the reader works on it.
+Editor: TypeAlias = LineEditor | LinesEditor | DropdownEditor | ListEditor
 
 _FIELD_TINT = QColor(70, 130, 180, 40)  # faint steel-blue wash marking a fillable field
 # "Off"/False/empty all read as unchecked; anything else is checked. 0 is in the set too, because
@@ -44,12 +50,12 @@ _UNCHECKED = {None, "", "Off", "off", False}
 
 
 class FormFiller:
-    def __init__(self, view: PdfView, on_edit: Callable[[str, object], object]) -> None:
+    def __init__(self, view: PdfView, on_edit: Callable[[str, object], None]) -> None:
         self._view = view
         self._on_edit = on_edit          # callback(field_name, value) -> pushes the undo command
-        self._fields = read_form_fields(view._vdoc)
+        self._fields = self._to_fill_in()
         self._items: list[QGraphicsRectItem] = []
-        self._editor: QLineEdit | DropdownEditor | ListEditor | None = None  # the live inline editor, if any
+        self._editor: Editor | None = None  # the live inline editor, if any
         self._editor_field: FormField | None = None  # the field it edits — so it can follow zoom/scroll
 
     # ---- field lookup -----------------------------------------------------------
@@ -57,6 +63,10 @@ class FormFiller:
     def _current_value(self, field: FormField) -> object:
         v = self._view._vdoc.field_value(field.name)
         return field.current_value if v is None else v
+
+    def _to_fill_in(self) -> list[FormField]:
+        """The fields a reader can fill in: not one the form locks, and not one the page does not show."""
+        return [field for field in read_form_fields(self._view._vdoc) if not field.read_only and not field.hidden]
 
     def field_at(self, scene_pt: QPointF) -> FormField | None:
         """The fillable field whose box contains ``scene_pt``, else None."""
@@ -88,7 +98,7 @@ class FormFiller:
         elif field.choices is not None:
             self._open_dropdown(field, field.choices, scene_pt)
         elif field.type == PDF_WIDGET_TYPE_TEXT:
-            self._open_text(field)
+            self._open_text(field, scene_pt)
         else:
             return False  # radio etc. — not inline-editable yet; let the view handle the click
         return True
@@ -101,37 +111,37 @@ class FormFiller:
         bottom_right = self._view.mapFromScene(scene_rect.bottomRight())
         return QRect(top_left, bottom_right)
 
-    def _open_text(self, field: FormField) -> None:
-        editor = QLineEdit(self._view.viewport())
+    def _open_text(self, field: FormField, scene_pt: QPointF) -> None:
         value = self._current_value(field)
-        editor.setText("" if value is None else str(value))
-        editor.setGeometry(self._editor_geometry(field))
-        committed = {"done": False}
+        text = "" if value is None else str(value)
 
-        def commit() -> None:
-            if committed["done"]:
-                return
-            committed["done"] = True
-            name, text = field.name, editor.text()
-            self._close_editor()
-            self._on_edit(name, text)
+        def on_change(answer: object) -> None:
+            self._on_edit(field.name, answer)
 
-        editor.editingFinished.connect(commit)  # Enter or focus-out
-        self._editor = editor
-        self._editor_field = field
-        editor.show()
+        def on_leave() -> None:
+            self._leave(editor)
+
+        editor: LineEditor | LinesEditor
+        if field.multiline:
+            editor = LinesEditor(self._view.viewport(), text, field.max_len, on_change, on_leave)
+        else:
+            editor = LineEditor(self._view.viewport(), text, field.max_len, on_change, on_leave, secret=field.password)
+        self._place(editor, field)
         editor.setFocus()
-        editor.selectAll()
+        if isinstance(editor, LinesEditor):
+            spot = editor.viewport().mapFrom(self._view.viewport(), self._view.mapFromScene(scene_pt))
+            editor.setTextCursor(editor.cursorForPosition(spot))
 
     def _open_dropdown(self, field: FormField, choices: Choices, scene_pt: QPointF) -> None:
-        editor = DropdownEditor(self._view.viewport(), choices, choices.answer(self._current_value(field)),
-                                lambda answer: self._choose(field, answer), lambda: self._leave(editor))
+        answer = choices.answer(self._current_value(field))
+        ending = Ending(answer, lambda new: self._on_edit(field.name, new), lambda: self._leave(editor))
+        editor = DropdownEditor(self._view.viewport(), choices, answer, ending)
         self._place(editor, field)
         editor.begin(editor.mapFromParent(self._view.mapFromScene(scene_pt)))
 
     def _open_list(self, field: FormField, choices: Choices, scene_pt: QPointF, keys: Qt.KeyboardModifier) -> None:
         editor = ListEditor(self._view.viewport(), choices, self._rows_chosen(field, choices),
-                            lambda answer: self._choose(field, answer), lambda: self._leave(editor))
+                            lambda answer: self._on_edit(field.name, answer), lambda: self._leave(editor))
         self._place(editor, field)
         editor.setFocus()
         ref = self._view._vdoc.ordered[field.page_index]
@@ -146,19 +156,16 @@ class FormFiller:
         if row is not None and row >= 0:
             editor.click_row(row, keys)
 
-    def _choose(self, field: FormField, answer: Chosen | str) -> None:
-        self._on_edit(field.name, answer)
-
     def _rows_chosen(self, field: FormField, choices: Choices) -> Chosen:
         answer = choices.answer(self._current_value(field))
         return answer if isinstance(answer, Chosen) else Chosen()
 
-    def _place(self, editor: DropdownEditor | ListEditor, field: FormField) -> None:
+    def _place(self, editor: Editor, field: FormField) -> None:
         self._editor, self._editor_field = editor, field
         self.reposition_editor()
         editor.show()
 
-    def _leave(self, editor: DropdownEditor | ListEditor) -> None:
+    def _leave(self, editor: Editor) -> None:
         """Close ``editor``. It can say so late, when another one is open already."""
         if self._editor is editor:
             self._close_editor()
@@ -170,19 +177,19 @@ class FormFiller:
         ``editingFinished`` would not fire and the typed value would be lost; the File-menu Save
         happens to move focus and commit. Forcing the commit here makes both paths consistent.
         """
-        if isinstance(self._editor, QLineEdit):
-            self._editor.editingFinished.emit()
-        elif isinstance(self._editor, DropdownEditor):
+        if self._editor is not None and not isinstance(self._editor, ListEditor):  # a list tells each change at once
             self._editor.commit()
 
     def reposition_editor(self) -> None:
         """Keep an open inline editor on its field after a zoom / scroll (the view geometry moved)."""
         if self._editor is not None and self._editor_field is not None:
-            place, choices = self._editor_geometry(self._editor_field), self._editor_field.choices
-            self._editor.setGeometry(place)
-            if isinstance(self._editor, ListEditor) and choices is not None:
-                letters = choices.size * self._view.scene_scale
+            field, scale = self._editor_field, self._view.scene_scale
+            self._editor.setGeometry(self._editor_geometry(field))
+            if isinstance(self._editor, ListEditor) and field.choices is not None:
+                letters = field.choices.size * scale
                 self._editor.fit(letters, letters * ROW_HEIGHT)
+            elif isinstance(self._editor, LinesEditor):
+                self._editor.fit((field.size or OPEN_SIZE_OF_SEVERAL) * scale)
 
     def _close_editor(self) -> None:
         editor, self._editor, self._editor_field = self._editor, None, None
@@ -204,7 +211,7 @@ class FormFiller:
 
     def repaint(self) -> None:
         """Refresh field geometry + paint faint wash over each fillable field."""
-        self._fields = read_form_fields(self._view._vdoc)  # page order may have changed
+        self._fields = self._to_fill_in()  # page order may have changed
         self._refresh_list()
         self._clear_items()
         scene = self._view.scene()

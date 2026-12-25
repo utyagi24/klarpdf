@@ -10,7 +10,7 @@ import pymupdf as fitz
 import pytest
 
 from functional_tests.bridge.conftest import Agent, Refused
-from functional_tests.form_page import Saved, marked, saved, shown_on
+from functional_tests.form_page import Saved, marked, saved, shown_on, stands, stars
 
 CopyPdf = Callable[..., Path]
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
@@ -49,6 +49,20 @@ def drawn(agent: Agent, path: Path, page: int, name: str) -> list[str]:
 def test_choose_from_a_list(agent: Agent, copy_pdf: CopyPdf) -> None:
     out = fill(agent, copy_pdf("berth-form.pdf"), {"service": "Refuse"})
     assert drawn(agent, out, 1, "service") == ["Refuse"]
+
+
+@pytest.mark.case("FORM-09")
+def test_a_password_field_never_shows_its_answer(agent: Agent, copy_pdf: CopyPdf) -> None:
+    assert stars(saved(fill(agent, copy_pdf("form-fields.pdf"), {"code": "harbour7"}))["code"].shows, 8)
+
+
+@pytest.mark.case("FORM-10")
+def test_an_answer_longer_than_its_field_takes(agent: Agent, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("berth-form.pdf")
+    out = path.with_name("refused.pdf")
+    with pytest.raises(Refused, match="'postcode' takes 8 characters and got 10"):
+        agent.call("fill_form", path=str(path), values={"postcode": "SW1A 1AA99"}, out=str(out))
+    assert not out.exists()
 
 
 @pytest.mark.case("FORM-12")
@@ -123,3 +137,12 @@ def test_a_list_with_more_rows_than_its_box_shows(agent: Agent, copy_pdf: CopyPd
     path = copy_pdf("berth-form.pdf")
     assert "Belgium" not in saved(path)["flag"].shows
     assert drawn(agent, fill(agent, path, {"flag": "Belgium"}), 2, "flag") == ["Belgium"]
+
+
+@pytest.mark.case("FORM-18")
+def test_letters_such_as_l_with_a_stroke(agent: Agent, copy_pdf: CopyPdf) -> None:
+    path, names = copy_pdf("berth-form.pdf"), {"applicant": "Zoë Dvořák", "boat": "Łódź"}
+    out = fill(agent, path, names)
+    for field, name in names.items():
+        assert saved(out)[field].shows == name
+        assert abs(stands(out, field) - stands(path, field)) < 0.5, f"{name} is not as high as the first answer was"
