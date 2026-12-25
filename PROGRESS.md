@@ -102,6 +102,12 @@ everything not yet done:
 
 Done: [M225](docs/milestones/M225.md).
 
+### 2026-12-24 · M224 · Find: text that lies over other text · In progress
+
+The Find cases had almost no text over other text. M224 adds four cases, FIND-42 to FIND-45, and corrects what they show
+to be wrong. For #621 and #622. It is built on M214.2. The cases come first, for the owner's review. *Core.*
+[`M224.md`](docs/milestones/M224.md).
+
 ### 2026-12-23 · M223 · The document's own note of unsaved changes is removed · Done
 
 Done: [M223](docs/milestones/M223.md).
