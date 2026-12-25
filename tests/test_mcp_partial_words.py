@@ -85,6 +85,15 @@ def test_it_reports_what_the_damaged_word_now_reads(page_with, out):
     ]
 
 
+@pytest.mark.parametrize("query", ["mull", "M\u00fcll"])
+def test_the_word_is_as_the_page_writes_it(page_with, out, query):
+    """The reply said "Muller", and with the accent in the query that nothing had gone from it (M215.2)."""
+    result = redact(page_with("Frau M\u00fcller wrote"), out, query=query)
+    assert result["partial_word_matches"] == [
+        {"term": query, "inside": "M\u00fcller", "leaves": "er", "pages": [1], "count": 1}
+    ]
+
+
 def test_repeat_occurrences_collapse_into_one_entry_with_a_count(page_with, out):
     path = page_with("Female one", "Female two", "Male three")
     result = redact(path, out, query="Male")

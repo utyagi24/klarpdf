@@ -40,6 +40,7 @@ import re
 from functools import cached_property
 from itertools import accumulate, zip_longest
 from typing import TYPE_CHECKING, Literal, NamedTuple
+from unicodedata import normalize
 
 import pymupdf as fitz
 
@@ -128,6 +129,8 @@ class Found(NamedTuple):
     comment: InComment | None = None
     #: Its letters on the page, as :class:`~klarpdf.model.page_letters.PageLetters` numbers them.
     letters: tuple[int, ...] = ()
+    #: The letters of each later print of it, where the page prints it again to look bold.
+    prints: tuple[tuple[int, ...], ...] = ()
 
 
 class InText(NamedTuple):
@@ -303,7 +306,7 @@ class Search:
                 text=text,
                 start=spelling.at[start],
                 end=spelling.at[end - 1] + 1,
-                words=_words_around(spelling.exact, start, end),
+                words=spelling.words(start, end),
                 whole=stands_alone(spelling.exact, start, end, spaced_out=spaced_out),
             ))
         return found
@@ -352,6 +355,8 @@ class _Spelling:
         #: The accents stored as characters of their own, by the letter each is on. A match has its accents too, so
         #: a redaction leaves none behind.
         self._accents: dict[int, list[int]] = {}
+        #: The characters that the page writes in another way than a search reads them, by their place: ``ü`` for ``u``.
+        self._written: dict[int, str] = {}
 
     @classmethod
     def of_page(cls, letters: PageLetters, tags: tuple[TagWords, ...] = ()) -> _Spelling:
@@ -413,6 +418,8 @@ class _Spelling:
             self.at.append(source)
         elif self.at and is_accent(ch):
             self._accents.setdefault(self.at[-1], []).append(source)
+            last = len(self._chars) - 1
+            self._written[last] = normalize("NFC", self._written.get(last, self._chars[last]) + ch)
         else:
             self._write(ch, source)
 
@@ -421,8 +428,25 @@ class _Spelling:
             for one in spelled(ch):
                 if one == " " and (not self._chars or self._chars[-1] in " \n"):
                     continue
+                if one != ch and written_out(ch) == ch:   # not a joined shape, a wide space or a hyphen
+                    self._written[len(self._chars)] = ch
                 self._chars.append(one)
                 self.at.append(source)
+
+    def words(self, start: int, end: int) -> str:
+        """The words the characters ``start`` to ``end`` lie in, up to the spaces around them, as the page writes them.
+
+        A word split at the end of a line is one word. The page does not say whether the hyphen is part of it. It is
+        left out before a small letter, as in ``findings``, and kept in ``Smith-Jones``. Only the name shown depends on
+        that.
+        """
+        left, right = self.exact.rfind(" ", 0, start) + 1, self.exact.find(" ", end)
+        written = "".join(self._written.get(i, self.exact[i])
+                          for i in range(left, right if right >= 0 else len(self.exact)))
+        first, *rest = written.replace(RUNS_ON, "").split(SPLIT)
+        for piece in rest:
+            first = (first[:-1] if piece[:1].islower() or first.endswith(SOFT_HYPHEN) else first) + piece
+        return " ".join(first.split())
 
     def _end_line(self) -> None:
         """End a line: with :data:`SPLIT` after a word's hyphen, or with a space."""
@@ -510,7 +534,7 @@ class _Finds:
             outlines=tuple(outline for _box, outline in shapes),
             snippet=self._snippet(letters) or tags[0].words,
             hidden=hidden,
-            words=_words_around(spelling.exact, start, end),
+            words=spelling.words(start, end),
             whole=stands_alone(spelling.exact, start, end, spaced_out=spaced_out),
             in_tag=bool(tags),
             label=label,
@@ -529,7 +553,8 @@ class _Finds:
             runs = self._runs[number] = [run + again for run, again in zip(runs, more, strict=True)]
         shapes = [shape for run in runs for shape in self._letters.shapes(run)]
         found = found._replace(boxes=tuple(box for box, _outline in shapes),
-                               outlines=tuple(outline for _box, outline in shapes))
+                               outlines=tuple(outline for _box, outline in shapes),
+                               prints=(*found.prints, tuple(letters)))
         if found.hidden and not self._shown.hidden(letters):
             found = found._replace(hidden=None, label=None, in_view=True)
         self._found[number] = (order, found)
@@ -659,17 +684,3 @@ def _ends_a_word(spelling: _Spelling, edge: int, step: int, shown: LettersShown,
         return True
     other, own = spelling.at[beside], spelling.at[edge]
     return other >= 0 and shown.reason(other) is not None and (own < 0 or shown.reason(own) is None)
-
-
-def _words_around(text: str, start: int, end: int) -> str:
-    """The words the characters ``start`` to ``end`` lie in, up to the spaces around them.
-
-    A word split at the end of a line is one word. The page does not say whether the hyphen is part of it. It is left
-    out before a small letter, as in ``findings``, and kept in ``Smith-Jones``. Only the name shown depends on that.
-    """
-    left, right = text.rfind(" ", 0, start) + 1, text.find(" ", end)
-    first, *rest = text[left:right if right >= 0 else len(text)].replace(RUNS_ON, "").split(SPLIT)
-    for piece in rest:
-        first = (first[:-1] if piece[:1].islower() or first.endswith(SOFT_HYPHEN) else first) + piece
-    return " ".join(first.split())
-

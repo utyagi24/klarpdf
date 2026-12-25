@@ -1,7 +1,8 @@
 """What each Redaction case should mark, report and leave out (M214).
 
 Each entry is the table of the case with its name in ``cases/REDACT.md``. The app and the bridge should give the same.
-Until they show reports (M216 and M217), ``tests/test_reports.py`` checks the core against these.
+Until they show reports and marks (M216 and M217), ``tests/test_reports.py`` and ``tests/test_redaction_marks.py`` check
+the core against these.
 """
 
 from __future__ import annotations
@@ -174,4 +175,51 @@ CASES: dict[str, tuple[Search, ...]] = {
         Search("settlement.pdf", "44179902", reports=_on_page(3, "Second check", "44179902")),
         Search("settlement.pdf", "4 4 1 7 9 9 0 2", (0, 0, 1)),
     ),
+}
+
+
+@dataclass(frozen=True)
+class Marked:
+    """What KlarPDF says about the marks of one search, before anything is removed."""
+
+    pdf: str
+    words: str
+    #: How many marks there are.
+    marks: int
+    #: The longer words that a mark is only a part of.
+    inside: tuple[str, ...] = ()
+    #: For each mark that covers other text, the words, a phrase for each line.
+    covers: tuple[tuple[str, ...], ...] = ()
+
+    def __str__(self) -> str:
+        return f"{self.pdf} {self.words}"
+
+
+MARKED: dict[str, tuple[Marked, ...]] = {
+    "REDACT-13": (Marked("settlement.pdf", "Harkness", 12, ("Harknesses",)),),
+    "REDACT-14": (
+        Marked("annual-report.pdf", "J\u00fcrgen Strau\u00df", 1),
+        Marked("annual-report.pdf", "Zo\u00eb M\u00fcller, J\u00fcrgen", 1),
+        Marked("annual-report.pdf", "M\u00fcll", 1, ("M\u00fcller",)),
+        Marked("settlement.pdf", "Harkness was", 1),
+    ),
+    "REDACT-15": (
+        Marked("phrases.pdf", "SAMPLE", 1,
+               covers=(("4417-9902-5531", "account 4417-9902-5531", "Smith account 4417-9902-5531"),)),
+        Marked("phrases.pdf", "4417-9902-5531", 3, covers=(("SAMPLE",),) * 3),
+    ),
+    "REDACT-16": (
+        Marked("overlaps.pdf", "1,101", 1, covers=(("8,201",),)),
+        Marked("overlaps.pdf", "1,103", 1, covers=(("8,203",),)),
+        Marked("overlaps.pdf", "1,105", 1),
+        Marked("overlaps.pdf", "COPY", 1, covers=(("Paid by Pelican Dredging",),)),
+        Marked("overlaps.pdf", "Friday", 1, covers=(("DRAFT",),)),
+        Marked("overlaps.pdf", "My PASSPORT is lost", 1),
+    ),
+    "REDACT-17": (
+        Marked("page-content.pdf", "220885-1063303", 1),
+        Marked("page-content.pdf", "natural", 1, ("supernatural",)),
+        Marked("settlement.pdf", "Abara & Finch Solicitors, for Imogen Harkness", 1, covers=(("Legal costs",),)),
+    ),
+    "REDACT-22": (Marked("survey.pdf", "Crane track", 1),),
 }
