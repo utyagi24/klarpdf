@@ -72,6 +72,7 @@ And for all the marks together:
 | Will be flattened | A comment, a text box, a stamp or a form field is under a mark. It names each one. Flattening draws what it shows into the page, so nobody can edit it any more. A sticky note shows no text, so it is just removed |
 | Will be removed with its note | A mark touches words that are highlighted, underlined or struck out. The highlight goes, and so does its note. It gives the text of the note |
 | Picture description | A mark touches a picture that has a description for screen readers. It gives the old description. The new one will be "Picture, partly redacted" |
+| Picture on other pages | A mark touches a picture, and other pages show the same picture with no mark on it. It names those pages. It finds only a picture that the file stores once and uses again, and not a second copy or a similar picture |
 | Second copy of the answers | A form field under a mark belongs to a form that keeps its answers in an older format too. The advice is Sanitize |
 | Signature | The file is signed. Removing anything breaks the signature, so it will be removed |
 | Marks that were there before | How many redaction marks the file already held, such as those of another program. They are applied too |
@@ -446,17 +447,19 @@ Scope table: `images`, `alt-text`, `page-thumbnail`, `metadata`
 Page 2 of `survey.pdf` shows a photograph of a trawler, with the number "LM 417" on its bow. Page 3 shows the same
 photograph, smaller.
 
-1. Draw a region over the number on page 2 (165, 318, 240, 342). KlarPDF says that the picture's description will be
-   replaced: "The trawler Corvina, LM 417, beside the fish quay".
+1. Draw a region over the number on page 2 (165, 318, 240, 342). KlarPDF says this before anything is removed:
+   * The picture's description will be replaced: "The trawler Corvina, LM 417, beside the fish quay".
+   * The picture is also on page 3, where no mark covers it.
 2. Apply it. On page 2, the number is gone and the rest of the photograph is as it was. Page 3 still shows the number.
    Search for "LM 417". You should see no marks and no reports, because the description is now "Picture, partly
    redacted".
 3. Copy the photograph of page 2 out of the file. The number is blank in it. It has no photographer's name, no place
    where it was taken, and no preview. The small picture of page 2, which the file kept for the sidebar, is gone.
-4. In a fresh copy, draw the same region, and one over the whole small photograph on page 3 (405, 125, 545, 220). Apply
-   both. Page 3 shows a black box there, with "The boat, as on page 2" under it. Now the number is nowhere in the file.
-   It is not in the preview, and not in the second version of the photograph, which was there for printing. Search for
-   "Varn". You should see 2 marks and no report: the photographer's name is gone too.
+4. In a fresh copy, draw the same region, and one over the whole small photograph on page 3 (405, 125, 545, 220).
+   KlarPDF does not say any more that the picture is on another page. Apply both. Page 3 shows a black box there, with
+   "The boat, as on page 2" under it. Now the number is nowhere in the file. It is not in the preview, and not in the
+   second version of the photograph, which was there for printing. Search for "Varn". You should see 2 marks and no
+   report: the photographer's name is gone too.
 
 ## REDACT-22: Drawn shapes: a chart and a table (app and bridge, not built yet)
 
