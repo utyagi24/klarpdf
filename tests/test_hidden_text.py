@@ -7,6 +7,8 @@ The core half. The bridge's tools are checked in ``test_mcp_queries.py`` and
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pymupdf as fitz
 import pytest
 
@@ -25,6 +27,8 @@ from klarpdf.model.letters_shown import LettersShown
 from klarpdf.model.page_letters import PageLetters
 from klarpdf.model.page_text import PageText, shown_area
 from tests.conftest import clipped_doc, covered_doc, cropped_doc, grounded_doc, record_drawings
+
+PDFS = Path(__file__).parent.parent / "functional_tests" / "pdfs"
 
 
 def _reopened(doc: fitz.Document) -> fitz.Document:
@@ -103,6 +107,9 @@ def test_hidden_lines_keep_hidden_text_apart_in_reading_order():
     ]
     page = clipped_doc()[0]
     assert hidden_lines(page, page.get_text()) == [HiddenRun("Ca", CLIPPED, "Cash equivalents")]
+    page = fitz.open(PDFS / "downwards.pdf")[0]   # MuPDF gives letters written from top to bottom another place (#642)
+    page.insert_text((700, 300), "Outside")
+    assert hidden_lines(page, page.get_text()) == [HiddenRun("Outside", OUTSIDE, "Outside")]
 
 
 def test_a_page_that_hides_nothing_has_no_hidden_lines():

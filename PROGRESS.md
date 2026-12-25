@@ -152,7 +152,7 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
 Done: [M213](docs/milestones/M213.md), one search for Find and Find and Redact, in five parts, M213.1 to M213.5.
 [M214](docs/milestones/M214.md), the reports: the places that hold the words but get no mark, in four parts, M214.1 to
 M214.4. M216 and M217 show them. [M215](docs/milestones/M215.md), marks in the core: what each mark covers, and applying
-them safely, in five parts, M215.1 to M215.5. M216 and M217 use them.
+them safely, in six parts, M215.1 to M215.6. M216 and M217 use them.
 
 ### 2026-12-19 · M212 · Functional tests in the development process · Done
 

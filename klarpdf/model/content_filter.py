@@ -12,6 +12,7 @@ can write a gap in the wrong size, and the rest of the line moves (:meth:`Filter
 from __future__ import annotations
 
 import ctypes
+import math
 from typing import TYPE_CHECKING, Any
 
 import pymupdf as fitz
@@ -174,6 +175,17 @@ class _Factory(_mupdf.PdfFilterFactory2):  # type: ignore[name-defined]  # MuPDF
         return _mupdf.ll_pdf_new_sanitize_filter(doc, chain, -1, transform, options, self._cut.internal())
 
 
+def _gap_between(stands: Any, right: Any) -> float:
+    """The number that moves a letter from where it ``stands`` to its ``right`` place. A line goes along the letters or
+    down them, and so does what is wrong. It is 0 for letters with no size."""
+    x, y = right.e - stands.e, right.f - stands.f
+    sides = [side for side in ((stands.a, stands.b), (stands.c, stands.d)) if any(side)]
+    if not sides:
+        return 0.0
+    dx, dy = max(sides, key=lambda side: abs(x * side[0] + y * side[1]) / math.hypot(*side))
+    return float(-1000 * (x * dx + y * dy) / (dx ** 2 + dy ** 2))
+
+
 class FilteredPage:
     """The instructions of ``page``, which can be passed through the filter again and again."""
 
@@ -219,9 +231,8 @@ class FilteredPage:
             next_one = places.before[gap.shapes + n]
             if next_one < len(letters):
                 stands, right = places.letters[next_one], letters[next_one]
-                along = (right.e - stands.e) * stands.a + (right.f - stands.f) * stands.b
-                if length := stands.a ** 2 + stands.b ** 2:   # it is 0 for letters with no size
-                    gaps[gap.drawing].append((gap.start, gap.start, b"[%.4f]TJ " % (-1000 * along / length)))
+                number = _gap_between(stands, right)
+                gaps[gap.drawing].append((gap.start, gap.start, b"[%.4f]TJ " % number))
         for one, numbers in gaps.items():
             self.write(one, rewritten(one, numbers))
         return self.read()

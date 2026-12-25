@@ -16,6 +16,7 @@ from klarpdf.model.page_parts import PageParts
 from klarpdf.model.redaction_marks import Inks, Marking, region
 from klarpdf.model.reports import RedactionSearch
 from klarpdf.model.virtual_document import VirtualDocument
+from tests.built_pdf import written_down
 from tests.conftest import drawn_doc
 
 PDFS = Path(__file__).parent.parent / "functional_tests" / "pdfs"
@@ -98,6 +99,14 @@ def test_text_that_does_not_show_is_not_named():
     read, _open = page_of("overlaps.pdf", 1)
     marking, marks = marks_on(read, "8,203")   # over the covered 1,103
     assert [mark.also_covers for mark in marking.flagged(marks)] == [()]
+
+
+def test_a_letter_of_a_line_that_goes_down_is_named():
+    """Each number is drawn over the first letter of a line. The second line is turned, so it runs to the right."""
+    page = written_down("1 0 0 1 100 700 Tm /Down 24 Tf (東京) Tj 0 1 -1 0 300 700 Tm (都港) Tj "
+                        "1 0 0 1 91 685 Tm /Across 6 Tf (441) Tj 1 0 0 1 303 697 Tm (447) Tj")[0]
+    marking, marks = marks_on(ReadPage(PageParts(page)), "44")
+    assert [mark.also_covers for mark in marking.flagged(marks)] == [("東京",), ("都港",)]
 
 
 def test_an_area_the_reader_chose_names_nothing():

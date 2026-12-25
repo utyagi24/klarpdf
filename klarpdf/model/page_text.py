@@ -28,12 +28,14 @@ already been subtly wrong once. The search does not use it: a match knows its ow
 
 from __future__ import annotations
 
+import itertools
+import math
 from collections.abc import Iterable
-from typing import TypeVar
+from typing import Any, NamedTuple, TypeVar
 
 import pymupdf as fitz
 
-from klarpdf.model.tuples import Box, Quad, Word
+from klarpdf.model.tuples import Box, Point, Quad, Word
 
 _SNIPPET_WORDS = 4   # context words kept either side of a mark in a snippet
 
@@ -68,8 +70,77 @@ def read_page(page: fitz.Page, flags: int, *, everything: bool = True) -> fitz.T
     to ``page.get_text`` or ``page.search_for`` as ``textpage``.
     """
     if not everything:
-        return page.get_textpage(flags=flags)
-    return page.get_textpage(clip=_everywhere(), flags=flags & ~_DROPS_HIDDEN)
+        return with_downward_text_right(page.get_textpage(flags=flags))
+    return with_downward_text_right(page.get_textpage(clip=_everywhere(), flags=flags & ~_DROPS_HIDDEN))
+
+
+def with_downward_text_right(textpage: fitz.TextPage) -> fitz.TextPage:
+    """``textpage``, with each letter of the text written from top to bottom where the page draws it (#642).
+
+    In such text a letter's length is negative in the file, because the next one stands lower. MuPDF takes it for a
+    positive one, and gives each letter the place of the one below it.
+    """
+    for block in textpage.this:
+        lines = list(itertools.takewhile(lambda line: line.m_internal.wmode, block))   # a block has one kind of line
+        if lines:
+            along = lines[0].m_internal.dir
+            _put_right([letter.m_internal for line in lines for letter in line], along.x, along.y)
+        for line in lines:
+            corners = [at for letter in line for at in _corners_of(letter.m_internal.quad)]
+            box = line.m_internal.bbox
+            box.x0, box.x1 = min(at.x for at in corners), max(at.x for at in corners)
+            box.y0, box.y1 = min(at.y for at in corners), max(at.y for at in corners)
+    return textpage
+
+
+class _Placed(NamedTuple):
+    """A letter of a line that goes down."""
+
+    letter: Any
+    #: How far down the line it stands.
+    down: float
+    #: Where its middle is across the line.
+    across: float
+    #: How its lower edge runs.
+    edge: Point
+    #: From where to where it goes down the line.
+    span: list[float]
+
+
+def _put_right(letters: Iterable[Any], dx: float, dy: float) -> None:
+    """Move ``letters``, one below the other in the direction ``dx, dy``. Each is as long as the file says, and its
+    middle is the middle of the font's height. That can differ a little from font to font, so where two reach into each
+    other, both end halfway."""
+    placed: list[_Placed] = []
+    for letter in letters:
+        quad = letter.quad   # MuPDF's outline is on its side, and the letter stands at the lower right corner of it
+        x, y = quad.lr.x, quad.lr.y
+        edge = quad.ul.x - quad.ll.x, quad.ul.y - quad.ll.y
+        half = math.dist((quad.ll.x, quad.ll.y), (x, y)) / 2
+        width = abs(edge[0] * dy - edge[1] * dx)
+        if not width:   # a letter with no size
+            continue
+        font = fitz.mupdf.FzFont(fitz.mupdf.ll_fz_keep_font(letter.font))
+        height = letter.size ** 2 / width
+        down = x * dx + y * dy
+        across = (x + edge[0] / 2) * dy - (y + edge[1] / 2) * dx
+        middle = down - (font.fz_font_ascender() + font.fz_font_descender()) / 2 * height
+        here = _Placed(letter, down, across, edge, [middle - half, middle + half])
+        if placed and abs(across - placed[-1].across) < width / 2:   # in one column
+            above = placed[-1].span
+            if sum(above) / 2 < here.span[0] < above[1] < middle:
+                above[1] = here.span[0] = (above[1] + here.span[0]) / 2
+        placed.append(here)
+    for letter, down, _across, edge, span in placed:
+        quad = letter.quad
+        x, y = letter.origin.x, letter.origin.y = quad.lr.x, quad.lr.y
+        for low, high, at in ((quad.ll, quad.ul, span[0] - down), (quad.lr, quad.ur, span[1] - down)):
+            low.x, low.y = x + at * dx, y + at * dy
+            high.x, high.y = low.x + edge[0], low.y + edge[1]
+
+
+def _corners_of(quad: Any) -> tuple[Any, Any, Any, Any]:
+    return quad.ul, quad.ur, quad.ll, quad.lr
 
 
 def shown_area(page: fitz.Page) -> Box:
@@ -81,6 +152,10 @@ def shown_area(page: fitz.Page) -> Box:
     """
     rect = page.rect * page.derotation_matrix
     return (rect.x0, rect.y0, rect.x1, rect.y1)
+
+
+def centre(box: Box) -> Point:
+    return (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
 
 
 def boxes_touch(a: Box, b: Box) -> bool:

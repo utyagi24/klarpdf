@@ -826,3 +826,19 @@ Open `pieces.pdf`, and look at page 3. The page shows "Clause (ii) applies." The
 the last one to the first. Search for "(ii)". You should see 1 match, with no label, and its text is the whole line.
 
 Today it is not found.
+
+## FIND-48: Text written from top to bottom (app and bridge)
+
+Scope table: `visible-text`
+
+Japanese and Chinese books can be written from top to bottom. `downwards.pdf` has three columns of such text, and the
+same words in an ordinary line at the foot. Open it, tick Match case, and search for each of these. Copy them from here:
+
+| Search for | Where it is | Matches |
+| --- | --- | ---: |
+| 港区 | The fourth and fifth letters of the column on the right, and the line at the foot | 2 |
+| 4471 | The last four letters of the middle column, and the line at the foot | 2 |
+| 場注東 | The column on the left: the small letter, the one above it and the one below it | 1 |
+
+None of the matches has a label. The text of a match in a column is the whole column. Its highlight is one box, and
+covers the letters searched for and nothing else.

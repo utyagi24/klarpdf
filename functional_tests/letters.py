@@ -42,6 +42,16 @@ def box(x0: float, y0: float, x1: float, y1: float) -> Shape:
     return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 
 
+def in_column(shape: Shape, place: tuple[float, float, float], within: float = 1.5) -> bool:
+    """Whether ``shape`` is on a column of letters written from top to bottom, and goes from one height to another.
+    ``place`` is the middle of the column and the two heights. PyMuPDF gives each of those letters the place of the one
+    below it, so :func:`letters_under` cannot say this (#642)."""
+    middle, top, bottom = place
+    across, down = zip(*shape, strict=True)
+    return (min(across) < middle < max(across)
+            and abs(min(down) - top) <= within and abs(max(down) - bottom) <= within)
+
+
 def tilted_word(path: Path, page: int, word: str) -> Shape:
     """The shape of a word drawn at an angle, which page ``page`` holds once."""
     with fitz.open(path) as doc:

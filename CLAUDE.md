@@ -395,6 +395,11 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   `get_text` and `search_for` read "Your policy" as "Yo", "po cy", "ur" and "li". Read a page's letters
   with `PageLetters` (`klarpdf/model/page_letters.py`), and its words with `page_words`
   (`klarpdf/model/page_reading.py`). Both put the pieces together.
+- **MuPDF gives each letter of text written from top to bottom the place of the one below it** (M215.6, #642). Japanese
+  and Chinese books are written like that. `read_page` and `PageLetters` correct it. Any other reading, such as
+  `page.get_text`, `search_for` or `page.get_textpage`, does not: pass it through `with_downward_text_right`
+  (`klarpdf/model/page_text.py`). A test that compares with PyMuPDF's own boxes is wrong for such text. Details:
+  `docs/why-the-rules.md` §Text from top to bottom.
 - **Text boxes are measured on the unturned page, and the page's drawing on the page as
   displayed** (M201, [#547](https://github.com/utyagi24/klarpdf/issues/547)). `get_text`,
   `search_for` and every text box read as if `/Rotate` were 0. `page.get_pixmap(clip=…)`, a display

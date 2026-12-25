@@ -12,7 +12,9 @@ import pytest
 
 from klarpdf.model.find_text import Search
 from klarpdf.model.hidden_text import NO_INK, Hidden
+from klarpdf.model.page_letters import PageLetters
 from klarpdf.model.page_parts import PageParts
+from tests.built_pdf import written_down
 from tests.conftest import drawn_doc, respelled_doc, spoken_doc
 
 
@@ -161,6 +163,28 @@ def test_each_letter_of_a_joined_shape_is_where_the_shape_is():
     ((shape,), (alone,)) = (Search(query).on(page)[0].boxes for query in ("fi", "i"))
     assert alone == shape
     assert shape[2] - shape[0] == pytest.approx(fitz.get_text_length("Q", fontsize=12), abs=0.01)
+
+
+@pytest.mark.parametrize("turn", [(1, 0, 0, 1.5), (1.2, 0.9, -0.6, 0.8)], ids=["tall", "at an angle"])
+def test_where_letters_written_from_top_to_bottom_are(turn):
+    """MuPDF gives each of them the place of the one below it (#642). Each place here is the middle of the column, how
+    wide the letter is, and from where to where it goes down."""
+    page = written_down(f"{' '.join(map(str, turn))} 200 500 Tm /Down 24 Tf (東京) Tj 80 0 Td (都) Tj "
+                        "0 -14 Td /Down 6 Tf (注) Tj 80 0 Td (場) Tj 0 4 Td /Down 24 Tf (港) Tj "
+                        "80 10 Td (魚) Tj -30 -14 Td (区) Tj 110 14 Td (市) Tj 0 -21 Td /Down 8 Tf (の) Tj "
+                        "/Down 0 Tf (Z) Tj")[0]
+    places = {"東": (0, 24, 0, 24), "京": (0, 24, 24, 48),
+              "都": (80, 24, 0, 24), "注": (80, 6, 14, 20),   # a small letter over the foot of a large one
+              "場": (160, 6, 14, 20), "港": (160, 24, 10, 34),   # and under a large one
+              "魚": (240, 24, 0, 24), "区": (210, 24, 14, 38),   # the next column starts beside the foot of this one
+              "市": (320, 24, 0, 22.5), "の": (320, 8, 22.5, 29)}   # these reach into each other by 3 points
+    letters = PageLetters(page)
+    assert sorted(letters.chars) == sorted([*places, "Z"])
+    place = fitz.Matrix(*turn, 200, 500) * page.transformation_matrix
+    for letter, (middle, width, top, foot) in places.items():
+        corners = [fitz.Point(middle + side * width / 2, -y) * place for y in (top, foot) for side in (-1, 1)]
+        ((_box, outline),) = letters.shapes([letters.chars.index(letter)])
+        assert max(min(abs(corner - at) for at in map(fitz.Point, outline)) for corner in corners) < 1, letter
 
 
 def test_text_of_size_0_is_found():

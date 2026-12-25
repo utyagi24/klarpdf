@@ -18,6 +18,7 @@ from functional_tests.letters import (
     Shape,
     box,
     drawings,
+    in_column,
     letters_under,
     line_at,
     pictures,
@@ -439,4 +440,15 @@ def test_a_line_drawn_in_pieces(agent: Agent, copy_pdf: CopyPdf) -> None:
 @pytest.mark.case("FIND-47")
 def test_a_short_word_drawn_backwards(agent: Agent, copy_pdf: CopyPdf) -> None:
     wrong = not_as_expected(agent, copy_pdf("pieces.pdf"), expected.FIND_47, ())
+    assert not wrong, "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("FIND-48")
+def test_text_written_from_top_to_bottom(agent: Agent, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("downwards.pdf")
+    wrong = not_as_expected(agent, path, expected.FIND_48, (MATCH_CASE,))
+    for search, place in expected.FIND_48_PLACES.items():
+        boxes = find(agent, path, search, (MATCH_CASE,))[0].boxes
+        if len(boxes) != 1 or not in_column(box(*boxes[0]), place):
+            wrong.append(f"{search!r}: its boxes are {boxes}")
     assert not wrong, "\n" + "\n".join(wrong)

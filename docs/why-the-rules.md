@@ -512,6 +512,27 @@ were never pushed, and are kept here. Measured on PyMuPDF 1.27.2.3.
   only no-break spaces, on 203 of the Cisco 10-K's 285 pages. Those change nothing a reader searches
   or copies, so only a page whose replacement text holds more than spaces needs the second run.
 
+## Text from top to bottom
+
+From M215.6 ([#642](https://github.com/utyagi24/klarpdf/issues/642)). Japanese and Chinese books can be written from top
+to bottom. Such a font has an encoding that ends in `V`, and MuPDF's lines have `wmode` 1. Measured on PyMuPDF 1.27.2.3,
+and read in MuPDF's source.
+
+- **Each letter gets the place of the one below it.** In the file such a letter's length is negative (`DW2` is
+  `[880 -1000]` unless the font says otherwise). MuPDF's text reading takes it for a positive one. The letter really
+  stands at the lower right corner of the outline that MuPDF gives.
+- **Each letter is a line of its own**, in one block. `page_words` and `PageLetters` put them together.
+- **`TEXT_ACCURATE_BBOXES` does not measure the ink** of such a letter. It gives the same box as without it.
+- **`char["bbox"]` is at least as tall as the font's size**, whatever the letter's length is. The outline is not.
+- **A redaction by MuPDF's own filter takes the letter below too.** The filter counts a letter from a tenth of its size
+  too high. KlarPDF's code since M215.3 tells the filter which letters go, and does not use its boxes.
+- **A small letter stands higher than a large one** in the same line, because the middles are in line. So a comparison
+  of where two letters stand says that they are on two lines.
+- **A gap in such a line** (`TJ`) moves the next letter down the line, so a negative number moves it up.
+
+`with_downward_text_right` (`klarpdf/model/page_text.py`) corrects a reading. `written_down` in `tests/built_pdf.py`
+makes a page with such text.
+
 ## MuPDF's filter
 
 From M215.3, which takes single letters, shapes and pictures out of a page with `pdf_filter_page_contents` and
