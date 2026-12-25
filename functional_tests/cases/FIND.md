@@ -799,3 +799,21 @@ Whole words ticked:
 | My PASSPORT is lost | The same | 1 |
 
 None of the matches has a label. The text of each match is the line, with each word once, such as "My PHONE is lost".
+
+## FIND-46: A line the file draws in pieces (app and bridge)
+
+Scope table: `visible-text`
+
+A file can draw most of the letters of a line, and then go back and draw the ones between them. The reader sees an
+ordinary line. Open `pieces.pdf`, tick Match case and Whole words, and search for each of these:
+
+| Search for | Where it is | Matches | Text of the match |
+| --- | --- | ---: | --- |
+| policy number | A line drawn in two goes | 1 | Your policy number is on page one. |
+| paid within ten | A line drawn from the last word to the first | 1 | Claims are paid within ten days. |
+| Chapter one | A line of a table of contents. Its dots are drawn last | 1 | Chapter one, the dots, and 7 |
+| this page for your | A line that runs up the page, drawn in two goes | 1 | Keep this page for your records. |
+| ur | Two letters that the file draws in one go. The page shows them only inside "Your" and "your" | 0 | |
+
+None of the matches has a label. Each highlight is one box, and covers the words searched for and nothing else. The one
+of "this page for your" stands upright.

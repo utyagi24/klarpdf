@@ -11,6 +11,7 @@ from functional_tests.bridge.conftest import Agent
 from functional_tests.text_expected import (
     IN_FIELDS,
     IN_MARKS,
+    IN_PIECES,
     LEASE,
     PATENT,
     not_the_pages_own_words,
@@ -63,3 +64,9 @@ def test_words_in_text_boxes_stamps_and_fields(agent: Agent, copy_pdf: CopyPdf) 
 
     assert "other_text" not in agent.call("extract_text", path=path, pages=[4])
     assert "other_text" not in agent.call("extract_text", path=str(copy_pdf("lease.pdf")))
+
+
+@pytest.mark.case("TEXT-06")
+def test_a_line_drawn_in_pieces(agent: Agent, copy_pdf: CopyPdf) -> None:
+    text = text_of(agent, copy_pdf("pieces.pdf"))
+    assert not not_whole_lines(text, IN_PIECES), text

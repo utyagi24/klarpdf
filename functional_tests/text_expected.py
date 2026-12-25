@@ -30,12 +30,22 @@ IN_FIELDS = ("8,202", "8,207", "COPY")
 IN_MARKS = ("8,201", "8,206", "FINAL", "see page nine", "CHECKED", "RECEIVED")
 #: Amounts of ``overlaps.pdf`` that the page prints, and a text box or a form field over it repeats.
 PRINTED_TOO = ("1,104", "1,108", "1,109")
+#: Lines of ``pieces.pdf`` that the file draws in pieces, and the cells of a table row it draws from right to left.
+IN_PIECES = (
+    "Your policy number is on page one.",
+    "Claims are paid within ten days.",
+    f"Chapter one {'.' * 30} 7",
+    "950.00",
+    "March",
+    "Rent",
+    "Keep this page for your records.",
+)
 
 
-def not_whole_lines(text: str) -> list[str]:
-    """What is wrong with ``text``, which should hold each line of :data:`OVERLAPPING` once, in this order."""
-    lines = [line for line in text.splitlines() if line in OVERLAPPING]
-    return [] if lines == list(OVERLAPPING) else [f"the lines are {lines}"]
+def not_whole_lines(text: str, wanted: tuple[str, ...] = OVERLAPPING) -> list[str]:
+    """What is wrong with ``text``, which should hold each line of ``wanted`` once, in this order."""
+    lines = [line for line in text.splitlines() if line in wanted]
+    return [] if lines == list(wanted) else [f"the lines are {lines}"]
 
 
 def not_the_pages_own_words(text: str) -> list[str]:

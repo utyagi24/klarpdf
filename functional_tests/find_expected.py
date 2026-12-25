@@ -436,3 +436,11 @@ FIND_45: Matches = {
     for line in ("My PHONE is lost", "My WALLET is lost", "My PASSPORT is lost")
     for search in (line.split()[1], line)
 }
+#: The same, for ``pieces.pdf``.
+FIND_46: Matches = {
+    "policy number": [("Your policy number is on page one.", None)],
+    "paid within ten": [("Claims are paid within ten days.", None)],
+    "Chapter one": [(f"Chapter one {'.' * 30} 7", None)],
+    "this page for your": [("Keep this page for your records.", None)],
+    "ur": [],
+}

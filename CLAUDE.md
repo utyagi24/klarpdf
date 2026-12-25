@@ -375,6 +375,11 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   `extract_text` and the search do. A device is
   told where a tag starts and not where it ends, so drawing that is in no tag seems to belong to the
   tag before it. Details: `docs/why-the-rules.md` §Replacement text.
+- **MuPDF gives the letters in the order the file draws them, and starts a new line where the file goes
+  back** (M224.4, #629). A file can draw most letters of a line, and then the ones between them. So
+  `get_text` and `search_for` read "Your policy" as "Yo", "po cy", "ur" and "li". Read a page's letters
+  with `PageLetters` (`klarpdf/model/page_letters.py`), and its words with `page_words`
+  (`klarpdf/model/page_reading.py`). Both put the pieces together.
 - **Text boxes are measured on the unturned page, and the page's drawing on the page as
   displayed** (M201, [#547](https://github.com/utyagi24/klarpdf/issues/547)). `get_text`,
   `search_for` and every text box read as if `/Rotate` were 0. `page.get_pixmap(clip=…)`, a display

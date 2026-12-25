@@ -720,8 +720,9 @@ def not_as_expected(bar: FindBar, right: Matches, *ticked: tuple[str, ...]) -> l
         bar.tick_only(options)
         for search, matches in right.items():
             bar.search_for(search)
-            if bar.count() != f"1 of {len(matches)}":
-                wrong.append(f"{search!r} with {options}: the count is {bar.count()!r}, not 1 of {len(matches)}")
+            count = f"1 of {len(matches)}" if matches else "No results"
+            if bar.count() != count:
+                wrong.append(f"{search!r} with {options}: the count is {bar.count()!r}, not {count}")
             if bar.count() == "No results":
                 continue
             if not bar.list_is_open():
@@ -775,4 +776,16 @@ def test_text_over_text_in_another_direction(user: User, copy_pdf: CopyPdf) -> N
 @pytest.mark.case("FIND-45")
 def test_a_word_printed_twice_to_look_bold(user: User, copy_pdf: CopyPdf) -> None:
     wrong = not_as_expected(user.open(copy_pdf("overlaps.pdf")).find_bar, expected.FIND_45, (MATCH_CASE,), BOTH)
+    assert not wrong, "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("FIND-46")
+def test_a_line_drawn_in_pieces(user: User, copy_pdf: CopyPdf) -> None:
+    bar = user.open(copy_pdf("pieces.pdf")).find_bar
+    wrong = not_as_expected(bar, expected.FIND_46, BOTH)
+    for search in (search for search, matches in expected.FIND_46.items() if matches):
+        bar.search_for(search)
+        covers = [sorted(h.covers) for h in bar.current()]   # in the order the file draws the letters
+        if covers != [sorted(plain(search))]:
+            wrong.append(f"{search!r}: its highlight covers {covers}")
     assert not wrong, "\n" + "\n".join(wrong)

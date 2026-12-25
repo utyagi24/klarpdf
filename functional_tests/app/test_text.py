@@ -11,6 +11,7 @@ import pytest
 from functional_tests.app.window import User, Window
 from functional_tests.letters import drawings, line_at, plain
 from functional_tests.text_expected import (
+    IN_PIECES,
     LEASE,
     PATENT,
     not_the_pages_own_words,
@@ -113,3 +114,9 @@ def test_text_that_lies_over_other_text(user: User, copy_pdf: CopyPdf) -> None:
 def test_words_in_text_boxes_stamps_and_fields(user: User, copy_pdf: CopyPdf) -> None:
     text = all_of(user, copy_pdf("overlaps.pdf"))
     assert not not_the_pages_own_words(text), text
+
+
+@pytest.mark.case("TEXT-06")
+def test_a_line_drawn_in_pieces(user: User, copy_pdf: CopyPdf) -> None:
+    text = all_of(user, copy_pdf("pieces.pdf"))
+    assert not not_whole_lines(text, IN_PIECES), text

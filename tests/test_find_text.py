@@ -95,11 +95,12 @@ _RED, _UNPAINTED = {"color": (0.8, 0.1, 0.1)}, {"render_mode": 3}
     ([(72, 100, 12, "WORD"), (72, 100, 12, "WORD", _RED)], "WORD", [("WORD", None)]),
     ([(72, 100, 12, "WORD"), (72.3, 100, 12, "WORD", _UNPAINTED)], "WORD", [("WORD", None)] * 2),
     # A larger word far back over the end of its line, though both stand at one height.
-    ([(72, 100, 12, "a"), (60, 100, 24, "b")], "a", [("a", None)]),
+    ([(72, 100, 12, "a"), (66, 100, 24, "b")], "a", [("a", None)]),
     # A small raised number is on the line of the larger letters it touches, or that a space in the file joins it to.
     # So is a larger price at the height of its line.
     ([(72, 94, 7, "4"), (75.9, 100, 12, "Grants")], "4Grants", [("4Grants", None)]),
     ([(72, 94, 7, "4"), (75.9, 100, 12, " Grants")], "Grants", [("4 Grants", None)]),
+    ([(96, 94, 7, "4"), (99.9, 100, 12, "Grants"), (72, 100, 12, "The")], "The", [("The 4Grants", None)]),
     ([(72, 100, 12, "Total"), (103, 100, 24, "100")], "Total", [("Total 100", None)]),
     # A large word that starts right where a line's last space ends, and one a little away from the line.
     ([(72, 100, 12, "Friday "), (108.7, 112, 48, "DRAFT")], "Friday", [("Friday", None)]),

@@ -1,8 +1,8 @@
 # The functional tests' PDFs
 
 The cases in [`../cases/`](../cases/) use these files. We make them ourselves, with
-[`make_pdfs.py`](make_pdfs.py), [`documents.py`](documents.py), [`settlement.py`](settlement.py) and
-[`overlaps.py`](overlaps.py), and keep them here (M212):
+[`make_pdfs.py`](make_pdfs.py), [`documents.py`](documents.py), [`settlement.py`](settlement.py),
+[`overlaps.py`](overlaps.py) and [`pieces.py`](pieces.py), and keep them here (M212):
 
 * **Only files we make.** A document such as a company's annual report is not ours to publish. Once
   added, it stays in the repository's history for good. A case can name a public document as an extra
@@ -154,6 +154,20 @@ other text. The left of the line says how.
 * Page 3, other directions: a text box on its side, a slanted stamp and an upside-down word, each over ordinary lines,
   and two words that cross.
 * Page 4, printed twice: PHONE, WALLET and PASSPORT, each printed twice to look bold, in three ways.
+
+## pieces.pdf
+
+Made for M224, for the cases in [`FIND.md`](../cases/FIND.md) and [`TEXT.md`](../cases/TEXT.md). One page, US Letter. It
+looks like ordinary lines, but the file does not draw them from one end to the other. Above each line, small grey text
+says how:
+
+| The line | How the file draws it |
+| --- | --- |
+| Your policy number is on page one. | Without "ur", "li", "mb" and " p", and then those |
+| Claims are paid within ten days. | Word by word, from the last to the first |
+| Chapter one, a row of dots, and 7 | The words, the 7, and then the dots |
+| Rent, March and 950.00 | Three cells of a table, far apart, from right to left |
+| Keep this page for your records. | As the first line. It runs up the right edge of the page |
 
 ## The PDFs for the scope table
 

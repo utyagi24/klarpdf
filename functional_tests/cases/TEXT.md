@@ -132,3 +132,17 @@ mark has `shows`.
 
 Call `extract_text` on page 4 alone, and on `lease.pdf`. Those pages have no such words, so neither reply should have
 `other_text`.
+
+## TEXT-06: Read a line the file draws in pieces (app and bridge)
+
+Scope table: `visible-text`
+
+In the app, open `pieces.pdf`, press Ctrl+A, and copy. In the bridge, call `extract_text` on it. Both should give each of
+these once, as a line of its own:
+
+* Your policy number is on page one.
+* Claims are paid within ten days.
+* Chapter one .............................. 7
+* Keep this page for your records.
+
+"Rent", "March" and "950.00" are three cells of a table, far apart. Each should be there once, as a line of its own too.
