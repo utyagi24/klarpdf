@@ -37,6 +37,8 @@ IN_PIECES = (
     f"Chapter one {'.' * 30} 7",
     "Keep this page for your records.",
 )
+#: The cells of a row of ``pieces.pdf``, in the order of the page.
+ROW = ("Rent", "March", "950.00")
 
 
 def not_whole_lines(text: str, wanted: tuple[str, ...] = OVERLAPPING) -> list[str]:

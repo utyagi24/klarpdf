@@ -12,8 +12,9 @@ instant search, no zoom without its pause. A functional test uses KlarPDF as it 
 
 Each test names its case with ``@pytest.mark.case("PAGES-03")``. The folder it is in says the
 surface: ``app/`` or ``bridge/``. The report then lists, apart from the results, the cases run by a
-person, the cases not built yet, the cases with no test, and every problem in the case documents. A
-problem fails the run.
+person, the cases not built yet, the known defects, the cases with no test, and every problem in the
+case documents. A problem fails the run. So does a known defect that passes, or whose issue is closed
+(M226).
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from typing import TYPE_CHECKING, TypeVar
 import pytest
 
 from functional_tests.case_documents import SURFACES, read_all
+from functional_tests.known_defects import check, on_github
 
 if TYPE_CHECKING:
     from functional_tests.other_readers import Reading
@@ -42,6 +44,9 @@ PDFS = HERE / "pdfs"
 #: A case that runs longer than this is stuck, most often on a window nobody can see. The run then
 #: stops, and prints where each thread was.
 CASE_TIME_LIMIT_S = 300
+
+#: What a case marked as a known defect came to, when it passes. It fails the run.
+PASSES_NOW = "PASSES NOW"
 
 #: With ``--show``, how long the app waits after each step, so a person can follow it.
 SHOW_PAUSE_MS = 700
@@ -70,6 +75,8 @@ class _Run:
         self.spent: dict[str, float] = {}
         #: Which other PDF programs read a test's saved file, by the test's id (decision 17).
         self.read_by: dict[str, str] = {}
+        #: The issues of known defects that GitHub said nothing about.
+        self.not_asked: list[int] = []
         self.started = time.monotonic()
 
     def pytest_ignore_collect(self, collection_path: Path) -> bool | None:
@@ -102,6 +109,11 @@ class _Run:
                 # Only a check that fails means "not built yet". Any other error is a fault in the
                 # test, or a crash, and fails the run.
                 item.add_marker(pytest.mark.xfail(reason="not built yet", strict=False, raises=AssertionError))
+            elif surface in case.defects:
+                # The same, but one that passes fails the run too. Then the mark is out of date (M226).
+                item.add_marker(pytest.mark.xfail(
+                    reason=f"{name} is marked known defect #{case.defects[surface]}. If it passes, take the mark off",
+                    strict=True, raises=AssertionError))
             self.tests[item.nodeid] = (surface, name)
             kept.append(item)
         if dropped:
@@ -121,13 +133,16 @@ class _Run:
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         if report.nodeid not in self.tests:
             return
-        surface = self.tests[report.nodeid][0]
+        surface, name = self.tests[report.nodeid]
         self.spent[surface] = self.spent.get(surface, 0.0) + report.duration
         outcome, seconds = self.results.get(report.nodeid, ("passed", 0.0))
         if report.when == "call":
             seconds += report.duration  # the case itself; what the fixtures took is in the total
         if report.when == "call" and hasattr(report, "wasxfail"):
-            outcome = "not built yet" if report.skipped else "passes now"
+            defect = self.cases[name].defects.get(surface)
+            outcome = f"known defect #{defect}" if defect else "not built yet" if report.skipped else "passes now"
+        elif report.failed and str(report.longrepr).startswith("[XPASS(strict)]"):
+            outcome = PASSES_NOW
         elif report.failed:
             outcome = "FAILED" if report.when == "call" else f"ERROR ({report.when})"
         elif report.skipped and outcome == "passed":
@@ -135,6 +150,14 @@ class _Run:
         self.results[report.nodeid] = (outcome, seconds)
 
     def pytest_sessionfinish(self, session: pytest.Session) -> None:
+        worker = hasattr(session.config, "workerinput")   # one of several processes, with ``-n``
+        if not worker and not session.config.option.collectonly:
+            closed, self.not_asked = check(
+                (case.where, case.name, issue) for case in self.cases.values() if case.group in self.chosen_groups
+                for issue in sorted({case.defects[s] for s in self.surfaces if s in case.defects}))
+            self.problems += closed
+            if self.not_asked and on_github():
+                self.problems.append(f"GitHub did not say whether these issues are open: {_numbers(self.not_asked)}")
         if self.problems and session.exitstatus == 0:
             session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
@@ -158,7 +181,7 @@ class _Run:
                 outcome, seconds = self.results.get(nodeid, ("not run", 0.0))
                 part = nodeid.partition("[")[2].rstrip("]")
                 title = f"{self.cases[name].title}{f' [{part}]' if part else ''}"
-                write(f"  {name:<10} {title:<{width}}  {outcome:<14} {seconds:6.1f} s")
+                write(f"  {name:<10} {title:<{width}}  {outcome:<17} {seconds:6.1f} s")
 
         write("")
 
@@ -170,6 +193,12 @@ class _Run:
         listed("Passes now, though marked not built yet",
                [f"{self.tests[i][1]} ({self.tests[i][0]})" for i, (o, _s) in self.results.items()
                 if o == "passes now"])
+        listed("Known defects", [f"{c.name} ({s}) #{c.defects[s]}" for c in chosen for s in self.surfaces
+                                 if s in c.defects])
+        listed("Passes now, though marked a known defect, which fails the run",
+               [f"{self.tests[i][1]} ({self.tests[i][0]})" for i, (o, _s) in self.results.items() if o == PASSES_NOW])
+        if self.not_asked:
+            write(f"GitHub did not say whether these issues are open: {_numbers(self.not_asked)}")
         listed("No test yet", [f"{c.name} ({s})" for c in chosen for s in self.surfaces
                                if c.runs_on(s) and (s, c.name) not in tested])
         listed("Read by other PDF programs", [f"{self.tests[i][1]} ({self.tests[i][0]}): {programs}"
@@ -180,9 +209,13 @@ class _Run:
                 write(f"  {problem}", red=True)
         else:
             write("Problems in the case documents and tests: none")
-        outcomes = [o for o, _s in self.results.values()]
+        outcomes = [o.partition(" #")[0] for o, _s in self.results.values()]   # without the number of a defect's issue
         counts = ", ".join(f"{outcomes.count(o)} {o}" for o in dict.fromkeys(outcomes))
         write(f"{len(outcomes)} tests: {counts or 'none run'}. {time.monotonic() - self.started:.1f} s in all.")
+
+
+def _numbers(issues: Sequence[int]) -> str:
+    return ", ".join(f"#{issue}" for issue in issues)
 
 
 _PLUGIN = "klarpdf-functional-run"

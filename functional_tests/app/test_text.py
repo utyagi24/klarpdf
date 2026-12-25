@@ -14,6 +14,7 @@ from functional_tests.text_expected import (
     IN_PIECES,
     LEASE,
     PATENT,
+    ROW,
     not_the_pages_own_words,
     not_there_once_in_order,
     not_whole_lines,
@@ -120,3 +121,9 @@ def test_words_in_text_boxes_stamps_and_fields(user: User, copy_pdf: CopyPdf) ->
 def test_a_line_drawn_in_pieces(user: User, copy_pdf: CopyPdf) -> None:
     text = all_of(user, copy_pdf("pieces.pdf"))
     assert not not_whole_lines(text, IN_PIECES), text
+
+
+@pytest.mark.case("TEXT-07")
+def test_the_cells_of_a_table_row(user: User, copy_pdf: CopyPdf) -> None:
+    text = all_of(user, copy_pdf("pieces.pdf"))
+    assert not not_there_once_in_order(text, ROW), text

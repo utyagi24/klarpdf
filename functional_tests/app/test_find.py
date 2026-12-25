@@ -789,3 +789,9 @@ def test_a_line_drawn_in_pieces(user: User, copy_pdf: CopyPdf) -> None:
         if covers != [sorted(plain(search))]:
             wrong.append(f"{search!r}: its highlight covers {covers}")
     assert not wrong, "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("FIND-47")
+def test_a_short_word_drawn_backwards(user: User, copy_pdf: CopyPdf) -> None:
+    wrong = not_as_expected(user.open(copy_pdf("pieces.pdf")).find_bar, expected.FIND_47, ())
+    assert not wrong, "\n" + "\n".join(wrong)
