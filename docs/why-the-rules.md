@@ -541,7 +541,8 @@ From M215.3, which takes single letters, shapes and pictures out of a page with 
 - **A piece with replacement text of its own** is left out as a whole when one letter in it goes.
 - **It can write a gap in the wrong size** (M215.5, #643). A letter that goes leaves a gap, a number in thousandths of the
   letters' size. When the next letters have another size or width, the filter writes the number after the instruction
-  that sets it, and the rest of the line moves.
+  that sets it, and the rest of the line moves. The page need not show it: when all the letters of one size go, no
+  instruction for that size is left.
 - **It changes the words of a tag** when a letter in it goes, by a rule of its own. It deletes the description of a chart,
   for example. It does not when it is given no number for the tags.
 - **The copies it makes share their inner parts with the original** (M215.5, #644). So does `pdf_copy_dict`. A box, a list

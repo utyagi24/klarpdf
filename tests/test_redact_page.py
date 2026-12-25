@@ -266,13 +266,14 @@ def a_hidden_copy_beside_a_letter():
                         b"BT 3 Tr /C 14 Tf 120 100 Td (e) Tj ET")
 
 
-@built([(26.1, 20, 31.9, 35), (20.1, 50, 25.9, 65), (20.1, 80, 25.9, 95), (246.1, 90, 251.9, 105)],
-       "acd" "f" "h" "ab cdi" "acd")
+@built([(26.1, 20, 31.9, 35), (132.1, 15, 155.9, 35), (20.1, 50, 25.9, 65), (20.1, 80, 25.9, 95),
+        (246.1, 90, 251.9, 105)], "acd" "ghk" "f" "h" "ab cdi" "acd")
 def lines_with_letters_of_two_sizes():
-    """In the first three a letter goes. The next has a gap of its own, and a letter with no size at the end. The last
-    is in a shared drawing, after a shape."""
+    """In the first a letter goes, and in the second all the large ones. In the next two a letter goes. The next has a
+    gap of its own, and a letter with no size at the end. The last is in a shared drawing, after a shape."""
     inner = b"9 9 9 9 re f BT 100 Tz /C 10 Tf 20 20 Td (ab) Tj 50 Tz (cd) Tj ET"
-    return with_drawing(b"BT /C 10 Tf 20 170 Td (ab) Tj /C 20 Tf (cd) Tj /C 10 Tf 0 -30 Td (e) Tj /C 20 Tf (f) Tj ET "
+    return with_drawing(b"BT /C 10 Tf 20 170 Td (ab) Tj /C 20 Tf (cd) Tj /C 10 Tf 100 0 Td (gh) Tj "
+                        b"/C 20 Tf (ij) Tj /C 10 Tf (k) Tj -100 -30 Td (e) Tj /C 20 Tf (f) Tj ET "
                         b"q 1 0 0 1 20 110 cm BT /C 10 Tf (g) Tj /C 20 Tf (h) Tj ET Q 30 90 9 9 re f "
                         b"BT /C 10 Tf 60 100 Td (ab) Tj [-500] TJ 50 Tz (cd) Tj /C 0 Tf [9] TJ (i) Tj ET "
                         b"1 0 0 1 220 80 cm ", inner)
