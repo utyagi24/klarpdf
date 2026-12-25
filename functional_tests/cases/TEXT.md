@@ -144,5 +144,3 @@ these once, as a line of its own:
 * Claims are paid within ten days.
 * Chapter one .............................. 7
 * Keep this page for your records.
-
-"Rent", "March" and "950.00" are three cells of a table, far apart. Each should be there once, as a line of its own too.

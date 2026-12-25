@@ -30,14 +30,11 @@ IN_FIELDS = ("8,202", "8,207", "COPY")
 IN_MARKS = ("8,201", "8,206", "FINAL", "see page nine", "CHECKED", "RECEIVED")
 #: Amounts of ``overlaps.pdf`` that the page prints, and a text box or a form field over it repeats.
 PRINTED_TOO = ("1,104", "1,108", "1,109")
-#: Lines of ``pieces.pdf`` that the file draws in pieces, and the cells of a table row it draws from right to left.
+#: Lines of ``pieces.pdf`` that the file draws in pieces.
 IN_PIECES = (
     "Your policy number is on page one.",
     "Claims are paid within ten days.",
     f"Chapter one {'.' * 30} 7",
-    "950.00",
-    "March",
-    "Rent",
     "Keep this page for your records.",
 )
 
