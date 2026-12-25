@@ -98,6 +98,8 @@ error, not a silent default.
     advisory.
   - `color_exact` (boolean): `true` only when the colour is one of the app's current swatches.
   - `note` (string): the note on the mark, or an empty string.
+  - `shows` (string, sometimes): the words that the mark itself shows on the page, as a text box or a
+    stamp does. Only when they are not the words of its `note`.
   - `author` (string): who wrote the mark, as the file records it, or an empty string.
   - `mine` (boolean): `true` when KlarPDF wrote the mark.
   - `editable` (boolean): `true` when the mark opens as an editable mark in the app.

@@ -283,7 +283,20 @@ def test_hidden_text_is_named_beside_replacement_text(tmp_path):
     drawn_doc("BT /F1 12 Tf 72 700 Td (By) Tj 0 200 Td (no) Tj ET "
               "/Span << /ActualText (Jo) >> BDC 72 600 9 9 re f EMC").save(path)
     (page,) = queries.extract_text(path)["pages"]
-    assert (page["text"], [hidden["text"] for hidden in page["hidden_text"]]) == ("By\nJo\n", ["no"])
+    assert (page["text"], [hidden["text"] for hidden in page["hidden_text"]]) == ("By\nJo", ["no"])
+
+
+def test_other_text_is_only_for_a_page_that_shows_other_words(tmp_path):
+    """A blank form field and a highlight show none (#626)."""
+    path = str(tmp_path / "blank.pdf")
+    with fitz.open() as doc:
+        page = doc.new_page()
+        field = fitz.Widget()
+        field.field_name, field.field_type, field.rect = "name", fitz.PDF_WIDGET_TYPE_TEXT, fitz.Rect(72, 72, 200, 90)
+        page.add_widget(field)
+        page.add_highlight_annot((72, 100, 200, 112))
+        doc.save(path)
+    assert "other_text" not in queries.extract_text(path)
 
 
 def test_a_page_that_hides_nothing_has_no_hidden_text(a_pdf):

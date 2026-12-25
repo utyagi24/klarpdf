@@ -1,14 +1,16 @@
 # TEXT: Selecting and reading text
 
 Selecting text with the mouse and copying it, in the app. In the bridge, reading a page's text with
-`extract_text`. Both should give the same words.
+`extract_text`. Both should give the same words, line by line (scope table, "The bridge's extract_text gives what
+copying gives").
 
 **ActualText.** A tagged PDF can say that a piece of a page reads as something else than what is drawn there.
 The PDF standard calls this ActualText. It is used for a letter drawn as a picture, for two letters joined in one
 shape, and for a signature. It is the text of whatever it is attached to, so it is what copying gives. The scope
 table, [`docs/redaction-scope.md`](../../docs/redaction-scope.md), decides this.
 
-The cases use [`lease.pdf`](../pdfs/README.md#leasepdf), a page that looks like an ordinary lease.
+TEXT-01 to TEXT-03 use [`lease.pdf`](../pdfs/README.md#leasepdf), a page that looks like an ordinary lease. The others use
+[`overlaps.pdf`](../pdfs/README.md#overlapspdf), whose text lies over other text.
 
 "Drag from A to B" means: press the mouse button on A, move to B, and let go. Then press Ctrl+C, and paste into a
 text editor to see what was copied.
@@ -85,3 +87,48 @@ It holds none of "party", "heirs", "Doctor" and "ALTWORD".
 
 Call it on `screen-reader.pdf`. The `text` holds "Patent Number United States 8,301" and "Signed: John Smith", once
 each. It does not hold "LOSTWORD", which belongs to a tag that points at nothing on the page.
+
+## TEXT-04: Read text that lies over other text (app and bridge)
+
+Scope table: `visible-text`
+
+In the app, open `overlaps.pdf`, press Ctrl+A, and copy. In the bridge, call `extract_text` on it. Both should give
+these lines, each of them once and whole:
+
+| Page | What the page shows | The line |
+| --- | --- | --- |
+| 2 | A thick "I" printed over a small word | tide |
+| 2 | "DRAFT", large, over the end of a line | The next rent is due on Friday |
+| 2 | The same | DRAFT |
+| 2 | "VOID", large, right after the end of a line | The lease ends in October |
+| 2 | The same | VOID |
+| 4 | One word printed twice, to look bold | My PHONE is lost |
+| 4 | Each letter printed twice | My WALLET is lost |
+| 4 | The whole line printed twice | My PASSPORT is lost |
+
+## TEXT-05: Words in text boxes, stamps and form fields are left out (app and bridge)
+
+Scope table: `text-boxes-and-stamps`, `field-filled`
+
+In the app, open `overlaps.pdf`, press Ctrl+A, and copy. In the bridge, call `extract_text` on it. Neither should give any
+of these words:
+
+| Words | Page | What they are in | The tool that reads them |
+| --- | --- | --- | --- |
+| 8,201 and 8,206 | 1 | Text boxes | `get_annotations` |
+| 8,202 and 8,207 | 1 | Form fields | `get_form_fields` |
+| FINAL, and see page nine | 2 | Text boxes | `get_annotations` |
+| COPY | 2 | A form field | `get_form_fields` |
+| CHECKED | 3 | A text box | `get_annotations` |
+| RECEIVED | 3 | A stamp | `get_annotations` |
+
+"1,104" and "1,108" are printed on the page, and are also in a text box over it. "1,109" is on the page and in a form
+field. Each should be there once, from the page.
+
+The bridge's reply should say where the other words are. Its `other_text` names pages 1 and 2 for `get_form_fields`, and
+pages 1, 2 and 3 for `get_annotations`. Call the two tools. Each should give the words the table says it reads. A text
+box's words are in its `note`. The stamp shows RECEIVED, and its `note` is "Approved", so RECEIVED is in its `shows`. No other
+mark has `shows`.
+
+Call `extract_text` on page 4 alone, and on `lease.pdf`. Those pages have no such words, so neither reply should have
+`other_text`.

@@ -895,6 +895,24 @@ def test_an_over_budget_note_is_cut_and_says_so(tmp_path):
     assert fat["note"].endswith("[…]")          # visibly cut, not a sentence stopping dead
 
 
+def test_the_words_a_box_shows_are_there_when_the_note_has_others(tmp_path):
+    """The first box breaks its line, and shows what its note says. Another program changed the note of the second and
+    not its drawing (#626). What that one shows is long, so it is cut, as a note is."""
+    path = str(tmp_path / "boxes.pdf")
+    with fitz.open() as doc:
+        page = doc.new_page()
+        page.add_freetext_annot((72, 72, 130, 140), "Pay before Friday", fontsize=11)
+        stale = page.add_freetext_annot((72, 200, 540, 700), "new words " * 300, fontsize=6)
+        doc.xref_set_key(stale.xref, "Contents", "(Old)")
+        doc.save(path)
+    same, stale_entry = annotations.get_annotations(path, max_chars=2_000)["annotations"][:1] + \
+        annotations.get_annotations(path, max_chars=2_000, offset=1)["annotations"]
+    assert "shows" not in same
+    assert stale_entry["note"] == "Old"
+    assert stale_entry["shows"].startswith("new words new") and stale_entry["shows"].endswith("[…]")
+    assert len(json.dumps(stale_entry)) <= 2_000
+
+
 def test_cutting_the_note_keeps_everything_a_caller_filters_on(tmp_path):
     """The reason the *note* is what gets cut: everything else is small, bounded, and is what a
     caller actually filters and redacts on."""

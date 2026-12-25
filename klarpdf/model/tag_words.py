@@ -200,17 +200,17 @@ class PageTags:
         return [piece.words for piece in self._pieces if piece.inline and not piece.drawn and not piece.spots]
 
 
-def actual_text(page: fitz.Page) -> tuple[PageLetters, tuple[TagWords, ...]] | None:
-    """The letters a viewer shows on ``page``, and the replacement text to read in place of some of them, or of a
-    drawing (scope table, "Selecting and copying ActualText"). ``None`` for a page with no replacement text.
+def actual_text(page: fitz.Page, part: Part) -> tuple[PageLetters, tuple[TagWords, ...]] | None:
+    """The letters a viewer shows in ``part`` of ``page``, and the replacement text to read in place of some of them, or
+    of a drawing (scope table, "Selecting and copying ActualText"). ``None`` where there is no replacement text.
 
     Replacement text that holds the same words as the letters it covers is left out. Then the letters say which part of
     it is where, so each word can be selected alone.
     """
-    pieces = [piece for piece in _pieces(page) if piece.kind == _ACTUAL_TEXT and not piece.inner]
+    pieces = [piece for piece in _pieces(page, part) if piece.kind == _ACTUAL_TEXT and not piece.inner]
     if not pieces:
         return None
-    letters = PageLetters(page, everything=False)
+    letters = PageLetters(page, part, everything=False)
     on_page = _Letters(letters, shown_area(page))
     found: list[TagWords] = []
     for piece in pieces:

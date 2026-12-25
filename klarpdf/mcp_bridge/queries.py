@@ -31,8 +31,8 @@ from klarpdf.model.destinations import content_point, page_index_map, read_desti
 from klarpdf.model.find_text import Search
 from klarpdf.model.hidden_text import all_text, hidden_lines
 from klarpdf.model.links_remap import internal_link_target
-from klarpdf.model.page_parts import PageParts
-from klarpdf.model.page_reading import page_text
+from klarpdf.model.page_parts import PageParts, parts_of
+from klarpdf.model.page_reading import page_text, page_words
 from klarpdf.model.page_text import PageText, is_tilted, shown_area
 from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_LINK,
@@ -752,8 +752,10 @@ def extract_text(path: str, pages: list[int] | None = None, password: str | None
     ``get_tables`` returns a table, plus 84 where it does not. Missing a table is the expensive
     error; naming one page too many costs a call.
 
-    ``text`` has replacement text (ActualText) in place of what the page draws, as copying in the app does (M213.5,
-    :mod:`klarpdf.model.page_reading`).
+    ``text`` is what a reader gets by selecting the whole page in the app and copying it: both take the words from
+    :mod:`klarpdf.model.page_reading` (#626). So it has replacement text (ActualText) in place of what the page draws
+    (M213.5), and leaves out the words of text boxes, stamps and form fields. ``other_text`` names the pages that show
+    such words, by the tool that reads them, so that an agent does not take a filled form for a blank one.
 
     ``hidden_text`` lists the text a page holds and does not show (M200, #526): outside the part a
     viewer shows, or cut off on the page. ``text`` stays what the page shows, so an agent cannot
@@ -768,6 +770,7 @@ def extract_text(path: str, pages: list[int] | None = None, password: str | None
         indices = resolve_pages(vdoc, pages)
         rendered: list[ExtractedPage] = []
         ruled: list[int] = []
+        other: dict[str, list[int]] = {}
         for i in indices:
             page = _page_of(vdoc, i)
             entry: ExtractedPage = {"page": i + 1, "text": page_text(page)}
@@ -777,9 +780,20 @@ def extract_text(path: str, pages: list[int] | None = None, password: str | None
                     {"text": run.text, "reason": run.reason, "line": run.line} for run in hidden
                 ]
             rendered.append(entry)
+            for tool in _readers_of_the_rest(page):
+                other.setdefault(tool, []).append(i + 1)
             if horizontal_rules(page) >= MIN_RULES:
                 ruled.append(i + 1)
-        return {"page_count": vdoc.page_count, "pages": rendered, "table_pages": ruled}
+        reply: ExtractTextReply = {"page_count": vdoc.page_count, "pages": rendered, "table_pages": ruled}
+        if other:
+            reply["other_text"] = other
+        return reply
+
+
+def _readers_of_the_rest(page: fitz.Page) -> set[str]:
+    """The tools that read the words ``page`` shows and :func:`extract_text` leaves out."""
+    return {"get_form_fields" if part.kind == "field" else "get_annotations"
+            for part in parts_of(page) if part.kind != "page" and page_words(page, part)}
 
 
 def render_page(

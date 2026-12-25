@@ -1,6 +1,6 @@
 """A page's text in the order it is read, with replacement text in place of what the page draws (M213.5, #579, #611).
 
-The functional cases TEXT-01 to TEXT-03 and FIND-39 check what a reader gets from a whole page. These check the rules
+The functional cases TEXT-01 to TEXT-05 and FIND-39 check what a reader gets from a whole page. These check the rules
 that page does not reach.
 """
 
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from klarpdf.model.page_reading import page_text, page_words
+from klarpdf.model.page_reading import as_text, page_text, page_words
 from tests.conftest import drawn_doc, spoken_doc
 
 
@@ -32,9 +32,9 @@ def test_a_page_without_replacement_text_has_mupdfs_words():
 
 
 @pytest.mark.parametrize(("sizes_apart", "turn", "reads"), [
-    (0.7, "", "Once\n"),
-    (0.9, "", "O\nnce\n"),
-    (0.7, "0 1 -1 0 800 0 cm ", "Once\n"),
+    (0.7, "", "Once"),
+    (0.9, "", "O\nnce"),
+    (0.7, "0 1 -1 0 800 0 cm ", "Once"),
 ])
 def test_a_drawing_is_on_the_line_a_letter_in_its_place_would_be_on(sizes_apart, turn, reads):
     """MuPDF starts a new line for a letter 0.8 font sizes away, and a drawing follows that. On one line, the two are
@@ -51,7 +51,7 @@ def test_drawings_inside_a_word_join_its_two_ends():
     """The ends are too far apart for MuPDF to read them as one line."""
     page = drawn_doc(_text("(J)", 100) + _drawing("o", 107) + _drawing("h", 114) + _text("(n paid)", 121))[0]
     assert page.get_text("text") == "J\nn paid\n"
-    assert page_text(page) == "John paid\n"
+    assert page_text(page) == "John paid"
 
 
 def test_the_outer_of_two_replacement_texts_is_read():
@@ -68,4 +68,16 @@ def test_a_letter_drawn_where_a_replaced_space_is_stays():
     """In four of the documents tried for M213.5, the dots to a page number begin so: a space of no width that reads
     as a dot, and the next dot on the same point."""
     page = drawn_doc(_text("(Fees) Tj -3.336 Tw /Span << /ActualText (.) >> BDC ( ) Tj EMC (..7)", 72))[0]
-    assert page_text(page) == "Fees...7\n"
+    assert page_text(page) == "Fees...7"
+
+
+def test_only_what_the_page_itself_says_is_read():
+    """The page has a character that cannot be printed, beside a bullet, and a stamp drawn as a shape that reads as
+    "Seal". Copying gives neither (#626). And the one line of a page and the one line of the next are two lines."""
+    page = drawn_doc(_text(r"(*\007Pay)", 72), {"*": "\u2022"})[0]
+    stamp = page.add_stamp_annot((300, 300, 400, 340))
+    look = int(page.parent.xref_get_key(stamp.xref, "AP/N")[1].split()[0])
+    page.parent.update_stream(look, b"/Span << /ActualText (Seal) >> BDC 0 0 9 9 re f EMC")
+    assert page_text(page) == "\u2022 Pay"
+    words = page_words(page)
+    assert as_text([(0, words[0]), (1, words[0])]) == "\u2022\n\u2022"

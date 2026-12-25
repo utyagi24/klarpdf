@@ -14,6 +14,35 @@ LEASE = (
 )
 PATENT = "Patent Number United States 8,301"
 
+#: Lines of ``overlaps.pdf`` that lie under or beside other text, in the order of the file.
+OVERLAPPING = (
+    "tide",
+    "The next rent is due on Friday",
+    "DRAFT",
+    "The lease ends in October",
+    "VOID",
+    "My PHONE is lost",
+    "My WALLET is lost",
+    "My PASSPORT is lost",
+)
+#: Words of ``overlaps.pdf`` that the page itself does not print, by the bridge's tool that reads them.
+IN_FIELDS = ("8,202", "8,207", "COPY")
+IN_MARKS = ("8,201", "8,206", "FINAL", "see page nine", "CHECKED", "RECEIVED")
+#: Amounts of ``overlaps.pdf`` that the page prints, and a text box or a form field over it repeats.
+PRINTED_TOO = ("1,104", "1,108", "1,109")
+
+
+def not_whole_lines(text: str) -> list[str]:
+    """What is wrong with ``text``, which should hold each line of :data:`OVERLAPPING` once, in this order."""
+    lines = [line for line in text.splitlines() if line in OVERLAPPING]
+    return [] if lines == list(OVERLAPPING) else [f"the lines are {lines}"]
+
+
+def not_the_pages_own_words(text: str) -> list[str]:
+    """What is wrong with ``text``, which should hold the words ``overlaps.pdf`` prints on its pages, and no others."""
+    return ([f"{words!r} is there" for words in (*IN_FIELDS, *IN_MARKS) if words in text]
+            + [f"{amount} is there {text.count(amount)} times" for amount in PRINTED_TOO if text.count(amount) != 1])
+
 
 def not_there_once_in_order(text: str, wanted: tuple[str, ...]) -> list[str]:
     """What is wrong with ``text``, which should hold each of ``wanted`` once, in this order."""

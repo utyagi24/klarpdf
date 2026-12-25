@@ -67,6 +67,8 @@ Form fields are not listed here — `get_form_fields` reports those.
     advisory.
   - `color_exact` (boolean): `true` only when the colour is one of the app's current swatches.
   - `note` (string): the note on the mark, or an empty string. See *`note`* below.
+  - `shows` (string, sometimes): the words that a text box, a stamp or another mark itself shows on the
+    page. Only when they are not the words of its `note`. See *`snippet` and `text_length`* below.
   - `author` (string): who wrote the mark, as the file records it, or an empty string.
   - `mine` (boolean): `true` when KlarPDF wrote the mark. See *Every mark, not just this app's*
     below.
@@ -193,6 +195,9 @@ conversion and for why a box from another library lands mirrored.
 The text each mark's own boxes actually cover. `snippet` is windowed for reading, the way a `search`
 hit's is; `text_length` is the full character count, unwindowed, so a box that looks plausible but
 covers three paragraphs still stands out.
+
+They are not a text box's or a stamp's own words. Those are in `note`, or in `shows` when the page
+shows other words than the note holds. A stamp can show `RECEIVED` while its note is `Approved`.
 
 They are here to make a wrong box **self-revealing**: if a mark's snippet is not the text you meant,
 the coordinates were wrong, whatever produced them. On a page with no text layer both come back

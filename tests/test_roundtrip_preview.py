@@ -212,27 +212,6 @@ def test_in_session_textbox_text_is_not_selectable(qapp, tmp_path):
         view.deleteLater()
 
 
-def test_reopened_textbox_text_is_not_drag_selectable(qapp, tmp_path):
-    """After reopen the box is baked into the source — and get_text would include its text — but the
-    selection reads the stripped render page, so the box text is consistently not drag-selectable
-    (matching the in-session box), rather than selectable from its baked position."""
-    src = _clean_pdf(tmp_path, "body.pdf")
-    v0 = VirtualDocument.from_path(src)
-    v0.add_annotation(0, TextBox(BOX, "SECRETNOTE"))
-    out = str(tmp_path / "baked_sel.pdf")
-    PyMuPDFEngine().materialize(v0, out)
-
-    v = VirtualDocument.from_path(out)
-    assert any(isinstance(a, TextBox) for a in v.page_annotations(0))  # it did round-trip
-    view = PdfView(v)
-    try:
-        words = _selectable_words(view)
-        assert "HELLO" in words
-        assert "SECRETNOTE" not in words
-    finally:
-        view.deleteLater()
-
-
 def test_word_cache_invalidates_on_reorder(qapp, tmp_path):
     """reload() invalidates the selection's word cache, so after a reorder index 0 yields the new
     page's words — not the stale ones cached before the move."""
