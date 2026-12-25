@@ -318,6 +318,15 @@ def entries(names: Any) -> Iterator[tuple[str, Any]]:
         yield _mupdf.pdf_to_name(_mupdf.pdf_dict_get_key(names, n)), _mupdf.pdf_dict_get_val(names, n)
 
 
+def items_on_pages(doc: fitz.Document) -> set[int]:
+    """The numbers of the comments, the form fields and the links that a page has."""
+    pdf = _mupdf.pdf_document_from_fz_document(doc.this)
+    lists = [_mupdf.pdf_dict_gets(_mupdf.pdf_new_indirect(pdf, doc.page_xref(number), 0), "Annots")
+             for number in range(doc.page_count)]
+    return {int(_mupdf.pdf_to_num(_mupdf.pdf_array_get(items, n)))
+            for items in lists for n in range(_mupdf.pdf_array_len(items))}
+
+
 def _appearances(page: Any) -> Iterator[Any]:
     """The drawings of the comments and the form fields on ``page``."""
     annotations = _mupdf.pdf_dict_gets(page, "Annots")

@@ -30,7 +30,7 @@ from klarpdf.model.picture_blanks import blanked
 from klarpdf.model.ready_page import ReadyPage
 from klarpdf.model.redact_tags import settle_tags
 from klarpdf.model.redaction_marks import TOUCHING, overlap
-from klarpdf.model.shared_drawings import forget_undrawn
+from klarpdf.model.shared_drawings import forget_undrawn, items_on_pages
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Iterable, Iterator, Sequence
@@ -157,7 +157,8 @@ class Applying:
             if _mupdf.pdf_to_name(_mupdf.pdf_dict_gets(one, "Subtype")) not in _GO_WHOLE:
                 continue
             if any(overlap(_moved(place, from_file), area.outline) for place in _places(one) for area in areas):
-                self._gone.add(int(_mupdf.pdf_to_num(one)))
+                if number := int(_mupdf.pdf_to_num(one)):   # none for one that is written in the page
+                    self._gone.add(number)
                 _mupdf.pdf_array_delete(annotations, n)
         if _mupdf.pdf_is_array(annotations) and not _mupdf.pdf_array_len(annotations):
             _mupdf.pdf_dict_dels(own, "Annots")
@@ -196,6 +197,7 @@ class Applying:
             if xref in copies:
                 drawing = self._doc.xref_object(xref, compressed=True), self._doc.xref_stream_raw(xref)
                 same[xref] = first.setdefault(drawing, xref)
+        self._gone -= items_on_pages(self._doc)   # two pages can have the same link
         settle_tags(self._doc, self._touched, {key: same[copy] for key, copy in self._copy_of.items()}, self._gone)
         for xref in self._gone:
             _mupdf.pdf_delete_object(self._pdf, xref)

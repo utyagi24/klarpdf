@@ -528,13 +528,14 @@ def test_words_in_the_page_itself():
 
 
 def test_links_and_tags():
-    """Page 1 has a link on two lines, a link that no mark touches, and three tags that a mark touches: for a word, for
-    a link, and for a picture in a shared drawing. The last one is in a tag with words of its own. The page is turned,
-    and its corner is elsewhere."""
+    """Page 1 has a link on two lines, one that is written in the page itself, and one no mark touches. It has three
+    tags that a mark touches: for a word, for a link, and for a picture in a shared drawing. The last one is in a tag
+    with words of its own. The page is turned, and its corner is elsewhere. Page 2 has one of the same links, as it has
+    after an editor duplicated the page."""
     file = File()
     figure = file.drawing(b"/Figure <</MCID 0>> BDC 300 20 20 20 re f 330 20 20 20 re f EMC")
     doc = file.pages(b"1 0 0 1 50 30 cm /P <</MCID 0>> BDC " + LINE.replace(b"one two three", b"two") + b"EMC "
-                     b"/P <</MCID 1>> BDC " + LINE.replace(b"100 Tm", b"60 Tm") + b"EMC /F Do",
+                     b"/P <</MCID 1>> BDC " + LINE.replace(b"100 Tm", b"60 Tm") + b"EMC /F Do", b"",
                      resources=f"/XObject<</F {figure}>>")
     page = doc[0].xref
 
@@ -546,8 +547,11 @@ def test_links_and_tags():
     links = [add(f"<</Type/Annot/Subtype/Link/Rect[{box}]{quads}/A<</S/URI/URI(https://{name}.example)>>>>")
              for name, box, quads in (("lines", "70 40 200 100", "/QuadPoints[70 100 200 100 70 90 200 90 "
                                                                   "70 50 90 50 70 40 90 40]"),
-                                      ("between", "70 40 200 100", "/QuadPoints[70 100 90 100 70 92 90 92]"))]
-    doc.xref_set_key(page, "Annots", "[{} 0 R {} 0 R]".format(*links))
+                                      ("between", "70 40 200 100", "/QuadPoints[70 100 90 100 70 92 90 92]"),
+                                      ("both", "70 40 90 50", ""))]
+    written = "<</Type/Annot/Subtype/Link/Rect[70 40 90 50]/A<</S/URI/URI(https://written.example)>>>>"
+    doc.xref_set_key(page, "Annots", "[{} 0 R {} 0 R {} 0 R {}]".format(*links, written))
+    doc.xref_set_key(doc[1].xref, "Annots", f"[{links[2]} 0 R]")
     root = add("<<>>")
     kids = [add(f"<</Type/StructElem/P {root} 0 R/Pg {page} 0 R{rest}>>") for rest in (
         "/S/Span/K 0/ActualText(second)", f"/S/Link/K<</Type/OBJR/Obj {links[0]} 0 R>>",
@@ -564,7 +568,9 @@ def test_links_and_tags():
     doc, _left = applied(doc, {1: [(19, 90, 39, 105), (22, 182, 30, 188), (298, 158, 322, 182)]})
     assert unspaced(letters(doc[0])) == "onetwothree"
     said = everything(doc)
-    assert b"lines.example" not in said and b"between.example" in said
+    assert b"lines.example" not in said and b"written.example" not in said
+    assert [[link["uri"] for link in page.get_links()] for page in doc] == [["https://between.example"],
+                                                                            ["https://both.example"]]
     assert not any(words in said for words in (b"second", b"Two squares", b"squared", b"Square Ltd"))
     assert b"(kept)" in said and b"/Artifact BMC" in doc[0].read_contents()   # no tag has the marks
     tags = {doc.xref_get_key(n, "S")[1]: n for n in range(1, doc.xref_length()) if "/StructElem" in doc.xref_object(n)}
