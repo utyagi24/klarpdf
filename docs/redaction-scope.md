@@ -263,7 +263,7 @@ None.
 - **Selection:** No
 - **Find:** —
 - **Find and Redact:** —
-- **Redact (in the area):** Remove each shape the area covers completely. A shape that crosses the edge of the area stays whole, and the message after the redaction names it.
+- **Redact (in the area):** Remove each shape the area covers completely. A shape that crosses the edge of the area stays whole, and the message after the redaction names it. A plain background that lies behind the whole area, such as the colour of a table's row, stays too, and is not named.
 - **Flatten:** —
 - **Sanitize:** —
 - **Notes:** Vector graphics are lines and shapes stored as drawing instructions: table borders, chart bars, logos, a signature drawn with a pen tool. MuPDF cannot trim a shape at the edge of the area. Removing every shape the area touches was rejected: it would also remove table borders and background colours that fill the whole page. Text converted to outlines is vector graphics too. It looks like text, but it cannot be selected or searched, so only a region can redact it. Text redaction uses the same rule. Its area is the box of each line of matched text, not the outline of the whole paragraph. So a drawing beside the text or between its lines is outside the area and stays.
