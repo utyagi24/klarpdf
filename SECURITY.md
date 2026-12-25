@@ -21,9 +21,15 @@ to render, edit, and save documents. A crafted file that triggers memory corrupt
 denial-of-service in that library is the most likely class of vulnerability. (pypdf was bundled
 too, up to v0.19.0, for a fallback engine the app never used. It is now a test-only dependency.)
 
+Find and Redact also has **PDFium**, the PDF engine of Chrome, read the pages, as a second check.
+Chrome runs it in a closed-off process, and KlarPDF does not, just as it does not for MuPDF. The
+authors of its package, `pypdfium2`, advise against giving it files you do not trust in this way. So
+KlarPDF gives PDFium a file only when you search it to redact, and never when you open it.
+
 The dependencies are pinned with hashes, vendored for an auditable offline build, and continuously
 scanned for known advisories (`pip-audit` in CI + Dependabot alerts); upstream library fixes are
-pulled in per `RELEASE.md`. If your report is really an upstream MuPDF bug, we will still
+pulled in per `RELEASE.md`. No advisory names `pypdfium2` when a flaw is found in PDFium, so each
+release looks for a newer one. If your report is really an upstream MuPDF or PDFium bug, we will still
 triage it and bump the pinned version once a fix ships, but the root-cause fix belongs upstream.
 
 ## Reporting a vulnerability

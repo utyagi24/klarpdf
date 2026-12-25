@@ -14,7 +14,17 @@ from functional_tests import find_expected as expected
 from functional_tests.bridge.conftest import Agent
 from functional_tests.conftest import fingerprint, only
 from functional_tests.find_expected import FORM_FIELD, MATCH_CASE, NO_LETTERS, WHOLE_WORDS, Matches, Row
-from functional_tests.letters import Shape, box, drawings, letters_under, line_at, plain, same_place, tilted_word
+from functional_tests.letters import (
+    Shape,
+    box,
+    drawings,
+    letters_under,
+    line_at,
+    pictures,
+    plain,
+    same_place,
+    tilted_word,
+)
 
 CopyPdf = Callable[..., Path]
 BOTH = (MATCH_CASE, WHOLE_WORDS)
@@ -196,6 +206,13 @@ def test_text_given_to_screen_readers(agent: Agent, copy_pdf: CopyPdf) -> None:
     found = [(hit.covers, hit.label) for hit in find(agent, path, "WORD")]
     if sorted(found, key=str) != sorted(expected.FIND_22_WORD, key=str):
         wrong.append(f"WORD: {found}")
+
+    path = copy_pdf("settlement.pdf")
+    signature = box(*pictures(path, page=4)[-1])
+    last = find(agent, path, "Imogen Harkness")[-1]
+    places = [same_place(box(*b), signature) for b in last.boxes]
+    if (last.page, last.label, places) != (4, "Screen-reader text", [True]):
+        wrong.append(f"Imogen Harkness: the last match is {last}, and the signature is {signature}")
     assert not wrong, "\n" + "\n".join(wrong)
 
 

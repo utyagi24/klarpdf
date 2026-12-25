@@ -12,6 +12,7 @@ import pytest
 
 from klarpdf.model.find_text import Search
 from klarpdf.model.hidden_text import NO_INK, Hidden
+from klarpdf.model.page_parts import PageParts
 from tests.conftest import drawn_doc, respelled_doc, spoken_doc
 
 
@@ -128,6 +129,17 @@ def test_a_match_covers_each_print_of_it(words, angle):
     [match] = Search("bold").on(page)
     [(ul, ur, _ll, _lr)] = match.outlines
     assert fitz.Point(ul).distance_to(ur) == pytest.approx(fitz.get_text_length("bold", fontsize=12) + 1, abs=0.1)
+
+
+def test_a_word_printed_twice_in_a_text_box_is_found():
+    """M224: a search asks of all the text boxes and form fields together whether a match can be in them."""
+    doc = fitz.open()
+    page = doc.new_page()
+    box = page.add_freetext_annot((72, 72, 300, 100), "in its place")
+    drawing = int(doc.xref_get_key(box.xref, "AP/N")[1].split()[0])
+    doc.update_stream(drawing, b"BT /Helv 12 Tf 80 752 Td (My PHONE) Tj 20.5 0 Td (PHONE is lost) Tj ET")
+    page = doc.reload_page(page)
+    assert [match.label for match in Search("My PHONE is lost").among(PageParts(page))] == ["Text box"]
 
 
 def test_each_letter_of_a_joined_shape_is_where_the_shape_is():

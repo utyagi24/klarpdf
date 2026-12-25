@@ -29,6 +29,11 @@ any wheel whose hash does not match.
 - sha256: `d20f68ef15195e073071dbc4ae7455257c7889af7584e39df490c0a92728526e`
 - source: https://files.pythonhosted.org/packages/44/47/5fb10fe73f96b31253a41647c362ea9e0380920bddf16028414a051247fc/pymupdf-1.27.2.3-cp310-abi3-win_amd64.whl
 
+## pypdfium2 5.16.0
+- wheel: `pypdfium2-5.16.0-py3-none-win_amd64.whl`
+- sha256: `20b6c37a2e88c2f8a446f4c64fa782fb55851202026bff743583be7ea7be47dc`
+- source: https://files.pythonhosted.org/packages/9d/52/65bdecbc4f7114ec841e10d919226f2e159aee0437ca8f0453d3292389ab/pypdfium2-5.16.0-py3-none-win_amd64.whl
+
 ## PySide6_Essentials 6.11.1
 - wheel: `pyside6_essentials-6.11.1-cp310-abi3-win_amd64.whl`
 - sha256: `63311bd48e32c584599ab04b9ef7c324082374cd2c9fa533f978fb893bb47e40`

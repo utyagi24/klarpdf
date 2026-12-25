@@ -11,8 +11,12 @@ ends, and what is drawn between. So which letters a tag stands for is what the f
 out from the text. MuPDF says nothing about words on a tag that holds other tags, so those are read from
 the file's tree of tags.
 
-**Two uses.** A search looks for both kinds of words (:func:`tag_words`). Copying and reading a page use
+**Two uses.** A search looks for both kinds of words (:class:`PageTags`). Copying and reading a page use
 replacement text alone (:func:`actual_text`): the full form of an abbreviation is for reading aloud.
+
+**A picture's description** (Alt text) says what a picture shows. It does not take the place of anything, so a search
+does not match it, and Find and Redact reports it (M214, :mod:`klarpdf.model.reports`). The same goes for the words of a
+tag whose content no viewer shows.
 
 **One limit.** MuPDF does not say when a tag ends, only when the next one starts. So where a tag that has such
 words holds other tags, text after it that is in no tag counts as the tag's, and a match in its words covers
@@ -23,6 +27,7 @@ from __future__ import annotations
 
 import math
 import re
+from functools import cached_property
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import pymupdf as fitz
@@ -42,6 +47,8 @@ _mupdf = fitz.mupdf
 #: The kinds of words that stand in place of what is drawn. A picture's description (Alt) does not.
 _ACTUAL_TEXT: int = _mupdf.FZ_METATEXT_ACTUALTEXT
 _IN_PLACE = {_ACTUAL_TEXT: "ActualText", _mupdf.FZ_METATEXT_ABBREVIATION: "E"}
+_ALT: int = _mupdf.FZ_METATEXT_ALT
+_KINDS = {**_IN_PLACE, _ALT: "Alt"}
 
 
 class InFile(NamedTuple):
@@ -88,12 +95,19 @@ class _Piece:
         self.spaces = [0, 0, 0]
         self.number = 0
 
+    @property
+    def in_place(self) -> bool:
+        """Its words stand in place of what is drawn. A picture's description does not."""
+        return self.kind != _ALT
+
 
 class _Letters:
-    """The letters of a page by where they stand, to find those a tag covers."""
+    """The letters of a page by where they stand, to find those a tag covers. ``shown`` is the part of the page that a
+    viewer shows."""
 
-    def __init__(self, letters: PageLetters) -> None:
+    def __init__(self, letters: PageLetters, shown: Box) -> None:
         self._letters = letters
+        self._shown = shown
         self._at = Spots()
         for i, origin in enumerate(letters.origins):
             self._at.add(spot_of(origin), i)
@@ -112,44 +126,78 @@ class _Letters:
         _mend(self._letters, covered, piece.words)
         return covered
 
+    def outline(self, piece: _Piece) -> Box | None:
+        """The box around all ``piece`` stands for. ``None`` when a viewer shows none of it."""
+        boxes = piece.drawn + [self._letters.boxes[i] for spot in piece.spots for i in self.at(spot)]
+        box = union(boxes) if boxes else None
+        return box if box is not None and boxes_touch(box, self._shown) else None
+
     def drawing(self, piece: _Piece) -> tuple[Box, InFile] | None:
         """The box around what ``piece`` draws, and where it comes in the page's order. ``None`` when a viewer shows
-        none of it."""
-        box = union(piece.drawn) if piece.drawn else None
-        if box is None or not boxes_touch(box, shown_area(self._letters.page)):
+        none of it. ``piece`` covers no letter."""
+        box = self.outline(piece)
+        if box is None:
             return None
         before, after = self.at(piece.before), self.at(piece.after)
         a, b, c = piece.spaces
         return box, InFile(piece.number, max(before, default=None), min(after, default=None), (a, b, c))
 
 
-def tag_words(letters: PageLetters) -> tuple[TagWords, ...]:
-    """The tags of a page whose words differ from the letters they cover.
+class PageTags:
+    """The words that the tags of a page hold, or those of the part of it that ``letters`` are of, and what each
+    stands for. ``shown`` is the part of the page that a viewer shows."""
 
-    One thing is mended in ``letters`` on the way. Some files draw a letter that has no text of its own, or a
-    look-alike of the letter meant, and give the right one in a tag. Where a tag gives one letter for each
-    letter drawn, such a letter is read as the tag's. It is what the page shows, so a match in it is an
-    ordinary one (measured for M209).
-    """
-    # Many files give a tag to each space, of another width for example. Without them, most of their pages need no
-    # reading letter by letter.
-    pieces = [piece for piece in _pieces(letters.page, letters.part)
-              if _says_something(piece.words) or not all(letter.isspace() for _x, _y, letter in piece.spots)]
-    if not pieces:
-        return ()
-    on_page = _Letters(letters)
-    found: list[TagWords] = []
-    for piece in pieces:
-        covered = on_page.under(piece)
-        if squeezed(piece.words) == squeezed("".join(letters.chars[i] for i in covered)):
-            continue
-        if covered:
-            found.append(TagWords(piece.words, covered, None))
-            if len(covered) == len(piece.words) == 1 and _says_something(piece.words):
-                letters.read_as[covered[0]] = piece.words
-        elif drawing := on_page.drawing(piece):
-            found.append(TagWords(piece.words, (), *drawing))
-    return tuple(found)
+    def __init__(self, letters: PageLetters, shown: Box) -> None:
+        self._letters = letters
+        self._shown = shown
+        self._pieces = _pieces(letters.page, letters.part)
+
+    @cached_property
+    def in_place(self) -> tuple[TagWords, ...]:
+        """The tags whose words differ from the letters they cover.
+
+        One thing is mended in the letters on the way. Some files draw a letter that has no text of its own, or a
+        look-alike of the letter meant, and give the right one in a tag. Where a tag gives one letter for each
+        letter drawn, such a letter is read as the tag's. It is what the page shows, so a match in it is an
+        ordinary one (measured for M209).
+        """
+        letters = self._letters
+        # Many files give a tag to each space, of another width for example. Without them, most of their pages need no
+        # reading letter by letter.
+        pieces = [piece for piece in self._pieces if piece.in_place and (
+            _says_something(piece.words) or not all(letter.isspace() for _x, _y, letter in piece.spots))]
+        if not pieces:
+            return ()
+        on_page = _Letters(letters, self._shown)
+        found: list[TagWords] = []
+        for piece in pieces:
+            covered = on_page.under(piece)
+            if squeezed(piece.words) == squeezed("".join(letters.chars[i] for i in covered)):
+                continue
+            if covered:
+                found.append(TagWords(piece.words, covered, None))
+                if len(covered) == len(piece.words) == 1 and _says_something(piece.words):
+                    letters.read_as[covered[0]] = piece.words
+            elif drawing := on_page.drawing(piece):
+                found.append(TagWords(piece.words, (), *drawing))
+        return tuple(found)
+
+    def descriptions(self) -> list[tuple[str, Box | None]]:
+        """What each picture says to screen readers, and the picture's box: ``None`` when a viewer shows none of it."""
+        pictures = [piece for piece in self._pieces if not piece.in_place and (piece.drawn or piece.spots)]
+        on_page = _Letters(self._letters, self._shown) if pictures else None
+        return [(piece.words, on_page.outline(piece)) for piece in pictures] if on_page else []
+
+    def drawn_out_of_view(self) -> list[str]:
+        """The words that stand for a drawing, where a viewer shows none of the drawing."""
+        drawn = [piece for piece in self._pieces if piece.in_place and piece.drawn and not piece.spots]
+        on_page = _Letters(self._letters, self._shown) if drawn else None
+        return [piece.words for piece in drawn if not on_page.outline(piece)] if on_page else []
+
+    def for_nothing(self) -> list[str]:
+        """The words written in the page itself for a piece of it that draws nothing. The words of a
+        tag in the file's tree can be among them: :mod:`klarpdf.model.tag_tree` says whether it has other content."""
+        return [piece.words for piece in self._pieces if piece.inline and not piece.drawn and not piece.spots]
 
 
 def actual_text(page: fitz.Page, part: Part) -> tuple[PageLetters, tuple[TagWords, ...]] | None:
@@ -163,7 +211,7 @@ def actual_text(page: fitz.Page, part: Part) -> tuple[PageLetters, tuple[TagWord
     if not pieces:
         return None
     letters = PageLetters(page, part, everything=False)
-    on_page = _Letters(letters)
+    on_page = _Letters(letters, shown_area(page))
     found: list[TagWords] = []
     for piece in pieces:
         covered = on_page.under(piece)
@@ -183,7 +231,7 @@ def words_left(doc: fitz.Document, pages: Iterable[int]) -> list[str]:
     words = [value for xref in range(1, doc.xref_length()) for key in _IN_PLACE.values()
              for kind, value in (doc.xref_get_key(xref, key),) if kind == "string"]
     return words + [piece.words for number in pages for piece in _pieces(doc[number])
-                    if piece.inline and _says_something(piece.words)]
+                    if piece.in_place and piece.inline and _says_something(piece.words)]
 
 
 def ends_word(ch: str) -> bool:
@@ -219,7 +267,8 @@ def _mend(letters: PageLetters, covered: tuple[int, ...], words: str) -> None:
 def _pieces(page: fitz.Page, part: Part | None = None) -> list[_Piece]:
     """Every tag with words on ``page``, or on one ``part`` of it, with what it covers."""
     device = _run(page, part, in_order=False)
-    if any(piece.drawn and not piece.spots and _says_something(piece.words) for piece in device.pieces):
+    if any(piece.in_place and piece.drawn and not piece.spots and _says_something(piece.words)
+           for piece in device.pieces):
         # Words for a drawing. Their place in the text comes from the letters drawn before and after it. Few pages have
         # one, and noting every letter takes time, so the page is run once more for that.
         device = _run(page, part, in_order=True)
@@ -248,7 +297,7 @@ class _TagTree:
         for number in path:
             parts = _mupdf.pdf_dict_gets(tag, "K")
             tag = _mupdf.pdf_array_get(parts, number) if _mupdf.pdf_is_array(parts) else parts
-        found = ((kind, _mupdf.pdf_dict_gets(tag, key)) for kind, key in _IN_PLACE.items())
+        found = ((kind, _mupdf.pdf_dict_gets(tag, key)) for kind, key in _KINDS.items())
         return [(kind, _mupdf.pdf_to_text_string(words)) for kind, words in found if _mupdf.pdf_is_string(words)]
 
 
@@ -285,7 +334,7 @@ class _TagDevice(_mupdf.FzDevice2):  # type: ignore[name-defined]  # MuPDF's cla
         A tag's words begin again at each piece of the page it holds, and those are one tag's.
         """
         piece = None
-        if kind in _IN_PLACE:
+        if kind in _KINDS:
             own = [piece for piece in self._pieces_of(len(self._path)) if (piece.kind, piece.words) == (kind, words)]
             piece = own[0] if own else self._new(kind, words, inline=True)
         self._begun.append(piece)
@@ -367,7 +416,9 @@ class _TagDevice(_mupdf.FzDevice2):  # type: ignore[name-defined]  # MuPDF's cla
         self._drawing(_mupdf.ll_fz_bound_path(path, None, ctm), half)
 
     def fill_image(self, _ctx: Any, _image: Any, ctm: Any, *_paint: Any) -> None:
-        self._drawing(_mupdf.ll_fz_transform_rect(_mupdf.FzRect(_mupdf.FzRect.Fixed_UNIT).internal(), ctm))
+        # A picture fills a square of one by one, which ``ctm`` moves to its place. PyMuPDF works out the box: MuPDF
+        # wants a pointer to the square, and Python can free the square before MuPDF reads it (M214).
+        self._drawing(fitz.Rect(0, 0, 1, 1) * fitz.Matrix(ctm.a, ctm.b, ctm.c, ctm.d, ctm.e, ctm.f))
 
     def fill_image_mask(self, _ctx: Any, _image: Any, ctm: Any, *_paint: Any) -> None:
         self.fill_image(_ctx, _image, ctm)

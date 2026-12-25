@@ -84,8 +84,10 @@ pyjwt[crypto]==2.15.1
     # via mcp
 pymupdf==1.27.2.3
     # via -r requirements-core.in
-pypdf==6.21.4
+pypdf==7.4.2
     # via -r requirements-dev.in
+pypdfium2==5.16.0
+    # via -r requirements-core.in
 pyside6-essentials==6.11.1
     # via -r requirements.in
 pytest==9.1.0

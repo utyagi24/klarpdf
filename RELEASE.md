@@ -62,7 +62,8 @@ because the ship/build locks carry `win_amd64` hashes.
 
 1. **Edit the floor pin** in the right `*.in` — the only file you hand-edit:
    - runtime dep (PySide6) → `requirements.in`
-   - PyMuPDF → `requirements-core.in`, as an exact pin, because the bridge shares it (M115)
+   - PyMuPDF, cryptography and pypdfium2 → `requirements-core.in`, as exact pins, because the bridge
+     shares them (M115)
    - test-only dep (pytest / pypdf) → `requirements-dev.in`. pypdf left the runtime in M156.
    - Ruff → `requirements-dev.in`, as an exact pin (M167). A Ruff bump is **its own PR**, because
      Ruff is at 0.x and changes its rules between minor releases. In that PR, change
@@ -219,6 +220,10 @@ tells you *what* and *how severe*, and you do the bump yourself.
 ## 3. Cut a release
 
 **Sequence:** version bump → docs → tag → CI draft → smoke → publish.
+
+**Look for a newer PDFium first** (M214). No advisory names `pypdfium2` when a flaw is found in
+PDFium, so neither `audit` nor Dependabot tells you. `pip index versions pypdfium2` shows the newest
+one. If it is newer than the pin in `requirements-core.in`, bump it as §1 says, in a PR of its own.
 
 **Prereqs:** on an up-to-date `main`, working tree clean, headless suite green
 (`.\.venv\Scripts\python.exe -m pytest` — offscreen), **and the `audit` workflow green on `main`**:

@@ -27,7 +27,11 @@ table wants is in ``docs/redaction-scope.md``, rows ``actualtext`` and ``abbrevi
 **Where a match is** (M213.3). :meth:`Search.among` reads the page itself, each mark and each form field apart
 (:mod:`klarpdf.model.page_parts`), and the text of comments. Each match has the label the scope table gives it:
 "Text box", "Comment", "Hidden text" and so on. :meth:`Search.on` still reads the page and all on it as one, and no
-comments. ``redact_text`` and the bridge's ``search`` use that until M217 and M213.4.
+comments. ``redact_text`` uses that until M217.
+
+**One reading, several searches** (M214). :class:`ReadPage` holds what a search reads of a page. Find and Redact
+searches the same page again with Match case and Whole words off (:mod:`klarpdf.model.reports`), and reading takes far
+longer than searching.
 """
 
 from __future__ import annotations
@@ -61,7 +65,7 @@ from klarpdf.model.spelling import (
     word_beside,
     written_out,
 )
-from klarpdf.model.tag_words import tag_words
+from klarpdf.model.tag_words import PageTags
 from klarpdf.model.text_over_text import Prints, runs_through
 
 if TYPE_CHECKING:  # named in annotations only
@@ -122,6 +126,91 @@ class Found(NamedTuple):
     in_view: bool = True
     #: The comment it is in, whose text the page does not show. Its boxes are those of the mark.
     comment: InComment | None = None
+    #: Its letters on the page, as :class:`~klarpdf.model.page_letters.PageLetters` numbers them.
+    letters: tuple[int, ...] = ()
+
+
+class InText(NamedTuple):
+    """One match of a search in a text that is not a page's, such as a comment."""
+
+    #: The match is ``text[start:end]``.
+    text: str
+    start: int
+    end: int
+    #: As in :class:`Found`.
+    words: str
+    whole: bool
+
+    @property
+    def snippet(self) -> str:
+        """The match, with a few words either side of it."""
+        return _windowed((written_out(ch), self.start <= i < self.end) for i, ch in enumerate(self.text))
+
+
+class _ReadPart:
+    """One part of a page, or all of it as one, as a search reads it."""
+
+    def __init__(self, letters: PageLetters, drawings: Drawings, frame: Box | None) -> None:
+        self.letters = letters
+        self.shown = LettersShown(letters, frame, drawings)
+        self._area = shown_area(letters.page) if frame is None else frame
+
+    @cached_property
+    def tags(self) -> PageTags:
+        """The words its tags hold."""
+        return PageTags(self.letters, self._area)
+
+    @cached_property
+    def squeezed(self) -> str | None:
+        """Its text without spaces, to ask whether a match can be in it at all. ``None`` when only reading it letter by
+        letter can say.
+
+        Most pages hold no match. As one string, a text takes MuPDF a tenth of a millisecond. Letter by letter takes
+        far longer.
+        """
+        return None if self.tags.in_place or self.letters.mended else squeezed(self.letters.text())
+
+    @cached_property
+    def spellings(self) -> list[_Spelling]:
+        """Its letters as text to search, and that once more with the words its tags hold in their place."""
+        return [_Spelling.of_page(self.letters),
+                *(_Spelling.of_page(self.letters, tags) for tags in _apart(self.tags.in_place))]
+
+
+class ReadPage:
+    """The ``parts`` of a page as a search reads them. Each is read when it is first needed, and once.
+
+    ``frame`` is the part of the page the reader sees, when that is smaller than the page's visible area: the app's
+    crop that is not saved yet (M48).
+    """
+
+    def __init__(self, parts: PageParts, frame: Box | None = None) -> None:
+        self.parts = parts
+        self.shown = shown_area(parts.page) if frame is None else frame
+        self._frame = frame
+        self._drawings = Drawings(parts)
+        self._read: dict[int, _ReadPart] = {}
+
+    def of(self, part: Part) -> _ReadPart:
+        """The reading of one of the parts."""
+        if id(part) not in self._read:
+            self._read[id(part)] = _ReadPart(PageLetters(part.page, part), self._drawings, self._frame)
+        return self._read[id(part)]
+
+    @cached_property
+    def page_itself(self) -> list[Part]:
+        """What is in the page itself."""
+        return [part for part in self.parts.parts if part.kind == "page"]
+
+    @cached_property
+    def over(self) -> list[Part]:
+        """The marks and form fields."""
+        return [part for part in self.parts.parts if part.kind != "page"]
+
+    @cached_property
+    def squeezed_over(self) -> str:
+        """The text of all of :attr:`over`, without spaces. Few pages have a match in it."""
+        return squeezed("".join(self.of(part).letters.text() for part in self.over))
 
 
 class Search:
@@ -155,7 +244,7 @@ class Search:
         """
         if self._empty:
             return []
-        return self._in_letters(PageLetters(page), Drawings(PageParts(page)), frame)
+        return self._in_letters(_ReadPart(PageLetters(page), Drawings(PageParts(page)), frame))
 
     def among(self, parts: PageParts, frame: Box | None = None) -> list[Found]:
         """Every match in the ``parts`` of a page, each read apart, and in its comments. ``frame`` is as in :meth:`on`.
@@ -165,54 +254,59 @@ class Search:
         """
         if self._empty:
             return []
-        drawings = Drawings(parts)
-        over = [part for part in parts.parts if part.kind != "page"]
-        if over and not self._can_be_in("".join(PageLetters(part.page, part).text() for part in over)):
-            over = []
-        on_page: list[Found] = []
-        beside: list[Found] = []
-        for part in [*(part for part in parts.parts if part.kind == "page"), *over]:
-            found = self._in_letters(PageLetters(part.page, part), drawings, frame)
-            (on_page if part.kind == "page" else beside).extend(found)
-        shown = shown_area(parts.page) if frame is None else frame
-        for part, comment in parts.comments():
-            beside += self._in_comment(part, comment, shown)
-        return _in_place(on_page, beside, parts.page)
+        read = ReadPage(parts, frame)
+        found = self.by_part(read)
+        comments = [match for part, comment in parts.comments() if touches(comment.shapes, read.shown)
+                    for match in self._in_comment(part, comment)]
+        return in_place(found, comments, parts.page)
 
-    def _can_be_in(self, text: str) -> bool:
-        text = squeezed(text)
-        return self._needle in text or runs_through(self._needle, text)
+    def _can_be_in(self, squeezed_text: str) -> bool:
+        """Can a page with this text, without spaces, hold a match? A word printed twice is in it twice."""
+        return self._needle in squeezed_text or runs_through(self._needle, squeezed_text)
 
-    def _in_letters(self, letters: PageLetters, drawings: Drawings, frame: Box | None) -> list[Found]:
-        tags = tag_words(letters)
-        # Most pages hold no match. Whether this one can is asked of its text as one string, which takes
-        # MuPDF a tenth of a millisecond. Reading the letters one by one takes far longer.
-        if not tags and not letters.mended and not self._can_be_in(letters.text()):
+    def by_part(self, read: ReadPage) -> list[tuple[Part, list[Found]]]:
+        """The matches in what the page draws, for each of its parts that has any. The page itself is first."""
+        over = read.over if read.over and self._can_be_in(read.squeezed_over) else []
+        found = ((part, self._in_letters(read.of(part))) for part in [*read.page_itself, *over])
+        return [(part, matches) for part, matches in found if matches]
+
+    def _in_letters(self, read: _ReadPart) -> list[Found]:
+        if read.squeezed is not None and not self._can_be_in(read.squeezed):
             return []
-        shown = LettersShown(letters, frame, drawings)
-        finds = _Finds(letters, shown)
-        self._search(_Spelling.of_page(letters), finds, shown)
-        for together in _apart(tags):
-            self._search(_Spelling.of_page(letters, together), finds, shown)
+        finds = _Finds(read.letters, read.shown)
+        for spelling in read.spellings:
+            self._search(spelling, finds, read.shown)
         return finds.in_order()
 
-    def _in_comment(self, part: Part, comment: Comment, shown: Box) -> Iterator[Found]:
-        """The matches in the text of a comment, whose mark lies at least partly in ``shown``."""
-        if not self._can_be_in(comment.text) or not any(_meets(box, shown) for box, _outline in comment.shapes):
-            return
-        spelling = _Spelling.of_text(comment.text)
-        for start, end, spaced_out in self._matches(spelling):
-            first, last = spelling.at[start], spelling.at[end - 1]
+    def _in_comment(self, part: Part, comment: Comment) -> Iterator[Found]:
+        """The matches in the text of a comment."""
+        for match in self.within(comment.text):
             yield Found(
                 boxes=tuple(box for box, _outline in comment.shapes),
                 outlines=tuple(outline for _box, outline in comment.shapes),
-                snippet=_windowed((written_out(ch), first <= i <= last) for i, ch in enumerate(comment.text)),
+                snippet=match.snippet,
                 hidden=None,
+                words=match.words,
+                whole=match.whole,
+                label="Comment",
+                comment=InComment(part.mark_id(), comment.text, match.start, match.end),
+            )
+
+    def within(self, text: str) -> list[InText]:
+        """The matches in ``text``, read as a page is: line by line, with the same rules."""
+        if self._empty or self._needle not in squeezed(text):
+            return []
+        spelling = _Spelling.of_text(text)
+        found: list[InText] = []
+        for start, end, spaced_out in self._matches(spelling):
+            found.append(InText(
+                text=text,
+                start=spelling.at[start],
+                end=spelling.at[end - 1] + 1,
                 words=_words_around(spelling.exact, start, end),
                 whole=stands_alone(spelling.exact, start, end, spaced_out=spaced_out),
-                label="Comment",
-                comment=InComment(part.mark_id(), comment.text, first, last + 1),
-            )
+            ))
+        return found
 
     def _candidates(self, spelling: _Spelling) -> Iterator[tuple[int, int, bool]]:
         """Where ``spelling`` holds the query, whatever is beside it. Each says whether the page spaces out the letters
@@ -421,6 +515,7 @@ class _Finds:
             in_tag=bool(tags),
             label=label,
             in_view=in_view,
+            letters=tuple(letters),
         )
         order = (0, letters[0]) if letters else (1, len(self._found))
         self._found.append((order, found))
@@ -482,16 +577,21 @@ def _windowed(letters: Iterable[tuple[str, bool]]) -> str:
     return ("… " if lo else "") + " ".join(words[lo:hi]) + (" …" if hi < len(words) else "")
 
 
-def _in_place(on_page: list[Found], beside: list[Found], page: fitz.Page) -> list[Found]:
-    """The matches of the page itself, in their order, with each of ``beside`` before the first of them that starts
-    below its middle. So Next goes down the page, and a word comes before a note on it."""
+def in_place(by_part: Iterable[tuple[Part, list[Found]]], beside: list[Found], page: fitz.Page) -> list[Found]:
+    """The matches of the page itself, in their order, with each other one before the first of them that starts
+    below its middle. ``beside`` is more matches with a place beside the page's. So Next goes down the page, and a word
+    comes before a note on it."""
     turn = page.rotation_matrix
+    on_page: list[Found] = []
+    others: list[Found] = []
+    for part, matches in by_part:
+        (on_page if part.kind == "page" else others).extend(matches)
 
     def place(found: Found) -> tuple[float, float, float]:
         box = fitz.Rect(found.boxes[0]) * turn
         return ((box.y0 + box.y1) / 2, box.x0, box.y0)
 
-    beside = sorted(beside, key=place)
+    beside = sorted([*others, *beside], key=place)
     placed: list[Found] = []
     for found in on_page:
         while beside and place(beside[0])[0] < place(found)[2]:
@@ -500,9 +600,10 @@ def _in_place(on_page: list[Found], beside: list[Found], page: fitz.Page) -> lis
     return placed + beside
 
 
-def _meets(box: Box, area: Box) -> bool:
-    """Does ``box`` touch ``area``? A mark can have a box with no size, at the page's very corner."""
-    return box[0] <= area[2] and area[0] <= box[2] and box[1] <= area[3] and area[1] <= box[3]
+def touches(shapes: Iterable[tuple[Box, Quad]], area: Box) -> bool:
+    """Does any of ``shapes`` touch ``area``? A mark can have a box with no size, at the page's very corner."""
+    return any(box[0] <= area[2] and area[0] <= box[2] and box[1] <= area[3] and area[1] <= box[3]
+               for box, _outline in shapes)
 
 
 def _apart(tags: tuple[TagWords, ...]) -> list[tuple[TagWords, ...]]:
@@ -561,8 +662,14 @@ def _ends_a_word(spelling: _Spelling, edge: int, step: int, shown: LettersShown,
 
 
 def _words_around(text: str, start: int, end: int) -> str:
-    """The words the characters ``start`` to ``end`` lie in, up to the spaces around them."""
-    left = max(text.rfind(" ", 0, start), text.rfind(SPLIT, 0, start)) + 1
-    ends = [at for at in (text.find(" ", end), text.find(SPLIT, end)) if at >= 0]
-    return " ".join(text[left:min(ends, default=len(text))].replace(RUNS_ON, "").split())
+    """The words the characters ``start`` to ``end`` lie in, up to the spaces around them.
+
+    A word split at the end of a line is one word. The page does not say whether the hyphen is part of it. It is left
+    out before a small letter, as in ``findings``, and kept in ``Smith-Jones``. Only the name shown depends on that.
+    """
+    left, right = text.rfind(" ", 0, start) + 1, text.find(" ", end)
+    first, *rest = text[left:right if right >= 0 else len(text)].replace(RUNS_ON, "").split(SPLIT)
+    for piece in rest:
+        first = (first[:-1] if piece[:1].islower() or first.endswith(SOFT_HYPHEN) else first) + piece
+    return " ".join(first.split())
 

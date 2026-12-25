@@ -21,6 +21,7 @@ from klarpdf.model.mark_ids import page_mark_ids
 from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_CARET,
     PDF_ANNOT_CIRCLE,
+    PDF_ANNOT_FILE_ATTACHMENT,
     PDF_ANNOT_FREE_TEXT,
     PDF_ANNOT_HIGHLIGHT,
     PDF_ANNOT_INK,
@@ -30,6 +31,7 @@ from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_POLY_LINE,
     PDF_ANNOT_POLYGON,
     PDF_ANNOT_REDACT,
+    PDF_ANNOT_SOUND,
     PDF_ANNOT_SQUARE,
     PDF_ANNOT_SQUIGGLY,
     PDF_ANNOT_STAMP,
@@ -56,6 +58,9 @@ _COMMENTED = frozenset({
     PDF_ANNOT_HIGHLIGHT, PDF_ANNOT_UNDERLINE, PDF_ANNOT_SQUIGGLY, PDF_ANNOT_STRIKE_OUT, PDF_ANNOT_STAMP,
     PDF_ANNOT_CARET, PDF_ANNOT_INK, PDF_ANNOT_REDACT,
 })
+#: The marks that have an author. Under the same key, a form field keeps its name, and a video its title
+#: (ISO 32000-1, 12.5.6.2).
+_AUTHORED = _COMMENTED | {PDF_ANNOT_FREE_TEXT, PDF_ANNOT_FILE_ATTACHMENT, PDF_ANNOT_SOUND}
 _NOT_ON_SCREEN = PDF_ANNOT_IS_HIDDEN | PDF_ANNOT_IS_NO_VIEW
 
 
@@ -78,11 +83,16 @@ class Part:
     annot: Any = None
     #: How far it has moved from where the file has it, on the unturned page.
     moved: Point = (0.0, 0.0)
+    #: Draw what is in a layer that is off too. For the page itself.
+    every_layer: bool = False
 
     def draw(self, device: Any, turn: fitz.Matrix | None = None) -> None:
         """Draw this part into MuPDF's ``device``, on the unturned page. ``turn`` then turns it."""
         where = self._to_unturned if turn is None else self._to_unturned * turn
-        if self.annot is None:
+        if self.every_layer:   # drawn for no use, every layer counts as on (docs/why-the-rules.md)
+            own = _mupdf.pdf_page_from_fz_page(self.page.this)
+            _mupdf.pdf_run_page_contents_with_usage(own, device, _matrix(where), None, _mupdf.FzCookie())
+        elif self.annot is None:
             _mupdf.fz_run_page_contents(self.page.this, device, _matrix(where), _mupdf.FzCookie())
         else:
             _mupdf.pdf_run_annot(self.annot, device, _matrix(where), _mupdf.FzCookie())
@@ -92,13 +102,14 @@ class Part:
         return self.page.derotation_matrix * fitz.Matrix(1, 0, 0, 1, *self.moved)
 
     @cached_property
-    def _object(self) -> Any:
+    def object(self) -> Any:
+        """The mark's or the field's dictionary in the file."""
         return _mupdf.pdf_annot_obj(self.annot)
 
     @property
     def xref(self) -> int:
         """The number of the mark in its file."""
-        return int(_mupdf.pdf_to_num(self._object))
+        return int(_mupdf.pdf_to_num(self.object))
 
     def mark_id(self) -> str:
         """The mark's lasting ID (:mod:`klarpdf.model.mark_ids`)."""
@@ -107,27 +118,42 @@ class Part:
     @property
     def on_screen(self) -> bool:
         """Whether this mark shows on screen. One that is hidden, or whose layer is off, does not."""
-        return not (_mupdf.pdf_annot_flags(self.annot) & _NOT_ON_SCREEN or self._in_a_layer_that_is_off())
+        return not (_mupdf.pdf_annot_flags(self.annot) & _NOT_ON_SCREEN or self.in_a_layer_that_is_off())
+
+    @property
+    def holds_a_comment(self) -> bool:
+        """Whether the text of this mark is a comment."""
+        return self.kind != "field" and _mupdf.pdf_annot_type(self.annot) in _COMMENTED
+
+    def text(self, key: str) -> str:
+        """The text this mark keeps under ``key`` in the file, or nothing."""
+        return str(_mupdf.pdf_to_text_string(_mupdf.pdf_dict_gets(self.object, key)))
+
+    def author(self) -> str:
+        """The name of the person who made this mark, or nothing."""
+        return self.text("T") if _mupdf.pdf_annot_type(self.annot) in _AUTHORED else ""
 
     def comment(self) -> Comment | None:
         """The text of this mark, when it has one that a reader can open.
 
         A mark that does not show on screen, because it is hidden or its layer is off, gives none.
         """
-        if self.annot is None or self.kind == "field" or _mupdf.pdf_annot_type(self.annot) not in _COMMENTED:
+        if self.annot is None or not self.holds_a_comment:
             return None
-        text = str(_mupdf.pdf_to_text_string(_mupdf.pdf_dict_gets(self._object, "Contents")))
+        text = self.text("Contents")
         if not text.strip() or not self.on_screen:
             return None
         # A line can end in \r or \r\n. A note opens with \n for each, so its places are counted that way.
-        return Comment(text.replace("\r\n", "\n").replace("\r", "\n"), self._shapes())
+        return Comment(text.replace("\r\n", "\n").replace("\r", "\n"), self.shapes())
 
-    def _in_a_layer_that_is_off(self) -> bool:
+    def in_a_layer_that_is_off(self) -> bool:
+        """Whether this mark or field is in a layer that is off."""
         doc = _mupdf.pdf_document_from_fz_document(self.page.parent.this)
-        layer = _mupdf.pdf_dict_gets(self._object, "OC")
+        layer = _mupdf.pdf_dict_gets(self.object, "OC")
         return bool(_mupdf.ll_pdf_is_ocg_hidden(doc.m_internal, None, "View", layer.m_internal))
 
-    def _shapes(self) -> tuple[tuple[Box, Quad], ...]:
+    def shapes(self) -> tuple[tuple[Box, Quad], ...]:
+        """The words this mark is on, one shape for each, or its own box."""
         if _mupdf.pdf_annot_has_quad_points(self.annot):
             quads = [_mupdf.pdf_annot_quad_point(self.annot, n)
                      for n in range(_mupdf.pdf_annot_quad_point_count(self.annot))]
