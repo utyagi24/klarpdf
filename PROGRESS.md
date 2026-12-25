@@ -137,7 +137,7 @@ comes first: it sets up functional tests for every milestone. M181 comes after M
 M180 name the old redaction tools, and each is updated when it is built. Design: one file for each
 milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
 
-- **M215** · Not started · **Marks in the core: what each mark covers, and applying them safely** —
+- **M215** · In progress · **Marks in the core: what each mark covers, and applying them safely** —
   everything under a mark goes, editable items are flattened then cut, flags and warnings, a clean
   file, and the checks. For #572, #574 and #605. *Core.* [`M215.md`](docs/milestones/M215.md).
 - **M216** · Not started · **Find and Redact in the app, with marks** — marks the reader can remove,
