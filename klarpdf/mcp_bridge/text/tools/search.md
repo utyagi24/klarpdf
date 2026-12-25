@@ -122,8 +122,9 @@ ways is one hit.
 
 Accents make no difference: `Jose` finds `José`, and `José` finds `Jose`. A straight quote and a curly one
 match. A hyphen finds the dash of `2024–2029` and a minus sign. A heading with its letters spaced out, such as
-`S T A T E M E N T`, is found by `statement`. All of this holds with `match_case` on too, except that the capitals
-must then match. The `snippet` keeps the characters of the page. A letter that only looks like another one
+`S T A T E M E N T`, is found by `statement`. A word that starts with a letter several lines tall is found whole, and
+the hit has a box for the large letter and one for the rest. All of this holds with `match_case` on too, except that
+the capitals must then match. The `snippet` keeps the characters of the page. A letter that only looks like another one
 is not matched: `Strauss` does not find `Strauß`.
 
 ## A phrase over a line break or a page break

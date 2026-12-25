@@ -677,3 +677,14 @@ def test_text_that_runs_on_from_a_drawing(user: User, copy_pdf: CopyPdf) -> None
         if not any(h.around(drawing) for h in bar.current()):
             wrong.append(f"{search}: the whole drawing is not highlighted")
     assert not wrong, "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("FIND-40")
+def test_a_word_that_starts_with_a_large_letter(user: User, copy_pdf: CopyPdf) -> None:
+    for name, rows in expected.FIND_40.items():
+        no_differences(user.open(copy_pdf(name)).find_bar, rows)
+
+
+@pytest.mark.case("FIND-41")
+def test_a_spaced_out_heading_with_two_letters_close_together(user: User, copy_pdf: CopyPdf) -> None:
+    no_differences(user.open(copy_pdf("settlement.pdf")).find_bar, expected.FIND_41)

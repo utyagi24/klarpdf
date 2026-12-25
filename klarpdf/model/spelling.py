@@ -36,14 +36,17 @@ SPLIT = "\n"
 #: In the same text: a gap in a heading that spaces out its letters, as in ``A N N U A L``. It can be nothing, and it
 #: can be a space, because some pages leave no wider gap between two words.
 LETTER_GAP = "\x1f"
+#: In the same text: the end of a large first letter whose word goes on in the next line, as in ``H`` and ``arkness``.
+#: It is part of the word. It can be a space too, because copying gives one there.
+RUNS_ON = "\x1e"
 #: Three letters or more, each on its own. Two are ordinary words in some languages, such as ``y a`` in Spanish. Digits
 #: on their own are often the cells of a table.
-_SPACED_OUT = re.compile(r"(?<!\S)[^\W\d_](?:\s+[^\W\d_](?![\w'\u2019])){2,}")
+SPACED_OUT = re.compile(r"(?<!\S)[^\W\d_](?:\s+[^\W\d_](?![\w'\u2019])){2,}")
 
 
 def letter_gaps(line: str) -> set[int]:
     """Where ``line`` has a :data:`LETTER_GAP`. A wider gap than one space is between two words."""
-    return {run.start() + i for run in _SPACED_OUT.finditer(line) for i, ch in enumerate(run.group())
+    return {run.start() + i for run in SPACED_OUT.finditer(line) for i, ch in enumerate(run.group())
             if ch.isspace() and not run.group()[i - 1].isspace() and not run.group()[i + 1].isspace()}
 
 
@@ -125,8 +128,8 @@ def word_beside(text: str, edge: int, step: int, *, spaced_out: bool = False) ->
     ``step`` is -1 to look before it, and 1 to look after it.
 
     What follows a mark stored on its own, or a soft hyphen, still belongs to the word: both are part of
-    it. So is what follows a soft hyphen at the end of a line. In a word whose letters are ``spaced_out``, so
-    is what follows a :data:`LETTER_GAP`.
+    it. So is what follows a soft hyphen at the end of a line, or :data:`RUNS_ON`. In a word whose letters are
+    ``spaced_out``, so is what follows a :data:`LETTER_GAP`.
     """
     if not is_word_char(text[edge]):
         return None
@@ -135,7 +138,8 @@ def word_beside(text: str, edge: int, step: int, *, spaced_out: bool = False) ->
         ch = text[i]
         if is_word_char(ch):
             return i
-        soft = ch == SOFT_HYPHEN or (ch == SPLIT and text[i - 1] == SOFT_HYPHEN) or (spaced_out and ch == LETTER_GAP)
+        soft = (ch in (SOFT_HYPHEN, RUNS_ON) or (ch == SPLIT and text[i - 1] == SOFT_HYPHEN)
+                or (spaced_out and ch == LETTER_GAP))
         if not soft and not unicodedata.category(ch).startswith("M"):
             return None
         i += step

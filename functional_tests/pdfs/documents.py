@@ -322,7 +322,7 @@ def _small_print(page: fitz.Page) -> None:
     add_content(page, f"q BT /{_SANS} 18 Tf 9 Tc 54 {HEIGHT - 90} Td (STATEMENT OF) Tj 0 -26 Td (ACCOUNTS) Tj ET Q")
     page.insert_text((54, 176), "T", fontname=_BOLD, fontsize=42, color=_NAVY)
     lines = wrap(_AUDITORS, 470, _SERIF, 11)
-    y = draw_lines(page, (84, 148), lines, 474, 14.6) + 18
+    y = draw_lines(page, (54 + _long("T", _BOLD, 42), 148), lines, 474, 14.6) + 18
 
     x = 54.0
     for text, font, size, up in (
