@@ -139,7 +139,7 @@ Call `get_form_fields` on `berth-form.pdf`. For the dropdowns and the list, it g
 | fuel | Rapeseed oil | Diesel, Petrol | null | null | true |
 | service | Power | Water, Power, Refuse | P | W, P, R | false |
 
-The list "months" takes several answers. It is in FORM-16.
+The two lists on page 2 are in FORM-16 and FORM-17.
 
 `value` and `choices` are the words the page shows. `codes` has the code of each choice, in the same order, and `code` is the
 code of the current answer. `other_allowed` is true for a dropdown that also takes an answer that is not in its list. Fields
@@ -214,3 +214,16 @@ in `value` in white on blue, and no others:
 | {"months": null} | [] | [] |
 
 For such a field, `value` and `code` are always lists, also when there is one answer or none.
+
+## FORM-17: A list with more rows than its box shows (app and bridge)
+
+On page 2 of `berth-form.pdf`, the field "Flag of the boat" is a list of 14 countries. Its box shows four of them: Latvia,
+Netherlands, Norway and Poland. The answer, Norway, is white on blue.
+
+In the app, click Netherlands. It is now white on blue, Norway is an ordinary row, and Latvia is still the first row. Turn the
+mouse wheel over the list until its last row, Sweden, shows. The page does not move. Click Sweden, and then click the page
+beside the list. The box shows Sweden in white on blue. Save with Ctrl+S. The saved file shows the same, and stores the code
+"SE".
+
+In the bridge, call `fill_form` with `values` {"flag": "Belgium"} and a new file as `out`. Then draw page 2 of the new file
+with `render_page`. The box shows Belgium in white on blue, though Belgium was out of sight before.

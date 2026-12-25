@@ -194,6 +194,7 @@ in. [`berth_form.py`](berth_form.py) makes it.
 | Fee | fee | $1,200.00 | 1200 |
 | Reference | reference | HB-2217 | The same. It is locked |
 | Months the berth is needed, on page 2 | months | A list of the twelve months, with March, April and October in white on blue | The codes 03, 04 and 10. The codes are 01 to 12. It takes several answers |
+| Flag of the boat, on page 2 | flag | Four rows of a list of 14 countries: Latvia, Netherlands, Norway and Poland. Norway is white on blue | The code NO. Each country has its two letters as code |
 
 ## The PDFs for the scope table
 

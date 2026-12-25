@@ -14,6 +14,9 @@ _LEFT, _FIELDS, _WIDE = 72.0, 260.0, 240.0
 _GREY = (0.35, 0.35, 0.35)
 _MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
            "December"]
+_FLAGS = [("BE", "Belgium"), ("DK", "Denmark"), ("EE", "Estonia"), ("FI", "Finland"), ("FR", "France"), ("DE", "Germany"),
+          ("IS", "Iceland"), ("IE", "Ireland"), ("LV", "Latvia"), ("NL", "Netherlands"), ("NO", "Norway"),
+          ("PL", "Poland"), ("ES", "Spain"), ("SE", "Sweden")]
 
 
 def berth_form() -> fitz.Document:
@@ -61,6 +64,10 @@ def berth_form() -> fitz.Document:
     doc.xref_set_key(months, "V", "[(03)(04)(10)]")
     doc.xref_set_key(months, "I", "[2 3 9]")
     _draw_list(doc, months, _MONTHS, chosen=[2, 3, 9], height=174)
+    flag = _field(second, 340, "Flag of the boat", "flag", "Norway", a_list, height=62, choice_values=_FLAGS)
+    for key, what in (("V", "(NO)"), ("I", "[10]"), ("TI", "8")):  # /TI is the first row the box shows
+        doc.xref_set_key(flag, key, what)
+    _draw_list(doc, flag, [words for _, words in _FLAGS[8:12]], chosen=[2], height=62)
     return doc
 
 
