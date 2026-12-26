@@ -32,6 +32,7 @@ it, because the new document is built inside the old file (M202).
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 from collections.abc import Callable, Iterable, Sequence
@@ -39,6 +40,7 @@ from typing import TYPE_CHECKING, TypedDict
 
 from klarpdf.mcp_bridge.queries import open_document, resolve_pages
 from klarpdf.model.edit_engine import PyMuPDFEngine
+from klarpdf.model.pymupdf_constants import PDF_WIDGET_TYPE_RADIOBUTTON, PDF_WIDGET_TYPE_TEXT
 from klarpdf.model.virtual_document import PasswordRequired, VirtualDocument
 from klarpdf.util.atomic import atomic_replace
 from klarpdf.util.paths import normalize_path
@@ -60,6 +62,7 @@ if TYPE_CHECKING:  # named in annotations only; the module is imported where it 
         WriteReply,
         XfaInfo,
     )
+    from klarpdf.model.form_choices import Choices
     from klarpdf.model.page_edits import FormField
     from klarpdf.model.toc_remap import TocEntry
 
@@ -453,7 +456,8 @@ def fill_form(
     A checkbox takes ``True``/``False`` and the widget's own on-state is looked up for you, or the
     export value itself (``"1"``, ``"2"``, ``"Off"`` — it is per-widget) if you would rather be
     explicit. ``get_form_fields`` reports it as ``on_state``. **Anything else is an error**, for
-    the reason the unknown-name check exists — see :func:`_check_button_values`.
+    the reason the unknown-name check exists — see :func:`_check_button_values`. So is an answer that
+    the form does not allow in a dropdown, a list or a text field — see :func:`_answers`.
 
     Writing a **read-only** field is allowed and reported: the caller may mean it, but the document
     says a person may not do it, so it is not something to do quietly.
@@ -471,8 +475,7 @@ def fill_form(
             raise ValueError(
                 f"no such form field(s): {unknown} — the document has {sorted(known)}"
             )
-        _check_button_values(fields, values)
-        for name, value in values.items():
+        for name, value in _answers(fields, values).items():
             # `null` empties the field (M199, #519). The core reads None as "drop the change made
             # to this field", and the app's undo relies on that. Passed through, it kept the old
             # value, and the reply still listed the field under `filled`. Empty text clears every
@@ -496,14 +499,13 @@ def fill_form(
         return reply
 
 
-# Values a caller may reasonably write for a button instead of naming its export state. PyMuPDF
-# resolves each to the widget's own on/off state, which is the convenience worth keeping — the
-# point of the check below is that it is a *closed* set, not that anything truthy will do.
+# Values a caller may reasonably write for a button instead of naming its export state. The point of
+# the check below is that it is a *closed* set, not that anything truthy will do.
 _BOOLEAN_WORDS = frozenset({"true", "false", "yes", "no", "on", "off"})
 
 
-def _check_button_values(fields: Iterable[FormField], values: dict[str, object]) -> None:
-    """Reject a checkbox/radio value that is neither a real export state nor a boolean.
+def _button_answer(buttons: list[FormField], value: object) -> object:
+    """The answer for a radio button or a tick box, or an error for one that says nothing the field knows.
 
     ``fill_form`` already refuses an unknown field *name* — "a typo that writes nothing and reports
     success is the worst outcome here" — and the guarantee stopped there, one argument short. A
@@ -511,30 +513,111 @@ def _check_button_values(fields: Iterable[FormField], values: dict[str, object])
     with ``"3"`` (the obvious slip on a form whose states are ``"1"`` and ``"2"``) **cleared** it
     and reported the field under ``filled``. That is worse than the no-op the name check exists to
     prevent: it is a wrong answer on a form, reported as success (TC-002 retest, NEW ISSUE 8).
+    ``"Of"`` is rejected too (the owner, 2026-08-16).
 
-    Only buttons are checked, and only when the widget declares its states — a text field takes any
-    string by definition, and a button with no ``/AP`` states has nothing to validate against. A
-    bare ``None`` clears the field and is always allowed.
-
-    ``"Of"`` is rejected too, though it happens to do the right thing today: it lands on ``Off`` by
-    falling through the same silent path that mishandles ``"3"``, and keeping one wrong-input case
-    working *by luck* is what makes the other one hard to see. Owner decision, 2026-08-16.
+    Several buttons can be one field, such as Cash, Card and Cheque (M227.4). Then ``true`` does not say which, and
+    ``false`` could be the answer No.
     """
-    states: dict[str, set[str]] = {}
+    name = buttons[0].name
+    answers = list(dict.fromkeys(button.on_state for button in buttons if button.on_state))
+    states = {state for button in buttons for state in button.states}
+    if value is None:
+        return None
+    if not isinstance(value, bool) and str(value) in states:
+        return str(value)
+    if not answers and len(buttons) > 1 and buttons[0].type == PDF_WIDGET_TYPE_RADIOBUTTON:
+        raise ValueError(f"the form does not say what the buttons of {name!r} stand for, so none can be chosen. "
+                         "Nothing was written.")
+    word, several = str(value).casefold(), len(answers) > 1
+    if word in _BOOLEAN_WORDS and several:
+        raise ValueError(f"the field {name!r} has several buttons, and {json.dumps(value)} does not say which. "
+                         f"Send one of {answers}, or null to empty the field. Nothing was written.")
+    if word in _BOOLEAN_WORDS:
+        return word in ("true", "yes", "on")
+    other = "null, which empties it" if several else "a boolean (true ticks it, false clears it)"
+    raise ValueError(
+        f"{value!r} is not a state of the button field {name!r} — it accepts {sorted(states)}, or {other}. "
+        "Nothing was written; `get_form_fields` reports each widget's `on_state` and `states`."
+    )
+
+
+#: How many of a field's choices an error lists. A list of countries has about 200.
+_MOST_CHOICES_LISTED = 50
+
+
+def _answers(fields: Iterable[FormField], values: dict[str, object]) -> dict[str, object]:
+    """``values`` as the core takes them, or an error for one that its field does not allow (M227).
+
+    In a dropdown or a list, an answer is the words of a choice or its code. The form says whether another answer is
+    allowed too. Before M227, a choice that was not there was written, and ``filled`` listed the field.
+    """
+    kinds: dict[str, list[FormField]] = {}
     for field in fields:
-        if field.states:
-            states.setdefault(field.name, set()).update(field.states)
-    for name, value in values.items():
-        allowed = states.get(name)
-        if not allowed or value is None or isinstance(value, bool):
-            continue
-        if str(value) in allowed or str(value).casefold() in _BOOLEAN_WORDS:
-            continue
-        raise ValueError(
-            f"{value!r} is not a state of the button field {name!r} — it accepts "
-            f"{sorted(allowed)}, or a boolean (true ticks it, false clears it). Nothing was "
-            "written; `get_form_fields` reports each widget's `on_state` and `states`."
-        )
+        kinds.setdefault(field.name, []).append(field)
+    return {name: _answer(kinds[name], value) for name, value in values.items()}
+
+
+def _answer(places: list[FormField], value: object) -> object:
+    """``value`` for one field, given each place the pages show it."""
+    field = places[-1]
+    offered = field.choices
+    if offered is None and field.type != PDF_WIDGET_TYPE_TEXT:
+        return _button_answer(places, value)
+    if value is None:
+        return value
+    if offered is not None and offered.several and isinstance(value, list):
+        return offered.pick(_row(field.name, offered, one) for one in value)
+    if isinstance(value, list) and offered is not None:
+        raise ValueError(f"the field {field.name!r} takes one answer, and got a list: {value!r}. Send one text. "
+                         "Nothing was written.")
+    if offered is None:
+        text = _text(field.name, value)
+        if field.max_len and len(text) > field.max_len:
+            raise ValueError(f"the field {field.name!r} takes {field.max_len} characters and got {len(text)}: "
+                             f"{'its password' if field.password else repr(text)}. Nothing was written.")
+        return text
+    if value == "" and "" not in offered.codes:
+        return ""
+    if offered.other_allowed and value not in offered.codes and value not in offered.words:
+        return _text(field.name, value)
+    return offered.pick([_row(field.name, offered, value)])
+
+
+def _text(name: str, value: object) -> str:
+    """``value``, which has to be a text. 1200.00 sent as a number arrives as 1200.0, so none is turned into one."""
+    if isinstance(value, str):
+        return value
+    number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    how = f', such as "{value}"' if number else ""
+    raise ValueError(f"the answer of the field {name!r} has to be text, and got {json.dumps(value)}. Send it in "
+                     f"quotes, as the page should show it{how}. Nothing was written.")
+
+
+def _row(name: str, offered: Choices, value: object) -> int:
+    """The row of the choice ``value`` names, by its words or its code."""
+    text = _text(name, value)
+    pairs = list(zip(offered.codes, offered.words, strict=True))
+    # Two rows with the same words and the same code are the same answer, so the first will do.
+    rows = [row for row, pair in enumerate(pairs) if text in pair and pair not in pairs[:row]]
+    if len(rows) == 1:
+        return rows[0]
+    if rows:
+        ways = [_only_name(pairs, row) for row in rows]
+        raise ValueError(f"{len(rows)} choices of the field {name!r} go by {text!r}. Send the one you mean: "
+                         f"{', '.join(ways)}. Nothing was written.")
+    listed = [repr(words) if code == words else f"{words!r} (code {code!r})" for code, words in pairs]
+    more = len(listed) - _MOST_CHOICES_LISTED
+    raise ValueError(f"{text!r} is not a choice of the field {name!r}. Its choices are: "
+                     f"{', '.join(listed[:_MOST_CHOICES_LISTED])}"
+                     + (f", and {more} more, which `get_form_fields` lists" if more > 0 else "")
+                     + ". Nothing was written.")
+
+
+def _only_name(pairs: list[tuple[str, str]], row: int) -> str:
+    """What to send for ``row``: its code or its words, whichever no other choice has."""
+    code, words = pairs[row]
+    others = {text for n, pair in enumerate(pairs) if n != row for text in pair}
+    return f"{code!r} for {words!r}" if code not in others else repr(words)
 
 
 def _describe_xfa(vdoc: VirtualDocument) -> _XfaReport:

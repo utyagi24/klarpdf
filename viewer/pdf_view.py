@@ -1109,7 +1109,7 @@ class PdfView(QGraphicsView):
                         and self.annotations.begin_move(scene_pt)):
                     event.accept()
                     return
-                if self.form is not None and self.form.handle_press(scene_pt):
+                if self.form is not None and self.form.handle_press(scene_pt, event.modifiers()):
                     event.accept()
                     return
                 if self.annotations is not None and self.annotations.begin_move(scene_pt):
