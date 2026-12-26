@@ -2,8 +2,8 @@
 
 The cases in [`../cases/`](../cases/) use these files. We make them ourselves, with
 [`make_pdfs.py`](make_pdfs.py), [`documents.py`](documents.py), [`settlement.py`](settlement.py),
-[`overlaps.py`](overlaps.py), [`pieces.py`](pieces.py), [`survey.py`](survey.py) and
-[`downwards.py`](downwards.py), and keep them here (M212):
+[`overlaps.py`](overlaps.py), [`pieces.py`](pieces.py), [`survey.py`](survey.py),
+[`downwards.py`](downwards.py) and [`berth_form.py`](berth_form.py), and keep them here (M212):
 
 * **Only files we make.** A document such as a company's annual report is not ours to publish. Once
   added, it stays in the repository's history for good. A case can name a public document as an extra
@@ -206,6 +206,31 @@ so it looks the same on every computer.
 | On the left | 魚市場, a small 注 ("note") of half the size, and 東京都 |
 
 At the foot is an ordinary line with "東京都港区の魚市場 ZX4471".
+
+## berth-form.pdf
+
+Made for M227, for the cases in [`FORM.md`](../cases/FORM.md). Two pages, US Letter: an application for a berth, partly filled
+in. [`berth_form.py`](berth_form.py) makes it.
+
+| Label | Name | What the page shows | What the file stores |
+| --- | --- | --- | --- |
+| Applicant | applicant | Eleanor Whitcombe, on both pages | The same. It is one field |
+| Boat | boat | Meridian Star | The same |
+| Type of boat | type | Motor boat | The words, as KlarPDF did before M227. The codes are SB, MB and FV |
+| Quay | quay | Fish quay | The code Q2, as Chrome does. The codes are Q1, Q2 and Q3 |
+| Length of stay | stay | Nothing | No answer. Its choices have no codes |
+| Home port | port | Newport | The code US-NPT. "Newport" is there twice: the other has GB-NWP |
+| Fuel | fuel | Rapeseed oil | The same. It takes an answer that is not in its list |
+| Service wanted | service | A list with Power in white on blue | The code P. The codes are W, P and R |
+| Insured | insured | An empty box | Not ticked |
+| Remarks | remarks | Two lines | The same. It takes several lines |
+| Postcode | postcode | NW1 4RY | The same. It takes 8 characters at most |
+| Fee | fee | $1,200.00 | 1200 |
+| Reference | reference | HB-2217 | The same. It is locked |
+| Months the berth is needed, on page 2 | months | A list of the twelve months, with March, April and October in white on blue | The codes 03, 04 and 10. The codes are 01 to 12. It takes several answers |
+| Flag of the boat, on page 2 | flag | Four rows of a list of 14 countries: Latvia, Netherlands, Norway and Poland. Norway is white on blue | The code NO. Each country has its two letters as code |
+| How to pay, on page 2 | payment | Three round buttons, Cash, Card and Cheque. Cash has a dot | Cash. It is one field with three radio buttons |
+| Been here before, on page 2 | before | Two empty tick boxes, Yes and No. A ticked one shows a cross | No answer. It is one field with two tick boxes |
 
 ## The PDFs for the scope table
 

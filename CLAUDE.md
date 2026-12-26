@@ -403,6 +403,13 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
 - **On Python 3.13, a list comprehension over one of MuPDF's own lists fails** (M215.6): `[c for c in line]` raises
   *'IteratorWrap' object is not iterable*. This is so for `textpage.this`, its blocks and its lines. A `for` statement
   and `list(line)` work. The bridge runs on 3.13 and the app does not, so only CI's `bridge-pyver` check sees it.
+- **MuPDF draws some form answers wrong** (M227, #636). It does not mark the rows chosen in a list. In a field
+  of one line, it puts a text with a letter such as Ł or ř too low, so only the tops of the letters show, and nothing shows
+  where the form leaves the letters' size open. Its text is still read correctly, so a test that reads the words
+  passes. It draws a password as typed. PyMuPDF chooses the last radio button of a group, whichever is asked for. So do
+  not set `field_value` and call `update()` yourself. Fill in a dropdown or a list with `fill_choice`
+  (`klarpdf/model/form_choices.py`), a text field with `fill_text_field` (`klarpdf/model/text_answers.py`), and a radio
+  button or a tick box with `fill_button` (`klarpdf/model/button_answers.py`).
 - **Text boxes are measured on the unturned page, and the page's drawing on the page as
   displayed** (M201, [#547](https://github.com/utyagi24/klarpdf/issues/547)). `get_text`,
   `search_for` and every text box read as if `/Rotate` were 0. `page.get_pixmap(clip=…)`, a display
@@ -505,6 +512,9 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   key just did. The tells: it depends on how fast the wheel was spun, and the number of dead presses
   grows with it. To reproduce it, replay the wheel with timestamps (`QWheelEvent.setTimestamp`).
   Details: `docs/why-the-rules.md` §A coasting wheel.
+- **A wheel event sent to a widget with `sendEvent` is not passed on when the widget leaves it** (M227.2). A real one
+  goes on to the widget around it, so the page moves under a list that is at its end. Send it through the window:
+  `QTest.wheelEvent(window.windowHandle(), …)`.
 - **`editingFinished` fires on *every* focus-out, not only after an edit.** The Qt docs say
   "contents have changed"; `QLineEdit::focusOutEvent` says `if (hasAcceptableInput() || fixup())
   emit editingFinished()` — measured, no modification check. So a field wired straight to an action

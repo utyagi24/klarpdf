@@ -224,7 +224,10 @@ class FormFieldEntry(TypedDict):
     page: int
     rect: list[float]
     choices: list[str] | None
+    codes: list[str] | None
+    other_allowed: bool | None
     value: object
+    code: str | list[str] | None
     on_state: str | None
     states: list[str] | None
     read_only: bool

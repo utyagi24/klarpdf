@@ -29,14 +29,17 @@ from typing import TYPE_CHECKING, Any, TypeAlias, TypeVar
 
 import pymupdf as fitz
 
+from klarpdf.model.button_answers import fill_button, is_button, on_state, shown_state, states_of
+from klarpdf.model.form_choices import Choices, choices_of, fill_choice, stored_answer
 from klarpdf.model.mark_ids import new_mark_id, write_mark_id
 from klarpdf.model.markup_palette import as_rgb
-from klarpdf.model.pdf_keys import delete_key
 from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_CIRCLE,
     PDF_ANNOT_FREE_TEXT,
     PDF_ANNOT_HIGHLIGHT,
     PDF_ANNOT_INK,
+    PDF_ANNOT_IS_HIDDEN,
+    PDF_ANNOT_IS_NO_VIEW,
     PDF_ANNOT_LE_NONE,
     PDF_ANNOT_LE_OPEN_ARROW,
     PDF_ANNOT_LINE,
@@ -46,12 +49,14 @@ from klarpdf.model.pymupdf_constants import (
     PDF_FIELD_IS_READ_ONLY,
     PDF_FIELD_IS_REQUIRED,
     PDF_TX_FIELD_IS_MULTILINE,
+    PDF_TX_FIELD_IS_PASSWORD,
     PDF_WIDGET_TYPE_CHECKBOX,
     PDF_WIDGET_TYPE_COMBOBOX,
     PDF_WIDGET_TYPE_LISTBOX,
     PDF_WIDGET_TYPE_RADIOBUTTON,
     PDF_WIDGET_TYPE_TEXT,
 )
+from klarpdf.model.text_answers import fill_text_field
 from klarpdf.model.tuples import Box, Color, Point
 
 # Widget types we treat as fillable (text, the button family, and the choice family).
@@ -79,8 +84,8 @@ class FormField:
     type_string: str
     page_index: int                 # index into VirtualDocument.ordered (live page order)
     rect: tuple[float, float, float, float]  # widget box in unrotated page points
-    choices: tuple[str, ...] | None  # options for combo/list, else None
-    current_value: object            # the source widget's existing value
+    choices: Choices | None          # what a dropdown or a list offers, else None
+    current_value: object            # the source widget's existing value. A dropdown or list: Chosen, or a text
     # What it takes to *fill* this widget, as opposed to locate it (M94). Defaulted because a
     # NewField has none of it yet: it is not a widget until materialise, so its export values do
     # not exist to be reported.
@@ -88,9 +93,11 @@ class FormField:
     states: tuple[str, ...] = ()     # every appearance state it defines, e.g. ("Off", "2")
     flags: int = 0                   # raw /Ff
     max_len: int | None = None       # a text field's /MaxLen, else None
+    hidden: bool = False             # the page does not show it
+    size: float = 0.0                # the size of its letters in points, or 0 when the form leaves it open
 
     # `read_only` / `required` are /Ff bits 1 and 2 and mean the same on every field type; the
-    # rest do not, which is why only these three are named. Bit 13 is `multiline` on a text field,
+    # rest do not, which is why only these four are named. Bit 13 is `multiline` on a text field,
     # `edit` on a choice field and unused on a button, so it is read only where it means that.
     @property
     def read_only(self) -> bool:
@@ -105,6 +112,17 @@ class FormField:
         return self.type == PDF_WIDGET_TYPE_TEXT and bool(
             self.flags & PDF_TX_FIELD_IS_MULTILINE
         )
+
+    @property
+    def password(self) -> bool:
+        """Whether it shows a star for each character of its answer."""
+        return self.type == PDF_WIDGET_TYPE_TEXT and bool(self.flags & PDF_TX_FIELD_IS_PASSWORD)
+
+
+def _current_value(widget: fitz.Widget, choices: Choices | None) -> object:
+    if choices is not None:
+        return stored_answer(widget, choices)
+    return shown_state(widget) if is_button(widget) else widget.field_value
 
 
 def read_form_fields(vdoc: VirtualDocument) -> list[FormField]:
@@ -122,6 +140,7 @@ def read_form_fields(vdoc: VirtualDocument) -> list[FormField]:
         page = vdoc.sources[ref.source_id][ref.source_page_index]
         for mark in ref.annotations:
             if isinstance(mark, NewField) and mark.name:
+                choices = Choices(words=mark.options, codes=mark.options) if mark.kind == "dropdown" else None
                 fields.append(
                     FormField(
                         name=mark.name,
@@ -129,15 +148,15 @@ def read_form_fields(vdoc: VirtualDocument) -> list[FormField]:
                         type_string=mark.kind,
                         page_index=page_index,
                         rect=mark.rect,
-                        choices=mark.options or None,
-                        current_value=mark.value,
+                        choices=choices,
+                        current_value=mark.value if choices is None else choices.answer(mark.chosen),
                     )
                 )
         for widget in page.widgets() or []:
             if widget.field_type not in FILLABLE_TYPES or not widget.field_name:
                 continue
             r = widget.rect
-            choices = tuple(widget.choice_values) if widget.choice_values else None
+            choices = choices_of(widget)
             fields.append(
                 FormField(
                     name=widget.field_name,
@@ -146,42 +165,16 @@ def read_form_fields(vdoc: VirtualDocument) -> list[FormField]:
                     page_index=page_index,
                     rect=(r.x0, r.y0, r.x1, r.y1),
                     choices=choices,
-                    current_value=widget.field_value,
-                    on_state=widget.on_state(),
-                    states=_button_states(widget),
+                    current_value=_current_value(widget, choices),
+                    on_state=on_state(widget),
+                    states=states_of(widget),
                     flags=widget.field_flags or 0,
                     max_len=widget.text_maxlen or None,
+                    hidden=bool(widget._annot.flags & (PDF_ANNOT_IS_HIDDEN | PDF_ANNOT_IS_NO_VIEW)),
+                    size=widget.text_fontsize or 0.0,
                 )
             )
     return fields
-
-
-def _button_states(widget: fitz.Widget) -> tuple[str, ...]:
-    """Every appearance state a checkbox / radio defines, ``()`` for anything else.
-
-    PyMuPDF splits them by appearance stream — ``{"normal": [...], "down": [...]}`` — and the two
-    lists disagree in practice: the SSA-3's checkboxes report ``normal: ["1"]`` and
-    ``down: ["1", "Off"]``, so reading either alone loses a state a caller may legitimately write.
-    They are merged, because what the caller wants is the set of values the widget accepts, not
-    which stream draws them.
-
-    **Ordered on-state first, then the rest sorted**, rather than in the order PyMuPDF happens to
-    report. That order comes from the ``/AP/N`` dictionary's keys, which a write rebuilds: the same
-    SSA-3 checkbox reports ``["2", "Off"]`` before a fill and ``["Off", "2"]`` after one, so the
-    field changed under a round-trip that changed nothing about the widget. That breaks the obvious
-    equality assertion in a caller's regression test and makes diffing two listings noisy for no
-    reason (TC-002 retest, NEW ISSUE 10). On-state first because it is the actionable half.
-    """
-    try:
-        states = widget.button_states() or {}
-        on_state = widget.on_state()
-    except Exception:  # noqa: BLE001 — a malformed /AP is not worth failing a whole listing over
-        return ()
-    merged = {state for group in ("normal", "down") for state in states.get(group) or ()}
-    if not merged:
-        return ()
-    lead = [on_state] if on_state in merged else []
-    return tuple(lead + sorted(merged - set(lead)))
 
 
 # ---- XFA (M94) ---------------------------------------------------------------
@@ -237,12 +230,6 @@ def _is_dynamic(doc: fitz.Document, config_xref: int | None) -> bool:
         return False
     match = _DYNAMIC_RENDER.search(config)
     return match is not None and match.group(1).strip() == "required"
-
-
-# Text-like fields whose "empty" means cleared (vs a checkbox's Off / a radio's deselect).
-_TEXTLIKE = frozenset(
-    {PDF_WIDGET_TYPE_TEXT, PDF_WIDGET_TYPE_COMBOBOX, PDF_WIDGET_TYPE_LISTBOX}
-)
 
 
 # ---- annotations (per-page; ride the PageRef, applied at materialise — v0.4.0) ----
@@ -1716,14 +1703,10 @@ def apply_form_values(out_doc: fitz.Document, values: dict[str, object]) -> None
     """Write ``values`` (field name → value) onto matching widgets in a materialised output.
 
     Called during materialise after ``insert_pdf(widgets=True)`` has copied the widgets. A value
-    whose field no longer exists in the output (its page was deleted) is simply skipped.
-
-    Clearing a text-like field is special: PyMuPDF silently ignores ``field_value = ""`` (the
-    assignment doesn't persist), so an already-filled field could never be emptied. We instead
-    reset ``/V`` to an empty string and remove the stale ``/AP`` appearance via the xref, and do
-    NOT call ``update()`` afterwards (it would rewrite the old value back). ``/AP`` is removed
-    rather than set to ``null``, because pypdf cannot fill a form whose field has ``/AP null``
-    (#512, ``klarpdf/model/pdf_keys.py``).
+    whose field no longer exists in the output (its page was deleted) is simply skipped. A dropdown or a list is
+    filled by :func:`klarpdf.model.form_choices.fill_choice`, a text field by
+    :func:`klarpdf.model.text_answers.fill_text_field`, and a radio button or a tick box by
+    :func:`klarpdf.model.button_answers.fill_button`.
     """
     if not values:
         return
@@ -1733,9 +1716,10 @@ def apply_form_values(out_doc: fitz.Document, values: dict[str, object]) -> None
             if name not in values:
                 continue
             value = values[name]
-            if widget.field_type in _TEXTLIKE and (value is None or value == ""):
-                out_doc.xref_set_key(widget.xref, "V", "()")     # empty PDF string
-                delete_key(out_doc, widget.xref, "AP")  # force a blank appearance
-            else:
-                widget.field_value = value
-                widget.update()
+            choices = choices_of(widget)
+            if choices is not None:
+                fill_choice(widget, choices, value)
+            elif widget.field_type == PDF_WIDGET_TYPE_TEXT:
+                fill_text_field(widget, value)
+            elif is_button(widget):
+                fill_button(widget, value)

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pymupdf as fitz
+from berth_form import berth_form
 from documents import HEIGHT as _HEIGHT
 from documents import WIDTH as _WIDTH
 from documents import add_content as _add_content
@@ -743,6 +744,7 @@ _FILES: dict[str, Callable[[Path], None]] = {
     "annotations.pdf": annotations,
     "form-fields.pdf": form_fields,
     "whole-file.pdf": whole_file,
+    "berth-form.pdf": lambda path: _save(berth_form(), path),
     "annual-report.pdf": lambda path: _save(annual_report(), path),
     "tables.pdf": lambda path: _save(tables(), path),
     "scanned-letter.pdf": lambda path: _save(scanned_letter(), path),

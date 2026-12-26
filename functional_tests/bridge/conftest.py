@@ -8,6 +8,7 @@ takes about a second, and the tools keep nothing from one call to the next.
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import sys
 import threading
@@ -73,6 +74,13 @@ class Agent:
             raise Refused(text)
         reply: dict[str, Any] = json.loads(text)
         return reply
+
+    def picture(self, tool: str, **arguments: Any) -> bytes:
+        """Call ``tool``, which answers with a picture, and give the picture's file."""
+        future = asyncio.run_coroutine_threadsafe(self._session.call_tool(tool, arguments), self._loop)
+        result = future.result(timeout=CALL_TIME_LIMIT_S)
+        assert not result.is_error, result.content
+        return base64.b64decode(result.content[0].data)
 
     def settings_of(self, tool: str) -> set[str]:
         """The names of the settings ``tool`` takes, as the bridge lists them to an agent."""
