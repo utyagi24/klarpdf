@@ -7,6 +7,8 @@ as "Exemption 6", or a drawing (ISO 32000-1, table 192). KlarPDF paints the mark
   get smaller until they do. A mark with no size of its own leaves that to KlarPDF: a line as tall as the bar.
 * **A mark over several lines** has a bar for each. It asks for its words once. So they are on the bar where they come
   out largest, and on the first of those that are equal.
+* **A mark that asks for no colour** has a black bar, and its words are white. It can ask for black words, and nobody
+  could read those.
 * **Repeated words** fill each bar, with as many whole copies as there is room for.
 * **A drawing** takes the place of the words. What of it lies outside the bars is left out: it would cover text that is
   still there.
@@ -233,6 +235,13 @@ def own_drawing(mark: Any) -> Any | None:
     return drawing if _mupdf.pdf_is_stream(drawing) else None
 
 
+def colour_of(mark: Any) -> tuple[float, ...]:
+    """The colour that ``mark`` asks for, or nothing."""
+    colour = _mupdf.pdf_dict_gets(mark, "IC")
+    numbers = tuple(_mupdf.pdf_to_real(_mupdf.pdf_array_get(colour, n)) for n in range(_mupdf.pdf_array_len(colour)))
+    return numbers if len(numbers) in (1, 3, 4) else ()
+
+
 def _text(mark: Any, key: str) -> str:
     return str(_mupdf.pdf_to_text_string(_mupdf.pdf_dict_gets(mark, key)))
 
@@ -246,7 +255,8 @@ def _style_of(mark: Any) -> _Style:
         font, size = said[at - 2].lstrip("/"), _number(said[at - 1])
         del said[at - 2:at + 1]
     font = {"Ti": "TiRo", "Co": "Cour"}.get(font[:2], "Helv")
-    return _Style(" ".join(said), font, size, _mupdf.pdf_to_int(_mupdf.pdf_dict_gets(mark, "Q")))
+    colour = " ".join(said) if colour_of(mark) else "1 g"
+    return _Style(colour, font, size, _mupdf.pdf_to_int(_mupdf.pdf_dict_gets(mark, "Q")))
 
 
 def _number(text: str) -> float:

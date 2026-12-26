@@ -151,12 +151,12 @@ def test_a_drawing_of_its_own():
 
 
 def test_words_with_no_colour_under_them():
-    """The bar is white, as on paper. The page has nothing else on it, not even a list of names."""
-    doc = marked(("100 100 200 130", "/DA(1 0 0 rg /Helv 10 Tf)/OverlayText(Exempt)"),
-                 body=b"0 0 1 rg 90 90 120 50 re f")
+    """The bar is black, and the words are white. The page has no list of names."""
+    doc = marked(("100 100 200 130", "/DA(0 g /Helv 10 Tf)/OverlayText(Exempt)"))
     doc.xref_set_key(doc[0].xref, "Resources", "null")
-    shown = saved_after(doc, apply_marks, {})[0][0].get_pixmap()
-    assert [shown.pixel(x, 75) for x in (95, 195)] == [(0, 0, 255), (255, 255, 255)]
+    page = saved_after(doc, apply_marks, {})[0][0]
+    (line,) = lines_of(page)
+    assert line.colour == 0xFFFFFF and page.get_pixmap().pixel(195, 75) == (0, 0, 0)
 
 
 def test_the_letters_of_another_script_come_with_the_file():

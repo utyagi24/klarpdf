@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import pymupdf as fitz
 
 from klarpdf.model.flatten import draw_into, fields_of, forget_fields, take_off
-from klarpdf.model.mark_words import Looks, own_drawing
+from klarpdf.model.mark_words import Looks, colour_of, own_drawing
 from klarpdf.model.page_parts import parts_of
 from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_FILE_ATTACHMENT,
@@ -44,7 +44,7 @@ if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Iterator, Mapping, Sequence
 
     from klarpdf.model.page_parts import Part
-    from klarpdf.model.tuples import Box, Color
+    from klarpdf.model.tuples import Box
 
 _mupdf = fitz.mupdf
 #: The items that go and leave nothing on the page.
@@ -116,7 +116,7 @@ def all_marks(doc: fitz.Document, marks: Mapping[int, Sequence[Area]]) -> tuple[
             to_file.invert()
             shapes = [shape for _box, shape in part.shapes()]
             asked = looks.on(part.object, [moved(shape, to_file) for shape in shapes])
-            fill = _fill_of(part, WHITE if any(asked) else BLACK)
+            fill = _fill_of(part)
             areas.setdefault(number, []).extend(Area(*one) for one in zip(shapes, repeat(fill), asked))
     looks.finish()
     return areas, in_file
@@ -257,9 +257,7 @@ def _goes_with(item: Any, places: set[int]) -> bool:
             and _mupdf.pdf_to_name(_mupdf.pdf_dict_gets(item, "RT")) != "Group")
 
 
-def _fill_of(mark: Part, other: Color) -> tuple[float, ...]:
-    """The colour a redaction mark in the file asks for, and ``other`` for one that asks for none. A drawing of its own
-    takes the place of the colour."""
-    colour = _mupdf.pdf_dict_gets(mark.object, "IC")
-    fill = tuple(_mupdf.pdf_to_real(_mupdf.pdf_array_get(colour, n)) for n in range(_mupdf.pdf_array_len(colour)))
-    return fill if len(fill) in (1, 3, 4) and own_drawing(mark.object) is None else other
+def _fill_of(mark: Part) -> tuple[float, ...]:
+    """The colour of the bar for a redaction mark in the file. A mark that asks for none gets KlarPDF's own, so that a
+    reader sees where something is gone. A drawing of its own takes the place of the colour, and lies on white."""
+    return WHITE if own_drawing(mark.object) is not None else colour_of(mark.object) or BLACK

@@ -602,7 +602,7 @@ program made and did not apply. Each shows as a red outline.
    | After "made by" | A black bar with (b)(6) in its middle |
    | After "who", and at the start of the next line | Two black bars of one mark. The words are there once, on the longer bar: Exemption 6 |
    | After "telephone number is" | A black bar with yellow words, as large as fits: Ask Mr Holm |
-   | The line about the lawyer | No bar, because the mark asks for no colour. In red, in the middle: Exemption 5, the advice of a lawyer |
+   | The line about the lawyer | A black bar with white words in the middle: Exemption 5, the advice of a lawyer. The mark asks for red words, and for no colour for the bar |
    | After "licence" | A small black bar. The words are tiny, and all of them are there: Exemption 4 |
    | The lines about the crane | A grey area with WITHHELD, 8 times on each of 4 lines. None is cut off |
    | After "The trust paid" | A blue bar with white words: Removed by the Records Office. The mark has a drawing of its own, which is longer than the bar. The full stop after it still shows |

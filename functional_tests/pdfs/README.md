@@ -220,7 +220,7 @@ something in its place. It is a file of its own, because KlarPDF applies every m
 | "Edda Varn" | "(b)(6)" in white on black, in the middle |
 | "lives at", and "14 Quay Street, Lower Meridian" on the next line | "Exemption 6", once |
 | "555 0142" | "Ask Mr Holm" in yellow, with no size of its own |
-| The line about the lawyer | "Exemption 5, the advice of a lawyer" in red, and no colour for the bar |
+| The line about the lawyer | "Exemption 5, the advice of a lawyer" in red. It asks for no colour for the bar |
 | "417" | "Exemption 4", which is much longer than the number |
 | The three lines about the crane | "WITHHELD", as often as there is room for, on grey |
 | "the yard 48,200 crowns for the wall" | A drawing of its own: a blue bar with "Removed by the Records Office" |
