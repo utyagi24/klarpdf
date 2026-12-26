@@ -32,6 +32,7 @@ from PySide6.QtGui import (
     QDropEvent,
     QGuiApplication,
     QImage,
+    QKeyEvent,
     QKeySequence,
     QMouseEvent,
 )
@@ -272,7 +273,12 @@ class Window:
         """Type ``text`` where the keyboard is, such as a form field just clicked."""
         target = self.qt.focusWidget()
         assert target is not None, "nothing in the window takes what is typed"
-        QTest.keyClicks(target, text)
+        for letter in text:
+            if letter.isascii():
+                QTest.keyClicks(target, letter)
+                continue
+            for kind in (QKeyEvent.Type.KeyPress, QKeyEvent.Type.KeyRelease):  # QTest crashes on a letter such as ř
+                QApplication.sendEvent(target, QKeyEvent(kind, 0, Qt.KeyboardModifier.NoModifier, letter))
         self.step_done()
 
     def save(self) -> None:

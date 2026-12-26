@@ -1,0 +1,320 @@
+"""The app's cases in functional_tests/cases/FORM.md: filling in a form."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import Qt
+
+from functional_tests.app.form import Form
+from functional_tests.app.window import User, Window
+from functional_tests.form_page import saved, saved_buttons, stands, stars
+
+CopyPdf = Callable[..., Path]
+CTRL, SHIFT = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.ShiftModifier
+
+
+def open_form(user: User, path: Path, page: int = 1) -> tuple[Window, Form]:
+    window = user.open(path)
+    window.go_to_page(page)
+    return window, Form(window)
+
+
+def nothing_changed(window: Window) -> bool:
+    return not window.can_choose("Edit ▸ Undo") and not window.can_choose("File ▸ Revert to Saved")
+
+
+@pytest.mark.case("FORM-01")
+def test_choose_from_a_dropdown(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("berth-form.pdf")
+    window, form = open_form(user, path)
+    fields = (  # the field, its rows, the row selected at first, the row to choose, what the file then stores
+        ("type", ["Sailing boat", "Motor boat", "Fishing boat"], 2, 3, "FV"),
+        ("quay", ["North quay", "Fish quay", "Long quay"], 2, 3, "Q3"),
+        ("stay", ["One week", "One month", "One year"], None, 2, "One month"),
+        ("port", ["Bergen", "Newport", "Newport"], 3, 2, "GB-NWP"),
+    )
+    before = {name: form.shows(name) for name, *_ in fields}
+    assert before == {"type": "Motor boat", "quay": "Fish quay", "stay": "", "port": "Newport"}
+    for name, rows, selected, choose, _ in fields:
+        form.click(name)
+        assert (form.rows(), form.row_selected()) == (rows, selected), name
+        form.choose(choose)
+        assert form.shows(name) == rows[choose - 1], name
+    assert [form.shows(name) for name, *_ in fields] == [rows[choose - 1] for _, rows, _, choose, _ in fields]
+
+    for _ in fields:
+        window.choose("Edit ▸ Undo")
+    assert {name: form.shows(name) for name, *_ in fields} == before
+    assert nothing_changed(window)
+    for _ in fields:
+        window.choose("Edit ▸ Redo")
+    window.save()
+    after = saved(path)
+    for name, rows, _, choose, code in fields:
+        assert (after[name].shows, after[name].stores) == (rows[choose - 1], code), name
+
+
+@pytest.mark.case("FORM-02")
+def test_choose_from_a_list(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("berth-form.pdf")
+    window, form = open_form(user, path)
+    assert form.marked("service") == ["Power"]
+    form.click_row("service", "Water")
+    assert form.marked("service") == ["Water"]
+    form.click_beside("service")
+    assert form.shows("service").split("\n") == ["Water", "Power", "Refuse"]
+    assert form.marked("service") == ["Water"]
+    window.save()
+    assert saved(path)["service"].marked == ["Water"]
+    assert saved(path)["service"].stores == "W"
+
+
+@pytest.mark.case("FORM-03")
+def test_open_a_dropdown_and_choose_nothing(user: User, copy_pdf: CopyPdf) -> None:
+    window, form = open_form(user, copy_pdf("berth-form.pdf"))
+    for name, shows, selected in (("stay", "", None), ("quay", "Fish quay", 2)):
+        form.click(name)
+        assert form.row_selected() == selected
+        form.press_esc()
+        assert form.shows(name) == shows, "after Esc"
+        form.click(name)
+        form.click_beside(name)
+        assert form.shows(name) == shows, "after a click beside it"
+    assert nothing_changed(window)
+
+
+@pytest.mark.case("FORM-04")
+def test_a_dropdown_that_also_takes_your_own_answer(user: User, copy_pdf: CopyPdf) -> None:
+    window, form = open_form(user, copy_pdf("berth-form.pdf"))
+    form.click("fuel")
+    assert form.text_open() == "Rapeseed oil"
+    assert not form.rows_open(), "its list is open, and takes what is typed"
+    window.press("Ctrl+A")
+    window.type("Coal")
+    window.press("Return")
+    assert form.shows("fuel") == "Coal"
+
+    form.click("fuel")
+    form.click_arrow()
+    assert form.rows() == ["Diesel", "Petrol"]
+    form.choose(1)
+    assert form.shows("fuel") == "Diesel"
+    window.choose("Edit ▸ Undo")
+    window.choose("Edit ▸ Undo")
+    assert form.shows("fuel") == "Rapeseed oil"
+    assert nothing_changed(window)
+
+
+@pytest.mark.case("FORM-05")
+def test_type_tick_and_undo(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("berth-form.pdf")
+    window, form = open_form(user, path)
+
+    def applicants() -> list[str]:
+        return [form.shows("applicant", page) for page in (1, 2)]
+
+    form.replace("applicant", "Tobias Reed")
+    window.press("Return")
+    assert applicants() == ["Tobias Reed"] * 2
+    assert not form.shows("insured")
+    form.click("insured")
+    assert form.shows("insured"), "it is not ticked"
+    window.choose("Edit ▸ Undo")
+    assert (applicants(), form.shows("insured")) == (["Tobias Reed"] * 2, "")
+    window.choose("Edit ▸ Undo")
+    assert applicants() == ["Eleanor Whitcombe"] * 2
+    assert nothing_changed(window)
+
+    form.replace("applicant", "")
+    window.press("Return")
+    assert applicants() == ["", ""]
+    form.replace("boat", "Meridian Dawn")
+    window.save()
+    after = saved(path)
+    assert (after["boat"].shows, after["applicant"].shows) == ("Meridian Dawn", "")
+
+
+@pytest.mark.case("FORM-06")
+def test_click_in_a_field_and_leave_it(user: User, copy_pdf: CopyPdf) -> None:
+    for file, fields in (("berth-form.pdf", {"fee": "$1,200.00", "remarks": "Two masts.\nArrives after dark."}),
+                         ("form-fields.pdf", {"status": "SHOWNWORD"})):
+        window, form = open_form(user, copy_pdf(file))
+        for name, shows in fields.items():
+            form.click(name)
+            assert not form.nothing_open(), f"{name} did not open"
+            form.click_beside(name)
+            assert form.shows(name) == shows
+            assert nothing_changed(window), name
+
+
+@pytest.mark.case("FORM-07")
+def test_esc_puts_the_answer_back(user: User, copy_pdf: CopyPdf) -> None:
+    window, form = open_form(user, copy_pdf("berth-form.pdf"))
+    form.replace("boat", "Meridian Dawn")
+    window.press("Esc")
+    assert form.shows("boat") == "Meridian Star"
+    form.click_beside("boat")
+    assert form.shows("boat") == "Meridian Star"
+    assert nothing_changed(window)
+
+
+@pytest.mark.case("FORM-08")
+def test_fields_that_are_not_to_be_filled_in(user: User, copy_pdf: CopyPdf) -> None:
+    window, form = open_form(user, copy_pdf("berth-form.pdf"))
+    assert form.is_blue("boat")
+    assert not form.is_blue("reference")
+    form.click("reference")
+    assert form.nothing_open()
+    assert nothing_changed(window)
+
+    window, form = open_form(user, copy_pdf("form-fields.pdf"))
+    assert form.is_blue("client")
+    assert form.shows("hidden") == "" and not form.is_blue("hidden")
+    form.click("hidden")
+    assert form.nothing_open()
+    assert nothing_changed(window)
+
+
+@pytest.mark.case("FORM-09")
+def test_a_password_field_never_shows_its_answer(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("form-fields.pdf")
+    window, form = open_form(user, path)
+    form.click("code")
+    assert stars(form.line_open(), len("SECRETWORD"))
+    window.press("Ctrl+A")
+    window.type("harbour7")
+    window.press("Return")
+    assert stars(form.shows("code"), len("harbour7"))
+    window.save()
+    assert stars(saved(path)["code"].shows, len("harbour7"))
+
+
+@pytest.mark.case("FORM-10")
+def test_an_answer_longer_than_its_field_takes(user: User, copy_pdf: CopyPdf) -> None:
+    window, form = open_form(user, copy_pdf("berth-form.pdf"))
+    form.replace("postcode", "SW1A 1AA99")
+    window.press("Return")
+    assert form.shows("postcode") == "SW1A 1AA"
+
+
+@pytest.mark.case("FORM-11")
+def test_an_answer_of_several_lines(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("berth-form.pdf")
+    window, form = open_form(user, path)
+    form.click("remarks")
+    assert form.lines_open() == ["Two masts.", "Arrives after dark."]
+    window.press("Ctrl+End")
+    window.press("Return")
+    window.type("Needs water.")
+    form.click_beside("remarks")
+    lines = "Two masts.\nArrives after dark.\nNeeds water."
+    assert form.shows("remarks") == lines
+    window.save()
+    assert saved(path)["remarks"].shows == lines
+
+
+@pytest.mark.case("FORM-18")
+def test_letters_such_as_l_with_a_stroke(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("berth-form.pdf")
+    names = {"applicant": "Zoë Dvořák", "boat": "Łódź"}
+    before = {field: stands(path, field) for field in names}
+    window, form = open_form(user, path)
+    for field, name in names.items():
+        form.replace(field, name)
+        window.press("Return")
+        assert form.shows(field) == name
+    window.save()
+    after = saved(path)
+    for field, name in names.items():
+        assert after[field].shows == name
+        assert abs(stands(path, field) - before[field]) < 0.5, f"{name} is not as high as the first answer was"
+
+
+@pytest.mark.case("FORM-15")
+def test_choose_several_rows_of_a_list(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("berth-form.pdf")
+    window, form = open_form(user, path, page=2)
+    at_first = ["March", "April", "October"]
+    assert form.marked("months") == at_first
+    for month, keys, chosen in (("June", CTRL, ["March", "April", "June", "October"]),
+                                ("April", CTRL, ["March", "June", "October"]),
+                                ("August", Qt.KeyboardModifier.NoModifier, ["August"]),
+                                ("October", SHIFT, ["August", "September", "October"])):
+        form.click_row("months", month, keys)
+        assert form.marked("months") == chosen, f"after {month}"
+    form.click_beside("months")
+    assert form.marked("months") == ["August", "September", "October"]
+
+    for chosen in (["August"], ["March", "June", "October"], ["March", "April", "June", "October"], at_first):
+        window.choose("Edit ▸ Undo")
+        assert form.marked("months") == chosen
+    assert nothing_changed(window)
+    for _ in range(4):
+        window.choose("Edit ▸ Redo")
+    window.save()
+    assert saved(path)["months"].marked == ["August", "September", "October"]
+    assert saved(path)["months"].stores == ["08", "09", "10"]
+
+
+@pytest.mark.case("FORM-17")
+def test_a_list_with_more_rows_than_its_box_shows(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("berth-form.pdf")
+    window, form = open_form(user, path, page=2)
+    window.choose("View ▸ Zoom In")  # so that there is more of the page below, for the wheel to move it to
+    assert form.shows("flag").split("\n") == ["Latvia", "Netherlands", "Norway", "Poland"]
+    assert form.marked("flag") == ["Norway"]
+    form.click_row("flag", "Netherlands")
+    assert form.marked("flag") == ["Netherlands"]
+    assert form.rows_in_sight("flag")[0] == "Latvia"
+
+    place = window.scrolled_to()
+    assert place < window.qt.view.verticalScrollBar().maximum()
+    form.turn_wheel("flag", 8)
+    assert form.rows_in_sight("flag")[-1] == "Sweden"
+    assert window.scrolled_to() == place, "the page moved"
+    form.click_row("flag", "Sweden")
+    form.click_beside("flag")
+    shown = form.shows("flag")
+    assert "Sweden" in shown and form.marked("flag") == ["Sweden"]
+    window.save()
+    assert (saved(path)["flag"].shows, saved(path)["flag"].marked) == (shown, ["Sweden"])
+    assert saved(path)["flag"].stores == "SE"
+
+
+@pytest.mark.case("FORM-19")
+def test_choose_a_radio_button(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("berth-form.pdf")
+    before = saved_buttons(path, 2, "payment")
+    window, form = open_form(user, path, page=2)
+    assert form.chosen("payment") == ["Cash"]
+    for click, then in (("Card", ["Card"]), ("Card", ["Card"]), ("Cheque", ["Cheque"])):
+        form.click_button("payment", click)
+        assert form.chosen("payment") == then
+    for then in (["Card"], ["Cash"]):
+        window.choose("Edit ▸ Undo")
+        assert form.chosen("payment") == then
+    assert nothing_changed(window)
+    form.click_button("payment", "Card")
+    window.save()
+    after = saved_buttons(path, 2, "payment")
+    assert [answer for answer, button in after.items() if button.chosen] == ["Card"]
+    assert saved(path)["payment"].stores == "Card"
+    looks = [before["Card"].picture, before["Cash"].picture, before["Cheque"].picture]
+    assert [button.picture for button in after.values()] == looks, "the ring or the dot is another one"
+
+
+@pytest.mark.case("FORM-20")
+def test_tick_boxes_that_are_one_question(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("berth-form.pdf")
+    window, form = open_form(user, path, page=2)
+    assert form.chosen("before") == []
+    for click, then in (("Yes", ["Yes"]), ("No", ["No"]), ("No", []), ("Yes", ["Yes"])):
+        form.click_button("before", click)
+        assert form.chosen("before") == then
+    window.save()
+    after = saved_buttons(path, 2, "before")
+    assert [(button.chosen, button.has_cross) for button in after.values()] == [(True, True), (False, False)]
+    assert saved(path)["before"].stores == "Yes"
