@@ -41,6 +41,17 @@ def test_what_does_not_end_a_word(query, text, times):
     assert Search(query, whole_words=True).in_text(text) == times
 
 
+@pytest.mark.parametrize(("query", "text", "words"), [
+    ("mull", "Frau M\u00fcller, 14", "M\u00fcller,"),
+    ("caf", "two cafe\u0301s", "caf\u00e9s"),   # an accent stored as a character of its own
+    ("baker", "the baker\u2019s", "baker\u2019s"),
+    ("ire", "a \ufb01re", "fire"),
+])
+def test_the_words_around_a_match_are_as_the_page_writes_them(query, text, words):
+    """The bridge says which word a redaction cuts. It said "Muller" for a page that shows "M\u00fcller"."""
+    assert [match.words for match in Search(query).within(text)] == [words]
+
+
 def test_a_query_with_nothing_to_look_for_finds_nothing():
     """``page.search_for("")`` returns ``None``, so an empty phrase made every search fail (#537), and a phrase
     of spaces found the gaps between words."""

@@ -58,7 +58,7 @@ def test_the_approved_cases(case):
             assert sum(map(len, marks)) == expected.marks[0], expected
         else:
             assert [len(one) for one in marks] == [*expected.marks, *[0] * (len(marks) - len(expected.marks))], expected
-        assert expected.labels in (None, tuple(m.label for one in marks for m in one if m.label)), expected
+        assert expected.labels in (None, tuple(m.found.label for one in marks for m in one if m.found.label)), expected
         if isinstance(expected.reports, int):
             assert len(reports) == expected.reports, expected
         else:
@@ -91,7 +91,7 @@ def test_changes_not_saved_yet_count(qapp):
         ("Document properties", "settlement, harkness, confidential"),
         ("Document properties", "Send to Harkness on Friday")]   # a save writes these anew, without it
     assert now.count(("Deleted content", "Witness: Tobias Harkness")) == 1
-    assert len(marks[2]) == 2 and [m.label for m in marks[3]] == [None]
+    assert len(marks[2]) == 2 and [m.found.label for m in marks[3]] == [None]
 
 
 def page_of(drawing, *, tags=(), extra=None):

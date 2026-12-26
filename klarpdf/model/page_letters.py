@@ -95,6 +95,23 @@ class PageLetters:
         inks = [union(drawn.boxes[n] for n in self._read.prints(i)) for i in range(self._read.sized)]
         return inks + self.boxes[self._read.sized:]
 
+    @cached_property
+    def ink_lines(self) -> list[InkLine]:
+        """The ink of the letters, line by line as MuPDF gives them. A space has none.
+
+        MuPDF gives the same letters in the same order for any of these flags, so each is known by its number.
+        """
+        self._inked = self._run(_DRAWN | fitz.TEXT_ACCURATE_BBOXES)   # kept, because each line is read when needed
+        letter_of = self._read.letters_by_print()
+        found: list[InkLine] = []
+        for line, drawn in zip(_text_lines(self._inked), self._read.drawn_on, strict=True):
+            # A line put together from pieces can leave out a space that MuPDF adds.
+            numbers = [letter_of.get(n) if letter_of else n for n in drawn]
+            inked = [None if n is None or self.chars[n].isspace() else n for n in numbers]
+            if any(n is not None for n in inked):
+                found.append(InkLine(line, inked))
+        return found + [InkLine.of_point(i, self.boxes[i]) for i in range(self._read.sized, len(self.boxes))]
+
     @property
     def origins(self) -> list[Point]:
         """Where each letter stands on its line."""
@@ -154,14 +171,44 @@ class PageLetters:
     @cached_property
     def _quads(self) -> list[Quad]:
         """The outline of each letter, in MuPDF's order. Read only for a page with a match on a tilted line."""
-        quads: list[Quad] = []
-        for number, line in enumerate(_text_lines(self._textpage)):
-            if number in self._read.without_letters:
-                continue
-            for n, letter in enumerate(line):
-                quad = _corners(letter.m_internal.quad)
-                quads.append(quads[-1] if n and quad[0] == quad[1] else quad)   # as in _Read._add
-        return quads
+        return [quad for number, line in enumerate(_text_lines(self._textpage))
+                if number not in self._read.without_letters for quad in _outlines(line)]
+
+
+class InkLine:
+    """One of MuPDF's lines, and the outline of the ink of each letter on it. ``numbers`` has the number of each letter,
+    and ``None`` for one that has no ink."""
+
+    def __init__(self, line: Any, numbers: list[int | None]) -> None:
+        self._line = line
+        self._numbers = numbers
+        around = line.m_internal.bbox
+        #: The box around the ink.
+        self.box: Box = (around.x0, around.y0, around.x1, around.y1)
+
+    @classmethod
+    def of_point(cls, letter: int, box: Box) -> InkLine:
+        """The line of a letter with no width. Its ink is a point."""
+        line = cls.__new__(cls)
+        line.box = box
+        line.letters = [(letter, box_outline(box), box)]
+        return line
+
+    @cached_property
+    def letters(self) -> list[tuple[int, Quad, Box]]:
+        """Each letter's number, the outline of its ink and the box around that. The outline tilts with a line drawn at
+        an angle. A letter that is printed twice is here for each print."""
+        return [(number, ink, union((x, y, x, y) for x, y in ink))
+                for number, ink in zip(self._numbers, _outlines(self._line), strict=True) if number is not None]
+
+
+def _outlines(line: Any) -> list[Quad]:
+    """The outline of each letter on one of MuPDF's lines."""
+    quads: list[Quad] = []
+    for letter in line:
+        quad = _corners(letter.m_internal.quad)
+        quads.append(quads[-1] if quads and quad[0] == quad[1] else quad)   # as in _Read._add
+    return quads
 
 
 def _read_part(part: Part, flags: int, *, everything: bool) -> fitz.TextPage:
@@ -192,11 +239,13 @@ class _Read:
         self._in_order: list[list[int]] | None = None
         #: MuPDF's lines that PyMuPDF gives no letter of.
         self.without_letters: set[int] = set()
+        #: For each of MuPDF's lines, the numbers of its letters in MuPDF's order.
+        self.drawn_on: list[range] = []
         added: set[int] = set()   # the spaces that MuPDF adds
         number = 0
         for block in textpage.extractRAWDICT()["blocks"]:
             for line in block.get("lines", []):
-                start = len(self.chars)
+                start = first = len(self.chars)
                 for span in line["spans"]:
                     if len(self.chars) > start and self._starts_a_line(start, span, line["dir"]):
                         self._end_line(start, line["dir"])
@@ -211,6 +260,7 @@ class _Read:
                 if len(self.chars) == start:
                     self.without_letters.add(number)
                 self._end_line(start, line["dir"])
+                self.drawn_on.append(range(first, len(self.chars)))
                 number += 1
         #: How many letters MuPDF gives with a size.
         self.drawn = len(self.chars)
@@ -266,6 +316,12 @@ class _Read:
     def prints(self, letter: int) -> list[int]:
         """The numbers, in MuPDF's order, of each print of ``letter``."""
         return [letter] if self._in_order is None else self._in_order[letter]
+
+    def letters_by_print(self) -> dict[int, int] | None:
+        """The letter that each number in MuPDF's order is a print of. ``None`` when the two are the same."""
+        if self._in_order is None:
+            return None
+        return {n: letter for letter, numbers in enumerate(self._in_order) for n in numbers}
 
     def _add(self, char: str, box: Box, origin: Point, paint: tuple[int, int], *, joined: bool = False) -> None:
         """Add a letter. ``joined``: it can be part of the shape of the letter before it.

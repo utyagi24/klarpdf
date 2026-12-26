@@ -63,6 +63,7 @@ from klarpdf.model.hidden_text import (
 )
 from klarpdf.model.page_edits import Redaction
 from klarpdf.model.page_text import PageText
+from klarpdf.model.spelling import lower, spelled
 from klarpdf.model.tag_words import words_left
 from klarpdf.model.virtual_document import VirtualDocument
 
@@ -1307,14 +1308,17 @@ def _residue(inside: str, term: str) -> str:
 
     Computed rather than described because the wreckage is the argument: a caller reading "1 match
     fell inside a longer word" may shrug, and the same caller reading that a name now says ``Fe``
-    will not. Capitals make no difference, as in the search.
+    will not. Capitals, accents and the shape of a quote make no difference, as in the search.
     """
-    at = inside.lower().find(term.lower())
+    read = [(place, ch) for place, one in enumerate(inside) for ch in lower(spelled(one))]
+    looked_for = lower("".join(map(spelled, term)))
+    at = "".join(ch for _place, ch in read).find(looked_for)
     if at < 0:
         return inside
     # What is left at the two ends of a phrase belongs to two words.
     between = " " if " " in term else ""
-    return f"{inside[:at]}{between}{inside[at + len(term):]}".strip()
+    first, last = read[at][0], read[at + len(looked_for) - 1][0]
+    return f"{inside[:first]}{between}{inside[last + 1:]}".strip()
 
 
 def _partial_word_report(partial: dict[tuple[str, str], _Partial], *, whole_words: bool) -> RedactionReport:

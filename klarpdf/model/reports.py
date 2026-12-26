@@ -17,6 +17,8 @@ report. That is a yes or a no, with no distance to choose. ``not_checked`` has t
 **One report for each place.** Text on a page has a place of its own for each match. Any other text is one place,
 however often it holds the words: a comment, a choice in a form field, a title.
 
+**The marks** have the shape they need, and say what else they cover (:mod:`klarpdf.model.redaction_marks`).
+
 **What Match case and Whole words leave out.** With either on, the same pages are searched with both off too. Each
 place found only then is left out, whether it would get a mark or a report.
 """
@@ -36,13 +38,15 @@ from klarpdf.model.hidden_text import OUTSIDE
 from klarpdf.model.page_letters import box_outline, union
 from klarpdf.model.page_parts import PageParts, Part
 from klarpdf.model.page_text import boxes_touch, shares_line
+from klarpdf.model.redaction_marks import Marking, bare_word
 from klarpdf.model.second_reader import SecondReader
-from klarpdf.model.spelling import is_word_char, squeezed
+from klarpdf.model.spelling import squeezed
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Callable, Hashable, Iterable, Iterator
 
     from klarpdf.model.find_text import Found, InText
+    from klarpdf.model.redaction_marks import Mark
     from klarpdf.model.tag_tree import Tag
     from klarpdf.model.tuples import Box, Quad
     from klarpdf.model.virtual_document import VirtualDocument
@@ -93,10 +97,17 @@ class Finds(NamedTuple):
     """What a search found on a page, or in the whole file."""
 
     #: The matches that get a mark, in reading order.
-    marks: list[Found]
+    marks: list[Mark]
     reports: list[Report]
     #: For each place that only the options leave out, the words it holds: ``ZX4471old`` for a search for ``ZX4471``.
     left_out: list[tuple[str, ...]]
+
+
+class _Match(NamedTuple):
+    """A match that gets a mark, and the part of the page it is in."""
+
+    part: Part
+    found: Found
 
 
 class _Place(NamedTuple):
@@ -104,7 +115,7 @@ class _Place(NamedTuple):
 
     key: Hashable
     words: tuple[str, ...]
-    gets: Found | Report
+    gets: _Match | Report
 
 
 class RedactionSearch:
@@ -137,7 +148,8 @@ class RedactionSearch:
                          self._second[ref.source_id])
         if page.second_text is None:
             self.not_checked.append(number)
-        return self._sorted_out(lambda search: [*page.places(search)])
+        matches, reports, left_out = self._sorted_out(lambda search: [*page.places(search)])
+        return Finds(page.marks(matches), reports, left_out)
 
     def in_file(self) -> Finds:
         """What the file holds that belongs to no page. Ask for this last."""
@@ -162,7 +174,8 @@ class RedactionSearch:
                 for text in several:
                     yield from _held(search, kind, (text,), (kind, " ".join(text.split())))
 
-        return self._sorted_out(lambda search: [*places(search)])
+        _none, reports, left_out = self._sorted_out(lambda search: [*places(search)])
+        return Finds([], reports, left_out)
 
     def _texts_of(self, source: str) -> FileTexts:
         if source not in self._files:
@@ -176,8 +189,10 @@ class RedactionSearch:
             self._tags[source] = [tag for tag in tags if any(map(self._wide.within, tag.texts))]
         return self._tags[source]
 
-    def _sorted_out(self, places: Callable[[Search], list[_Place]]) -> Finds:
-        """The marks and reports among the places a search finds, each place once in all the document."""
+    def _sorted_out(self, places: Callable[[Search], list[_Place]],
+                    ) -> tuple[list[_Match], list[Report], list[tuple[str, ...]]]:
+        """The matches to mark, the reports and the words left out, among the places a search finds. Each place counts
+        once in all the document."""
         found = _new(places(self._search), self._found)
         left_out: list[tuple[str, ...]] = []
         if self._wide is not self._search:
@@ -185,7 +200,7 @@ class RedactionSearch:
                         if place.key not in self._found]
         gets = [place.gets for place in found]
         reports = [one for one in gets if isinstance(one, Report)]
-        return Finds([one for one in gets if not isinstance(one, Report)], reports, left_out)
+        return [one for one in gets if not isinstance(one, Report)], reports, left_out
 
 
 def _new(places: Iterable[_Place], known: set[Hashable]) -> list[_Place]:
@@ -216,8 +231,9 @@ class _PageLook:
         """Every place on the page that ``search`` finds: the marks first, and then the reports in their order."""
         by_part = search.by_part(self._read)
         shown = [(part, [one for one in found if one.in_view]) for part, found in by_part]
+        part_of = {id(one): part for part, found in shown for one in found}
         for one in in_place(shown, [], self._page):
-            yield _Place((self._number, one.boxes), _tidy([one.words]), one)
+            yield _Place((self._number, one.boxes), _tidy([one.words]), _Match(part_of[id(one)], one))
         yield from self._out_of_sight(search, by_part)
         yield from self._in_tags(search)
         found_in = {id(part): found for part, found in by_part}
@@ -236,6 +252,11 @@ class _PageLook:
                 rects = self._page.get_image_rects(picture) if picture else []
                 boxes = [(rect.x0, rect.y0, rect.x1, rect.y1) for rect in rects]
                 yield place._replace(gets=self._with_shapes(place.gets, [(box, box_outline(box)) for box in boxes]))
+
+    def marks(self, matches: list[_Match]) -> list[Mark]:
+        """The marks for ``matches``."""
+        marking = Marking(self._read)
+        return marking.flagged([marking.mark(part, found) for part, found in matches])
 
     def _with_shapes(self, report: Any, shapes: Iterable[tuple[Box, Quad]]) -> Report:
         """``report`` with those of ``shapes`` that a viewer shows."""
@@ -405,11 +426,7 @@ def _holds_more(search: Search, text: str, drawn: list[Found]) -> bool:
 
 def _tidy(words: Iterable[str]) -> tuple[str, ...]:
     """``words``, each once, without the comma or the bracket beside a word."""
-    found: dict[str, None] = {}
-    for one in words:
-        inside = [i for i, ch in enumerate(one) if is_word_char(ch)]
-        found[one[inside[0]:inside[-1] + 1] if inside else one] = None
-    return tuple(found)
+    return tuple(dict.fromkeys(map(bare_word, words)))
 
 
 def _has_size(shape: tuple[Box, Quad]) -> bool:
