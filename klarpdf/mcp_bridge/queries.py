@@ -23,12 +23,13 @@ import os
 from collections import Counter
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 import pymupdf as fitz
 
 from klarpdf.model.destinations import content_point, page_index_map, read_destination
 from klarpdf.model.find_text import Search
+from klarpdf.model.form_choices import Chosen
 from klarpdf.model.hidden_text import all_text, hidden_lines
 from klarpdf.model.links_remap import internal_link_target
 from klarpdf.model.page_parts import PageParts, parts_of
@@ -61,6 +62,7 @@ if TYPE_CHECKING:  # named in annotations only, so nothing more is imported when
         SearchHit,
     )
     from klarpdf.model.destinations import LinkDict
+    from klarpdf.model.page_edits import FormField
     from klarpdf.model.tuples import Box
 
 # How many pages `document_info` samples before reporting `has_text_layer: false`. A text document
@@ -845,6 +847,31 @@ def render_page(
             out.close()
 
 
+class _Answer(TypedDict):
+    choices: list[str] | None
+    codes: list[str] | None
+    other_allowed: bool | None
+    value: object
+    code: str | list[str] | None
+
+
+def _answer(field: FormField) -> _Answer:
+    """What ``field`` offers and holds. A field that takes several answers has lists, also when it has one or none."""
+    offered, value = field.choices, field.current_value
+    if offered is None:
+        return {"choices": None, "codes": None, "other_allowed": None, "value": value, "code": None}
+    answer = offered.answer(value)
+    words = list(offered.shown(answer))
+    codes = list(answer.codes) if isinstance(answer, Chosen) and offered.coded else None
+    return {
+        "choices": list(offered.words),
+        "codes": list(offered.codes) if offered.coded else None,
+        "other_allowed": offered.other_allowed,
+        "value": words if offered.several else "".join(words),
+        "code": codes if offered.several else codes[0] if codes else None,
+    }
+
+
 def form_fields(path: str, password: str | None = None) -> list[FormFieldEntry]:
     """Every fillable widget, in page order — the input ``fill_form`` (M40) takes.
 
@@ -862,6 +889,8 @@ def form_fields(path: str, password: str | None = None) -> list[FormFieldEntry]:
     * ``read_only`` / ``required`` / ``multiline`` / ``max_len`` — the SSA-3 carries three 3-pt
       plumbing fields (``P2_PAReadOnly_FLD`` and friends) that were indistinguishable from the
       fields a person is meant to fill.
+    * ``choices`` / ``codes`` / ``other_allowed`` — what a dropdown or a list offers: the words the page shows, the
+      code the file stores for each, and whether the field takes an answer of its own (M227, #636).
     """
     from klarpdf.model.page_edits import read_form_fields
 
@@ -872,8 +901,7 @@ def form_fields(path: str, password: str | None = None) -> list[FormFieldEntry]:
                 "type": field.type_string,
                 "page": field.page_index + 1,
                 "rect": [round(v, 2) for v in field.rect],
-                "choices": list(field.choices) if field.choices else None,
-                "value": field.current_value,
+                **_answer(field),
                 "on_state": field.on_state,
                 "states": list(field.states) or None,
                 "read_only": field.read_only,

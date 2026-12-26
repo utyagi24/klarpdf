@@ -72,10 +72,11 @@ Problems in the case documents and tests: none
 | --- | --- |
 | [`cases/`](cases/) | One document for each feature group, such as [`PAGES.md`](cases/PAGES.md). The cases, in plain English |
 | [`pdfs/`](pdfs/) | The test PDFs, the script that makes them, and a note on what each holds |
-| [`app/`](app/) | The code that runs the app's cases. `window.py` does what a person does with a window, and `find_bar.py` with its find bar |
+| [`app/`](app/) | The code that runs the app's cases. `window.py` does what a person does with a window, `find_bar.py` with its find bar, and `form.py` with a form |
 | [`bridge/`](bridge/) | The code that runs the bridge's cases. `conftest.py` starts the bridge and calls its tools |
 | `saved_file.py` | What a saved file holds, read the same way for both sides |
 | `letters.py` | Which letters of a page a highlight or a hit's box covers |
+| `form_page.py` | What each field of a form shows and stores, and which rows of a list are marked |
 | `find_expected.py` | What each Find case should find. Both sides check against it, as they should give the same matches |
 | `redact_expected.py` | What each Redaction case should mark, report and leave out. `tests/test_reports.py` checks the core against it until those cases are built |
 | `case_documents.py` | Reads the case documents |

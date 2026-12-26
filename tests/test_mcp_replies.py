@@ -214,9 +214,9 @@ def type_in_words(hint: object) -> tuple[str, object]:
     """``hint`` in the words a `# Reply` line uses, and the type whose fields go under it, if any."""
     origin = typing.get_origin(hint)
     if origin in (typing.Union, types.UnionType):
-        option = next(option for option in typing.get_args(hint) if option is not type(None))
-        words, inner = type_in_words(option)
-        return f"{words} or null", inner
+        options = [type_in_words(option) for option in typing.get_args(hint) if option is not type(None)]
+        words = [words for words, _ in options] + ["null"] * (type(None) in typing.get_args(hint))
+        return " or ".join(words), options[0][1]
     if origin is list:
         words, inner = type_in_words(typing.get_args(hint)[0])
         return f"array of {_plural(words)}", inner
@@ -260,6 +260,7 @@ def from_file(reply: str) -> list[tuple[int, str, str]]:
 def test_the_type_words_cover_every_shape_the_replies_use():
     assert type_in_words(dict[str, list[str]])[0] == "object of arrays of strings"
     assert type_in_words(list[list[float]])[0] == "array of arrays of numbers"
+    assert type_in_words(str | list[str] | None)[0] == "string or array of strings or null"
     assert type_in_words(replies.StyleInfo | None) == ("object or null", replies.StyleInfo)
 
 
