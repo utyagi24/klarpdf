@@ -12,6 +12,7 @@ lies over other text, or a line is drawn in pieces, the lines are the ones the r
 from __future__ import annotations
 
 import math
+from collections import Counter
 from functools import cached_property
 from itertools import accumulate, pairwise
 from typing import TYPE_CHECKING, Any
@@ -33,6 +34,8 @@ _mupdf = fitz.mupdf
 _DRAWN = fitz.TEXTFLAGS_TEXT | fitz.TEXT_IGNORE_ACTUALTEXT
 #: A point on a page, to a tenth of a point.
 Spot = tuple[int, int]
+#: A letter, the point it stands on, and how many of the same letter the page has read there before it.
+LetterId = tuple[str, "Point", int]
 
 
 class PageLetters:
@@ -50,8 +53,9 @@ class PageLetters:
         #: What a letter reads as in a line of text, where a tag gives one letter for that one letter: some
         #: fonts call a dash or a bracket by another letter's name (:mod:`klarpdf.model.tag_words`).
         self.read_as: dict[int, str] = {}
-        #: A tag has corrected some of :attr:`chars`, so :meth:`text` is not the page's letters any more.
-        self.mended = False
+        #: The letters of :attr:`chars` that a tag has corrected, as the page's fonts name them. With any of them,
+        #: :meth:`text` is not the page's letters any more.
+        self.mended: dict[int, str] = {}
         self._everything = everything
         self._textpage = self._run(_DRAWN)
 
@@ -116,6 +120,18 @@ class PageLetters:
     def origins(self) -> list[Point]:
         """Where each letter stands on its line."""
         return self._read.origins
+
+    @cached_property
+    def ids(self) -> list[LetterId]:
+        """What each letter is known by in any reading of the page (M216.2). Its number changes when a reading leaves
+        some text out. Two readings place a letter at the very same point."""
+        before: Counter[tuple[str, Point]] = Counter()
+        found = []
+        for i, letter in enumerate(zip(self.chars, self.origins, strict=True)):
+            here = (self.mended.get(i, letter[0]), letter[1])
+            found.append((*here, before[here]))
+            before[here] += 1
+        return found
 
     @property
     def paints(self) -> list[tuple[int, int]]:

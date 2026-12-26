@@ -55,9 +55,8 @@ def settle_tags(doc: fitz.Document, touched: Mapping[tuple[int, int], set[int]],
     if removed:
         for key in ("ParentTree", "IDTree"):
             _forget(_mupdf.pdf_dict_gets(tree.root, key), removed)
-        pdf = _mupdf.pdf_document_from_fz_document(doc.this)
         for xref in removed:
-            _mupdf.pdf_delete_object(pdf, xref)
+            doc.update_object(xref, "<<>>")
     return replaced
 
 

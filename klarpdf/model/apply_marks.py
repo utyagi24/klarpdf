@@ -149,6 +149,7 @@ class _Items:
                 item = _mupdf.pdf_array_get(items, n)
                 if _mupdf.pdf_is_dict(item) and not _mupdf.pdf_is_indirect(item):
                     _mupdf.pdf_array_put(items, n, _mupdf.pdf_add_object(self._pdf, item))
+        _mupdf.pdf_sync_open_pages(self._pdf)   # a page that is open has the items as they were
 
     def settle(self) -> None:
         """Draw into the pages what is to stay of the items, and take the items out of the file."""

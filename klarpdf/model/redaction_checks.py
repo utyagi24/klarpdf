@@ -26,7 +26,7 @@ from klarpdf.model.page_letters import box_outline, drawn_letters, drawn_text
 from klarpdf.model.page_parts import Part, parts_of
 from klarpdf.model.page_text import shown_area
 from klarpdf.model.redact_page import GO_WHOLE, from_file, links_under, painted
-from klarpdf.model.redaction_marks import overlap
+from klarpdf.model.redaction_marks import Outlines
 from klarpdf.model.second_reader import SecondReader
 
 if TYPE_CHECKING:  # named in annotations only
@@ -74,13 +74,14 @@ def faults_in(data: bytes, password: str | None, before: fitz.Document, areas: M
         for number in range(before.page_count):
             page, old = doc[number], before[number]
             here = areas.get(number, ())
+            outlines = Outlines(area.outline for area in here)
             words = _Places()
             if here:
                 marks = _MarksOnly(page, here)
                 words = marks.letters
-                faults += (Fault(what, number) for what in _under(page, here, marks))
-                faults += (Fault(what, number) for what in _read_by(second, page, here, marks.read_by_the_second()))
-            faults += (Fault(what, number) for what in _text(page, old, here, removed, words))
+                faults += (Fault(what, number) for what in _under(page, here, outlines, marks))
+                faults += (Fault(what, number) for what in _read_by(second, page, outlines, marks.read_by_the_second()))
+            faults += (Fault(what, number) for what in _text(page, old, outlines, removed, words))
         return faults
     finally:
         doc.close()
@@ -89,16 +90,16 @@ def faults_in(data: bytes, password: str | None, before: fitz.Document, areas: M
 # ---- the text --------------------------------------------------------------------------------------
 
 
-def _text(page: fitz.Page, old: fitz.Page, areas: Sequence[Area], removed: Sequence[Item],
+def _text(page: fitz.Page, old: fitz.Page, marks: Outlines, removed: Sequence[Item],
           words: _Places) -> Iterator[_What]:
-    """Compares the text of ``page`` with what ``old`` had. ``words`` are those that its marks ask for."""
+    """Compares the text of ``page`` with what ``old`` had. ``words`` are those that its ``marks`` ask for."""
     number = page.number
     gone = {item for item in removed if number in item.pages}
-    if not areas and _all_text(page) == _all_text(old):
+    if not marks.all and _all_text(page) == _all_text(old):
         return
     under, beside = _Places(), _Places()
     for char, at, ink in _letters(old, gone, that_show=True):
-        (under if _is_under(ink, areas) else beside).add(char, at)
+        (under if marks.any_over(ink) else beside).add(char, at)
     now = list(_letters(page, gone))
     in_file = _Places()
     for char, at, _ink in now:
@@ -107,7 +108,7 @@ def _text(page: fitz.Page, old: fitz.Page, areas: Sequence[Area], removed: Seque
     if not all(in_file.has(char, at) or under.has(char, at) for char, at in beside.all):
         yield "no text beside a mark"
     # One that stood right beside a mark can have moved into it.
-    if any(_is_under(ink, areas) and not beside.has(char, at) and not words.has(char, at) for char, at, ink in now):
+    if any(marks.any_over(ink) and not beside.has(char, at) and not words.has(char, at) for char, at, ink in now):
         yield "text under a mark"
 
 
@@ -149,18 +150,14 @@ def _parts(page: fitz.Page, gone: set[Item]) -> Iterator[Part]:
             yield part
 
 
-def _is_under(shape: Quad, areas: Sequence[Area]) -> bool:
-    return any(overlap(shape, area.outline) for area in areas)
-
-
-def _read_by(second: SecondReader, page: fitz.Page, areas: Sequence[Area], words: _Places) -> Iterator[_What]:
+def _read_by(second: SecondReader, page: fitz.Page, marks: Outlines, words: _Places) -> Iterator[_What]:
     """What PDFium reads under a mark, besides the ``words`` that it asks for. The two programs do not measure a letter
     quite the same, and one that stands beside a mark can reach a little into it for PDFium. So the middle of the letter
     counts."""
     letters = _middles(second, page.number)
     if letters is None:
         yield "PDFium cannot read it"
-    elif any(_is_under((middle,) * 4, areas) and not words.has(char, middle) for char, middle in letters):
+    elif any(marks.any_over((middle,) * 4) and not words.has(char, middle) for char, middle in letters):
         yield "PDFium reads text under a mark"
 
 
@@ -232,10 +229,10 @@ class _MarksOnly:
         return letters
 
 
-def _under(page: fitz.Page, areas: Sequence[Area], marks: _MarksOnly) -> Iterator[_What]:
+def _under(page: fitz.Page, areas: Sequence[Area], outlines: Outlines, marks: _MarksOnly) -> Iterator[_What]:
     """Looks at the items of ``page``, and at how the marks are painted."""
-    items = [part for part in parts_of(page) if part.annot is not None]
-    if any(_is_under(shape, areas) for part in items for _box, shape in part.shapes()) or any(links_under(page, areas)):
+    shapes = (shape for part in parts_of(page) if part.annot is not None for _box, shape in part.shapes())
+    if any(map(outlines.any_over, shapes)) or any(links_under(page, areas)):
         yield "an item under a mark"
     drawn = _drawing(page)
     shown = box_outline(shown_area(page))   # nothing is drawn outside it

@@ -27,6 +27,7 @@ def applied(doc, marks):
     """``doc`` as it is saved after ``marks``, boxes or outlines by the number of the page, and what KlarPDF says."""
     areas = {number - 1: [Area(place if isinstance(place[0], tuple) else box_outline(place)) for place in places]
              for number, places in marks.items()}
+    _open = [*doc]   # MuPDF keeps an open page in memory, with the comments that were on it
     return saved_after(doc, apply_marks, areas)
 
 
@@ -274,7 +275,8 @@ def test_a_tag_stands_for_what_is_drawn():
 def test_what_is_said_of_pictures():
     """Page 2 has four pictures with a letter on each. Marks cut the first, the third and the last, and a border. The
     first and the second are the same stored picture. Page 1 has it too, in a drawing, and page 3 in a stamp. The last
-    was cut in an earlier redaction."""
+    was cut in an earlier redaction. The mark on the border also touches a video, which has a frame. It goes, so it is
+    not left whole."""
     file = File()
     boat, seal = (f"/XObject<</P {file.picture(samples=bytes(range(n, n + 64)))}>>" for n in (0, 100))
     drawing, other = (file.drawing(b"q 40 0 0 40 0 0 cm /P Do Q", names) for names in (boat, seal))
@@ -285,6 +287,7 @@ def test_what_is_said_of_pictures():
     doc.xref_set_key(doc[3].xref, "Contents", "null")
     stamp = add(doc, f"<</Type/XObject/Subtype/Form/BBox[0 0 40 40]/Resources<<{boat}>>>>", b"40 0 0 40 0 0 cm /P Do")
     on_page(doc, 3, add(doc, f"<</Type/Annot/Subtype/Stamp/Rect[20 20 60 60]/F 4/AP<</N {stamp}>>>>"))
+    on_page(doc, 2, item(doc, "Screen", "25 60 35 70", "", b"2 w 1 1 8 8 re S", "/BBox[0 0 10 10]"))
     root = add(doc, "<<>>")
     about = ("A boat", "The same boat", "A seal", "Picture, partly redacted")
     kids = [add(doc, f"<</Type/StructElem/S/Figure/P {root}/Pg {doc[1].xref} 0 R/K {n}/Alt({words})>>")

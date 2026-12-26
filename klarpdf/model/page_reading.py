@@ -29,6 +29,7 @@ if TYPE_CHECKING:  # named in annotations only
 
     import pymupdf as fitz
 
+    from klarpdf.model.page_letters import LetterId
     from klarpdf.model.tag_words import InFile, TagWords
     from klarpdf.model.tuples import Box, Point
 
@@ -55,6 +56,8 @@ class PageWord(NamedTuple):
     #: its own, with a number below 0: a capital can be two lines high, and a box around it and its line would cover the
     #: line below.
     boxes: tuple[tuple[int, Box], ...]
+    #: Its letters, also those that replacement text stands for. A drawing has none.
+    letters: tuple[LetterId, ...] = ()
 
 
 def tag_entry(n: int) -> int:
@@ -257,7 +260,11 @@ def _shows(word: PageWord) -> bool:
 
 
 def _word(letters: PageLetters, tags: Sequence[TagWords], line: int, word: list[tuple[int, str]]) -> PageWord:
-    return PageWord("".join(said for _entry, said in word), line, _boxes(letters, tags, [entry for entry, _ in word]))
+    entries = [entry for entry, _said in word]
+    covered = [i for entry in entries for i in ([entry] if entry >= 0 else tags[tag_entry(entry)].letters)]
+    drawings = [(entry, box) for entry in entries if entry < 0 and (box := tags[tag_entry(entry)].drawing)]
+    return PageWord("".join(said for _entry, said in word), line, (*_boxes(letters, covered), *drawings),
+                    tuple(letters.ids[i] for i in covered))
 
 
 def page_text(page: fitz.Page, part: Part | None = None) -> str:
@@ -277,19 +284,9 @@ def _said(letters: PageLetters, tags: Sequence[TagWords], entry: int) -> str:
     return letters.chars[entry] if entry >= 0 else tags[tag_entry(entry)].words
 
 
-def _boxes(letters: PageLetters, tags: Sequence[TagWords], entries: list[int]) -> tuple[tuple[int, Box], ...]:
-    """What ``entries``, one word, covers, as :attr:`PageWord.boxes` has it."""
-    covered: list[int] = []
-    drawings: list[tuple[int, Box]] = []
-    for entry in entries:
-        if entry >= 0:
-            covered.append(entry)
-        elif drawing := tags[tag_entry(entry)].drawing:
-            drawings.append((entry, drawing))
-        else:
-            covered += tags[tag_entry(entry)].letters
+def _boxes(letters: PageLetters, covered: list[int]) -> list[tuple[int, Box]]:
+    """Where ``covered``, the letters of a word, are: a box for each line, with its number."""
     # A character that does not show has the box of what is beside it, which can be the space before the word.
     chars = letters.chars
     covered = [i for i in covered if chars[i] <= "~" or written_out(chars[i])] or covered
-    on_lines = [(letters.number_of_line(run[0]), union(letters.boxes[i] for i in run)) for run in letters.runs(covered)]
-    return (*on_lines, *drawings)
+    return [(letters.number_of_line(run[0]), union(letters.boxes[i] for i in run)) for run in letters.runs(covered)]
