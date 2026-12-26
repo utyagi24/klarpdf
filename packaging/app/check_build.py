@@ -2,8 +2,8 @@
 
     build/venv/Scripts/python.exe packaging/app/check_build.py [folder]
 
-The tests run the app from its source, with the packages that are installed there. So they pass too when the build leaves
-something out. This takes every module and library from the built folder (``dist/klarpdf``, or where KlarPDF is
+The tests run the app from its source, with the packages that are installed there. So they pass too when the build
+leaves something out. This takes every module and library from the built folder (``dist/klarpdf``, or where KlarPDF is
 installed) and from nowhere else. It starts as ``klarpdf.exe`` does, with the start-up code that is in that file, up to
 the point where ``launcher.py`` would run. Then it opens a test PDF, searches it with Find and Redact, and saves it with
 the matches removed. It opens no window, and leaves the reader's settings alone.
