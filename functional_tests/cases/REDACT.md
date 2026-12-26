@@ -85,51 +85,55 @@ mark, such as the colour of a table's row.
 
 ### What the app shows
 
-**The Find and Redact window.** Tools ▸ Find and Redact… opens it. It stays open beside the page. So you can scroll the
-page, draw a region on it or undo a step while the window shows. From top to bottom, it has:
+**The Find and Redact panel.** Tools ▸ Find and Redact… opens it, on the right side of the window. It never covers the
+page. So you can scroll the page, draw a region on it or undo a step while the panel is open. Drag its edge to make it
+wider or narrower. It cannot be taken out of the window. Each window has a panel of its own, for its own file. From top to
+bottom, it has:
 
 * The box for the words, the button Search, and the options Match case and Whole words.
-* **The matches.** Each has a row, with a tick box, its page and the words around it. The row also gives the match's
-  label, such as "Covered text", and what KlarPDF says about its mark, such as "Inside a longer word: Harknesses". Each
-  match is highlighted on its page.
+* **The matches.** Each has a tick box, its page and the words around it. A second line gives the match's label, such as
+  "Covered text", and what KlarPDF says about its mark, such as "Inside a longer word: Harknesses". Each match is
+  highlighted on its page.
 * How many matches and reports the options leave out, and the words they are in.
-* **The reports**, under a heading such as "24 places that will not be redacted". Each has a row, with its page, the
-  kind of place, its text and the advice. Each report that has a place is outlined on its page.
+* **The reports**, under a heading such as "24 places that will not be redacted". Each has its page and its text. A second
+  line gives the kind of place and the advice. Each report that has a place is outlined on its page.
 * The button **Mark for Redaction**. It puts a mark on each match that is ticked.
 
-Click a row of either list, and the page goes to that place. A match or a report that lies wholly under a mark says
+Click a match or a report, and the page goes to that place. A match or a report that lies wholly under a mark says
 "Marked", and has no tick box. So nothing gets the same mark twice.
 
-When you change the document, the lists empty, and the window says that the document has changed and that you can search
+When you change the document, the lists empty, and the panel says that the document has changed and that you can search
 again. Adding a mark or taking one away does not count as a change.
 
-The find bar and this window are not open at the same time. Opening one closes the other.
+The find bar and this panel are not open at the same time. Opening one closes the other.
 
 **A mark on the page** is a black shape with a thin red line around it. It lies over everything else on the page. To take
 it away, right-click it and choose Remove redaction. One click of Mark for Redaction is one step for Edit ▸ Undo.
 
 **The question before saving.** With marks in the document, File ▸ Save and File ▸ Save As… ask before they write
-anything. The window says how many marks there are, that everything under them goes for good, and which file it writes or
+anything. A window says how many marks there are, that everything under them goes for good, and which file it writes or
 replaces. Under that is a list of all that KlarPDF says before anything is removed, each with its page. A longer word
 that several marks are inside of is there once, with the number of marks. The buttons are Apply and Save, and Cancel.
 
-**The message after saving.** It says how many marks were applied, and that KlarPDF checked the new file. It lists the
-shapes left whole. Click one, and the page shows where it is. Then KlarPDF looks for the words again in the new file, and
-says for each what is still there:
+**The message after saving.** It shows in the panel, which opens if it was closed. It says how many marks were applied,
+and that KlarPDF checked the new file. It lists the shapes left whole. Then KlarPDF looks for the words again in the new
+file, and says for each what is still there:
 
 * the matches that you did not mark;
 * the reports, with their advice;
 * what the options leave out.
 
 It does this for each search that you marked a match of, and for each that had reports and no match. A search whose
-matches you all left alone is not in the message.
+matches you all left alone is not in the message. Click a place in the message, and the page goes there.
+
+After an export, the message shows in a window of its own, because the panel is about the file that is open.
 
 **When something goes wrong.** No test PDF makes these two happen, so unit tests check them:
 
-* PDFium cannot read a page. The window and the message then name the page: "The second check could not read page 3. Only
+* PDFium cannot read a page. The panel and the message then name the page: "The second check could not read page 3. Only
   KlarPDF looked for the words there."
 * The check of the new file finds something, such as a letter under a mark. Then nothing is saved. KlarPDF says what it
-  found and on which page. Your file is as it was, and the marks are still in the window.
+  found and on which page. Your file is as it was, and the marks are still on the pages.
 
 ### After every case
 
@@ -347,10 +351,10 @@ Scope table: `outside-visible-area`, `comments`, `metadata`, `field-filled`
 1. Open `long-report.pdf`, and go to page 4. "heron" is in the upper half of the page. Choose Tools ▸ Crop Pages, drag
    over the lower half, and choose This Page. Search for "heron". You should see 5 marks, and 1 report: Outside the
    page, on page 4.
-2. Close the window. Choose File ▸ Properties…, and type "The heron survey" as the title. Choose Tools ▸ Note, select
+2. Close the panel. Choose File ▸ Properties…, and type "The heron survey" as the title. Choose Tools ▸ Note, select
    "Page 2" at the top of page 2, and type "Count the heron again". Search for "heron". You should see 5 marks and 3
    reports: a Comment on page 2, the one on page 4, and Document properties.
-3. Close the window. Choose Edit ▸ Undo until it cannot be chosen, and search again. You should see 6 marks and no
+3. Close the panel. Choose Edit ▸ Undo until it cannot be chosen, and search again. You should see 6 marks and no
    report.
 4. Open `form-fields.pdf`. In the field beside "A field too short for its value", type "Ask the harbour office in Lower
    Meridian about the pelican". Search for "pelican". You should see no marks, and 1 report: Form data.
@@ -665,17 +669,17 @@ program made and did not apply. Each shows as a red outline.
 4. Search for "Varn", for "Quay" and for "Brandt". You should see no marks and no reports.
 5. Search for "Holm". You should see 1 mark, on "Ask Mr Holm", and no reports.
 
-## REDACT-31: The window, the marks and undo (app, not built yet)
+## REDACT-31: The panel, the marks and undo (app, not built yet)
 
 Scope table: `visible-text`, `clipped-text`
 
-1. Open `settlement.pdf`, and choose Tools ▸ Find and Redact…. One window opens. No other window shows, not even for a
-   moment.
+1. Open `settlement.pdf`, and choose Tools ▸ Find and Redact…. The panel opens on the right. No other
+   window shows, not even for a moment.
 2. Search for "Harkness". You should see 12 matches, each with a tick. The row of "Harknesses" also says "Inside a longer
    word: Harknesses". Under them are "24 places that will not be redacted".
 3. In the list of reports, click "Abara & Finch Solicitors, for Imogen Harkness". The page goes to the table on page 2. An
    outline shows where the words are cut off.
-4. Take the tick off "Harknesses", and click Mark for Redaction. The window stays open. There are 11 marks on the pages.
+4. Take the tick off "Harknesses", and click Mark for Redaction. The panel stays open. There are 11 marks on the pages.
    Their rows say "Marked". The row of "Harknesses" still has its tick box, and no tick.
 5. On page 1, right-click the mark on "HARKNESS" in the heading, and choose Remove redaction. Only that mark goes. Its row
    has a tick box again.
@@ -683,10 +687,10 @@ Scope table: `visible-text`, `clipped-text`
    back.
 7. Search for "Harkness" again. You should see 12 matches, and 11 of them say "Marked". Only one of the 12 is labelled
    "Covered text": the name under the black box on page 2, which was there before.
-8. Close the window. The highlights and the outlines go. The 11 marks stay.
-9. Choose File ▸ Save As…, type a new name, and choose Apply and Save. The message says that 11 marks were applied. It
-   says that 1 match of "Harkness" is still there, because you did not mark it. It also lists 24 places that were not
-   redacted. Page 1 still reads "Neither the Trust nor the Harknesses will speak".
+8. Close the panel. The highlights and the outlines go. The 11 marks stay.
+9. Choose File ▸ Save As…, type a new name, and choose Apply and Save. The panel opens again. Its message says that 11
+   marks were applied. It says that 1 match of "Harkness" is still there, because you did not mark it. It also lists 24
+   places that were not redacted. Click the match. The page goes to "Neither the Trust nor the Harknesses will speak".
 
 ## REDACT-32: A region over a report, and a change to the document (app, not built yet)
 
@@ -694,10 +698,10 @@ Scope table: `visible-text`, `highlight-marks`
 
 1. Open `settlement.pdf`, and search for "44179902". You should see no matches and 1 report, Second check. You cannot
    click Mark for Redaction. Click the report. The page goes to the claim number on page 3, with an outline around it.
-2. Leave the window open. Choose Tools ▸ Redact, and drag from just outside one corner of the outline to just outside the
+2. Leave the panel open. Choose Tools ▸ Redact, and drag from just outside one corner of the outline to just outside the
    opposite corner. The number is under a mark. The report says "Marked".
 3. Search for "Harkness". You should see 12 matches and 24 reports. Mark none of them.
-4. On page 1, right-click the highlighted words, and delete the highlight. Both lists are empty now. The window says that
+4. On page 1, right-click the highlighted words, and delete the highlight. Both lists are empty now. The panel says that
    the document has changed. Press Enter in the box for the words. You should see 12 matches and 23 reports: the note on
    that highlight is gone.
 5. Save under a new name. The message says that 1 mark was applied, and that nothing in the file holds "44179902" any
@@ -709,7 +713,7 @@ Scope table: `visible-text`, `covered-content`
 
 1. Open `settlement.pdf`. Tick Whole words, and search for "Harkness". You should see 11 matches, 24 reports, and "1 more
    is not included: Harknesses". Click Mark for Redaction.
-2. Without closing the window, search for "5520-1187-0346", and mark the 1 match.
+2. Without closing the panel, search for "5520-1187-0346", and mark the 1 match.
 3. Search for "Tobias Harkness". You should see no matches and 5 reports.
 4. Search for "Trust". You should see 10 matches. Mark none.
 5. Save under a new name. The question speaks of 12 marks. The message says this:
@@ -744,7 +748,7 @@ over the text. Save each under a new name.
 Scope table: `visible-text`, `outside-visible-area`
 
 1. Open `long-report.pdf`. Search for "heron", and mark the 6 matches: 2 on page 9, and 1 each on pages 4, 17, 21 and 28.
-   Close the window.
+   Close the panel.
 2. Go to page 4. Choose Tools ▸ Crop Pages, drag over the lower half, and choose This Page. The mark is not on the part
    that shows.
 3. Choose View ▸ Sidebar. In the Pages tab, do this in order:
@@ -803,7 +807,7 @@ Scope table: `highlight-marks`, `text-boxes-and-stamps`
 
 Scope table: `visible-text`, `field-filled`, `xfa-data`
 
-Open `settlement.pdf`, search for "Harkness", and mark all 12 matches. Close the window. Then make each of these from
+Open `settlement.pdf`, search for "Harkness", and mark all 12 matches. Close the panel. Then make each of these from
 the File ▸ Export menu, each to a new file. An export that writes a PDF asks the same question as a save, and has the same
 message after it:
 
@@ -834,7 +838,7 @@ Scope table: `visible-text`
 
 Scope table: `ocr-text`, `images`
 
-1. Open `scanned-letter.pdf`, and choose Tools ▸ Find and Redact…. The window says that page 3 is a picture, with no text
+1. Open `scanned-letter.pdf`, and choose Tools ▸ Find and Redact…. The panel says that page 3 is a picture, with no text
    in the file. So KlarPDF cannot find words on it. To remove something there, choose Tools ▸ Redact, and drag over it.
 2. Search for "Penhaligon", and mark the 3 matches, on pages 1, 2 and 4. Save under a new name.
 3. The message says that KlarPDF finds "Penhaligon" nowhere in the file. It also says that page 3 is a picture with no
@@ -855,7 +859,7 @@ Scope table: `unapplied-redactions`
 
 Scope table: `visible-text`
 
-1. Open `long-report.pdf`, and search for "the". While KlarPDF reads the pages, the window says that it is searching, and
+1. Open `long-report.pdf`, and search for "the". While KlarPDF reads the pages, the panel says that it is searching, and
    the number of matches grows. You can scroll the page. You cannot click Mark for Redaction, Select All or Select None.
 2. At the end, you should see 4,164 matches. Click Mark for Redaction. Choose Edit ▸ Undo once, and there are no marks.
    Choose Edit ▸ Redo.

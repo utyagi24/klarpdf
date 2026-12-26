@@ -846,6 +846,9 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Should tabs be a setting?** (the owner, 2026-12-26: "Not yet. I will deal with it when we work on M186"). The owner
+  would like tabs to be optional. The plan for tabs ([M186](docs/milestones/M186.md)) shows a row of tabs in every window,
+  even with one file (its decision 5). Decide when M186 starts.
 - **Rules for numbers, dates and patterns in a form's text fields** (the owner, 2026-12-25: "lets leave it as an open
   question for now"). A PDF has no field type for a number or a date. The rule is a script in the field that calls one of
   Adobe's ready-made functions, such as `AFNumber_Keystroke`. There are seven kinds: number, percentage, date, time, special
