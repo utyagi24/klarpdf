@@ -1,11 +1,12 @@
-"""Drawing what a form field shows, where MuPDF does not do it right (M227.2).
+"""Drawing what a form field shows, where MuPDF does not do it right (M227.2, M227.3).
 
 MuPDF draws a field's answer when the answer is written. It is wrong in two ways that matter here:
 
-* **It does not mark the rows chosen in a list**, and it breaks a long row in two (:mod:`klarpdf.model.form_choices`).
-* **On one line, it puts letters outside its few built-in alphabets too low**, such as those of "Łódź" or "Dvořák". They
-  fall out of the box, in part or completely. Where the form leaves the size of the letters open, it gives them the size
-  0. On several lines, it puts them right.
+* **It does not mark the rows chosen in a list**, and it breaks a long row in two
+  (:mod:`klarpdf.model.form_choices`).
+* **On one line, it puts letters outside its few built-in alphabets too low**, such as those of "Łódź" or "Dvořák".
+  They fall out of the box, in part or completely. In a field with a box for each letter, it does not use the boxes.
+  Where the form leaves the size of the letters open, it gives them the size 0, on several lines too.
 
 So the pieces of a field are drawn here one by one, each as a field of its own on an empty page, and then put together.
 MuPDF still draws every letter, so each looks as it does in any other field.
@@ -14,12 +15,16 @@ MuPDF still draws every letter, so each looks as it does in any other field.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 import pymupdf as fitz
 
-from klarpdf.model.pymupdf_constants import PDF_TX_FIELD_IS_MULTILINE, PDF_WIDGET_TYPE_TEXT
+from klarpdf.model.pymupdf_constants import (
+    PDF_TX_FIELD_IS_COMB,
+    PDF_TX_FIELD_IS_MULTILINE,
+    PDF_WIDGET_TYPE_TEXT,
+)
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Iterable
@@ -28,6 +33,8 @@ _mupdf = fitz.mupdf
 
 #: How MuPDF starts to draw letters outside its built-in alphabets: with the page upside down.
 _OTHER_LETTERS = re.compile(r"^1 0 0 -1 \S+ \S+ cm$", re.MULTILINE)
+#: The size of the letters in a field of several lines when the form leaves it open, as MuPDF has it.
+OPEN_SIZE_OF_SEVERAL = 12.0
 #: Where MuPDF puts a line: its letters stand this far below the middle of the box, for letters of size 1.
 _BELOW_MIDDLE = 0.3
 
@@ -77,9 +84,10 @@ def frame(widget: fitz.Widget, box: FieldBox) -> Piece:
 
 
 def line(widget: fitz.Widget, text: str, box: FieldBox, middle: float, size: float,
-         color: tuple[float, ...] | None = None) -> Piece:
+         color: tuple[float, ...] | None = None, place: int | None = None) -> Piece:
     """``text`` on one line of ``box``, whose middle is ``middle`` points from the bottom, in the letters of
-    ``widget``."""
+    ``widget``. It goes to the left (0), in the middle (1) or to the right (2), as the form says unless ``place`` does.
+    """
     def field(flags: int = 0) -> fitz.Widget:
         one: Any = fitz.Widget()
         one.text_font, one.text_fontsize, one.field_flags = widget.text_font, size, flags
@@ -87,8 +95,8 @@ def line(widget: fitz.Widget, text: str, box: FieldBox, middle: float, size: flo
         return one
 
     text = " ".join(text.split())
-    # At the left (0), in the middle (1) or at the right (2).
-    place = _mupdf.pdf_to_int(_mupdf.pdf_dict_get_inheritable(field_dictionary(widget), _mupdf.pdf_new_name("Q")))
+    if place is None:
+        place = _mupdf.pdf_to_int(_mupdf.pdf_dict_get_inheritable(field_dictionary(widget), _mupdf.pdf_new_name("Q")))
     stands = middle - _BELOW_MIDDLE * size  # where the letters stand
     with fitz.open() as sheet:
         # Higher than the line, so that the field does not cut off a letter that reaches below it.
@@ -122,13 +130,30 @@ def show(widget: fitz.Widget, box: FieldBox, pieces: Iterable[Piece]) -> None:
     doc.xref_set_key(widget.xref, "AP", f"<< /N {drawing} 0 R >>")
 
 
-def mend_line(widget: fitz.Widget, text: str) -> None:
-    """Draw ``text`` again in ``widget``, a field of one line, if MuPDF has just put its letters too low."""
+def draw_answer(widget: fitz.Widget, text: str) -> None:
+    """Make ``text`` what ``widget`` holds and shows, a text field or a dropdown."""
+    widget.field_value = text
+    widget.choice_values = None  # leave them as they are. PyMuPDF cannot write one with an empty code
+    widget.update()
     if not _has_other_letters(widget):
         return
-    box = field_box(widget)
-    size = widget.text_fontsize or _open_size(widget, text, box)
-    show(widget, box, [frame(widget, box), line(widget, text, box, box.height / 2, size)])
+    box, size, flags = field_box(widget), widget.text_fontsize or 0.0, widget.field_flags or 0
+    is_text = widget.field_type == PDF_WIDGET_TYPE_TEXT
+    if is_text and flags & PDF_TX_FIELD_IS_MULTILINE:
+        if not size:  # with a size, MuPDF does it right
+            doc = document_of(widget)
+            _, look = doc.xref_get_key(widget.xref, "DA")
+            widget.text_fontsize = OPEN_SIZE_OF_SEVERAL  # type: ignore[assignment]  # it takes a float
+            widget.update()
+            doc.xref_set_key(widget.xref, "DA", fitz.get_pdf_str(look))  # the form still leaves the size open
+        return
+    if is_text and flags & PDF_TX_FIELD_IS_COMB and widget.text_maxlen:
+        cell = FieldBox(box.width / widget.text_maxlen, box.height, 0, 0)  # a box for each letter
+        letters = [line(widget, letter, cell, box.height / 2, size or box.height, place=1) for letter in text]
+        letters = [replace(letter, x=letter.x + n * cell.width) for n, letter in enumerate(letters)]
+    else:
+        letters = [line(widget, text, box, box.height / 2, size or _open_size(widget, text, box))]
+    show(widget, box, [frame(widget, box), *letters])
 
 
 def document_of(widget: fitz.Widget) -> fitz.Document:
@@ -139,6 +164,15 @@ def document_of(widget: fitz.Widget) -> fitz.Document:
 def field_dictionary(widget: fitz.Widget) -> Any:
     """MuPDF's dictionary of ``widget``."""
     return _mupdf.pdf_load_object(_mupdf.pdf_document_from_fz_document(document_of(widget).this), widget.xref)
+
+
+def named_dictionary(widget: fitz.Widget) -> Any:
+    """The dictionary with the name of ``widget``. A field shown in several places keeps its answer there."""
+    own = field_dictionary(widget)
+    while _mupdf.pdf_is_dict(_mupdf.pdf_dict_gets(own, "Parent")) and not _mupdf.pdf_is_string(
+            _mupdf.pdf_dict_gets(own, "T")):
+        own = _mupdf.pdf_dict_gets(own, "Parent")
+    return own
 
 
 def _open_size(widget: fitz.Widget, text: str, box: FieldBox) -> float:

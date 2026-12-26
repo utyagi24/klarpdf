@@ -18,7 +18,16 @@ from typing import TYPE_CHECKING, Any
 
 import pymupdf as fitz
 
-from klarpdf.model.field_drawing import document_of, field_box, field_dictionary, frame, line, mend_line, show
+from klarpdf.model.field_drawing import (
+    document_of,
+    draw_answer,
+    field_box,
+    field_dictionary,
+    frame,
+    line,
+    named_dictionary,
+    show,
+)
 from klarpdf.model.pdf_keys import delete_key
 from klarpdf.model.pymupdf_constants import (
     PDF_CH_FIELD_IS_EDIT,
@@ -150,21 +159,13 @@ def fill_choice(widget: fitz.Widget, choices: Choices, value: object) -> None:
         delete_key(document_of(widget), widget.xref, "AP")  # so the box is drawn empty
     else:
         # MuPDF draws what the field holds. So it holds the words until they are drawn, and the code after that.
-        words = choices.shown(answer)[0]
-        widget.field_value = words
-        widget.choice_values = None  # leave them as they are. PyMuPDF cannot write one with an empty code
-        widget.update()
-        mend_line(widget, words)
+        draw_answer(widget, choices.shown(answer)[0])
         _store(widget, answer)
 
 
 def _store(widget: fitz.Widget, answer: Chosen | str, *, several: bool = False) -> None:
     """Write what the file stores for ``answer``: the codes, and the numbers of their rows."""
-    # A field shown in several places keeps its answer in one: the dictionary with its name.
-    own = field_dictionary(widget)
-    while _mupdf.pdf_is_dict(_mupdf.pdf_dict_gets(own, "Parent")) and not _mupdf.pdf_is_string(
-            _mupdf.pdf_dict_gets(own, "T")):
-        own = _mupdf.pdf_dict_gets(own, "Parent")
+    own = named_dictionary(widget)
     codes = (answer,) if isinstance(answer, str) else answer.codes
     rows = () if isinstance(answer, str) else answer.rows
     _put(own, "V", _array(own, map(_mupdf.pdf_new_text_string, codes)) if several and codes else

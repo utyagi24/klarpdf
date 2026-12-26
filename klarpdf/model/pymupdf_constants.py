@@ -72,7 +72,9 @@ PDF_CH_FIELD_IS_EDIT: Final = _constant("PDF_CH_FIELD_IS_EDIT")
 PDF_CH_FIELD_IS_MULTI_SELECT: Final = _constant("PDF_CH_FIELD_IS_MULTI_SELECT")
 PDF_FIELD_IS_READ_ONLY: Final = _constant("PDF_FIELD_IS_READ_ONLY")
 PDF_FIELD_IS_REQUIRED: Final = _constant("PDF_FIELD_IS_REQUIRED")
+PDF_TX_FIELD_IS_COMB: Final = _constant("PDF_TX_FIELD_IS_COMB")
 PDF_TX_FIELD_IS_MULTILINE: Final = _constant("PDF_TX_FIELD_IS_MULTILINE")
+PDF_TX_FIELD_IS_PASSWORD: Final = _constant("PDF_TX_FIELD_IS_PASSWORD")
 
 # Permissions: bits of ``Document.permissions``.
 PDF_PERM_PRINT: Final = _constant("PDF_PERM_PRINT")

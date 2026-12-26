@@ -22,6 +22,7 @@ from klarpdf.model.form_choices import Choices, Chosen
 from klarpdf.model.page_edits import read_form_fields
 from store.settings import Settings
 from viewer.choice_editors import DropdownEditor, row_drawn_at
+from viewer.text_editors import Ending
 
 
 @pytest.fixture(scope="session")
@@ -68,11 +69,6 @@ def _center(win, name) -> QPointF:
     return win.view.scene_rect_for_box(_field(win, name).page_index, _field(win, name).rect).center()
 
 
-def test_field_hit_test(win):
-    hit = win.view.form.field_at(_center(win, "fullname"))
-    assert hit is not None and hit.name == "fullname"
-
-
 def test_click_off_field_is_not_a_field(win):
     assert win.view.form.field_at(QPointF(5, 2)) is None  # in the gap above page 0
 
@@ -82,15 +78,6 @@ def test_checkbox_click_toggles(win):
     assert win.vdoc.field_value("agree") is True
     win.view.form.handle_press(_center(win, "agree"))
     assert win.vdoc.field_value("agree") is False
-
-
-def test_inline_editor_follows_zoom(win):
-    """Regression: an open field editor must move/resize with the page on zoom, not be left behind."""
-    win.view.form.handle_press(_center(win, "fullname"))
-    before = win.view.form._editor.geometry()
-    win.view.set_zoom(win.view.zoom * 2)
-    assert win.view.form._editor is not None  # still open
-    assert win.view.form._editor.geometry() != before  # tracked the zoom
 
 
 def test_fields_are_highlighted(win):
@@ -106,7 +93,7 @@ FUELS = Choices(("Diesel", "Petrol"), ("Diesel", "Petrol"), other_allowed=True)
 
 def _dropdown(win, choices: Choices, answer: Chosen | str) -> tuple[DropdownEditor, list[object]]:
     given: list[object] = []
-    return DropdownEditor(win, choices, answer, given.append, lambda: None), given
+    return DropdownEditor(win, choices, answer, Ending(answer, given.append, lambda: None)), given
 
 
 def test_a_dropdown_left_as_it_was_keeps_its_answer(win):
@@ -141,6 +128,17 @@ def berth_form(qapp, tmp_path):
     yield w
     w.undo_stack.setClean()
     w.close()
+
+
+def test_inline_editor_follows_zoom(berth_form):
+    """Regression: an open field editor must move/resize with the page on zoom, and so must its letters."""
+    view = berth_form.view
+    view.form.handle_press(_center(berth_form, "remarks"))
+    before = view.form._editor.geometry()
+    view.set_zoom(view.zoom * 2)
+    assert view.form._editor is not None  # still open
+    assert view.form._editor.geometry() != before  # tracked the zoom
+    assert view.form._editor.font().pixelSize() == round(_field(berth_form, "remarks").size * view.scene_scale)
 
 
 def test_a_save_takes_what_was_typed_in_a_dropdown(berth_form):

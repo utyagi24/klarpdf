@@ -385,11 +385,12 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   `get_text` and `search_for` read "Your policy" as "Yo", "po cy", "ur" and "li". Read a page's letters
   with `PageLetters` (`klarpdf/model/page_letters.py`), and its words with `page_words`
   (`klarpdf/model/page_reading.py`). Both put the pieces together.
-- **MuPDF draws some form answers wrong** (M227.2, #636). It does not mark the rows chosen in a list. In a field
+- **MuPDF draws some form answers wrong** (M227, #636). It does not mark the rows chosen in a list. In a field
   of one line, it puts a text with a letter such as Ł or ř too low, so only the tops of the letters show, and nothing shows
   where the form leaves the letters' size open. Its text is still read correctly, so a test that reads the words
-  passes. Fill in a dropdown or a list with `fill_choice` (`klarpdf/model/form_choices.py`), and mend a line with
-  `mend_line` (`klarpdf/model/field_drawing.py`).
+  passes. It draws a password as typed. So do not set `field_value` and call `update()` yourself. Fill in a dropdown or
+  a list with `fill_choice` (`klarpdf/model/form_choices.py`), and a text field with `fill_text_field`
+  (`klarpdf/model/text_answers.py`). Both draw with `draw_answer` (`klarpdf/model/field_drawing.py`).
 - **Text boxes are measured on the unturned page, and the page's drawing on the page as
   displayed** (M201, [#547](https://github.com/utyagi24/klarpdf/issues/547)). `get_text`,
   `search_for` and every text box read as if `/Rotate` were 0. `page.get_pixmap(clip=…)`, a display

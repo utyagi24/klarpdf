@@ -565,7 +565,11 @@ def _answer(field: FormField, value: object) -> object:
         raise ValueError(f"the field {field.name!r} takes one answer, and got a list: {value!r}. Send one text. "
                          "Nothing was written.")
     if offered is None:
-        return _text(field.name, value)
+        text = _text(field.name, value)
+        if field.max_len and len(text) > field.max_len:
+            raise ValueError(f"the field {field.name!r} takes {field.max_len} characters and got {len(text)}: "
+                             f"{'its password' if field.password else repr(text)}. Nothing was written.")
+        return text
     if value == "" and "" not in offered.codes:
         return ""
     if offered.other_allowed and value not in offered.codes and value not in offered.words:
