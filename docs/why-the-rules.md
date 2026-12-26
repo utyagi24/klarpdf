@@ -539,6 +539,16 @@ From M215.3, which takes single letters, shapes and pictures out of a page with 
 - **A box that it gives can be too large.** A line's box has room for the longest corner the line could have. A
   gradient's box is as large as the gradient could be, and not the part that shows.
 - **A piece with replacement text of its own** is left out as a whole when one letter in it goes.
+- **It can write a gap in the wrong size** (M215.5, #643). A letter that goes leaves a gap, a number in thousandths of the
+  letters' size. When the next letters have another size or width, the filter writes the number after the instruction
+  that sets it, and the rest of the line moves. The page need not show it: when all the letters of one size go, no
+  instruction for that size is left.
+- **It changes the words of a tag** when a letter in it goes, by a rule of its own. It deletes the description of a chart,
+  for example. It does not when it is given no number for the tags.
+- **The copies it makes share their inner parts with the original** (M215.5, #644). So does `pdf_copy_dict`. A box, a list
+  of fonts or a transparency group is then one object in memory with two owners. A save with `garbage` 2 or more gives
+  every part of the file a new number. It changes a shared object twice, and its pointers end up on the wrong parts. Give
+  each new part an object of its own first, with `pdf_deep_copy_obj`.
 
 **`xref_set_key` makes a new object.** PyMuPDF writes the whole object as text, changes the one value and reads it back.
 A list of names that is written in a page is another one after that. A reference to it that was kept from before

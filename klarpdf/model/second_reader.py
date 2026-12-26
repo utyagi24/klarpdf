@@ -40,14 +40,14 @@ _ONE_AT_A_TIME = threading.RLock()
 class SecondReader:
     """One file, open in PDFium."""
 
-    def __init__(self, doc: fitz.Document) -> None:
+    def __init__(self, doc: fitz.Document, password: str | None = None) -> None:
         self._doc = doc
         self._file: pdfium.PdfDocument | None = None
         # A document is opened from its bytes, which PyMuPDF keeps. A blank page or a picture was never a file.
         data = doc.stream if isinstance(doc.stream, bytes) else doc.tobytes()
         with _ONE_AT_A_TIME:
             try:
-                self._file = pdfium.PdfDocument(data)
+                self._file = pdfium.PdfDocument(data, password)
             except pdfium.PdfiumError:
                 return
         weakref.finalize(self, _close, self._file)

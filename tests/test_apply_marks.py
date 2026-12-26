@@ -18,7 +18,7 @@ from klarpdf.model.page_letters import box_outline
 from klarpdf.model.redact_page import Area
 from klarpdf.model.reports import RedactionSearch
 from klarpdf.model.virtual_document import VirtualDocument
-from tests.built_pdf import File, everything, letters, same, unspaced
+from tests.built_pdf import File, everything, letters, noted, same, saved_after, unspaced
 
 PDFS = Path(__file__).parent.parent / "functional_tests" / "pdfs"
 
@@ -27,8 +27,7 @@ def applied(doc, marks):
     """``doc`` as it is saved after ``marks``, boxes or outlines by the number of the page, and what KlarPDF says."""
     areas = {number - 1: [Area(place if isinstance(place[0], tuple) else box_outline(place)) for place in places]
              for number, places in marks.items()}
-    said = apply_marks(doc, areas)
-    return fitz.open("pdf", doc.tobytes(garbage=3)), said
+    return saved_after(doc, apply_marks, areas)
 
 
 # ---- the approved cases ----------------------------------------------------------------------------
@@ -120,18 +119,25 @@ def test_an_item_looks_as_it_did():
     """What the page draws for an item is what a viewer drew for it. The page is turned, its corner is elsewhere, and it
     leaves its settings changed. It shares its list of names with page 2, which has a drawing by the name that KlarPDF
     would give first. The items: a stamp whose picture is turned and has another size, a text box with no picture, a
-    tick box with a picture for each state, and a field that cuts off its first letters."""
+    tick box with a picture for each state, and a field that cuts off its first letters. That field is on page 2 too,
+    beside a stamp with the same picture, which stays."""
     file = File()
     drawing = file.drawing(b"1 0 0 rg 300 150 50 20 re f")
     doc = file.pages(b"0 0 1 rg 250 20 50 20 re f .5 0 0 .5 9 9 cm /Flat1 Do", b"/Flat1 Do",
                      resources=f"/XObject<</Flat1 {drawing}>>")
     yes, no = (add(doc, "<</BBox[0 0 9 9]>>", drawn) for drawn in (b"1 1 7 7 re f", b""))
     fields = [item(doc, "Widget", "30 60 50 80", f"/FT/Btn/T(tick)/AS/Yes/AP<</N<</Yes {yes}/Off {no}>>>>"),
-              item(doc, "Widget", "100 60 160 80", "/FT/Tx/T(long)",
-                   b"17 0 60 20 re W n " + SAYS("OUTside").encode(), "/BBox[0 0 60 20]")]
+              add(doc, "<<>>")]
+    shown = add(doc, f"<</BBox[0 0 60 20]{noted(doc)}/Resources<<{FONT}>>>>",
+                b"17 0 60 20 re W n " + SAYS("OUTside").encode())
+    long, copy, stamp = (add(doc, f"<</Type/Annot/Subtype/{kind}/Rect[{box}]/F 4/Parent {fields[1]}/AP<</N {shown}>>>>")
+                         for kind, box in (("Widget", "100 60 160 80"), ("Widget", "20 60 80 80"),
+                                           ("Stamp", "100 60 160 80")))
+    doc.update_object(number_of(fields[1]), f"<</FT/Tx/T(long)/Kids[{long} {copy}]>>")
+    on_page(doc, 2, copy, stamp)
     on_page(doc, 1, item(doc, "Stamp", "30 100 70 180", "", SAYS("PAID").encode(),
                          "/BBox[0 0 40 20]/Matrix[0 1 -1 0 0 0]"),
-            item(doc, "FreeText", "100 120 180 150", "/DA(0 g /Helv 9 Tf)/Contents(typed)"), *fields)
+            item(doc, "FreeText", "100 120 180 150", "/DA(0 g /Helv 9 Tf)/Contents(typed)"), fields[0], long)
     doc.xref_set_key(doc.pdf_catalog(), "AcroForm", f"<</Fields[{' '.join(fields)}]>>")
     doc[0].set_mediabox(fitz.Rect(20, 10, 420, 210))
     doc[0].set_rotation(90)
@@ -141,7 +147,7 @@ def test_an_item_looks_as_it_did():
     doc, said = applied(doc, {1: marks})
     assert [one.text for one in said.flattened] == ["", "typed", "tick", "long"] and not said.removed
     assert unspaced(letters(doc[0])) == "PAIDtypedTside"
-    assert [*doc[0].annots()] == [*doc[0].widgets()] == [] and len(doc[1].get_xobjects()) == 1
+    assert [*doc[0].annots()] == [*doc[0].widgets()] == [] and len(doc[1].get_xobjects()) == 2
     for was, page in zip(before, doc, strict=True):
         now = page.get_pixmap()
         for box in turned if page.number == 0 else ():
@@ -186,16 +192,18 @@ def test_a_field_goes_with_all_its_copies():
 def test_what_goes_with_an_item():
     """A note goes with the replies to it, those to them, and the windows they open in. A mark that is only grouped with
     it stays, and so does a highlight when the mark lies between its two lines. So does a highlight on page 2 that is
-    also on page 1, as it is after an editor duplicated the page. A file attached to the page goes as a whole."""
+    also on page 1, as it is after an editor duplicated the page. A file attached to the page goes as a whole, and so
+    does a video, with the words on its picture."""
     doc = File().pages(b"", b"")
     note, reply, again, window, grouped, other = (add(doc, "<<>>") for _n in range(6))
 
     def fill(which, kind, box, more):
         doc.update_object(number_of(which), f"<</Type/Annot/Subtype/{kind}/Rect[{box}]/F 4{more}>>")
 
+    shown = add(doc, f"<</BBox[0 0 40 20]/Resources<<{FONT}>>>>", SAYS("shown").encode())
     fill(note, "Text", "20 20 40 40", f"/Contents(NOTE)/Popup {window}")
     fill(reply, "Text", "300 20 320 40", f"/Contents(REPLY)/IRT {note}")
-    fill(again, "Text", "340 20 360 40", f"/Contents(AGAIN)/IRT {reply}/RT/R")
+    fill(again, "FreeText", "340 20 380 40", f"/Contents(AGAIN)/IRT {reply}/RT/R/AP<</N {shown}>>")
     fill(window, "Popup", "200 100 300 150", f"/Parent {note}/Contents(WINDOW)")
     fill(grouped, "Ink", "60 20 90 40", f"/Contents(GROUPED)/IRT {note}/RT/Group/InkList[[60 20 90 40]]")
     fill(other, "Text", "100 20 120 40", "/Contents(OTHER)")
@@ -204,14 +212,16 @@ def test_what_goes_with_an_item():
     both = item(doc, "Highlight", "200 20 240 30", "/Contents(BOTH)/QuadPoints[200 30 240 30 200 20 240 20]")
     data = add(doc, "<</Type/EmbeddedFile>>", b"ATTACHED")
     paper = item(doc, "FileAttachment", "130 20 150 40", f"/Contents(PAPER)/FS<</Type/Filespec/F(a)/EF<</F {data}>>>>")
-    on_page(doc, 1, note, reply, again, window, grouped, other, lines, both, paper)
+    video = item(doc, "Screen", "160 20 200 40", "/T(VIDEO)", SAYS("video").encode())
+    on_page(doc, 1, note, reply, again, window, grouped, other, lines, both, paper, video)
     on_page(doc, 2, both)
-    doc, said = applied(doc, {1: [(25, 165, 30, 170), (30, 60, 60, 80), (210, 172, 220, 178), (135, 165, 140, 170)]})
+    doc, said = applied(doc, {1: [(25, 165, 30, 170), (30, 60, 60, 80), (210, 172, 220, 178), (135, 165, 140, 170),
+                                  (195, 165, 199, 167)]})
     assert [(one.kind, one.text) for one in said.removed] == [
-        ("Text", "NOTE"), ("Highlight", "BOTH"), ("FileAttachment", "PAPER"), ("Text", "REPLY"), ("Text", "AGAIN")]
+        ("Text", "NOTE"), ("Highlight", "BOTH"), ("FileAttachment", "PAPER"), ("Text", "REPLY"), ("FreeText", "AGAIN")]
     left = everything(doc)
     assert {word for word in (b"NOTE", b"REPLY", b"AGAIN", b"WINDOW", b"GROUPED", b"OTHER", b"LINES", b"BOTH", b"PAPER",
-                              b"ATTACHED") if word in left} == {b"GROUPED", b"OTHER", b"LINES", b"BOTH"}
+                              b"ATTACHED", b"VIDEO") if word in left} == {b"GROUPED", b"OTHER", b"LINES", b"BOTH"}
     assert [[annot.info["content"] for annot in page.annots()] for page in doc] == [["GROUPED", "OTHER", "LINES"],
                                                                                     ["BOTH"]]
 
@@ -258,13 +268,14 @@ def test_a_tag_stands_for_what_is_drawn():
 
 
 def test_what_is_said_of_pictures():
-    """Page 2 has four pictures. Marks cut the first, the third and the last, and a border. The first and the second are
-    the same stored picture. Page 1 has it too, in a drawing, and page 3 in a stamp. The last was cut in an earlier
-    redaction."""
+    """Page 2 has four pictures with a letter on each. Marks cut the first, the third and the last, and a border. The
+    first and the second are the same stored picture. Page 1 has it too, in a drawing, and page 3 in a stamp. The last
+    was cut in an earlier redaction."""
     file = File()
     boat, seal = (f"/XObject<</P {file.picture(samples=bytes(range(n, n + 64)))}>>" for n in (0, 100))
     drawing, other = (file.drawing(b"q 40 0 0 40 0 0 cm /P Do Q", names) for names in (boat, seal))
-    places = [f"/Figure <</MCID {n}>> BDC q 1 0 0 1 {20 + 80 * n} 40 cm /{'BBSS'[n]} Do Q EMC " for n in range(4)]
+    places = [f"/Figure <</MCID {n}>> BDC q 1 0 0 1 {20 + 80 * n} 40 cm /{'BBSS'[n]} Do "
+              "BT /C 10 Tf 12 22 Td (x) Tj ET Q EMC " for n in range(4)]
     doc = file.pages(b"/B Do", "".join(places).encode() + b"9 w 20 120 60 60 re S", b"", b"/S Do",
                      resources=f"/XObject<</B {drawing}/S {other}>>")
     doc.xref_set_key(doc[3].xref, "Contents", "null")

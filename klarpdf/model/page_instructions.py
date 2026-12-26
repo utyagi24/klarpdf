@@ -44,7 +44,7 @@ START = b"1 w 0 J 0 j 10 M 0 Tc 0 Tw 100 Tz 0 TL 0 Ts 0 Tr "
 #: The name that MuPDF writes for a font that a graphics state sets. No list has it.
 _STATE_FONT = b"/ExtGState"
 #: A shape that draws nothing. MuPDF asks for it, so it shows how far a pass has come.
-_SIGN = b" 0 0 0 0 re n "
+SIGN = b" 0 0 0 0 re n "
 
 #: How something is moved, scaled and turned: the six numbers of a ``cm`` instruction.
 Move: TypeAlias = tuple[float, float, float, float, float, float]
@@ -150,6 +150,17 @@ class ClipText(NamedTuple):
     mode: int
 
 
+class Gap(NamedTuple):
+    """A number that moves the next letter along its line, and that comes before the letters of its instruction. MuPDF
+    can write such a number for another size of letters, and then it is wrong."""
+
+    drawing: Drawing
+    #: Where it starts in the instructions.
+    start: int
+    #: How many shapes MuPDF asks for before it.
+    shapes: int
+
+
 class _State(NamedTuple):
     """What the instructions have set, as far as it matters here."""
 
@@ -166,9 +177,9 @@ class _State(NamedTuple):
 class Drawing:
     """The instructions of a page, or of a shared drawing on it."""
 
-    def __init__(self, holder: Any, resources: Any, instructions: bytes, *, paints: list[Paint] | None = None,
+    def __init__(self, holder: Any, resources: Any, instructions: bytes, *, around: Drawing | None = None,
                  state: _State | None = None, start: Move = _NOT_MOVED) -> None:
-        """``paints`` gets the shapes, ``state`` is what holds where the drawing starts, and ``start`` is how it is
+        """``around`` is the drawing that draws it, ``state`` is what holds where it starts, and ``start`` is how it is
         moved and scaled on the page."""
         self.holder = holder
         self.resources = resources
@@ -186,7 +197,9 @@ class Drawing:
         self.in_two: list[tuple[int, int, bytes]] = []
         self.draws = 0
         #: Every shape on the page, in the order MuPDF asks for them.
-        self.paints: list[Paint] = [] if paints is None else paints
+        self.paints: list[Paint] = around.paints if around else []
+        #: The same for the gaps that can be wrong.
+        self.gaps: list[Gap] = around.gaps if around else []
         self.start = start
         self._read(state or _State())
 
@@ -241,6 +254,8 @@ class Drawing:
             drawn = 0
             if text in _WRITES:
                 drawn = sum(map(_length, (one.group() for one in before)))
+                if text == b"TJ" and before[1].group()[:1] in b"-.0123456789":
+                    self.gaps.append(Gap(self, before[0].start(), len(self.paints)))
                 _painted_with(state, fill=state.mode % 4 in (0, 2), line=state.mode % 4 in (1, 2))
                 clips_text = clips_text or state.mode >= 4
             elif text == b"BT":
@@ -335,8 +350,9 @@ class Drawing:
             return 1
         written = bytes(_mupdf.fz_buffer_extract_copy(_mupdf.pdf_load_stream(what)))
         start = joined(matrix_of(what), joined(state.moved, self.start))
-        drawing = Drawing(what, _mupdf.pdf_dict_gets(what, "Resources"), written, paints=self.paints,
-                          state=state._replace(moved=_NOT_MOVED), start=start)
+        # MuPDF writes a drawing as if ``Tr`` had no other value before it. The drawing says it itself when it has.
+        drawing = Drawing(what, _mupdf.pdf_dict_gets(what, "Resources"), written, around=self,
+                          state=state._replace(moved=_NOT_MOVED, mode=0), start=start)
         self.items.append(Inner(name, drawing, (token.start(), end)))
         return drawing.draws
 
@@ -366,9 +382,9 @@ class Drawing:
         they all go, MuPDF would leave out the rest up to the ``Q`` and not say so. It does not when ``Tr`` is 0 at the
         end."""
         for (start, end), until, mode in ((text.span, text.until, text.mode) for text in self.clip_texts):
-            yield start, start, _SIGN
-            yield end, end + len(b"ET"), b" 0 Tr ET %d Tr" % mode + _SIGN
-            yield until, until, _SIGN
+            yield start, start, SIGN
+            yield end, end + len(b"ET"), b" 0 Tr ET %d Tr" % mode + SIGN
+            yield until, until, SIGN
 
     def counted(self) -> Iterator[tuple[int, int, bytes]]:
         """What to write so that each piece can be found again after a pass, which leaves out some with nothing in them:

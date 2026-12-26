@@ -186,6 +186,11 @@ def drawn_letters(part: Part, *, in_view: bool = False) -> Iterator[tuple[str, P
             yield chr(letter.m_internal.c), (at.x, at.y), ink
 
 
+def drawn_text(part: Part) -> str:
+    """The text that ``part`` draws, in the file's own order. Quicker than :func:`drawn_letters`, and without places."""
+    return str(_read_part(part, _DRAWN, everything=True).extractText())
+
+
 class InkLine:
     """One of MuPDF's lines, and the outline of the ink of each letter on it. ``numbers`` has the number of each letter,
     and ``None`` for one that has no ink."""

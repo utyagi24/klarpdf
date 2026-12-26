@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import pymupdf as fitz
 
+from klarpdf.model.apply_marks import all_marks
 from klarpdf.model.page_letters import drawn_letters
 from klarpdf.model.page_parts import Part
+from klarpdf.model.redaction_checks import faults_in
 
 
 class File:
@@ -14,6 +16,7 @@ class File:
 
     def __init__(self):
         self.doc = fitz.open()
+        self.add("<</Unused true>>")   # a save leaves this out, and gives every later part another number
         font = "<</Type/Font/Subtype/Type1/BaseFont/{}/Encoding/WinAnsiEncoding>>".format
         self.fonts = f"/H {self.add(font('Helvetica'))}/C {self.add(font('Courier'))}"
 
@@ -25,8 +28,8 @@ class File:
         return f"{xref} 0 R"
 
     def drawing(self, body, resources="", more=""):
-        return self.add(f"<</Type/XObject/Subtype/Form/BBox[0 0 400 200]{more}/Resources<</Font<<{self.fonts}>>"
-                        f"{resources}>>>>", body)
+        return self.add(f"<</Type/XObject/Subtype/Form/BBox[0 0 400 200]{noted(self.doc)}{more}"
+                        f"/Resources<</Font<<{self.fonts}>>{resources}>>>>", body)
 
     def picture(self, about="/Width 8/Height 8/ColorSpace/DeviceGray/BitsPerComponent 8", samples=None):
         """Squares of two greys, unless ``samples`` says otherwise."""
@@ -45,6 +48,25 @@ class File:
             self.doc.xref_set_key(page.xref, "Resources", shared)
             self.doc.xref_set_key(page.xref, "Contents", self.add("<<>>", body))
         return fitz.open("pdf", self.doc.tobytes())
+
+
+def noted(doc):
+    """What a program can note about a drawing that it makes. A copy of the drawing points to the same part of the file.
+    When a save goes wrong, nothing points to it."""
+    xref = doc.get_new_xref()
+    doc.update_object(xref, "<<>>")
+    doc.update_stream(xref, b" ")
+    return f"/PieceInfo<</Test<</Private {xref} 0 R>>>>"
+
+
+def saved_after(doc, apply, areas):
+    """``doc`` as it is saved after ``apply`` has applied ``areas`` to it, and what ``apply`` says. No check of the
+    written file may find anything (M215.5)."""
+    before = fitz.open("pdf", doc.tobytes())
+    said = apply(doc, areas)
+    data = doc.tobytes(garbage=3, use_objstms=1)
+    assert faults_in(data, None, before, all_marks(before, areas)[0], getattr(said, "removed", ())) == []
+    return fitz.open("pdf", data), said
 
 
 def letters(page):

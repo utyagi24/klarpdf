@@ -15,26 +15,28 @@ from klarpdf.model.page_letters import box_outline
 from klarpdf.model.picture_blanks import blanked
 from klarpdf.model.redact_page import Applying, Area, Under
 from klarpdf.model.redaction_marks import overlap
-from tests.built_pdf import File, everything, letters, same, unspaced
+from tests.built_pdf import File, everything, letters, same, saved_after, unspaced
 
 PDFS = Path(__file__).parent.parent / "functional_tests" / "pdfs"
 
 
-def apply(doc, marks):
-    """Apply ``marks`` to ``doc``: for each page number, the outlines or boxes on it. Gives the shapes left whole."""
+def apply(doc, areas):
+    """Apply ``areas`` to ``doc``, by the number of the page from 0. Gives the shapes left whole."""
     applying = Applying(doc)
-    left = []
-    for number, places in marks.items():
-        areas = [Area(place if isinstance(place[0], tuple) else box_outline(place)) for place in places]
-        left += applying.page(doc[number - 1], areas)
+    left = [box for number, here in areas.items() for box in applying.page(doc[number], here)]
     applying.finish()
     return left
 
 
+def by_page(marks):
+    """The areas of ``marks``: outlines or boxes, by the number of the page from 1."""
+    return {number - 1: [Area(place if isinstance(place[0], tuple) else box_outline(place)) for place in places]
+            for number, places in marks.items()}
+
+
 def applied(doc, marks):
     """``doc`` as it is saved after ``marks``, and the shapes left whole."""
-    left = apply(doc, marks)
-    return fitz.open("pdf", doc.tobytes(garbage=3)), left
+    return saved_after(doc, apply, by_page(marks))
 
 
 # ---- built pages -----------------------------------------------------------------------------------
@@ -155,13 +157,15 @@ def a_pattern_in_a_drawing_that_is_moved():
     return file.pages(b"2 0 0 2 20 20 cm /F Do", resources=f"/XObject<</F {drawing}>>")
 
 
-@built([(20, 80, 60, 120)], "abcabc")
+@built([(20, 80, 60, 120), (300, 40, 333, 105)], "abcabc" "f" "e")
 def letters_painted_with_a_pattern():
+    """The last two are in a shared drawing, after letters that are not painted."""
     file = File()
     pattern = file.pattern(4, b"1 0 0 RG 0 0 m 4 4 l S")
+    drawing = file.drawing(b"/Pattern cs /A scn BT 0 Tr /H 60 Tf 300 100 Td (de) Tj ET", f"/Pattern<</A {pattern}>>")
     return file.pages(b"/Pattern cs /A scn /Pattern CS /A SCN "
-                      b"BT /H 60 Tf 100 100 Td (abc) Tj 1 Tr 0 -60 Td (abc) Tj ET",
-                      resources=f"/Pattern<</A {pattern}>>")
+                      b"BT /H 60 Tf 100 100 Td (abc) Tj 1 Tr 0 -60 Td (abc) Tj 3 Tr (f) Tj ET /F Do",
+                      resources=f"/Pattern<</A {pattern}>>/XObject<</F {drawing}>>")
 
 
 @built([(30, 90, 50, 110)], whole=[(0, 80, 110, 120)])
@@ -196,10 +200,12 @@ def a_font_made_of_drawings():
 
 @built([(43, 90, 63, 105)], "four five sixone  three")
 def a_drawing_in_an_empty_clip():
-    """MuPDF leaves it out, and draws the same drawing after it."""
+    """MuPDF leaves out all that is in the clip, and draws one of the drawings after it."""
     file = File()
-    one, two = file.drawing(LINE), file.drawing(b"BT /C 10 Tf 20 60 Td (four five six) Tj ET")
-    return file.pages(b"q 5 5 0 0 re W n /A Do Q /B Do /A Do", resources=f"/XObject<</A {one}/B {two}>>")
+    one, two, never = (file.drawing(body) for body in (LINE, b"BT /C 10 Tf 20 60 Td (four five six) Tj ET",
+                                                       b"BT /C 10 Tf 20 20 Td (seven) Tj ET"))
+    return file.pages(b"q 5 5 0 0 re W n /A Do /C Do Q /B Do /A Do",
+                      resources=f"/XObject<</A {one}/B {two}/C {never}>>")
 
 
 @built([(38, 68, 50, 80)], ".", whole=[(18, 68, 50, 94), (29, 94, 50, 104)])
@@ -249,6 +255,37 @@ def pictures_in_the_instructions():
     return File().pages(b"0 .5 0 rg q 80 0 0 80 20 40 cm BI " + grey + b"> EI Q q 80 0 0 80 120 40 cm BI /W 8 /H 8 "
                         b"/IM true /D [1 0] /F /AHx ID AA55AA55AA55AA55> EI Q",
                         resources="/ColorSpace<</N[/CalGray<</WhitePoint[.95 1 1.09]>>]>>")
+
+
+@built([(15, 80, 40, 95), (115, 80, 140, 95)], "a -", whole=[(115, 95, 140, 105)])
+def a_hidden_copy_beside_a_letter():
+    """The hidden one is larger, and reaches into the mark. The second time it stands on the same point, and then the
+    letter goes too."""
+    return File().pages(b"BT /C 10 Tf 20 100 Td (a -) Tj ET BT 3 Tr /C 14 Tf 20.01 100 Td (a) Tj ET "
+                        b"BT /C 10 Tf 120 100 Td (e) Tj ET BT /C 10 Tf 180 80 Td ( ) Tj ET "
+                        b"BT 3 Tr /C 14 Tf 120 100 Td (e) Tj ET")
+
+
+@built([(26.1, 20, 31.9, 35), (132.1, 15, 155.9, 35), (20.1, 50, 25.9, 65), (20.1, 80, 25.9, 95),
+        (246.1, 90, 251.9, 105)], "acd" "ghk" "f" "h" "ab cdi" "acd")
+def lines_with_letters_of_two_sizes():
+    """In the first a letter goes, and in the second all the large ones. In the next two a letter goes. The next has a
+    gap of its own, and a letter with no size at the end. The last is in a shared drawing, after a shape."""
+    inner = b"9 9 9 9 re f BT 100 Tz /C 10 Tf 20 20 Td (ab) Tj 50 Tz (cd) Tj ET"
+    return with_drawing(b"BT /C 10 Tf 20 170 Td (ab) Tj /C 20 Tf (cd) Tj /C 10 Tf 100 0 Td (gh) Tj "
+                        b"/C 20 Tf (ij) Tj /C 10 Tf (k) Tj -100 -30 Td (e) Tj /C 20 Tf (f) Tj ET "
+                        b"q 1 0 0 1 20 110 cm BT /C 10 Tf (g) Tj /C 20 Tf (h) Tj ET Q 30 90 9 9 re f "
+                        b"BT /C 10 Tf 60 100 Td (ab) Tj [-500] TJ 50 Tz (cd) Tj /C 0 Tf [9] TJ (i) Tj ET "
+                        b"1 0 0 1 220 80 cm ", inner)
+
+
+@built([(15, 102, 45, 115)], "ab")
+def a_line_close_to_one_in_a_layer_that_is_off():
+    """The mark touches the box of the upper line, and not its ink."""
+    file = File()
+    layer = file.doc.add_ocg("Off", on=False)
+    return file.pages(b"/OC /L BDC BT /C 10 Tf 20 100 Td (ab) Tj ET EMC BT /C 10 Tf 20 88 Td (cd) Tj ET",
+                      resources=f"/Properties<</L {layer} 0 R>>")
 
 
 @built([(40, 100, 60, 120), (160, 120, 180, 140)])
@@ -312,7 +349,7 @@ def test_pages_share_the_copies_too():
     inner = file.drawing(LINE + b"q 20 0 0 20 40 90 cm /P Do Q", f"/XObject<</P {file.picture()}>>")
     header, footer = file.drawing(b"/I Do " + SQUARE, f"/XObject<</I {inner}>>"), file.drawing(SQUARE)
     doc = file.pages(*[b"/F Do /L Do"] * 3, resources=f"/XObject<</F {header}/L {footer}>>")
-    apply(doc, {1: [TWO], 2: [TWO]})
+    apply(doc, by_page({1: [TWO], 2: [TWO]}))
     assert [unspaced(letters(page)) for page in doc] == ["onethree", "onethree", "onetwothree"]
     first, second, third = ([one[0] for one in (*page.get_xobjects(), *page.get_images())] for page in doc)
     assert first == second and [a == b for a, b in zip(first, third, strict=True)] == [False, True, False, False]
