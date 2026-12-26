@@ -64,6 +64,10 @@ CASES = [
          {"descriptions": ("Seal of the ALTWORD Trust",)}, 2,
          ((1, " a year the tenant pays"), (1, "The quay is let to  for ten years."), (1, "Seen by , harbour master.")),
          ("Northgate", "3 May", "Doctor", "John Smith", "ALTWORD")),
+    Case("REDACT-30", "released.pdf", ("Holm",), said={"marks_in_file": 9}, says=(
+        (1, "(b)(6)Exemption 6Ask Mr HolmExemption 5, the advice of a lawyerExemption 4WITHHELD"),
+        (1, "WITHHELDRemoved by the Records Office"), (2, "Exemption 4\u975e\u516c\u958b")),
+         gone=("Varn", "lives", "Quay", "0142", "lawyer says", "417", "crane was", "48,200", "Brandt", "lighthouse")),
 ]
 
 
@@ -301,7 +305,7 @@ def test_the_marks_a_file_holds():
     doc = File().pages(SAYS("one two").encode() + b" " + SAYS("next").replace("2 5 Td", "2 50 Td").encode(), b"")
     lines = "/QuadPoints[0 15 20 15 0 0 20 0 0 60 30 60 0 45 30 45]"
     on_page(doc, 1, item(doc, "Redact", "0 0 200 100", f"/IC[0 1 1 .5]{lines}"),
-            item(doc, "Redact", "100 100 120 120", "/IC[.2]/OverlayText(OVER)"), item(doc, "Redact", "150 100 170 120"))
+            item(doc, "Redact", "100 100 120 120", "/IC[.2]"), item(doc, "Redact", "150 100 170 120"))
     on_page(doc, 2, item(doc, "Redact", "100 100 120 120", "/IC[0 0 1]"))
     doc, said = applied(doc, {})
     assert said == Applied(marks_in_file=4) and unspaced(letters(doc[0])) == "two"

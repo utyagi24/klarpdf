@@ -175,6 +175,10 @@ CASES: dict[str, tuple[Search, ...]] = {
         Search("settlement.pdf", "44179902", reports=_on_page(3, "Second check", "44179902")),
         Search("settlement.pdf", "4 4 1 7 9 9 0 2", (0, 0, 1)),
     ),
+    "REDACT-30": (
+        Search("released.pdf", "Holm", (1,), reports=_on_page(1, "Comment", "Ask Mr Holm")),
+        Search("released.pdf", "Records Office", reports=_on_page(1, "Comment", "Removed by the Records Office")),
+    ),
 }
 
 

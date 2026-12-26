@@ -3,10 +3,11 @@
 They read the file as it was written, and compare it with the document as it was. None of them needs the words that
 were redacted:
 
-* No text is left under a mark. Two programs look: MuPDF, which took it out, and PDFium, which did not.
+* No text is left under a mark, but for the words that the mark asks for. Two programs look: MuPDF, which took it out,
+  and PDFium, which did not.
 * The text beside the marks is still there.
 * No comment, form field or link is left under a mark.
-* Each mark is painted: every point inside its edge has its colour.
+* Each mark is painted: every point inside its edge has its colour, or shows the words that the mark asks for.
 * The file is clean: no part that nothing points to, no earlier version, and nothing after its end.
 """
 
@@ -15,11 +16,12 @@ from __future__ import annotations
 import math
 import re
 from collections import defaultdict
-from typing import TYPE_CHECKING, Literal, NamedTuple
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 import pymupdf as fitz
 
 from klarpdf.model.apply_marks import item_of, kind_of
+from klarpdf.model.mark_words import PutIn
 from klarpdf.model.page_letters import box_outline, drawn_letters, drawn_text
 from klarpdf.model.page_parts import Part, parts_of
 from klarpdf.model.page_text import shown_area
@@ -71,10 +73,14 @@ def faults_in(data: bytes, password: str | None, before: fitz.Document, areas: M
         second = SecondReader(doc, password)
         for number in range(before.page_count):
             page, old = doc[number], before[number]
-            if here := areas.get(number):
-                faults += (Fault(what, number) for what in _under(page, here))
-                faults += (Fault(what, number) for what in _read_by(second, page, here))
-            faults += (Fault(what, number) for what in _text(page, old, here or (), removed))
+            here = areas.get(number, ())
+            words = _Places()
+            if here:
+                marks = _MarksOnly(page, here)
+                words = marks.letters
+                faults += (Fault(what, number) for what in _under(page, here, marks))
+                faults += (Fault(what, number) for what in _read_by(second, page, here, marks.read_by_the_second()))
+            faults += (Fault(what, number) for what in _text(page, old, here, removed, words))
         return faults
     finally:
         doc.close()
@@ -83,8 +89,9 @@ def faults_in(data: bytes, password: str | None, before: fitz.Document, areas: M
 # ---- the text --------------------------------------------------------------------------------------
 
 
-def _text(page: fitz.Page, old: fitz.Page, areas: Sequence[Area], removed: Sequence[Item]) -> Iterator[_What]:
-    """Compares the text of ``page`` with what ``old`` had."""
+def _text(page: fitz.Page, old: fitz.Page, areas: Sequence[Area], removed: Sequence[Item],
+          words: _Places) -> Iterator[_What]:
+    """Compares the text of ``page`` with what ``old`` had. ``words`` are those that its marks ask for."""
     number = page.number
     gone = {item for item in removed if number in item.pages}
     if not areas and _all_text(page) == _all_text(old):
@@ -100,7 +107,7 @@ def _text(page: fitz.Page, old: fitz.Page, areas: Sequence[Area], removed: Seque
     if not all(in_file.has(char, at) or under.has(char, at) for char, at in beside.all):
         yield "no text beside a mark"
     # One that stood right beside a mark can have moved into it.
-    if any(_is_under(ink, areas) and not beside.has(char, at) for char, at, ink in now):
+    if any(_is_under(ink, areas) and not beside.has(char, at) and not words.has(char, at) for char, at, ink in now):
         yield "text under a mark"
 
 
@@ -146,49 +153,94 @@ def _is_under(shape: Quad, areas: Sequence[Area]) -> bool:
     return any(overlap(shape, area.outline) for area in areas)
 
 
-def _read_by(second: SecondReader, page: fitz.Page, areas: Sequence[Area]) -> Iterator[_What]:
-    """What PDFium reads under a mark. The two programs do not measure a letter quite the same, and one that stands
-    beside a mark can reach a little into it for PDFium. So the middle of the letter counts."""
-    number = page.number
+def _read_by(second: SecondReader, page: fitz.Page, areas: Sequence[Area], words: _Places) -> Iterator[_What]:
+    """What PDFium reads under a mark, besides the ``words`` that it asks for. The two programs do not measure a letter
+    quite the same, and one that stands beside a mark can reach a little into it for PDFium. So the middle of the letter
+    counts."""
+    letters = _middles(second, page.number)
+    if letters is None:
+        yield "PDFium cannot read it"
+    elif any(_is_under((middle,) * 4, areas) and not words.has(char, middle) for char, middle in letters):
+        yield "PDFium reads text under a mark"
+
+
+def _middles(second: SecondReader, number: int) -> list[tuple[str, Point]] | None:
+    """Each letter that PDFium reads on page ``number``, and the middle of its ink."""
     text = second.text(number)
     if text is None:
-        yield "PDFium cannot read it"
-        return
+        return None
     boxes = second.boxes(number, [n for n, char in enumerate(text) if not char.isspace()])
-    middles = (((x0 + x1) / 2, (y0 + y1) / 2) for x0, y0, x1, y1 in boxes.values())
-    if any(_is_under((middle,) * 4, areas) for middle in middles):
-        yield "PDFium reads text under a mark"
+    return [(text[n], ((x0 + x1) / 2, (y0 + y1) / 2)) for n, (x0, y0, x1, y1) in boxes.items()]
 
 
 # ---- the marks -------------------------------------------------------------------------------------
 
 
-def _under(page: fitz.Page, areas: Sequence[Area]) -> Iterator[_What]:
+class _MarksOnly:
+    """``page`` with nothing on it but the marks: how it would look, and the letters of the words that they ask for."""
+
+    def __init__(self, page: fitz.Page, areas: Sequence[Area]) -> None:
+        self._page = page
+        self._areas = areas
+        self._to_file = from_file(page)
+        self._to_file.invert()
+        self._has_words = any(area.look is not None for area in areas)
+        self.letters = _Places()
+        own = _mupdf.pdf_page_from_fz_page(page.this).obj()
+        before = {key: _mupdf.pdf_dict_gets(own, key) for key in ("Contents", "Resources")}
+        # The page's own list says what its colours look like.
+        names = _mupdf.pdf_dict_get_inheritable(own, _mupdf.pdf_new_name("Resources"))
+        self._draw_on(page, _mupdf.pdf_copy_dict(names))
+        try:
+            self.drawing = _drawing(page)
+            if self._has_words:
+                for char, at, _ink in drawn_letters(Part("page", page, every_layer=True)):
+                    self.letters.add(char, at)
+        finally:
+            for key, value in before.items():
+                _mupdf.pdf_dict_puts(own, key, value)
+
+    def _draw_on(self, page: fitz.Page, resources: Any) -> None:
+        """Have ``page`` draw the marks, and nothing else."""
+        doc = page.parent
+        own = _mupdf.pdf_page_from_fz_page(page.this).obj()
+        pdf = _mupdf.pdf_get_bound_document(own)
+        _mupdf.pdf_dict_dels(resources, "XObject")
+        xref = doc.get_new_xref()
+        doc.update_object(xref, "<<>>")
+        doc.update_stream(xref, painted(self._areas, self._to_file, resources, PutIn(pdf)))
+        _mupdf.pdf_dict_puts(own, "Contents", _mupdf.pdf_new_indirect(pdf, xref, 0))
+        _mupdf.pdf_dict_puts(own, "Resources", resources)
+
+    def read_by_the_second(self) -> _Places:
+        """The letters that PDFium reads on the marks, by the middle of each. It reads them in a file with only this
+        page."""
+        letters = _Places()
+        if self._has_words:
+            doc = fitz.open()
+            page = doc.new_page()
+            pdf = _mupdf.pdf_document_from_fz_document(doc.this)
+            own, copy = (_mupdf.pdf_page_from_fz_page(one.this).obj() for one in (self._page, page))
+            for key in ("MediaBox", "CropBox", "Rotate", "UserUnit"):
+                value = _mupdf.pdf_dict_get_inheritable(own, _mupdf.pdf_new_name(key))
+                _mupdf.pdf_dict_puts(copy, key, _mupdf.pdf_graft_object(pdf, value))
+            page = doc.reload_page(page)
+            self._draw_on(page, _mupdf.pdf_new_dict(pdf, 1))
+            for char, middle in _middles(SecondReader(doc), 0) or ():
+                letters.add(char, middle)
+            doc.close()
+        return letters
+
+
+def _under(page: fitz.Page, areas: Sequence[Area], marks: _MarksOnly) -> Iterator[_What]:
     """Looks at the items of ``page``, and at how the marks are painted."""
     items = [part for part in parts_of(page) if part.annot is not None]
     if any(_is_under(shape, areas) for part in items for _box, shape in part.shapes()) or any(links_under(page, areas)):
         yield "an item under a mark"
-    drawn, marks_only = _drawing(page), _marks_only(page, areas)
+    drawn = _drawing(page)
     shown = box_outline(shown_area(page))   # nothing is drawn outside it
-    if not all(_same_inside(drawn, marks_only, area.outline, shown) for area in areas):
+    if not all(_same_inside(drawn, marks.drawing, area.outline, shown) for area in areas):
         yield "a mark is not painted"
-
-
-def _marks_only(page: fitz.Page, areas: Sequence[Area]) -> fitz.DisplayList:
-    """How ``page`` would look with nothing on it but the marks."""
-    to_file = from_file(page)
-    to_file.invert()
-    doc = page.parent
-    xref = doc.get_new_xref()
-    doc.update_object(xref, "<<>>")
-    doc.update_stream(xref, painted(areas, to_file))
-    own = _mupdf.pdf_page_from_fz_page(page.this).obj()
-    contents = _mupdf.pdf_dict_gets(own, "Contents")
-    _mupdf.pdf_dict_puts(own, "Contents", _mupdf.pdf_new_indirect(_mupdf.pdf_get_bound_document(own), xref, 0))
-    try:
-        return _drawing(page)
-    finally:
-        _mupdf.pdf_dict_puts(own, "Contents", contents)
 
 
 def _drawing(page: fitz.Page) -> fitz.DisplayList:

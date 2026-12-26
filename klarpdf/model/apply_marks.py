@@ -8,7 +8,8 @@ A mark can lie over more than the page's own content: a comment, a text box, a f
 * A sticky note, a highlight and the file attached to a page go as a whole, with their text. So does anything that does
   not show, because it is hidden or its layer is off. Nothing is drawn for these.
 * The replies to an item go with it.
-* Redaction marks that the file already holds are applied too.
+* Redaction marks that the file already holds are applied too, with the words that they ask for
+  (:mod:`klarpdf.model.mark_words`).
 * A signature is valid only while no byte of the file changes. So every signature goes, wherever the marks are.
 
 **Saying it first.** The reader agrees to all this before it happens. So a caller applies the marks to a copy of the
@@ -18,11 +19,13 @@ what it does cannot differ.
 
 from __future__ import annotations
 
+from itertools import repeat
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import pymupdf as fitz
 
 from klarpdf.model.flatten import draw_into, fields_of, forget_fields, take_off
+from klarpdf.model.mark_words import Looks, colour_of, own_drawing
 from klarpdf.model.page_parts import parts_of
 from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_FILE_ATTACHMENT,
@@ -33,7 +36,7 @@ from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_TEXT,
     PDF_ANNOT_UNDERLINE,
 )
-from klarpdf.model.redact_page import BLACK, GO_WHOLE, Applying, Area
+from klarpdf.model.redact_page import BLACK, GO_WHOLE, WHITE, Applying, Area, from_file, moved
 from klarpdf.model.redaction_marks import overlap
 from klarpdf.model.shared_drawings import place_of
 
@@ -105,10 +108,17 @@ def all_marks(doc: fitz.Document, marks: Mapping[int, Sequence[Area]]) -> tuple[
     """``marks`` and the redaction marks that ``doc`` holds, by page, and how many it holds."""
     areas = {number: list(here) for number, here in marks.items() if here}
     in_file = 0
+    looks = Looks()
     for number in range(doc.page_count):
         for part in _of_kind(doc, number, "Redact"):
             in_file += 1
-            areas.setdefault(number, []).extend(Area(shape, _fill_of(part)) for _box, shape in part.shapes())
+            to_file = from_file(part.page)
+            to_file.invert()
+            shapes = [shape for _box, shape in part.shapes()]
+            asked = looks.on(part.object, [moved(shape, to_file) for shape in shapes])
+            fill = _fill_of(part)
+            areas.setdefault(number, []).extend(Area(*one) for one in zip(shapes, repeat(fill), asked))
+    looks.finish()
     return areas, in_file
 
 
@@ -248,7 +258,6 @@ def _goes_with(item: Any, places: set[int]) -> bool:
 
 
 def _fill_of(mark: Part) -> tuple[float, ...]:
-    """The colour a redaction mark in the file asks for. One that asks for none is painted as KlarPDF paints its own."""
-    colour = _mupdf.pdf_dict_gets(mark.object, "IC")
-    fill = tuple(_mupdf.pdf_to_real(_mupdf.pdf_array_get(colour, n)) for n in range(_mupdf.pdf_array_len(colour)))
-    return fill if len(fill) in (1, 3, 4) else BLACK
+    """The colour of the bar for a redaction mark in the file. A mark that asks for none gets KlarPDF's own, so that a
+    reader sees where something is gone. A drawing of its own takes the place of the colour, and lies on white."""
+    return WHITE if own_drawing(mark.object) is not None else colour_of(mark.object) or BLACK

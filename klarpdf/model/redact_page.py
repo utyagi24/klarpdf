@@ -23,9 +23,10 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import pymupdf as fitz
 
 from klarpdf.model.content_filter import Cut
+from klarpdf.model.mark_words import PutIn
 from klarpdf.model.page_instructions import OURS, START, rewritten, stored_from
 from klarpdf.model.page_letters import box_outline, drawn_letters
-from klarpdf.model.page_parts import Part
+from klarpdf.model.page_parts import Part, corners_in_order
 from klarpdf.model.picture_blanks import blanked
 from klarpdf.model.ready_page import ReadyPage
 from klarpdf.model.redact_tags import settle_tags
@@ -35,22 +36,26 @@ from klarpdf.model.shared_drawings import forget_undrawn, items_on_pages
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Iterable, Iterator, Sequence
 
+    from klarpdf.model.mark_words import Look
     from klarpdf.model.page_instructions import Drawing, Paint, Picture
     from klarpdf.model.tuples import Box, Color, Point, Quad
 
 _mupdf = fitz.mupdf
 BLACK: Color = (0.0, 0.0, 0.0)
+WHITE: Color = (1.0, 1.0, 1.0)
 #: The kinds of annotation that go when a mark touches them: links, and those that hold a video, a sound or a 3D model.
 GO_WHOLE = frozenset(("Link", "Movie", "Sound", "Screen", "RichMedia", "3D"))
 _WHOLE_PICTURE: Quad = ((0.0, 1.0), (1.0, 1.0), (0.0, 0.0), (1.0, 0.0))
 
 
 class Area(NamedTuple):
-    """The shape of a mark on one line, on the unturned page, and the colour it is painted in."""
+    """The shape of a mark on one line, on the unturned page, and how it is painted."""
 
     outline: Quad
-    #: One number for grey, three for red, green and blue, or four for the colours of a printer.
+    #: Its colour. One number for grey, three for red, green and blue, or four for the colours of a printer.
     fill: tuple[float, ...] = BLACK
+    #: What is drawn on it: the words that another program's mark asks for.
+    look: Look | None = None
 
 
 class Settled(NamedTuple):
@@ -73,6 +78,7 @@ class Applying:
     def __init__(self, doc: fitz.Document) -> None:
         self._doc = doc
         self._pdf = _mupdf.pdf_document_from_fz_document(doc.this)
+        self._put_in = PutIn(self._pdf)
         #: The number of the first part that is added to the file from here on.
         self._first_new = int(doc.xref_length())
         #: The copy of a picture for each picture and what is blank in it.
@@ -148,7 +154,7 @@ class Applying:
             if new is not cut:
                 content.write(new, START + instructions, to_keep=True)
         left = self._left_whole(page, content, cut, instructions, under, areas)
-        content.write(cut, instructions + painted(areas, under.to_file), to_keep=True)
+        content.write(cut, instructions + painted(areas, under.to_file, cut.resources, self._put_in), to_keep=True)
         self._replaced |= content.patterns()
         return left
 
@@ -239,7 +245,7 @@ class Under:
         #: How a place on the unturned page is turned into one in the file's own measure.
         self.to_file = from_file(page)
         self.to_file.invert()
-        self.outlines = [_moved(outline, self.to_file) for outline in outlines]
+        self.outlines = [moved(outline, self.to_file) for outline in outlines]
         #: Whether a shape that is not left out touches a mark.
         self.crossed = False
         self._letters: dict[tuple[int, int], list[tuple[Point, str, bool]]] = defaultdict(list)
@@ -250,7 +256,7 @@ class Under:
     def _which_go(self) -> Iterator[tuple[str, Point, bool]]:
         """Each letter on the page, where it stands, and whether it goes."""
         for char, origin, ink in drawn_letters(Part("page", self._page, every_layer=True)):
-            yield char, origin, self._any(_moved(ink, self.to_file))
+            yield char, origin, self._any(moved(ink, self.to_file))
 
     def _any(self, shape: Quad) -> bool:
         return any(overlap(shape, outline) for outline in self.outlines)
@@ -308,18 +314,18 @@ class Under:
 
     def no_picture(self, _number: int, placed: fitz.Matrix, picture: Any) -> Any:
         """``picture``, or nothing where a mark touches it."""
-        return None if self._any(_moved(_WHOLE_PICTURE, placed)) else picture
+        return None if self._any(moved(_WHOLE_PICTURE, placed)) else picture
 
     def on_picture(self, placed: fitz.Matrix) -> list[Quad] | None:
         """The marks on a picture that is ``placed`` so, on the picture's own square. ``None`` when one of them covers
         all of it."""
-        shape = _moved(_WHOLE_PICTURE, placed)
+        shape = moved(_WHOLE_PICTURE, placed)
         if any(_inside(shape, outline) for outline in self.outlines):
             return None
         back = fitz.Matrix(placed)
         if back.invert():   # squeezed to a line, so nothing of it shows
             return []
-        return [_moved(outline, back) for outline in self.outlines if overlap(shape, outline)]
+        return [moved(outline, back) for outline in self.outlines if overlap(shape, outline)]
 
 
 class OutOfView(Under):
@@ -427,7 +433,7 @@ def _point(at: Point, move: fitz.Matrix) -> Point:
     return at[0] * move.a + at[1] * move.c + move.e, at[0] * move.b + at[1] * move.d + move.f
 
 
-def _moved(shape: Quad, move: fitz.Matrix) -> Quad:
+def moved(shape: Quad, move: fitz.Matrix) -> Quad:
     ul, ur, ll, lr = (_point(corner, move) for corner in shape)
     return ul, ur, ll, lr
 
@@ -459,25 +465,19 @@ def links_under(page: fitz.Page, areas: Sequence[Area]) -> Iterator[tuple[Any, i
     for n in range(_mupdf.pdf_array_len(annotations)):
         one = _mupdf.pdf_array_get(annotations, n)
         if _mupdf.pdf_to_name(_mupdf.pdf_dict_gets(one, "Subtype")) in GO_WHOLE and any(
-                overlap(_moved(place, to_page), area.outline) for place in _places(one) for area in areas):
+                overlap(moved(place, to_page), area.outline) for place in _places(one) for area in areas):
             yield annotations, n
 
 
 def _places(annotation: Any) -> Iterator[Quad]:
-    """Where a link or a video is: on each line, when the file says so."""
+    """Where a link or a video is, in the file's own measure: on each line, when the file says so."""
     numbers = _mupdf.pdf_dict_gets(annotation, "QuadPoints")
     corners = [_mupdf.pdf_to_real(_mupdf.pdf_array_get(numbers, n)) for n in range(_mupdf.pdf_array_len(numbers))]
     for n in range(0, len(corners) - 7, 8):
-        yield _box_around(corners[n:n + 8])
+        yield corners_in_order(*((corners[m], corners[m + 1]) for m in range(n, n + 8, 2)))
     if len(corners) < 8:
         rect = _mupdf.pdf_dict_get_rect(annotation, _mupdf.pdf_new_name("Rect"))
         yield box_outline((rect.x0, rect.y0, rect.x1, rect.y1))
-
-
-def _box_around(corners: Sequence[float]) -> Quad:
-    """The four corners of a line of a link. Programs write them in more than one order."""
-    ul, ur, ll, lr = (((corners[n], corners[n + 1])) for n in range(0, 8, 2))
-    return (ul, ur, ll, lr)
 
 
 def _crosses(shape: dict[str, Any], outline: Quad) -> bool:
@@ -554,13 +554,18 @@ def _curve(points: Sequence[Point]) -> list[Point]:
 _COLOURS = {1: "g", 3: "rg", 4: "k"}
 
 
-def painted(areas: Sequence[Area], to_file: fitz.Matrix) -> bytes:
-    """The instructions that paint the marks. They are no part of what the page says, so no tag has them."""
+def painted(areas: Sequence[Area], to_file: fitz.Matrix, resources: Any, put_in: PutIn) -> bytes:
+    """The instructions that paint the marks. They are no part of what the page says, so no tag has them. The drawings
+    that they use get a name in ``resources``."""
     if not areas:
         return b""
     parts = []
-    for outline, fill in areas:
-        ul, ur, ll, lr = _moved(outline, to_file)
-        path = " ".join(f"{x:.4f} {y:.4f} {how}" for (x, y), how in zip((ul, ur, lr, ll), "mlll", strict=True))
-        parts.append(f"{' '.join(f'{one:.4f}' for one in fill)} {_COLOURS[len(fill)]} {path} h f")
+    for n, (outline, fill, look) in enumerate(areas):
+        ul, ur, ll, lr = moved(outline, to_file)
+        path = " ".join(f"{x:.4f} {y:.4f} {how}" for (x, y), how in zip((ul, ur, lr, ll), "mlll", strict=True)) + " h"
+        parts.append(f"{' '.join(f'{one:.4f}' for one in fill)} {_COLOURS[len(fill)]} {path} f")
+        if look is not None:
+            put_in.name(resources, f"{OURS}Look{n}", look)
+            placed = " ".join(f"{one:.6f}" for one in look.placed)
+            parts.append(f"q {path} W n {placed} cm /{OURS}Look{n} Do Q")
     return f"\n/Artifact BMC q {' '.join(parts)} Q EMC".encode()

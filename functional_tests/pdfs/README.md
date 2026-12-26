@@ -3,7 +3,8 @@
 The cases in [`../cases/`](../cases/) use these files. We make them ourselves, with
 [`make_pdfs.py`](make_pdfs.py), [`documents.py`](documents.py), [`settlement.py`](settlement.py),
 [`overlaps.py`](overlaps.py), [`pieces.py`](pieces.py), [`survey.py`](survey.py),
-[`downwards.py`](downwards.py) and [`berth_form.py`](berth_form.py), and keep them here (M212):
+[`downwards.py`](downwards.py), [`released.py`](released.py) and [`berth_form.py`](berth_form.py), and keep them here
+(M212):
 
 * **Only files we make.** A document such as a company's annual report is not ours to publish. Once
   added, it stays in the repository's history for good. A case can name a public document as an extra
@@ -206,6 +207,28 @@ so it looks the same on every computer.
 | On the left | 魚市場, a small 注 ("note") of half the size, and 東京都 |
 
 At the foot is an ordinary line with "東京都港区の魚市場 ZX4471".
+
+## released.pdf
+
+Made for M215.7, for REDACT-30 in [`REDACT.md`](../cases/REDACT.md). Two pages, US Letter: a letter from a harbour trust,
+and a list. Another program has marked nine places in it for redaction, and has not applied the marks. Each asks for
+something in its place. It is a file of its own, because KlarPDF applies every mark that a file holds. In
+`annotations.pdf`, these marks would change the cases that count its two.
+
+| The mark is on | It asks for |
+| --- | --- |
+| "Edda Varn" | "(b)(6)" in white on black, in the middle |
+| "lives at", and "14 Quay Street, Lower Meridian" on the next line | "Exemption 6", once |
+| "555 0142" | "Ask Mr Holm" in yellow, with no size of its own |
+| The line about the lawyer | "Exemption 5, the advice of a lawyer" in red. It asks for no colour for the bar |
+| "417" | "Exemption 4", which is much longer than the number |
+| The three lines about the crane | "WITHHELD", as often as there is room for, on grey |
+| "the yard 48,200 crowns for the wall" | A drawing of its own: a blue bar with "Removed by the Records Office" |
+| Page 2: "Brandt and Sons" | "Exemption 4" |
+| Page 2: "the fund for the lighthouse" | 非公開, "not public", on the right |
+
+The file stores page 2 turned a quarter turn. The two marks on it list the corners of a box as the PDF standard says, going
+round it. The others list them as Acrobat does: the top side, and then the bottom one.
 
 ## berth-form.pdf
 

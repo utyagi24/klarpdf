@@ -6,6 +6,11 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **A thin white edge around a redaction's black bar** (the owner, 2026-12-26) — not built. On a black page the bar does
+  not show. The owner wanted the edge only if it was neither risky nor complex. The simple way covers part of the text
+  beside 12% of the bars, and 0.9% of words are on dark ground. `docs/milestones/M215.md` §M215.7.
+- **Words that another tool's redaction mark asks for** (M215.4, 2026-12-25) — printed since M215.7, the same day (the
+  owner). Such a mark can hold words for the bar, such as "Exemption 6". `docs/milestones/M215.md`.
 - **`get_form_fields` does not say that a field is hidden** (M227.3, 2026-12-25) — it does since M227.5, 2026-12-26 (the
   owner: "lets do this if it is a small change"). `docs/milestones/M227.md`.
 - **Find misses most words where a page draws its letters out of order** (M214.4, 2026-12-24) — became

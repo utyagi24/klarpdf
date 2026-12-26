@@ -160,7 +160,7 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
 Done: [M213](docs/milestones/M213.md), one search for Find and Find and Redact, in five parts, M213.1 to M213.5.
 [M214](docs/milestones/M214.md), the reports: the places that hold the words but get no mark, in four parts, M214.1 to
 M214.4. M216 and M217 show them. [M215](docs/milestones/M215.md), marks in the core: what each mark covers, and applying
-them safely, in six parts, M215.1 to M215.6. M216 and M217 use them.
+them safely, in seven parts, M215.1 to M215.7. M216 and M217 use them.
 
 ### 2026-12-19 · M212 · Functional tests in the development process · Done
 
@@ -845,9 +845,6 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
-- **Words that another tool's redaction mark asks for** (M215.4, 2026-12-25). Such a mark can hold words to write on the
-  black bar, such as "Exemption 6". KlarPDF applies the mark and paints the bar, and does not write the words. To decide:
-  whether to write them.
 - **Rules for numbers, dates and patterns in a form's text fields** (the owner, 2026-12-25: "lets leave it as an open
   question for now"). A PDF has no field type for a number or a date. The rule is a script in the field that calls one of
   Adobe's ready-made functions, such as `AFNumber_Keystroke`. There are seven kinds: number, percentage, date, time, special

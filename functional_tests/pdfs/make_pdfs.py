@@ -26,6 +26,7 @@ from documents import annual_report, draw_lines, scanned_letter, tables, wrap
 from downwards import downwards
 from overlaps import overlaps
 from pieces import pieces
+from released import released
 from settlement import settlement
 from survey import survey
 
@@ -753,6 +754,7 @@ _FILES: dict[str, Callable[[Path], None]] = {
     "pieces.pdf": lambda path: _save(pieces(), path),
     "survey.pdf": survey,
     "downwards.pdf": lambda path: _save(downwards(), path),
+    "released.pdf": lambda path: _save(released(), path),
 }
 
 

@@ -3,7 +3,7 @@
 Taking words and areas out of a file for good. In the app, this is Tools ▸ Find and Redact…, Tools ▸ Redact, and
 saving. In the bridge, it is `mark_text`, `mark_regions` and `apply_redactions`.
 
-REDACT-01 to REDACT-12 are for M214: the words that a search finds in the file and cannot mark. REDACT-13 to REDACT-28
+REDACT-01 to REDACT-12 are for M214: the words that a search finds in the file and cannot mark. REDACT-13 to REDACT-30
 are for M215: what each mark covers, and what goes when the marks are applied. The app shows all of this from
 [M216](../../docs/milestones/M216.md) on, and the bridge from [M217](../../docs/milestones/M217.md) on, so none of these
 cases is built yet. M216 and M217 add cases for the window and for the tools.
@@ -28,7 +28,7 @@ from the marks, which says that they will not be redacted. In the bridge, they a
   | Hidden layer | Text, a comment or a field in a layer that is off | Run Sanitize |
   | Picture description | What a picture says to screen readers | Draw a region over the picture |
   | Deleted content | Words for screen readers, about something that is no longer on the page | Run Sanitize |
-  | Comment | The text of a comment, or of the note on a highlight | Edit or delete the comment |
+  | Comment | The text of a comment, or of the note on a highlight. Also the words that another program's redaction mark asks for: they will be on the page once the mark is applied | Edit or delete the comment |
   | Hidden comment | The text of a comment that is set not to show, or an old copy of a text box's text | Run Sanitize |
   | Comment author | The name on a comment or on another mark | Run Sanitize |
   | Form data | What a form field holds and does not show | Flatten the field |
@@ -75,7 +75,7 @@ And for all the marks together:
 | Picture on other pages | A mark touches a picture, and other pages show the same picture with no mark on it. It names those pages. It finds only a picture that the file stores once and uses again, and not a second copy or a similar picture |
 | Second copy of the answers | A form field under a mark belongs to a form that keeps its answers in an older format too. The advice is Sanitize |
 | Signature | The file is signed. Removing anything breaks the signature, so it will be removed |
-| Marks that were there before | How many redaction marks the file already held, such as those of another program. They are applied too |
+| Marks that were there before | How many redaction marks the file already held, such as those of another program. They are applied too, each in its own colour and with the words that it asks for |
 
 **What it says after.** How many marks it applied, and which drawn shapes it left whole. KlarPDF cannot cut a drawn line
 or a drawn box at the edge of a mark. So a shape that is wholly under a mark goes, and a shape that crosses the edge of
@@ -84,7 +84,8 @@ mark, such as the colour of a table's row.
 
 **See this after every case**, unless it says otherwise:
 
-* Each mark is a solid black shape, and nothing shows through it. In the cases, ▇ stands for one.
+* Each mark is a solid black shape, and nothing shows through it. In the cases, ▇ stands for one. A mark of another
+  program has the colour and the words that it asks for (REDACT-30).
 * All other text on the page looks and reads as it did before.
 * Search for the same words again in the new file. You should see no marks, and the same reports as before.
 
@@ -581,3 +582,34 @@ Scope table: `visible-text`
 2. Apply the 3 marks. Each black shape is on the letters it is for, and on no other. In the column on the right, "東京都"
    is above it and "の魚市場" is below it. In the column on the left, "魚市場" is above it and "東京都" is below it. All of
    these stand where they did before.
+
+## REDACT-30: Words that another program's marks ask for (app and bridge, not built yet)
+
+Scope table: `unapplied-redactions`
+
+An office that gives out a copy of a letter often says why something is missing, such as "Exemption 6". A redaction mark
+can hold such words. They are printed on the bar when the mark is applied. `released.pdf` has nine marks that another
+program made and did not apply. Each shows as a red outline.
+
+1. Open `released.pdf`, and search for "Holm". You should see 1 mark, on "Dear Mr Holm". You should also see 1 report, a
+   comment that says "Ask Mr Holm": one of the marks will print these words. Mark the match. KlarPDF says that the file
+   held 9 redaction marks before.
+2. Apply the marks. The page looks like this:
+
+   | Where | What you should see |
+   | --- | --- |
+   | After "Dear Mr" | A black bar with no words. It is your mark |
+   | After "made by" | A black bar with (b)(6) in its middle |
+   | After "who", and at the start of the next line | Two black bars of one mark. The words are there once, on the longer bar: Exemption 6 |
+   | After "telephone number is" | A black bar with yellow words, as large as fits: Ask Mr Holm |
+   | The line about the lawyer | A black bar with white words in the middle: Exemption 5, the advice of a lawyer. The mark asks for red words, and for no colour for the bar |
+   | After "licence" | A small black bar. The words are tiny, and all of them are there: Exemption 4 |
+   | The lines about the crane | A grey area with WITHHELD, 8 times on each of 4 lines. None is cut off |
+   | After "The trust paid" | A blue bar with white words: Removed by the Records Office. The mark has a drawing of its own, which is longer than the bar. The full stop after it still shows |
+   | Page 2, after "insurer," | A black bar with Exemption 4. It reads from left to right, as the page does. The bar is one whole shape |
+   | Page 2, after "from" | A black bar with 非公開 at its right end |
+
+3. Select the words on a bar, and copy them. They are ordinary text now. Search for "Exemption". You should see 4 matches,
+   3 on page 1 and 1 on page 2.
+4. Search for "Varn", for "Quay" and for "Brandt". You should see no marks and no reports.
+5. Search for "Holm". You should see 1 mark, on "Ask Mr Holm", and no reports.

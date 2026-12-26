@@ -35,9 +35,11 @@ from klarpdf.model.field_texts import field_texts, plain_text
 from klarpdf.model.file_texts import FileTexts
 from klarpdf.model.find_text import ReadPage, Search, in_place, touches
 from klarpdf.model.hidden_text import OUTSIDE
+from klarpdf.model.mark_words import words_of
 from klarpdf.model.page_letters import box_outline, union
 from klarpdf.model.page_parts import PageParts, Part
 from klarpdf.model.page_text import boxes_touch, shares_line
+from klarpdf.model.pymupdf_constants import PDF_ANNOT_REDACT
 from klarpdf.model.redaction_marks import Marking, bare_word
 from klarpdf.model.second_reader import SecondReader
 from klarpdf.model.spelling import squeezed
@@ -51,6 +53,7 @@ if TYPE_CHECKING:  # named in annotations only
     from klarpdf.model.tuples import Box, Quad
     from klarpdf.model.virtual_document import VirtualDocument
 
+_mupdf = fitz.mupdf
 #: The kind of place a report is about, and what to do about it.
 Kind = Literal["Cut off", "Outside the page", "Hidden layer", "Picture description", "Deleted content", "Comment",
                "Hidden comment", "Comment author", "Form data", "Hidden form field", "Old form data", "Bookmark",
@@ -363,10 +366,13 @@ class _PageLook:
     # ---- marks and form fields ------------------------------------------------------
 
     def _in_mark(self, search: Search, part: Part, drawn: list[Found]) -> Iterator[_Place]:
-        """The text a comment or another mark keeps, and does not show on the page."""
+        """The text a comment or another mark keeps, and does not show on the page. A redaction mark's words are on the
+        page once it is applied."""
         if part.kind != "text box" and not part.holds_a_comment:
             return
         texts = [part.text("Contents"), plain_text(part.text("RC"))]   # plain, and with its formatting
+        if _mupdf.pdf_annot_type(part.annot) == PDF_ANNOT_REDACT:
+            texts += words_of(part.object)
         if part.kind == "text box":   # it draws one of the two, and that is searched as the page's text is
             texts = [text for text in texts if _holds_more(search, text, drawn)]
         shapes = part.shapes()
