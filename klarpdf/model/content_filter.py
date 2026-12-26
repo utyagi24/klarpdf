@@ -195,6 +195,8 @@ class FilteredPage:
         self._pdf = _mupdf.pdf_document_from_fz_document(page.parent.this)
         self._own = _mupdf.pdf_page_from_fz_page(page.this)
         self.object = _mupdf.pdf_new_indirect(self._pdf, page.xref, 0)
+        if _mupdf.pdf_is_null(_mupdf.pdf_dict_get_inheritable(self.object, _mupdf.pdf_new_name("Resources"))):
+            _mupdf.pdf_dict_puts_dict(self.object, "Resources", 1)   # some files leave it out when it is empty
 
     def passed(self, cut: Cut | None = None) -> Drawing:
         """Pass the page through the filter, and leave it as it comes out."""

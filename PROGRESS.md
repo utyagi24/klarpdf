@@ -152,7 +152,7 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
 Done: [M213](docs/milestones/M213.md), one search for Find and Find and Redact, in five parts, M213.1 to M213.5.
 [M214](docs/milestones/M214.md), the reports: the places that hold the words but get no mark, in four parts, M214.1 to
 M214.4. M216 and M217 show them. [M215](docs/milestones/M215.md), marks in the core: what each mark covers, and applying
-them safely, in six parts, M215.1 to M215.6. M216 and M217 use them.
+them safely, in seven parts, M215.1 to M215.7. M216 and M217 use them.
 
 ### 2026-12-19 · M212 · Functional tests in the development process · Done
 
@@ -837,9 +837,6 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
-- **Words that another tool's redaction mark asks for** (M215.4, 2026-12-25). Such a mark can hold words to write on the
-  black bar, such as "Exemption 6". KlarPDF applies the mark and paints the bar, and does not write the words. To decide:
-  whether to write them.
 - **Two places that Find and Redact does not look in** (M214.3, 2026-12-24). The text drawn on a stamp that does not show,
   because it is hidden or in a layer that is off. MuPDF does not draw such a stamp, so there is nothing to read. And the
   answer in a form field that is on no page. Of 94 real files, none has either. To decide: whether to look there too.

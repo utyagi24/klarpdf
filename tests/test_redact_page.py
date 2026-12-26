@@ -441,10 +441,11 @@ def test_words_in_the_page_itself():
 
 
 def test_links_and_tags():
-    """Page 1 has a link on two lines, one that is written in the page itself, and one no mark touches. It has three
-    tags that a mark touches: for a word, for a link, and for a picture in a shared drawing. The last one is in a tag
-    with words of its own. The page is turned, and its corner is elsewhere. Page 2 has one of the same links, as it has
-    after an editor duplicated the page."""
+    """Page 1 has a link on two lines, one that is written in the page itself, and one no mark touches. That one has a
+    line at an angle beside a mark, with its corners as the PDF standard lists them. The page has three tags that a mark
+    touches: for a word, for a link, and for a picture in a shared drawing. The last one is in a tag with words of its
+    own. The page is turned, and its corner is elsewhere. Page 2 has one of the same links, as it has after an editor
+    duplicated the page."""
     file = File()
     figure = file.drawing(b"/Figure <</MCID 0>> BDC 300 20 20 20 re f 330 20 20 20 re f EMC")
     doc = file.pages(b"1 0 0 1 50 30 cm /P <</MCID 0>> BDC " + LINE.replace(b"one two three", b"two") + b"EMC "
@@ -460,7 +461,8 @@ def test_links_and_tags():
     links = [add(f"<</Type/Annot/Subtype/Link/Rect[{box}]{quads}/A<</S/URI/URI(https://{name}.example)>>>>")
              for name, box, quads in (("lines", "70 40 200 100", "/QuadPoints[70 100 200 100 70 90 200 90 "
                                                                   "70 50 90 50 70 40 90 40]"),
-                                      ("between", "70 40 200 100", "/QuadPoints[70 100 90 100 70 92 90 92]"),
+                                      ("between", "70 40 200 170", "/QuadPoints[70 100 90 100 70 92 90 92 "
+                                                                    "95 136 115 156 105 166 85 146]"),
                                       ("both", "70 40 90 50", ""))]
     written = "<</Type/Annot/Subtype/Link/Rect[70 40 90 50]/A<</S/URI/URI(https://written.example)>>>>"
     doc.xref_set_key(page, "Annots", "[{} 0 R {} 0 R {} 0 R {}]".format(*links, written))

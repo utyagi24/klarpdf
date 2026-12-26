@@ -164,10 +164,21 @@ class Part:
         back = self._to_unturned
         shapes: list[tuple[Box, Quad]] = []
         for four in corners:
-            ul, ur, ll, lr = ((p.x, p.y) for p in (fitz.Point(c.x, c.y) * back for c in four))
+            ul, ur, ll, lr = corners_in_order(*((p.x, p.y) for p in (fitz.Point(c.x, c.y) * back for c in four)))
             xs, ys = zip(ul, ur, ll, lr, strict=True)
             shapes.append(((min(xs), min(ys), max(xs), max(ys)), (ul, ur, ll, lr)))
         return tuple(shapes)
+
+
+def corners_in_order(start: Point, end: Point, third: Point, fourth: Point) -> Quad:
+    """The four corners of a shape that text lies on. ``start`` and ``end`` are one side of it, the way the text runs.
+    The PDF standard goes round the shape from there, from the bottom left. Acrobat writes the top side first, and then
+    the bottom one, both from left to right. Other programs write both kinds."""
+    x, y = end[0] - start[0], end[1] - start[1]
+    left, right = sorted((third, fourth), key=lambda at: at[0] * x + at[1] * y)
+    if x * (left[1] - start[1]) < y * (left[0] - start[0]):   # the other side is above this one
+        return left, right, start, end
+    return start, end, left, right
 
 
 def _matrix(matrix: fitz.Matrix) -> Any:

@@ -6,6 +6,8 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **Words that another tool's redaction mark asks for** (M215.4, 2026-12-25) — printed since M215.7, the same day (the
+  owner). Such a mark can hold words for the bar, such as "Exemption 6". `docs/milestones/M215.md`.
 - **Find misses most words where a page draws its letters out of order** (M214.4, 2026-12-24) — became
   [#629](https://github.com/utyagi24/klarpdf/issues/629) the same day. The session that works on M224 takes it (the
   owner).
