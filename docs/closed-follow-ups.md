@@ -6,6 +6,8 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **`get_form_fields` does not say that a field is hidden** (M227.3, 2026-12-25) — it does since M227.5, 2026-12-26 (the
+  owner: "lets do this if it is a small change"). `docs/milestones/M227.md`.
 - **Find misses most words where a page draws its letters out of order** (M214.4, 2026-12-24) — became
   [#629](https://github.com/utyagi24/klarpdf/issues/629) the same day. The session that works on M224 takes it (the
   owner).

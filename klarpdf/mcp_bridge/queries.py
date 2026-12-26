@@ -891,6 +891,7 @@ def form_fields(path: str, password: str | None = None) -> list[FormFieldEntry]:
       fields a person is meant to fill.
     * ``choices`` / ``codes`` / ``other_allowed`` — what a dropdown or a list offers: the words the page shows, the
       code the file stores for each, and whether the field takes an answer of its own (M227, #636).
+    * ``hidden`` — the page does not show the field, so nobody who looks at it can check its answer (M227.5).
     """
     from klarpdf.model.page_edits import read_form_fields
 
@@ -908,6 +909,7 @@ def form_fields(path: str, password: str | None = None) -> list[FormFieldEntry]:
                 "required": field.required,
                 "multiline": field.multiline,
                 "max_len": field.max_len,
+                "hidden": field.hidden,
             }
             for field in read_form_fields(vdoc)
         ]

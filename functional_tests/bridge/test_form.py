@@ -180,3 +180,10 @@ def test_fill_in_radio_buttons_and_tick_boxes(agent: Agent, copy_pdf: CopyPdf) -
         assert all(part in str(error.value) for part in says), f"{values}: {says} is not in {error.value}"
         assert not refused.exists()
     assert saved(fill(agent, path, {"insured": True}))["insured"].stores == "Yes"
+
+
+@pytest.mark.case("FORM-22")
+def test_a_hidden_field_says_that_it_is_hidden(agent: Agent, copy_pdf: CopyPdf) -> None:
+    fields = fields_of(agent, copy_pdf("form-fields.pdf"))
+    assert [name for name, field in fields.items() if field["hidden"] is not False] == ["hidden"]
+    assert fields["hidden"]["hidden"] is True and fields["hidden"]["value"] == "HIDDENWORD"

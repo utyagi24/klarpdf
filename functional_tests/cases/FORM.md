@@ -7,7 +7,7 @@ These cases were written for [M227](../../docs/milestones/M227.md). They are abo
 creating fields are written later.
 
 They use [`berth-form.pdf`](../pdfs/README.md#berth-formpdf), an application for a berth in a harbour that is partly filled
-in. FORM-06, FORM-08 and FORM-09 also use [`form-fields.pdf`](../pdfs/README.md#form-fieldspdf).
+in. FORM-06, FORM-08, FORM-09 and FORM-22 also use [`form-fields.pdf`](../pdfs/README.md#form-fieldspdf).
 
 **A choice and its code.** A dropdown or a list can keep two texts for each choice: the words the reader sees, and a short
 code for the program that receives the form. The page always shows the words. The answer the file stores is the code. Chrome
@@ -288,3 +288,9 @@ Call `fill_form` on `berth-form.pdf` with each of these `values` and a new file 
 | {"payment": "Bank"} | It is not an answer of this field. It lists the three |
 
 `true` still ticks a tick box that is alone, such as "insured".
+
+## FORM-22: A hidden field says that it is hidden (bridge)
+
+Call `get_form_fields` on `form-fields.pdf`. The page shows nothing beside "A hidden field", but the file has a field there,
+named "hidden". The reply lists it with its answer, HIDDENWORD, and `hidden` is true. For every other field, `hidden` is
+false. The two dropdowns, the list, and the password field, which shows stars, are not hidden.

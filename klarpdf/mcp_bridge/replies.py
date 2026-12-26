@@ -234,6 +234,7 @@ class FormFieldEntry(TypedDict):
     required: bool
     multiline: bool
     max_len: int | None
+    hidden: bool
 
 
 class FormFieldsReply(TypedDict):
