@@ -75,6 +75,7 @@ if TYPE_CHECKING:  # named in annotations only: each of these modules imports th
     from viewer.form_fill import FormFiller
     from viewer.links import LinkNavigator
     from viewer.pixmap_cache import Owner
+    from viewer.redact_finds import RedactFinds
     from viewer.search import SearchController
     from viewer.text_selection import TextSelection
 
@@ -364,6 +365,7 @@ class PdfView(QGraphicsView):
         # annotations (M20). They own their items and expose repaint(), called after every rebuild.
         self.selection: TextSelection | None = None
         self.search: SearchController | None = None
+        self.to_redact: RedactFinds | None = None
         self.form: FormFiller | None = None
         self.annotations: AnnotationOverlay | None = None
         self.links: LinkNavigator | None = None  # internal-link navigation (M33), set by MainWindow
@@ -751,7 +753,7 @@ class PdfView(QGraphicsView):
         scene.setSceneRect(0, 0, scene_w, scene_h)
         self._render_visible()
         # scene.clear() above discarded any overlay items; repaint them from logical state.
-        for overlay in (self.annotations, self.form, self.selection, self.search):
+        for overlay in (self.annotations, self.form, self.selection, self.search, self.to_redact):
             if overlay is not None:
                 overlay.repaint()
         self._reposition_overlay_editors()  # an open inline editor follows the zoom

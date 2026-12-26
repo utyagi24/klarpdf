@@ -156,10 +156,10 @@ class Marking:
                 x1 = min(x1, a)
         return _outline(min(x0, left), max(x1, right), min(y0, top), max(y1, bottom), along)
 
-    def flagged(self, marks: Sequence[Mark]) -> list[Mark]:
-        """``marks``, all those on the page, each with the other words it covers. Ask again when one was removed: what
-        it was for is then other text."""
-        own = frozenset(letter for mark in marks for letter in mark.own)
+    def flagged(self, marks: Sequence[Mark], others: Iterable[LetterId] = ()) -> list[Mark]:
+        """``marks``, each with the other words it covers. ``others`` are the letters that other marks on the page are
+        for. Ask again when a mark was removed: what it was for is then other text."""
+        own = frozenset(others).union(*(mark.own for mark in marks))
         return [mark._replace(also_covers=() if mark.is_area else self._other_words(mark, own)) for mark in marks]
 
     def _other_words(self, mark: Mark, own: frozenset[LetterId]) -> tuple[str, ...]:
@@ -280,6 +280,24 @@ class Outlines:
     def any_over(self, shape: Quad) -> bool:
         """Does one of them lie over ``shape``?"""
         return next(self.over(shape), None) is not None
+
+    def any_around(self, shape: Quad) -> bool:
+        """Is all of ``shape`` inside one of them, or on its edge?"""
+        return any(_inside(shape, outline) for outline in self.near(shape))
+
+
+def _inside(shape: Quad, outline: Quad) -> bool:
+    ul, ur, ll, _lr = outline
+    for a, b in ((ul, ur), (ul, ll)):
+        across, down = b[0] - a[0], b[1] - a[1]
+        length = math.hypot(across, down)
+        if not length:
+            return False
+        for x, y in shape:
+            along = ((x - a[0]) * across + (y - a[1]) * down) / length
+            if not -TOUCHING <= along <= length + TOUCHING:
+                return False
+    return True
 
 
 def _span(outline: Quad, way: Point) -> tuple[float, float]:

@@ -98,7 +98,7 @@ Source / Donate… — which is handed to your own browser.
 
 **Redact — for real**
 - **Destructive redaction** — drag over text or a region, and everything under the mark is permanently removed at save: text, pictures, drawings, comments, and what a form field holds. KlarPDF checks the new file before it takes the place of the old one, and has PDFium, the PDF engine of Chrome, read it too. Exports and prints have the marks applied as well.
-- **Find and Redact** — search the whole document with Enter or the Search button, review the hits, redact the ones you check in one undo step. Text the page does not show is found and removed too.
+- **Find and Redact** — a panel beside the page. Search the whole document, review the matches, and mark the ones you tick, in one undo step. It also lists the places that hold the words where no mark can go, such as the file's properties and hidden comments, each with what to do about it.
 
 **Foreign annotations** — marks left by another PDF tool
 - **Delete**, **move** (appearance preserved exactly), or **adopt** one into an ordinary editable KlarPDF mark, in the colour you see. A warning first lists anything adopting would lose.

@@ -57,7 +57,7 @@ def marks_on_selection(view: PdfView, selection: TextSelection) -> dict[int, Red
 def as_edit(mark: Mark) -> Redaction:
     """``mark`` as an edit of its page, which the app keeps until the document is saved."""
     return Redaction(tuple(union((x, y, x, y) for x, y in outline) for outline in mark.outlines),
-                     outlines=mark.outlines)
+                     outlines=mark.outlines, own=mark.own)
 
 
 def write_redacted(vdoc: VirtualDocument, path: str) -> None:

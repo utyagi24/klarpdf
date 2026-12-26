@@ -425,6 +425,8 @@ class Redaction:
     fill: Color = (0.0, 0.0, 0.0)
     #: The shape in each of ``rects``, which tilts with text drawn at an angle. Empty when all of them are upright.
     outlines: tuple[Quad, ...] = ()
+    #: The letters it is for. A region that the reader drew has none.
+    own: frozenset[LetterId] = frozenset()
 
     @property
     def shapes(self) -> tuple[Quad, ...]:
@@ -472,6 +474,7 @@ if TYPE_CHECKING:  # named in annotations only: these modules import this one
     from klarpdf.model.content_marks import ImageStamp, Stamp
     from klarpdf.model.foreign_annots import ForeignDeletion, ForeignMove, ForeignRename
     from klarpdf.model.form_fields import NewField
+    from klarpdf.model.page_letters import LetterId
     from klarpdf.model.virtual_document import VirtualDocument
 
     #: Every kind of mark a page can carry.

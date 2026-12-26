@@ -333,14 +333,14 @@ class Drawings:
         return self._painted[None if part is None else self._number_of(part)]
 
     def _number_of(self, part: Part) -> int:
-        return next(n for n, drawn in enumerate(self._parts.drawn) if drawn is part)
+        return next(n for n, drawn in enumerate(self._parts.parts) if drawn is part)
 
     @cached_property
     def _painted(self) -> dict[int | None, Spots]:
         """The parts are run one after another, in the order they are drawn, so the calls have the numbers they have in
         :attr:`_log`."""
         device = _Calls()
-        for number, part in enumerate(self._parts.drawn):
+        for number, part in enumerate(self._parts.parts):
             device.begin_part(number)
             part.draw(device)
         _mupdf.fz_close_device(device)
