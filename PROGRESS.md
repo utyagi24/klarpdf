@@ -98,13 +98,17 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
-### 2026-12-25 · M227 · Filling in a form · Done
+### 2026-12-25 · M227 · Filling in a form · In progress
 
 A dropdown whose choices have codes opened with blank rows, and picking one erased the answer (#636). A dropdown closed
 without choosing showed a choice that is not the answer (#637). The cases for filling in a form came first, FORM-01 to
-FORM-18, and then the corrections, to text, password, locked and hidden fields too.
+FORM-18, and then the corrections, to text, password, locked and hidden fields too. The design:
+[M227](docs/milestones/M227.md).
 
-Done: [M227](docs/milestones/M227.md) (M227.1, M227.2, M227.3).
+- **M227.4** · In progress · **Radio buttons, and tick boxes that are one question** — the bridge chooses the wrong button,
+  and the app cannot choose one. The cases FORM-19 to FORM-21 wait for the owner's review.
+
+Done: M227.1, M227.2, M227.3.
 
 ### 2026-12-24 · M226 · Functional cases for known defects · Done
 

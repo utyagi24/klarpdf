@@ -68,6 +68,8 @@ def berth_form() -> fitz.Document:
     for key, what in (("V", "(NO)"), ("I", "[10]"), ("TI", "8")):  # /TI is the first row the box shows
         doc.xref_set_key(flag, key, what)
     _draw_list(doc, flag, [words for _, words in _FLAGS[8:12]], chosen=[2], height=62)
+    _buttons(second, 430, "How to pay", "payment", ["Cash", "Card", "Cheque"], picked="Cash", is_radio=True)
+    _buttons(second, 460, "Been here before", "before", ["Yes", "No"], picked="Off", is_radio=False)
     return doc
 
 
@@ -83,6 +85,39 @@ def _field(page: fitz.Page, y: float, label: str, name: str, value: Any, kind: i
         setattr(widget, key, what)
     page.add_widget(widget)
     return next(int(w.xref) for w in page.widgets() if w.field_name == name)
+
+
+def _buttons(page: fitz.Page, y: float, label: str, name: str, answers: list[str], *, picked: str,
+             is_radio: bool) -> None:
+    """Round buttons, or tick boxes, that are one field together. Each has its answer beside it. PyMuPDF makes none."""
+    doc = page.parent
+    page.insert_text((_LEFT, y + 14), label, fontsize=11)
+    if is_radio:
+        ring = "17 9 m 17 13.4 13.4 17 9 17 c 4.6 17 1 13.4 1 9 c 1 4.6 4.6 1 9 1 c 13.4 1 17 4.6 17 9 c S"
+        mark = "13 9 m 13 11.2 11.2 13 9 13 c 6.8 13 5 11.2 5 9 c 5 6.8 6.8 5 9 5 c 11.2 5 13 6.8 13 9 c f"
+    else:
+        ring, mark = "1 1 16 16 re S", "4 4 m 14 14 l 4 14 m 14 4 l S"
+    group, buttons = doc.get_new_xref(), []
+    for n, answer in enumerate(answers):
+        x = _FIELDS + 80 * n
+        page.insert_text((x + 24, y + 14), answer, fontsize=11)
+        looks = []
+        for drawing in (f"0.35 G 1 w {ring} 0 G 0 g 1.5 w {mark}", f"0.35 G 1 w {ring}"):
+            looks.append(doc.get_new_xref())
+            doc.update_object(looks[-1], "<< /Type /XObject /Subtype /Form /BBox [0 0 18 18] >>")
+            doc.update_stream(looks[-1], drawing.encode())
+        buttons.append(doc.get_new_xref())
+        doc.update_object(buttons[-1], (
+            f"<< /Type /Annot /Subtype /Widget /Parent {group} 0 R /P {page.xref} 0 R /F 4 "
+            f"/Rect [{x} {HEIGHT - y - 19} {x + 18} {HEIGHT - y - 1}] "
+            f"/MK << /BC [0.35] /CA ({'l' if is_radio else '8'}) >> "
+            f"/AS /{answer if answer == picked else 'Off'} "
+            f"/AP << /N << /{answer} {looks[0]} 0 R /Off {looks[1]} 0 R >> >> >>"))
+    flags = fitz.PDF_BTN_FIELD_IS_RADIO | fitz.PDF_BTN_FIELD_IS_NO_TOGGLE_TO_OFF if is_radio else 0
+    kids = " ".join(f"{button} 0 R" for button in buttons)
+    doc.update_object(group, f"<< /FT /Btn /T ({name}) /Ff {flags} /V /{picked} /Kids [{kids}] >>")
+    for owner, key, new in ((page.xref, "Annots", kids), (doc.pdf_catalog(), "AcroForm/Fields", f"{group} 0 R")):
+        doc.xref_set_key(owner, key, doc.xref_get_key(owner, key)[1].rstrip("]") + f" {new}]")
 
 
 def _draw_list(doc: fitz.Document, xref: int, rows: list[str], chosen: list[int], height: int) -> None:
