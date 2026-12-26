@@ -245,7 +245,7 @@ def _look_in(drawing: Use, inside: tuple[int, ...], held: dict[str, tuple[Any, .
     for n, (is_picture, is_mask, name) in enumerate(reader.found):
         names = _mupdf.pdf_dict_gets(drawing.resources, "ExtGState" if is_mask else "XObject")
         use = Use(_mupdf.pdf_dict_gets(names, name), is_mask=is_mask, is_picture=is_picture)
-        use.place = _place(names), name
+        use.place = place_of(names), name
         drawing.inner.append(use)
         if is_picture or use.xref in inside:
             continue
@@ -275,29 +275,36 @@ def _writes(drawing: Any) -> bool:
     return reader.writes
 
 
-def forget_undrawn(doc: fitz.Document, xrefs: set[int]) -> None:
+def forget_undrawn(doc: fitz.Document, xrefs: set[int]) -> dict[int, set[int]]:
     """Take each of ``xrefs``, pictures, drawings and patterns, off the lists of names of pages that do not draw it, and
-    words that no piece of a page has any more. The file would keep them for the sake of those lists."""
+    words that no piece of a page has any more. The file would keep them for the sake of those lists. Gives the pages
+    that still draw each, counted from 0."""
     pdf = _mupdf.pdf_document_from_fz_document(doc.this)
     pages = [_mupdf.pdf_new_indirect(pdf, doc.page_xref(number), 0) for number in range(doc.page_count)]
-    holders = [holder for page in pages for holder in (page, *_appearances(page))]
+    holders = [(number, holder) for number, page in enumerate(pages) for holder in (page, *_appearances(page))]
     lists: dict[int, Any] = {}
     seen: set[int] = set()
-    for holder in holders:
+    for _number, holder in holders:
         _find_lists(_mupdf.pdf_dict_get_inheritable(holder, _mupdf.pdf_new_name("Resources")), xrefs, lists, seen)
     if not lists:
-        return
+        return {}
     drawn: set[tuple[int, str]] = set()
-    read: set[tuple[int, int]] = set()
-    for holder in holders:
-        _find_drawn(holder, _mupdf.pdf_dict_get_inheritable(holder, _mupdf.pdf_new_name("Resources")), drawn, read)
+    known: dict[tuple[int, int], set[_Drawn]] = {}
+    pages_with: dict[int, set[int]] = {}
+    for number, holder in holders:
+        resources = _mupdf.pdf_dict_get_inheritable(holder, _mupdf.pdf_new_name("Resources"))
+        for place, name, what in _drawn_in(holder, resources, known):
+            drawn.add((place, name))
+            if what in xrefs:
+                pages_with.setdefault(what, set()).add(number)
     for place, names in lists.items():
         for name, what in list(entries(names)):
             if (xrefs & _numbers(what) or _has_words(what)) and (place, name) not in drawn:
                 _mupdf.pdf_dict_dels(names, name)
+    return pages_with
 
 
-def _place(thing: Any) -> int:
+def place_of(thing: Any) -> int:
     """Which object of the file ``thing`` is, one without a number too. 0 for null."""
     return int(_mupdf.pdf_resolve_indirect(thing).m_internal or 0)
 
@@ -336,27 +343,32 @@ def _appearances(page: Any) -> Iterator[Any]:
             yield from filter(_mupdf.pdf_is_stream, states)
 
 
-def _find_drawn(holder: Any, resources: Any, drawn: set[tuple[int, str]], read: set[tuple[int, int]]) -> None:
-    """Add to ``drawn`` each name that the instructions of ``holder`` use, with its list, and those that are used in
-    what it draws. ``read`` are the instructions that have been read, each with its lists of names."""
-    if (key := (_place(holder), _place(resources))) in read:
-        return
-    read.add(key)
+#: Something that is drawn: the list its name is in, the name, and the number of what that stands for.
+_Drawn = tuple[int, str, int]
+
+
+def _drawn_in(holder: Any, resources: Any, known: dict[tuple[int, int], set[_Drawn]]) -> set[_Drawn]:
+    """What the instructions of ``holder`` draw, and what is drawn in that. ``known`` has the instructions that have
+    been read, each with its lists of names."""
+    if (key := (place_of(holder), place_of(resources))) in known:
+        return known[key]
+    found = known[key] = set()   # noted first, because a broken file can have a drawing that draws itself
     reader = _Names()
     _run(reader, holder, resources)
     for which, name in reader.names():
         names = _mupdf.pdf_dict_gets(resources, which)
         if _mupdf.pdf_is_null(names):
             continue
-        drawn.add((_place(names), name))
         what = _drawing_of(which, _mupdf.pdf_dict_gets(names, name))
+        found.add((place_of(names), name, int(_mupdf.pdf_to_num(what))))
         own = _mupdf.pdf_dict_gets(what, "Resources")
         lists = resources if _mupdf.pdf_is_null(own) else own
         if which == "Font":
             for _letter, drawing in entries(_mupdf.pdf_dict_gets(what, "CharProcs")):
-                _find_drawn(drawing, lists, drawn, read)
+                found |= _drawn_in(drawing, lists, known)
         elif _mupdf.pdf_is_stream(what) and _mupdf.pdf_to_name(_mupdf.pdf_dict_gets(what, "Subtype")) != "Image":
-            _find_drawn(what, lists, drawn, read)
+            found |= _drawn_in(what, lists, known)
+    return found
 
 
 def _drawing_of(which: str, what: Any) -> Any:
@@ -368,10 +380,10 @@ def _find_lists(resources: Any, xrefs: set[int], lists: dict[int, Any], seen: se
     """Add each list of names that has one of ``xrefs`` in it to ``lists``, from ``resources`` down."""
     for key in ("XObject", "ExtGState", "Pattern", "Font", "Properties"):
         names = _mupdf.pdf_dict_gets(resources, key)
-        if not _mupdf.pdf_is_dict(names) or _place(names) in seen:
+        if not _mupdf.pdf_is_dict(names) or place_of(names) in seen:
             continue
-        seen.add(_place(names))
+        seen.add(place_of(names))
         for _name, what in entries(names):
             if xrefs & _numbers(what) or (key == "Properties" and _has_words(what)):
-                lists[_place(names)] = names
+                lists[place_of(names)] = names
             _find_lists(_mupdf.pdf_dict_gets(_drawing_of(key, what), "Resources"), xrefs, lists, seen)

@@ -22,15 +22,16 @@ PARTLY_REDACTED = "Picture, partly redacted"
 
 
 def settle_tags(doc: fitz.Document, touched: Mapping[tuple[int, int], set[int]], copy_of: Mapping[tuple[int, int], int],
-                gone: set[int]) -> None:
+                gone: set[int]) -> list[str]:
     """Bring the tags of ``doc`` in line with its pages after a redaction.
 
     ``touched`` has the numbers of the pieces that a mark touches, by the page and the drawing they are in. ``copy_of``
-    says which copy of a shared drawing a page has now. ``gone`` are the links and videos that are not there any more.
+    says which copy of a shared drawing a page has now. ``gone`` are the comments, fields, links and videos that are not
+    there any more. Gives the descriptions of pictures that were replaced.
     """
     tree = TagTree(doc)
     if _mupdf.pdf_is_null(tree.root):
-        return
+        return []
     marked: dict[int, Tag] = {}
     in_order: list[Tag] = []
     for tag in tree.every():
@@ -41,6 +42,7 @@ def settle_tags(doc: fitz.Document, touched: Mapping[tuple[int, int], set[int]],
                 marked[id(inside)] = inside
                 inside = inside.inside
     removed: set[int] = set()
+    replaced: list[str] = []
     for tag in reversed(in_order):   # the tags in a tag before the tag itself
         if id(tag) not in marked:
             continue
@@ -48,12 +50,15 @@ def settle_tags(doc: fitz.Document, touched: Mapping[tuple[int, int], set[int]],
         if tag.inside is not None and not _stands_for_something(tree, tag):
             removed |= _numbers(tree, tag)
             _drop(tag.inside.object, tag.object)
+        elif tag.description not in ("", PARTLY_REDACTED):
+            replaced.insert(0, tag.description)
     if removed:
         for key in ("ParentTree", "IDTree"):
             _forget(_mupdf.pdf_dict_gets(tree.root, key), removed)
         pdf = _mupdf.pdf_document_from_fz_document(doc.this)
         for xref in removed:
             _mupdf.pdf_delete_object(pdf, xref)
+    return replaced
 
 
 def _settle_parts(tag: Tag, touched: Mapping[tuple[int, int], set[int]], copy_of: Mapping[tuple[int, int], int],

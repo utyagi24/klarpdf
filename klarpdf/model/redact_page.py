@@ -2,7 +2,7 @@
 
 ``docs/redaction-scope.md`` says what happens to each thing under a mark, row by row, and its Redact column is built
 here for the rows of the page's own content, its tags and its links. Comments and form fields under a mark are made part
-of the page first (M215.4).
+of the page first (:mod:`klarpdf.model.apply_marks`).
 
 **A page is passed through MuPDF's filter a few times** (:mod:`klarpdf.model.content_filter`). First it is got ready,
 with nothing left out (:mod:`klarpdf.model.ready_page`). For a page with tags, one pass then leaves out all that a mark
@@ -39,9 +39,9 @@ if TYPE_CHECKING:  # named in annotations only
     from klarpdf.model.tuples import Box, Color, Point, Quad
 
 _mupdf = fitz.mupdf
-_BLACK: Color = (0.0, 0.0, 0.0)
+BLACK: Color = (0.0, 0.0, 0.0)
 #: The kinds of annotation that go when a mark touches them: links, and those that hold a video, a sound or a 3D model.
-_GO_WHOLE = frozenset(("Link", "Movie", "Sound", "Screen", "RichMedia", "3D"))
+GO_WHOLE = frozenset(("Link", "Movie", "Sound", "Screen", "RichMedia", "3D"))
 _WHOLE_PICTURE: Quad = ((0.0, 1.0), (1.0, 1.0), (0.0, 0.0), (1.0, 0.0))
 
 
@@ -49,7 +49,18 @@ class Area(NamedTuple):
     """The shape of a mark on one line, on the unturned page, and the colour it is painted in."""
 
     outline: Quad
-    fill: Color = _BLACK
+    #: One number for grey, three for red, green and blue, or four for the colours of a printer.
+    fill: tuple[float, ...] = BLACK
+
+
+class Settled(NamedTuple):
+    """What the pages share and a redaction has changed."""
+
+    #: The descriptions of pictures that "Picture, partly redacted" has taken the place of.
+    descriptions: tuple[str, ...]
+    #: For each stored picture that marks have cut, the pages where they did, and the other pages that still show it
+    #: whole. Counted from 0.
+    pictures: tuple[tuple[tuple[int, ...], tuple[int, ...]], ...]
 
 
 class Applying:
@@ -74,17 +85,23 @@ class Applying:
         self._replaced: set[int] = set()
         #: Whether words are gone that a page had in a list of names.
         self._words_gone = False
-        self._gone: set[int] = set()
+        #: The numbers of the comments, fields, links and videos that are gone.
+        self.gone: set[int] = set()
+        #: The pages on which a mark touches a picture, by the picture's number.
+        self._cut_on: dict[int, set[int]] = defaultdict(set)
 
     def page(self, page: fitz.Page, areas: Sequence[Area]) -> list[Box]:
         """Apply ``areas`` to ``page``. Gives the box of each shape that crosses an area's edge and is left whole."""
         if not areas:
             return []
-        to_file = _from_file(page)
-        to_file.invert()
-        outlines = [_moved(area.outline, to_file) for area in areas]
-        under = _Under(outlines, page, to_file)
-        content = ReadyPage(page, outlines)
+        left = self.cut(page, Under([area.outline for area in areas], page), areas)
+        _mupdf.pdf_dict_dels(self._object(page.xref), "Thumb")
+        self._drop_annotations(page, areas)
+        return left
+
+    def cut(self, page: fitz.Page, under: Under, areas: Sequence[Area] = ()) -> list[Box]:
+        """Take what is ``under`` the marks off ``page``, and paint ``areas``."""
+        content = ReadyPage(page, under.outlines)
         whole = content.prepare()
         copies = list(whole.every())
         uses = list(content.uses())
@@ -101,7 +118,7 @@ class Applying:
             numbers = {drawing.pieces[n].number for n in places}
             self._words_gone = self._words_gone or any(drawing.words_in_list(drawing.pieces[n]) for n in places)
             self._touched[page.xref, use.xref].update(number for number in numbers if number is not None)
-        pictures = _Pictures(self, whole, under)
+        pictures = _Pictures(self, whole, under, page.number)
         last = Cut(whole, under.letter, under.holds, pictures.cut)
         cut = content.passed(last)
         written = pictures.put_in(cut, last.removed)
@@ -129,16 +146,14 @@ class Applying:
             if new is not cut:
                 content.write(new, START + instructions, to_keep=True)
         left = self._left_whole(page, content, cut, instructions, under, areas)
-        content.write(cut, instructions + _painted(areas, to_file), to_keep=True)
+        content.write(cut, instructions + _painted(areas, under.to_file), to_keep=True)
         self._replaced |= content.patterns()
-        _mupdf.pdf_dict_dels(self._object(page.xref), "Thumb")
-        self._drop_annotations(page, areas)
         return left
 
     def _object(self, xref: int) -> Any:
         return _mupdf.pdf_new_indirect(self._pdf, xref, 0)
 
-    def _left_whole(self, page: fitz.Page, content: ReadyPage, cut: Drawing, instructions: bytes, under: _Under,
+    def _left_whole(self, page: fitz.Page, content: ReadyPage, cut: Drawing, instructions: bytes, under: Under,
                     areas: Sequence[Area]) -> list[Box]:
         """The boxes of the shapes that cross the edge of an area."""
         if not under.crossed:
@@ -149,19 +164,16 @@ class Applying:
 
     def _drop_annotations(self, page: fitz.Page, areas: Sequence[Area]) -> None:
         """Take the links and the videos that a mark touches off the page."""
-        own = self._object(page.xref)
-        annotations = _mupdf.pdf_dict_gets(own, "Annots")
+        annotations = _mupdf.pdf_dict_gets(self._object(page.xref), "Annots")
         from_file = _from_file(page)
         for n in reversed(range(_mupdf.pdf_array_len(annotations))):
             one = _mupdf.pdf_array_get(annotations, n)
-            if _mupdf.pdf_to_name(_mupdf.pdf_dict_gets(one, "Subtype")) not in _GO_WHOLE:
+            if _mupdf.pdf_to_name(_mupdf.pdf_dict_gets(one, "Subtype")) not in GO_WHOLE:
                 continue
             if any(overlap(_moved(place, from_file), area.outline) for place in _places(one) for area in areas):
                 if number := int(_mupdf.pdf_to_num(one)):   # none for one that is written in the page
-                    self._gone.add(number)
+                    self.gone.add(number)
                 _mupdf.pdf_array_delete(annotations, n)
-        if _mupdf.pdf_is_array(annotations) and not _mupdf.pdf_array_len(annotations):
-            _mupdf.pdf_dict_dels(own, "Annots")
 
     def blank(self, picture: int, areas: Sequence[Quad]) -> int:
         """A copy of the stored picture ``picture`` that is blank in ``areas``. Asked again, it gives the same one."""
@@ -184,7 +196,11 @@ class Applying:
         """A page does not draw ``picture`` any more."""
         self._replaced.add(picture)
 
-    def finish(self) -> None:
+    def touched(self, picture: int, page: int) -> None:
+        """A mark on page number ``page`` touches the stored ``picture``."""
+        self._cut_on[picture].add(page)
+
+    def finish(self) -> Settled:
         """Settle what the pages share: their copies, what they do not draw any more, and the tree of tags."""
         same: dict[int, int] = {}
         first: dict[tuple[str, bytes], int] = {}
@@ -197,30 +213,42 @@ class Applying:
             if xref in copies:
                 drawing = self._doc.xref_object(xref, compressed=True), self._doc.xref_stream_raw(xref)
                 same[xref] = first.setdefault(drawing, xref)
-        self._gone -= items_on_pages(self._doc)   # two pages can have the same link
-        settle_tags(self._doc, self._touched, {key: same[copy] for key, copy in self._copy_of.items()}, self._gone)
-        for xref in self._gone:
+        copies_now = {key: same[copy] for key, copy in self._copy_of.items()}
+        self.gone -= items_on_pages(self._doc)   # two pages can have the same one
+        descriptions = settle_tags(self._doc, self._touched, copies_now, self.gone)
+        for xref in self.gone:
             _mupdf.pdf_delete_object(self._pdf, xref)
+        still: dict[int, set[int]] = {}
         if self._replaced or self._words_gone:
-            forget_undrawn(self._doc, self._replaced)
+            still = forget_undrawn(self._doc, self._replaced)
+        pictures = [(tuple(sorted(cut)), tuple(sorted(still.get(xref, set()) - cut)))
+                    for xref, cut in self._cut_on.items()]
+        return Settled(tuple(descriptions), tuple((cut, others) for cut, others in pictures if others))
 
 
-class _Under:
+class Under:
     """What is under the ``outlines`` of some marks on ``page``. All of it is placed as the file places it."""
 
-    def __init__(self, outlines: list[Quad], page: fitz.Page, to_file: fitz.Matrix) -> None:
-        self._outlines = outlines
+    def __init__(self, outlines: Iterable[Quad], page: fitz.Page) -> None:
         self._page = page
-        self._to_file = to_file
-        self._letters: dict[tuple[int, int], list[tuple[Point, str, bool]]] = defaultdict(list)
+        #: How a place on the unturned page is turned into one in the file's own measure.
+        self.to_file = _from_file(page)
+        self.to_file.invert()
+        self.outlines = [_moved(outline, self.to_file) for outline in outlines]
         #: Whether a shape that is not left out touches a mark.
         self.crossed = False
-        for char, origin, ink in drawn_letters(Part("page", page, every_layer=True)):
-            at = _point(origin, to_file)
-            self._letters[_cell(at)].append((at, char, self._any(_moved(ink, to_file))))
+        self._letters: dict[tuple[int, int], list[tuple[Point, str, bool]]] = defaultdict(list)
+        for char, origin, goes in self._which_go():
+            at = _point(origin, self.to_file)
+            self._letters[_cell(at)].append((at, char, goes))
+
+    def _which_go(self) -> Iterator[tuple[str, Point, bool]]:
+        """Each letter on the page, where it stands, and whether it goes."""
+        for char, origin, ink in drawn_letters(Part("page", self._page, every_layer=True)):
+            yield char, origin, self._any(_moved(ink, self.to_file))
 
     def _any(self, shape: Quad) -> bool:
-        return any(overlap(shape, outline) for outline in self._outlines)
+        return any(overlap(shape, outline) for outline in self.outlines)
 
     def letter(self, chars: str, at: Point, box: Box) -> bool:
         """Is this letter under a mark? Its ink is what counts. For a letter in a tile of a pattern, which the page does
@@ -250,7 +278,7 @@ class _Under:
             return False
         if is_line:
             shape = self._as_drawn(box)
-        if any(_inside(shape, outline) for outline in self._outlines):
+        if any(_inside(shape, outline) for outline in self.outlines):
             return True
         self.crossed = True
         return False
@@ -266,7 +294,7 @@ class _Under:
     def _lines(self) -> list[tuple[Box, Box]]:
         """MuPDF's box for each line that is near a mark, and the box of the line as it is drawn."""
         found = _Lines()
-        Part("page", self._page, every_layer=True).draw(found, self._to_file)
+        Part("page", self._page, every_layer=True).draw(found, self.to_file)
         _mupdf.fz_close_device(found)
         return [(wide, drawn) for wide, drawn in found.boxes if self._any(box_outline(wide))]
 
@@ -278,12 +306,29 @@ class _Under:
         """The marks on a picture that is ``placed`` so, on the picture's own square. ``None`` when one of them covers
         all of it."""
         shape = _moved(_WHOLE_PICTURE, placed)
-        if any(_inside(shape, outline) for outline in self._outlines):
+        if any(_inside(shape, outline) for outline in self.outlines):
             return None
         back = fitz.Matrix(placed)
         if back.invert():   # squeezed to a line, so nothing of it shows
             return []
-        return [_moved(outline, back) for outline in self._outlines if overlap(shape, outline)]
+        return [_moved(outline, back) for outline in self.outlines if overlap(shape, outline)]
+
+
+class OutOfView(Under):
+    """The letters on ``page`` that a viewer does not show, because something cuts them off. Nothing else goes."""
+
+    def __init__(self, page: fitz.Page) -> None:
+        super().__init__((), page)
+
+    def _which_go(self) -> Iterator[tuple[str, Point, bool]]:
+        part = Part("page", self._page)
+        in_view = {(char, at) for char, at, _ink in drawn_letters(part, in_view=True)}
+        for char, at, _ink in drawn_letters(part):
+            self.any_letter = self.any_letter or (char, at) not in in_view
+            yield char, at, (char, at) not in in_view
+
+    #: Whether there is any.
+    any_letter = False
 
 
 class _Lines(_mupdf.FzDevice2):  # type: ignore[name-defined]  # MuPDF's classes have no types
@@ -306,9 +351,10 @@ class _Lines(_mupdf.FzDevice2):  # type: ignore[name-defined]  # MuPDF's classes
 class _Pictures:
     """The pictures on a page that a mark touches, and the copies to draw instead."""
 
-    def __init__(self, applying: Applying, whole: Drawing, under: _Under) -> None:
+    def __init__(self, applying: Applying, whole: Drawing, under: Under, page: int) -> None:
         self._applying = applying
         self._under = under
+        self._page = page
         self._whole = list(whole.pictures())
         #: The copy for each picture that has one, by the number of the picture on the page.
         self._copies: dict[int, int] = {}
@@ -320,6 +366,8 @@ class _Pictures:
         if areas == []:
             return picture
         drawing, stored = self._whole[number]
+        if stored.name is not None:
+            self._applying.touched(self._applying.stored(drawing, stored), self._page)
         if areas is None or stored.of_things:   # what shows in a stencil is in a pattern, and stays in the file whole
             return None
         xref = self._applying.stored(drawing, stored)
@@ -481,12 +529,17 @@ def _curve(points: Sequence[Point]) -> list[Point]:
 
 # ---- instructions ----------------------------------------------------------------------------------
 
+#: What sets a colour to fill with, by how many numbers the colour has.
+_COLOURS = {1: "g", 3: "rg", 4: "k"}
 
-def _painted(areas: Iterable[Area], to_file: fitz.Matrix) -> bytes:
+
+def _painted(areas: Sequence[Area], to_file: fitz.Matrix) -> bytes:
     """The instructions that paint the marks. They are no part of what the page says, so no tag has them."""
+    if not areas:
+        return b""
     parts = []
     for outline, fill in areas:
         ul, ur, ll, lr = _moved(outline, to_file)
         path = " ".join(f"{x:.4f} {y:.4f} {how}" for (x, y), how in zip((ul, ur, lr, ll), "mlll", strict=True))
-        parts.append(f"{' '.join(f'{one:.4f}' for one in fill)} rg {path} h f")
+        parts.append(f"{' '.join(f'{one:.4f}' for one in fill)} {_COLOURS[len(fill)]} {path} h f")
     return f"\n/Artifact BMC q {' '.join(parts)} Q EMC".encode()

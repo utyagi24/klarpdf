@@ -847,6 +847,9 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Words that another tool's redaction mark asks for** (M215.4, 2026-12-25). Such a mark can hold words to write on the
+  black bar, such as "Exemption 6". KlarPDF applies the mark and paints the bar, and does not write the words. To decide:
+  whether to write them.
 - **Rules for numbers, dates and patterns in a form's text fields** (the owner, 2026-12-25: "lets leave it as an open
   question for now"). A PDF has no field type for a number or a date. The rule is a script in the field that calls one of
   Adobe's ready-made functions, such as `AFNumber_Keystroke`. There are seven kinds: number, percentage, date, time, special
