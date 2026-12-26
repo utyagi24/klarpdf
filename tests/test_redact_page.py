@@ -15,7 +15,7 @@ from klarpdf.model.page_letters import box_outline
 from klarpdf.model.picture_blanks import blanked
 from klarpdf.model.redact_page import Applying, Area, Under
 from klarpdf.model.redaction_marks import overlap
-from tests.built_pdf import File, everything, letters, same, saved_after, unspaced
+from tests.built_pdf import File, everything, letters, same, saved_after, unspaced, written_down
 
 PDFS = Path(__file__).parent.parent / "functional_tests" / "pdfs"
 
@@ -277,6 +277,15 @@ def lines_with_letters_of_two_sizes():
                         b"q 1 0 0 1 20 110 cm BT /C 10 Tf (g) Tj /C 20 Tf (h) Tj ET Q 30 90 9 9 re f "
                         b"BT /C 10 Tf 60 100 Td (ab) Tj [-500] TJ 50 Tz (cd) Tj /C 0 Tf [9] TJ (i) Tj ET "
                         b"1 0 0 1 220 80 cm ", inner)
+
+
+@built([(90, 23.86, 102, 35.84), (68, 26, 72, 52)], "東京都港区",
+       whole=[(88, 24, 104, 36), (62, 24, 78, 54)])
+def small_letters_in_lines_that_go_down():
+    """The letters after them stay in place. The first mark is as Find gives it. The font's height makes the small
+    letter's place and the next letter's reach into each other by a tenth of a point."""
+    return written_down("1 0 0 1 96 792 Tm /Down 24 Tf (東) Tj /Down 12 Tf (注) Tj /Down 24 Tf (京都) Tj "
+                        "1 0 0 1 70 792 Tm /Down 24 Tf (港) Tj /Down 12 Tf [(注) 500 (注)] TJ /Down 24 Tf (区) Tj")
 
 
 @built([(15, 102, 45, 115)], "ab")

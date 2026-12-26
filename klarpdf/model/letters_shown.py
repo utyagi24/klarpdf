@@ -42,7 +42,7 @@ import pymupdf as fitz
 from klarpdf.model.hidden_text import CLIPPED, COVERED, NO_INK, OUTSIDE, Hidden, MatchReason
 from klarpdf.model.page_letters import PageLetters, Spots, letters_drawn, spot_of
 from klarpdf.model.page_parts import PageParts
-from klarpdf.model.page_text import boxes_touch, shown_area
+from klarpdf.model.page_text import boxes_touch, centre, shown_area
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Sequence
@@ -168,7 +168,7 @@ class LettersShown:
         if not self._stands_out(letter):
             return True
         place = self._turned(letter)   # the log is of the page as displayed
-        return self._drawings.any_shape_near(place) or len(self._drawings.texts_at(_middle(place))) > 1
+        return self._drawings.any_shape_near(place) or len(self._drawings.texts_at(centre(place))) > 1
 
     def _stands_out(self, letter: int) -> bool:
         """Does the letter's own paint stand out from a white page?"""
@@ -197,7 +197,7 @@ class LettersShown:
     def _under_text(self, letter: int) -> bool:
         """Did something show where ``letter`` is, before the last text was drawn there? Then that text covers it, as
         a watermark's large letters can (M213.3)."""
-        texts = self._drawings.texts_at(_middle(self._turned(letter)))
+        texts = self._drawings.texts_at(centre(self._turned(letter)))
         place = [(letter, self._pixels(letter))]
         return self._letters.paints[letter][1] > 0 and any(
             not self._drawings.of(until=n).flat(place) for n in texts[:-1])
@@ -207,7 +207,7 @@ class LettersShown:
         without that either, and ``None`` when nothing drawn later is over it, or it shows through."""
         if self._letters.paints[letter][1] == 0:
             return None   # not painted, so nothing is covered
-        middle = _middle(self._turned(letter))
+        middle = centre(self._turned(letter))
         shapes, at = self._drawings.shapes_at(middle), min(self._drawings.texts_at(middle), default=-1)
         if not any(n > at for n in shapes):
             return None
@@ -388,10 +388,6 @@ class Drawings:
 
 def _overlap(one: Box, other: Box) -> bool:
     return one[0] < other[2] and other[0] < one[2] and one[1] < other[3] and other[1] < one[3]
-
-
-def _middle(box: Box) -> Point:
-    return ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
 
 
 def _place(letters: PageLetters, letter: int) -> tuple[float, ...]:

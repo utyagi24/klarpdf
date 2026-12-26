@@ -23,6 +23,7 @@ from documents import WIDTH as _WIDTH
 from documents import add_content as _add_content
 from documents import add_tags as _tag
 from documents import annual_report, draw_lines, scanned_letter, tables, wrap
+from downwards import downwards
 from overlaps import overlaps
 from pieces import pieces
 from settlement import settlement
@@ -751,6 +752,7 @@ _FILES: dict[str, Callable[[Path], None]] = {
     "overlaps.pdf": lambda path: _save(overlaps(), path),
     "pieces.pdf": lambda path: _save(pieces(), path),
     "survey.pdf": survey,
+    "downwards.pdf": lambda path: _save(downwards(), path),
 }
 
 

@@ -571,3 +571,13 @@ signer.
    Look through every part of the file. It does not hold the signer's email address, edda.varn@harbour.example.
 3. In a fresh copy, search for "Ice house", and mark it. KlarPDF says the same about the signature, although the mark is
    nowhere near it.
+
+## REDACT-29: Text written from top to bottom (app and bridge, not built yet)
+
+Scope table: `visible-text`
+
+1. Open `downwards.pdf`. Search for "港区", and mark the 2 matches: one in the column on the right, and one in the line at
+   the foot. Then search for "注", the small letter in the column on the left, and mark it.
+2. Apply the 3 marks. Each black shape is on the letters it is for, and on no other. In the column on the right, "東京都"
+   is above it and "の魚市場" is below it. In the column on the left, "魚市場" is above it and "東京都" is below it. All of
+   these stand where they did before.

@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 import pymupdf as fitz
 
 from klarpdf.model.line_in_pieces import added_space, in_one_piece, may_be_in_pieces
-from klarpdf.model.page_text import box_outline, read_page, shown_area
+from klarpdf.model.page_text import box_outline, read_page, shown_area, with_downward_text_right
 from klarpdf.model.text_over_text import LEVEL, as_seen, on_another_line
 
 if TYPE_CHECKING:  # named in annotations only
@@ -235,7 +235,7 @@ def _read_part(part: Part, flags: int, *, everything: bool) -> fitz.TextPage:
     device = _mupdf.fz_new_stext_device(textpage, options)
     part.draw(device)
     _mupdf.fz_close_device(device)
-    return fitz.TextPage(textpage)
+    return with_downward_text_right(fitz.TextPage(textpage))
 
 
 class _Read:
@@ -251,6 +251,8 @@ class _Read:
         self.lines: list[range] = []
         self.line_of: list[int] = []
         self.directions: list[Point] = []
+        #: Those of MuPDF's lines that are written from top to bottom.
+        self.downward: set[int] = set()
         #: The number of each letter in MuPDF's order, and those of its later prints. ``None`` when they are the same.
         self._in_order: list[list[int]] | None = None
         #: MuPDF's lines that PyMuPDF gives no letter of.
@@ -262,6 +264,7 @@ class _Read:
         for block in textpage.extractRAWDICT()["blocks"]:
             for line in block.get("lines", []):
                 start = first = len(self.chars)
+                lines = len(self.lines)
                 for span in line["spans"]:
                     if len(self.chars) > start and self._starts_a_line(start, span, line["dir"]):
                         self._end_line(start, line["dir"])
@@ -276,6 +279,8 @@ class _Read:
                 if len(self.chars) == start:
                     self.without_letters.add(number)
                 self._end_line(start, line["dir"])
+                if line["wmode"]:
+                    self.downward.update(range(lines, len(self.lines)))
                 self.drawn_on.append(range(first, len(self.chars)))
                 number += 1
         #: How many letters MuPDF gives with a size.

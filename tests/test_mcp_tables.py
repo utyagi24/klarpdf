@@ -26,6 +26,7 @@ import pymupdf as fitz
 import pytest
 
 from klarpdf.mcp_bridge import queries, tables
+from tests.built_pdf import written_down
 
 FONT = 9
 PITCH = 16
@@ -1192,6 +1193,13 @@ def _grid(page: fitz.Page, x0: float, y0: float, rows: list[tuple[str, str]]) ->
     for i, row in enumerate(rows):
         for x, text in zip(xs[:-1], row, strict=True):  # each cell starts at a line; the last closes the grid
             page.insert_text((x + 4, y0 + i * height + 14), text, fontsize=FONT)
+
+
+def test_a_line_that_goes_down_ends_above_the_grid(tmp_path):
+    """MuPDF gives its last letter the place of the one below it, which is inside the grid (#642)."""
+    doc = written_down("1 0 0 1 100 740 Tm /Down 24 Tf (東京) Tj")
+    _grid(doc[0], 60, 104, [("Claim", "Answer"), ("Doors come off", "Myth"), ("Filters last", "Fact")])
+    assert len(_read(_save(doc, tmp_path, "down.pdf")).tables) == 1
 
 
 def test_a_title_in_its_own_band_is_a_heading_whatever_stands_above(tmp_path):

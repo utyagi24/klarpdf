@@ -2,8 +2,8 @@
 
 The cases in [`../cases/`](../cases/) use these files. We make them ourselves, with
 [`make_pdfs.py`](make_pdfs.py), [`documents.py`](documents.py), [`settlement.py`](settlement.py),
-[`overlaps.py`](overlaps.py), [`pieces.py`](pieces.py), [`survey.py`](survey.py) and
-[`berth_form.py`](berth_form.py), and keep them here (M212):
+[`overlaps.py`](overlaps.py), [`pieces.py`](pieces.py), [`survey.py`](survey.py),
+[`downwards.py`](downwards.py) and [`berth_form.py`](berth_form.py), and keep them here (M212):
 
 * **Only files we make.** A document such as a company's annual report is not ours to publish. Once
   added, it stays in the repository's history for good. A case can name a public document as an extra
@@ -192,6 +192,20 @@ Letter: a surveyor's report on a quay. The surveyor, the trawler and the harbour
   The file also keeps a small picture of this page, as some programs do for their sidebar.
 * Page 3: a chart of drawn shapes on a pale blue panel, with six bars, a grid and a red line. Beside it is the
   photograph of page 2 again, smaller. The file keeps the photograph once.
+
+## downwards.pdf
+
+Made for M215.6, for FIND-48 in [`FIND.md`](../cases/FIND.md) and REDACT-29 in [`REDACT.md`](../cases/REDACT.md). One
+page, US Letter, with text written from top to bottom, as in Japanese and Chinese books. The letters come with the file,
+so it looks the same on every computer.
+
+| The column | What it holds |
+| --- | --- |
+| On the right | 東京都港区の魚市場, "the fish market of Minato in Tokyo" |
+| In the middle | ZX4471, one letter below the other |
+| On the left | 魚市場, a small 注 ("note") of half the size, and 東京都 |
+
+At the foot is an ordinary line with "東京都港区の魚市場 ZX4471".
 
 ## berth-form.pdf
 

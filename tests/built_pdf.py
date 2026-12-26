@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pymupdf as fitz
 
 from klarpdf.model.apply_marks import all_marks
 from klarpdf.model.page_letters import drawn_letters
 from klarpdf.model.page_parts import Part
 from klarpdf.model.redaction_checks import faults_in
+
+PDFS = Path(__file__).parent.parent / "functional_tests" / "pdfs"
 
 
 class File:
@@ -48,6 +53,19 @@ class File:
             self.doc.xref_set_key(page.xref, "Resources", shared)
             self.doc.xref_set_key(page.xref, "Contents", self.add("<<>>", body))
         return fitz.open("pdf", self.doc.tobytes())
+
+
+def written_down(content):
+    """A page whose letters run from top to bottom. ``content`` has the instructions of its text, with the letters
+    between brackets, and ``/Down`` is the font. It has the letters of ``downwards.pdf`` only."""
+    doc = fitz.open(PDFS / "downwards.pdf")
+    font = fitz.Font("cjk")
+    text = re.sub(r"\((.*?)\)", lambda some: f"<{''.join(f'{font.has_glyph(ord(c)):04x}' for c in some[1])}>", content)
+    one, *others = doc[0].get_contents()
+    for xref in others:
+        doc.update_stream(xref, b" ")
+    doc.update_stream(one, f"BT {text} ET".encode())
+    return doc
 
 
 def noted(doc):

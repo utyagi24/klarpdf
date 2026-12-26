@@ -18,6 +18,7 @@ from itertools import pairwise
 from typing import TYPE_CHECKING, NamedTuple
 from unicodedata import bidirectional
 
+from klarpdf.model.page_text import centre
 from klarpdf.model.text_over_text import LEVEL, ON_LINE, ONE_PRINT, ROOM_FOR_A_SPACE, Letters
 
 if TYPE_CHECKING:  # named in annotations only
@@ -138,12 +139,15 @@ def _rows(letters: Letters, pieces: list[_Piece]) -> Iterator[list[_Piece]]:
 
 
 def _at_one_height(letters: Letters, one: _Piece, other: _Piece) -> bool:
-    """Do two pieces run in one direction, level or upright, with their largest letters at one height?"""
+    """Do two pieces run in one direction, level or upright, with their largest letters at one height? In text written
+    from top to bottom, that is the middle of the letters: a small one is in the middle of the line."""
     (dx, dy), (to_dx, to_dy) = one.direction, other.direction
     if abs(dx - to_dx) >= LEVEL or abs(dy - to_dy) >= LEVEL or min(abs(dx), abs(dy)) >= LEVEL:
         return False
     large, to_large = (max(piece.ink, key=letters.sizes.__getitem__) for piece in (one, other))
-    (x, y), (to_x, to_y) = letters.origins[large], letters.origins[to_large]
+    (x, y), (to_x, to_y) = (
+        centre(letters.boxes[letter]) if piece.line in letters.downward else letters.origins[letter]
+        for piece, letter in ((one, large), (other, to_large)))
     return abs((to_y - y) * dx - (to_x - x) * dy) < ONE_PRINT * letters.sizes[to_large]
 
 

@@ -445,3 +445,14 @@ FIND_46: Matches = {
     "ur": [],
 }
 FIND_47: Matches = {"(ii)": [("Clause (ii) applies.", None)]}
+#: The same, for ``downwards.pdf``. A match in a column comes before the one in the line at the foot.
+FIND_48: Matches = {
+    "港区": [("東京都港区の魚市場", None), ("東京都港区の魚市場 ZX4471", None)],
+    "4471": [("ZX4471", None), ("東京都港区の魚市場 ZX4471", None)],
+    "場注東": [("魚市場注東京都", None)],
+}
+#: Where the match in the column is: the middle of the column, and from where to where it goes down the page. The file
+#: puts the first letter 150 points from the top. A letter is 24 points tall, and the small one 12.
+FIND_48_PLACES: dict[str, tuple[float, float, float]] = {
+    "港区": (500, 222, 270), "4471": (440, 198, 294), "場注東": (380, 198, 258),
+}

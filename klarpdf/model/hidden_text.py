@@ -98,17 +98,9 @@ def _letters(text: str) -> int:
     return sum(not char.isspace() for char in text)
 
 
-def _chars_by_line(
-    page: fitz.Page, textpage: fitz.TextPage | None = None, flags: int = fitz.TEXTFLAGS_TEXT
-) -> list[list[tuple[str, Box]]]:
-    """Each line's characters, as ``(character, box)``, in reading order.
-
-    From ``textpage`` when one is given, else from the ordinary reading of ``page`` with ``flags``.
-    """
-    if textpage is None:
-        raw = page.get_text("rawdict", flags=flags)
-    else:
-        raw = page.get_text("rawdict", textpage=textpage)
+def _chars_by_line(page: fitz.Page, textpage: fitz.TextPage) -> list[list[tuple[str, Box]]]:
+    """Each line's characters in ``textpage``, a reading of ``page``, as ``(character, box)``, in reading order."""
+    raw = page.get_text("rawdict", textpage=textpage)
     return [
         [(char["c"], tuple(char["bbox"])) for span in line["spans"] for char in span["chars"]]
         for block in raw["blocks"]
@@ -143,7 +135,8 @@ def hidden_lines(page: fitz.Page, shown_text: str) -> list[HiddenRun]:
     everything = read_page(page, _INK_FLAGS)
     if _letters(page.get_text("text", textpage=everything)) == _letters(shown_text):
         return []
-    shown = Counter((char, _key(box)) for line in _chars_by_line(page, flags=_INK_FLAGS) for char, box in line)
+    ordinary = read_page(page, _INK_FLAGS, everything=False)
+    shown = Counter((char, _key(box)) for line in _chars_by_line(page, ordinary) for char, box in line)
     area = shown_area(page)
     found: list[HiddenRun] = []
     for line in _chars_by_line(page, everything):

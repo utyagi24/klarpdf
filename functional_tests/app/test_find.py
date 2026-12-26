@@ -24,7 +24,7 @@ from functional_tests.find_expected import (
     Matches,
     Row,
 )
-from functional_tests.letters import box, drawings, line_at, pictures, plain, same_place, tilted_word
+from functional_tests.letters import box, drawings, in_column, line_at, pictures, plain, same_place, tilted_word
 
 CopyPdf = Callable[..., Path]
 BOTH = (MATCH_CASE, WHOLE_WORDS)
@@ -794,4 +794,16 @@ def test_a_line_drawn_in_pieces(user: User, copy_pdf: CopyPdf) -> None:
 @pytest.mark.case("FIND-47")
 def test_a_short_word_drawn_backwards(user: User, copy_pdf: CopyPdf) -> None:
     wrong = not_as_expected(user.open(copy_pdf("pieces.pdf")).find_bar, expected.FIND_47, ())
+    assert not wrong, "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("FIND-48")
+def test_text_written_from_top_to_bottom(user: User, copy_pdf: CopyPdf) -> None:
+    bar = user.open(copy_pdf("downwards.pdf")).find_bar
+    wrong = not_as_expected(bar, expected.FIND_48, (MATCH_CASE,))
+    for search, place in expected.FIND_48_PLACES.items():
+        bar.search_for(search)
+        shapes = [h.corners for h in bar.current()]
+        if len(shapes) != 1 or not in_column(shapes[0], place):
+            wrong.append(f"{search!r}: its highlight is {shapes}")
     assert not wrong, "\n" + "\n".join(wrong)
