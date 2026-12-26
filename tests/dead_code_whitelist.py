@@ -28,10 +28,12 @@ KEEP: dict[tuple[str, str], str] = {
         "QAbstractItemView override: Qt calls it when a drag starts in the Pages sidebar",
     ("organize/thumbnail_panel.py", "supported_actions"):
         "the argument Qt passes to startDrag; the override builds its own drag and ignores it",
-    ("ui/popup_closer.py", "eventFilter"):
-        "QObject override: Qt calls it for every event once the filter is installed on the app",
     ("viewer/note_editor.py", "cursor"):
         "a field of Qt's ExtraSelection: Qt reads which letters of the note to mark",
+    # ---- read by PyMuPDF ------------------------------------------------------------------------
+    **dict.fromkeys(
+        [("klarpdf/model/field_drawing.py", "choice_values"), ("klarpdf/model/form_fields.py", "choice_values")],
+        "an attribute of PyMuPDF's Widget: writing the field reads it"),
     # ---- called by MuPDF, by name, as it runs a page through a device (M213) ---------------------
     **dict.fromkeys(
         [("klarpdf/model/letters_shown.py", name) for name in ("end_mask", "begin_tile")],

@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 
 import pymupdf as fitz
 
+from klarpdf.model.field_drawing import draw_answer
 from klarpdf.model.pymupdf_constants import PDF_WIDGET_TYPE_CHECKBOX, PDF_WIDGET_TYPE_COMBOBOX, PDF_WIDGET_TYPE_TEXT
 
 if TYPE_CHECKING:  # named in annotations only: page_edits imports this module
@@ -71,6 +72,11 @@ class NewField:
         return self.rect
 
     @property
+    def chosen(self) -> str:
+        """What a new text field or dropdown shows: its initial value, or a dropdown's first choice."""
+        return self.value or (self.options[0] if self.kind == "dropdown" and self.options else "")
+
+    @property
     def label(self) -> str:
         return f"{kind_label(self.kind)} “{self.name}”" if self.name else kind_label(self.kind)
 
@@ -92,11 +98,10 @@ def apply_new_fields(page: fitz.Page, annotations: tuple[PageEdit, ...]) -> int:
         widget.rect = fitz.Rect(mark.rect)
         if mark.kind == "dropdown":
             widget.choice_values = list(mark.options)
-            widget.field_value = mark.value or (mark.options[0] if mark.options else "")
-        elif mark.kind == "checkbox":
-            widget.field_value = bool(mark.value)
-        else:
-            widget.field_value = mark.value or ""
+        widget.field_value = bool(mark.value) if mark.kind == "checkbox" else mark.chosen
         page.add_widget(widget)
+        if mark.kind != "checkbox" and mark.chosen:
+            *_, added = page.widgets()
+            draw_answer(added, mark.chosen)
         made += 1
     return made

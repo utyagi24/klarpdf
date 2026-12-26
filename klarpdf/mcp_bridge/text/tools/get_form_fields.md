@@ -5,7 +5,7 @@ List fillable form fields.
 # Description
 
 List the fillable form fields as `fields`: `name`, `type`, the 1-based `page`, the widget
-`rect`, any `choices`, and the current `value`. Plus a `count`.
+`rect`, and the current `value`. Plus a `count`.
 
 One entry per occurrence — a field that appears on several pages is listed several times
 under the same `name` and shares one value.
@@ -13,8 +13,16 @@ under the same `name` and shares one value.
 Each entry also carries what it takes to *fill* it. For a checkbox or radio button,
 `on_state` is the value that ticks **that** widget and `states` lists every value it
 accepts: these are per-widget, not a convention — one form here uses `"1"` on one box and
-`"2"` on another, and `"Yes"` on neither. (`fill_form` also takes plain `true`/`false` and
-resolves the on-state for you.) `read_only`, `required`, `multiline` and `max_len` describe
+`"2"` on another, and `"Yes"` on neither. Radio buttons under one name are one field, listed button by
+button: `fill_form` takes the `on_state` of the one to choose. For a lone checkbox it also takes
+`true`/`false`.
+
+A dropdown or a list has `choices`: the words the page shows. When the file stores a code for each
+instead, `codes` has them, row by row, and `code` is the code of the answer. `fill_form` takes
+either. `other_allowed` says whether a dropdown also takes an answer of your own. In a list that
+takes several answers, `value` is a list too.
+
+`read_only`, `required`, `multiline` and `max_len` describe
 the field: a `read_only` field is form plumbing, not something to offer the user — real
 forms carry 3-pt slivers that are indistinguishable from real fields without it.
 
@@ -33,8 +41,17 @@ forms carry 3-pt slivers that are indistinguishable from real fields without it.
     `ListBox`.
   - `page` (integer): the page the field's box is on, numbered from 1.
   - `rect` (array of numbers): the field's box, `[x0, y0, x1, y1]` in page points.
-  - `choices` (array of strings or null): the options of a list or combo box, or `null`.
-  - `value` (any): the current value. Its type depends on the field.
+  - `choices` (array of strings or null): the choices of a dropdown or a list, as the page shows
+    them, or `null` for any other field.
+  - `codes` (array of strings or null): the code the file stores for each of `choices`, in the same
+    order, or `null` when the choices have none.
+  - `other_allowed` (boolean or null): `true` when a dropdown also takes an answer that is not among
+    its `choices`, or `null` for a field without choices.
+  - `value` (any): the current value. Its type depends on the field. For a dropdown it is the words
+    the page shows. For a list that takes several answers it is a list of them, and `[]` when it has
+    no answer.
+  - `code` (string or array of strings or null): the code of `value`, or `null` when the choices
+    have none. It is an array when `value` is one.
   - `on_state` (string or null): for a checkbox or radio button, the value that ticks this box, or
     `null`.
   - `states` (array of strings or null): for a checkbox or radio button, every value it accepts, or
