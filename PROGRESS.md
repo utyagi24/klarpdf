@@ -145,8 +145,9 @@ comes first: it sets up functional tests for every milestone. M181 comes after M
 M180 name the old redaction tools, and each is updated when it is built. Design: one file for each
 milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
 
-- **M216** · Not started · **Find and Redact in the app, with marks** — marks the reader can remove,
-  the reports, the flags and warnings, and saving applies the marks. For #567. *App.*
+- **M216** · In progress · **Find and Redact in the app, with marks** — marks the reader can remove,
+  the reports, the flags and warnings, and saving applies the marks. For #567. M216.1, its cases, is written. A
+  release between M216 and M219 needs other words for the advice "Run Sanitize". *App.*
   [`M216.md`](docs/milestones/M216.md).
 - **M217** · Not started · **The bridge's redaction tools** — `mark_text`, `mark_regions` and
   `apply_redactions` in place of `redact_text` and `redact_regions`, and a way to read where each
@@ -845,6 +846,9 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Should tabs be a setting?** (the owner, 2026-12-26: "Not yet. I will deal with it when we work on M186"). The owner
+  would like tabs to be optional. The plan for tabs ([M186](docs/milestones/M186.md)) shows a row of tabs in every window,
+  even with one file (its decision 5). Decide when M186 starts.
 - **Rules for numbers, dates and patterns in a form's text fields** (the owner, 2026-12-25: "lets leave it as an open
   question for now"). A PDF has no field type for a number or a date. The rule is a script in the field that calls one of
   Adobe's ready-made functions, such as `AFNumber_Keystroke`. There are seven kinds: number, percentage, date, time, special
