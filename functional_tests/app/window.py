@@ -19,13 +19,14 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pymupdf as fitz
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
     QColor,
+    QContextMenuEvent,
     QDrag,
     QDragEnterEvent,
     QDragMoveEvent,
@@ -38,22 +39,27 @@ from PySide6.QtGui import (
 )
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QAbstractItemView,
     QApplication,
     QComboBox,
     QDialog,
+    QFileDialog,
     QFormLayout,
+    QLabel,
     QLineEdit,
     QListWidget,
     QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QTreeWidget,
     QWidget,
 )
 
 from functional_tests.app.find_bar import FindBar
-from functional_tests.app.highlights import BLUE, Highlight, highlights
+from functional_tests.app.highlights import BLACK, BLUE, Highlight, highlights
+from functional_tests.app.redact_panel import RedactPanel
 
 if TYPE_CHECKING:
     from app import PdfApp
@@ -67,6 +73,9 @@ HELD_MS = 30
 
 _LABEL = re.compile(r"\bPage (\d+)\b")
 
+#: The title of the question that a save with marks asks.
+QUESTION = "Apply redactions?"
+
 #: The blue the Pages tab draws a drag's count badge and its drop line in.
 _ACCENT = QColor(0, 120, 215)
 
@@ -79,6 +88,9 @@ class _Answer:
     says: str = ""
     title: str | None = None
     fields: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    #: The buttons and boxes to tick, and those to take the tick off.
+    tick: tuple[str, ...] = ()
+    untick: tuple[str, ...] = ()
 
     def give(self, dialog: QWidget) -> bool:
         """Fill in ``dialog`` and click the button. False if it is not the window expected."""
@@ -90,8 +102,69 @@ class _Answer:
         buttons = [b for b in dialog.findChildren(QPushButton) if b.text().replace("&", "") == self.button]
         if not buttons:
             return False
+        for name in (*self.tick, *self.untick):
+            [box] = [b for b in dialog.findChildren(QAbstractButton) if b.text().replace("&", "") == name]
+            if box.isChecked() != (name in self.tick):
+                QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=QPoint(8, box.height() // 2))
         for label, values in self.fields.items():
             _fill_in(dialog, label, values)
+        QTest.mouseClick(buttons[0], Qt.MouseButton.LeftButton)
+        return True
+
+
+@dataclass(frozen=True)
+class _FileName:
+    """The window that asks where to save a file: type a name, and click Save."""
+
+    path: Path
+
+    def give(self, dialog: QWidget) -> bool:
+        if not isinstance(dialog, QFileDialog):
+            return False
+        box = dialog.findChild(QLineEdit, "fileNameEdit")
+        box.setText(str(self.path))
+        [save] = [b for b in dialog.findChildren(QPushButton) if b.text().replace("&", "") == "Save"]
+        QTest.mouseClick(save, Qt.MouseButton.LeftButton)
+        return True
+
+
+@dataclass(frozen=True)
+class _OneBox:
+    """A window with one box to type in, such as the one that asks for a password."""
+
+    title: str
+    text: str
+    button: str
+
+    def give(self, dialog: QWidget) -> bool:
+        buttons = [b for b in dialog.findChildren(QPushButton) if b.text().replace("&", "") == self.button]
+        boxes = [box for box in dialog.findChildren(QLineEdit) if box.isVisible()]
+        if self.title not in dialog.windowTitle() or not buttons or len(boxes) != 1:
+            return False
+        QTest.keyClicks(boxes[0], self.text)
+        QTest.mouseClick(buttons[0], Qt.MouseButton.LeftButton)
+        return True
+
+
+@dataclass
+class Shown:
+    """What a window said, for the case to read after its button was clicked."""
+
+    title: str
+    button: str
+    text: str = ""
+    #: The rows of its table, each a text for every column.
+    rows: list[tuple[str, ...]] = field(default_factory=list)
+
+    def give(self, dialog: QWidget) -> bool:
+        """Read the window, and click the button. False if it is not the window expected."""
+        buttons = [b for b in dialog.findChildren(QPushButton) if b.text().replace("&", "") == self.button]
+        if dialog.windowTitle() != self.title or not buttons:
+            return False
+        self.text = "\n".join(label.text() for label in dialog.findChildren(QLabel) if label.isVisible())
+        for table in dialog.findChildren(QTreeWidget):
+            rows = [table.topLevelItem(n) for n in range(table.topLevelItemCount())]
+            self.rows += [tuple(row.text(column) for column in range(table.columnCount())) for row in rows]
         QTest.mouseClick(buttons[0], Qt.MouseButton.LeftButton)
         return True
 
@@ -125,7 +198,7 @@ class DialogWatch:
 
     def __init__(self) -> None:
         self.unexpected: list[str] = []
-        self._answers: list[_Answer] = []
+        self._answers: list[_Answer | _FileName | _OneBox | Shown] = []
         self._timer = QTimer()
         self._timer.setInterval(100)
         self._timer.timeout.connect(self._look)
@@ -154,14 +227,31 @@ class DialogWatch:
         """Expect the next step to open a message whose text holds ``says``, and click ``button``."""
         self._answers.append(_Answer(button, says=says))
 
-    def fill_in(self, title: str, button: str, **fields: tuple[str, ...]) -> None:
+    def fill_in(self, title: str, button: str, *, tick: tuple[str, ...] = (), untick: tuple[str, ...] = (),
+                **fields: tuple[str, ...]) -> None:
         """Expect the next step to open the window named ``title``, fill in its rows, and click ``button``.
 
         A row is named as on screen, with "_" for a space: ``Apply_to=("Pages…", "2-4")`` chooses
-        "Pages…" in the row "Apply to", then types "2-4" in the box that appears.
+        "Pages…" in the row "Apply to", then types "2-4" in the box that appears. ``tick`` and ``untick`` name
+        the boxes to tick first, and to take the tick off.
         """
         rows = {name.replace("_", " "): values for name, values in fields.items()}
-        self._answers.append(_Answer(button, title=title, fields=rows))
+        self._answers.append(_Answer(button, title=title, fields=rows, tick=tick, untick=untick))
+
+    def type_in(self, title: str, text: str, button: str) -> None:
+        """Expect the next step to open the window named ``title``, with one box, and type ``text`` in it."""
+        self._answers.append(_OneBox(title, text, button))
+
+    def save_to(self, path: Path) -> None:
+        """Expect the next step to ask where to save a file, and give ``path``."""
+        self._answers.append(_FileName(path))
+
+    def read(self, title: str, button: str) -> Shown:
+        """Expect the next step to open the window named ``title``, and click ``button``. What the window said is in
+        the answer afterwards."""
+        shown = Shown(title, button)
+        self._answers.append(shown)
+        return shown
 
     def check(self) -> None:
         """Fail the case if a window opened that it did not expect, or one it expected did not."""
@@ -214,12 +304,14 @@ class Window:
         self.qt = qt
         self.path = path
         self.find_bar = FindBar(self)
+        self.panel = RedactPanel(self)
 
     def step_done(self) -> None:
         """Wait after a step, as a person does. An edit can make an open find bar search again, page
         by page, so wait for that too: how long it takes depends on the computer."""
         self.user.step_done()
         self.find_bar.wait_until_searched()
+        self.panel.wait_until_searched()
 
     # ---- menus and keys -------------------------------------------------------------------
 
@@ -358,6 +450,57 @@ class Window:
         settle(HELD_MS)
         self._click(spot, second=True)
         self.step_done()
+
+    def right_click_on_page(self, position: int, x: float, y: float, choose: str) -> None:
+        """Right-click a place on a page, and choose an item of the menu that opens."""
+        spot, viewport = self._on_screen(position, x, y), self.qt.view.viewport()
+        offered: list[str] = []
+
+        def pick() -> None:
+            menu = QApplication.activePopupWidget()
+            if not isinstance(menu, QMenu):
+                return
+            items = {a.text().replace("&", ""): a for a in menu.actions() if not a.isSeparator()}
+            offered.extend(items)
+            if choose in items:
+                QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.actionGeometry(items[choose]).center())
+            else:
+                menu.close()
+
+        QTimer.singleShot(HELD_MS, pick)
+        event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, spot, viewport.mapToGlobal(spot))
+        QApplication.sendEvent(viewport, event)
+        assert choose in offered, f"a right-click there offers {offered}, not {choose!r}"
+        self.step_done()
+
+    def draw_region(self, position: int, box: tuple[float, float, float, float]) -> None:
+        """Choose Tools ▸ Redact, and drag over ``box``, in points on the unturned page. The drag starts at a corner
+        where there is no word: from a word, it would select text."""
+        self.go_to_page(position)
+        self.choose("Tools ▸ Redact")
+        x0, y0, x1, y1 = box
+        with self.sheet(position) as sheet:
+            words = [fitz.Rect(word[:4]) for word in sheet.words()]
+        drags = [((x0, y0), (x1, y1)), ((x1, y0), (x0, y1)), ((x0, y1), (x1, y0)), ((x1, y1), (x0, y0))]
+        free = [drag for drag in drags if not any(drag[0] in word for word in words)]
+        assert free, f"there is a word at each corner of {box} on page {position}"
+        self.drag_on_page(position, *free[0])
+
+    def marks(self, page: int | None = None) -> list[Highlight]:
+        """The black shapes over the pages: the marks that wait. With ``page``, only those on the page at that place
+        in the window."""
+        return highlights(self, (BLACK,), page)
+
+    def save_as(self, path: Path) -> Shown:
+        """Choose File ▸ Save As…, type a name, and choose Apply and Save in the question about the marks. Gives what
+        the question said. The panel then has its message, once it has looked for the words again."""
+        self.user.watch.save_to(path)
+        said = self.user.watch.read(QUESTION, "Apply and Save")
+        self.choose("File ▸ Save As…")
+        assert path.exists(), f"{path.name} was not saved"
+        self.path = path
+        self.panel.wait_until_searched()
+        return said
 
     def copied(self) -> str:
         """Press Ctrl+C, and give what a text editor would then paste."""
@@ -504,6 +647,10 @@ class Sheet:
         self._page = page
         self._left, self._top = on_screen.left(), on_screen.top()
         self._scale = on_screen.width() / page.rect.width
+
+    def words(self) -> list[tuple[Any, ...]]:
+        """The words of the page, each with its box first."""
+        return self._page.get_text("words")
 
     def to_points(self, place: QPointF) -> tuple[float, float]:
         """A place in the main view, as a place on the unturned page."""

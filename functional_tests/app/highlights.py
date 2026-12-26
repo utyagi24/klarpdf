@@ -1,6 +1,7 @@
 """The coloured shapes that the app's window draws over its pages, for the app's functional tests.
 
-The find bar's matches are yellow, the current one is orange, and selected text is blue.
+The find bar's matches are yellow, the current one is orange, and selected text is blue. A redaction mark that waits is
+black. An outline around a report is purple, with nothing inside it.
 """
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ Colour = tuple[int, int, int]
 YELLOW: Colour = (255, 235, 59)
 ORANGE: Colour = (255, 138, 0)
 BLUE: Colour = (0, 120, 215)
+BLACK: Colour = (0, 0, 0)
+PURPLE: Colour = (142, 36, 170)
 
 
 @dataclass(frozen=True)
@@ -67,16 +70,18 @@ class Highlight:
         return max(y for _x, y in self.corners) - min(y for _x, y in self.corners)
 
 
-def highlights(window: Window, colours: tuple[Colour, ...], page: int | None = None) -> list[Highlight]:
+def highlights(window: Window, colours: tuple[Colour, ...], page: int | None = None, *,
+               lines: bool = False) -> list[Highlight]:
     """The shapes in these colours over the pages, in the order of the pages. With ``page``, only those on the page
-    at that place in the window."""
+    at that place in the window. With ``lines``, the shapes that have a line in the colour and nothing inside."""
     view = window.qt.view
     by_page: dict[int, list[tuple[QPolygonF, Colour]]] = {}
     for item in view.scene().items(Qt.SortOrder.AscendingOrder):
         if not isinstance(item, QAbstractGraphicsShapeItem) or not item.isVisible():
             continue
-        colour = item.brush().color().getRgb()[:3]
-        if item.brush().style() == Qt.BrushStyle.NoBrush or colour not in colours:
+        empty = item.brush().style() == Qt.BrushStyle.NoBrush
+        colour = (item.pen() if lines else item.brush()).color().getRgb()[:3]
+        if empty != lines or colour not in colours:
             continue
         outline = item.mapToScene(_filled(item))
         place = window.page_at(outline.boundingRect().center())

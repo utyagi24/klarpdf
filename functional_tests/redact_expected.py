@@ -227,3 +227,226 @@ MARKED: dict[str, tuple[Marked, ...]] = {
     ),
     "REDACT-22": (Marked("survey.pdf", "Crane track", 1),),
 }
+
+
+# ---- what KlarPDF says before anything is removed ------------------------------------------------------
+
+#: The kinds of warning, from the two tables at the top of ``cases/REDACT.md``.
+INSIDE = "Inside a longer word"
+COVERS = "Also covers"
+FLATTENED = "Will be flattened"
+REMOVED = "Will be removed"
+WITH_ITS_NOTE = "Will be removed with its note"
+DESCRIPTION = "Picture description"
+OTHER_PAGES = "Picture on other pages"
+ANSWERS = "Second copy of the answers"
+SIGNATURE = "Signature"
+BEFORE = "Marks that were there before"
+
+
+@dataclass(frozen=True)
+class Warned:
+    """One thing that KlarPDF says before it removes anything."""
+
+    kind: str
+    #: Words that it names, each of them.
+    names: tuple[str, ...] = ()
+    #: The pages, counting from 1. Empty for the whole file.
+    pages: tuple[int, ...] = ()
+    #: How many marks it is about, where KlarPDF gives the same words for several.
+    marks: int = 1
+
+
+Region = tuple[int, tuple[float, float, float, float]]
+
+
+@dataclass(frozen=True)
+class Removal:
+    """Marks on a fresh copy of a file, and the file after they are applied."""
+
+    pdf: str
+    #: The words to search for, one search after another. All their matches are marked.
+    finds: tuple[str, ...] = ()
+    #: The regions to draw: the page, counting from 1, and the box.
+    regions: tuple[Region, ...] = ()
+    #: All that KlarPDF says before, or None where the case does not say. ``INSIDE`` is apart, in ``inside``.
+    warns: tuple[Warned, ...] | None = ()
+    #: The longer words that marks are inside of, or None where the case does not say.
+    inside: tuple[str, ...] | None = ()
+    #: How many drawn shapes KlarPDF says that it left whole, or None where the case does not say.
+    left_whole: int | None = 0
+    #: What a page reads afterwards. The black shape is "\u2587".
+    reads: tuple[tuple[int, str], ...] = ()
+    #: Words that no page reads any more.
+    gone: tuple[str, ...] = ()
+    #: Searches in the new file, and what each gives. Their ``pdf`` is empty.
+    again: tuple[Search, ...] = ()
+    #: Whether everything beside the marks looks as it did. Not where a video, a highlight, a large letter or another
+    #: program's mark goes.
+    rest_looks_the_same: bool = True
+
+    def __str__(self) -> str:
+        return " ".join([self.pdf, *self.finds, *(f"region on page {page}" for page, _box in self.regions)])
+
+
+def _again(words: str, marks: tuple[int, ...] = (), labels: tuple[str, ...] | None = (),
+           reports: tuple[Report, ...] | int = (), ticked: tuple[str, ...] = (), left_out: int = 0,
+           names: tuple[str, ...] = ()) -> Search:
+    return Search("", words, marks, labels, reports, ticked, left_out, names)
+
+
+_NEW_MEMBERS = "The new members are Jos\u00e9 \u00c1lvarez, "
+_SAMPLE_COVERS = Warned(COVERS, ("4417-9902-5531", "account 4417-9902-5531", "Smith"), (3,))
+_LAST_LINE = "For the landlord: \u2587 24 March 2026"
+
+REMOVALS: dict[str, tuple[Removal, ...]] = {
+    "REDACT-13": (
+        Removal("settlement.pdf", ("Harkness",), warns=(Warned(FLATTENED, ("claimant",), (3,)), Warned(ANSWERS)),
+                inside=("Harknesses",),
+                reads=((1, "\u2587 v MERIDIAN HARBOUR TRUST"), (1, "Harbour Trust and Imogen \u2587, of 14 Quay"),
+                       (1, "every claim that Ms \u2587 has made"), (1, "The Trust will pay Ms \u2587 the sums"),
+                       (1, "Neither the Trust nor the \u2587es will speak"),
+                       (2, "Payments to Ms \u2587 are made by bank transfer"), (4, "What happened"),
+                       (4, "\u2587 was carrying a crate")),
+                again=(_again("Harkness", reports=24), _again("5520-1187-0346", (0, 1), (COVERED,)))),
+    ),
+    "REDACT-14": (
+        Removal("annual-report.pdf", ("J\u00fcrgen Strau\u00df",), reads=(
+            (3, "Zo\u00eb M\u00fcller, \u2587 and \u0141ucja \u017bak."),
+            (3, "May. The lease runs for 2024\u20132029, and the board\u2014after a long talk\u2014renewed it. "
+                "Room 14 is free."))),
+        Removal("annual-report.pdf", ("Zo\u00eb M\u00fcller, J\u00fcrgen", "J\u00fcrgen Strau\u00df"),
+                reads=((3, _NEW_MEMBERS + "\u2587 and \u0141ucja \u017bak."),)),
+        Removal("annual-report.pdf", ("M\u00fcll",), inside=("M\u00fcller",),
+                reads=((3, "Zo\u00eb \u2587er, J\u00fcrgen Strau\u00df"),)),
+        Removal("settlement.pdf", ("Harkness was",), reads=((4, "\u2587 carrying a crate"), (4, "What happened"))),
+    ),
+    "REDACT-15": (
+        Removal("phrases.pdf", ("SAMPLE",), warns=(_SAMPLE_COVERS,), gone=("SAMPLE",), reads=(
+            (3, "John Smith, account 4417-990\u2587"), (3, "John Smith, accoun\u2587"),
+            (3, "John Sm\u2587-9902-5531"))),
+        Removal("phrases.pdf", ("4417-9902-5531",), warns=(Warned(COVERS, ("SAMPLE",), (3,), 3),),
+                gone=("4417", "9902", "5531", "SAMPLE", "SAM"), reads=((3, "John Smith, account \u2587"), (3, "SA")),
+                rest_looks_the_same=False),
+    ),
+    "REDACT-16": (
+        Removal("overlaps.pdf", ("1,101",), left_whole=1, reads=((1, "The rent is \u2587 a month"),),
+                warns=(Warned(COVERS, ("8,201",), (1,)), Warned(FLATTENED, ("text box",), (1,))),
+                again=(_again("8,201"),)),
+        Removal("overlaps.pdf", ("1,103",), left_whole=1, reads=((1, "The rent is \u2587 a month"),),
+                warns=(Warned(COVERS, ("8,203",), (1,)),), again=(_again("8,203"),)),
+        Removal("overlaps.pdf", ("1,105",), left_whole=1, reads=((1, "The rent is \u2587 a month"),),
+                warns=(Warned(FLATTENED, ("form field",), (1,)),)),
+        Removal("overlaps.pdf", ("COPY",), reads=((2, "P\u2587ing"),), gone=("Pelican",),
+                warns=(Warned(COVERS, ("Paid by Pelican Dredging",), (2,)), Warned(FLATTENED, ("form field",), (2,)))),
+        Removal("overlaps.pdf", ("Friday",), reads=((2, "The next rent is due on \u2587RAFT"),), gone=("DRAFT",),
+                warns=(Warned(COVERS, ("DRAFT",), (2,)),), rest_looks_the_same=False),
+        Removal("overlaps.pdf", ("My PASSPORT is lost",), gone=("PASSPORT",), again=(_again("PASSPORT"),)),
+    ),
+    "REDACT-17": (
+        Removal("page-content.pdf", ("220885-1063303",), reads=((3, "Account \u2587"),), gone=("220885",),
+                again=(_again("63303"),)),
+        Removal("page-content.pdf", ("natural",), inside=("supernatural",), gone=("natural",),
+                again=(_again("super", reports=_on_page(3, "Cut off", "super")),)),
+        Removal("page-content.pdf", regions=((3, (328, 95, 405, 118)),), again=(_again("CUTWORD"),)),
+        Removal("settlement.pdf", ("Abara & Finch Solicitors, for Imogen Harkness",), left_whole=2,
+                warns=(Warned(COVERS, ("Legal costs",), (2,)),), reads=((2, "2,450"),), gone=("Abara", "Legal costs")),
+    ),
+    "REDACT-18": (
+        Removal("page-content.pdf", ("WORD",), warns=None, inside=None, left_whole=1,
+                gone=("ZERO", "NARROW", "VISIBLEWORD"),
+                reads=((1, "VISIBLE"), (1, "WHITE"), (1, "TINY"), (2, "PHOTO"), (4, "SCAN")), again=(
+                    _again("WORD", reports=(*_on_page(3, "Cut off", "CUTWORD"),
+                                            *_on_page(3, "Outside the page", "OUTSIDEWORD", "EDGEWORD", placed=False))),
+                    _again("WHITE", (1,), None, ticked=(MATCH_CASE,)), _again("TINY", (1,), None, ticked=(MATCH_CASE,)),
+                    _again("PHOTO", (0, 1), None, ticked=(MATCH_CASE,)), _again("ZERO", ticked=(MATCH_CASE,)),
+                    _again("NARROW", ticked=(MATCH_CASE,)))),
+        Removal("page-content.pdf", regions=((4, (369.6, 163, 425, 189)), (4, (377.2, 200, 425, 218)))),
+    ),
+    "REDACT-19": (
+        Removal("scanned-letter.pdf", ("5520-7713-0846",), ((3, (85, 239, 192, 253)),), gone=("5520",),
+                reads=tuple((page, "The account number is") for page in (1, 2, 4))),
+        Removal("annual-report.pdf", ("the outer wall at dusk",), reads=((2, "Photograph:"),), gone=("at dusk",)),
+    ),
+    "REDACT-20": (
+        Removal("long-report.pdf", regions=((3, (60, 25, 200, 45)),),
+                again=(_again("Meridian Quarterly Review", (1, 1, 0, *(1,) * 27), None),)),
+        Removal("long-report.pdf", ("Meridian Quarterly Review",), gone=("Meridian Quarterly Review",)),
+    ),
+    "REDACT-21": (
+        Removal("survey.pdf", regions=((2, (165, 318, 240, 342)),), again=(_again("LM 417"),), warns=(
+            Warned(DESCRIPTION, ("The trawler Corvina, LM 417, beside the fish quay",), (2,)),
+            Warned(OTHER_PAGES, ("3",), (2,)), Warned(SIGNATURE, ("Edda Varn",)))),
+        Removal("survey.pdf", regions=((2, (165, 318, 240, 342)), (3, (405, 125, 545, 220))), warns=None,
+                reads=((3, "The boat, as on page 2"),), again=(_again("LM 417"), _again("Varn", (2,), None))),
+    ),
+    "REDACT-22": (
+        Removal("survey.pdf", regions=((3, (145, 150, 249, 335)),), warns=None, left_whole=4,
+                reads=tuple((3, month) for month in ("Jan", "Apr", "May", "Jun"))),
+        Removal("survey.pdf", ("Crane track",), warns=None, reads=((1, "1964"),), gone=("Crane track",)),
+    ),
+    "REDACT-23": (
+        Removal("whole-file.pdf", ("PAGEWORD",), ((1, (360, 130, 391, 151)), (2, (320, 162, 350, 190))), warns=None,
+                reads=((1, "click \u2587"),), gone=("PAGEWORD",), again=(_again("WORD", reports=7),),
+                rest_looks_the_same=False),
+    ),
+    "REDACT-24": (
+        Removal("annotations.pdf", ("WORD",), inside=None, warns=(
+            Warned(FLATTENED, ("text box",), (1,)), Warned(FLATTENED, ("text box",), (1,)),
+            Warned(FLATTENED, ("stamp",), (1,)), Warned(FLATTENED, ("filled box",), (1,)),
+            Warned(WITH_ITS_NOTE, ("Check the REMARKWORD here.",), (1,)), Warned(WITH_ITS_NOTE, ("ECHOWORD",), (1,)),
+            Warned(BEFORE, ("2",))),
+                reads=tuple((1, word) for word in ("MARKED", "ECHO", "TYPED", "SHOWN", "STAMP", "COVERED")),
+                gone=("OUTLINED", "FILLED", "TYPEDWORD"),
+                again=(_again("WORD", reports=_on_page(1, "Comment", "NOTEWORD", "REPLYWORD")),),
+                rest_looks_the_same=False),
+        Removal("annotations.pdf", regions=((1, (325, 93, 351, 119)), (1, (68, 134, 200, 150))), warns=(
+            Warned(REMOVED, ("NOTEWORD",), (1,)), Warned(REMOVED, ("REPLYWORD",), (1,)), Warned(BEFORE, ("2",))),
+                again=(_again("WORD", (6,), None, (*_on_page(1, "Comment", "REMARKWORD", "ECHOWORD"),
+                                                   *_on_page(1, "Hidden comment", "STALEWORD"))),),
+                rest_looks_the_same=False),
+    ),
+    "REDACT-25": (
+        Removal("form-fields.pdf", ("WORD",), inside=None, left_whole=None, warns=(
+            Warned(FLATTENED, ("client",), (1, 2)),
+            *(Warned(FLATTENED, (field,), (1,)) for field in ("status", "illness", "team"))),
+                reads=tuple((1, word) for word in ("FIELD", "SHOWN", "CHOSEN", "LIST", "ROW")), gone=("FIELDWORD",),
+                again=(_again("WORD", reports=(
+                    *_on_page(1, "Form data", "OVERFLOWWORD", "SECRETWORD", "UNPICKEDWORD", "DEFAULTWORD"),
+                    *_on_page(1, "Hidden form field", "HIDDENWORD"))),)),
+        Removal("form-fields.pdf", regions=((1, (430, 198, 530, 222)), (1, (324, 300, 528, 324))), warns=None,
+                left_whole=1, reads=((1, "A long answer that \u2587"),),
+                again=(_again("OVERFLOWWORD"), _again("UNPICKEDWORD"))),
+        Removal("form-fields.pdf", regions=((2, (324, 96, 528, 120)),), warns=None, reads=((1, "FIELDWORD"),)),
+        Removal("settlement.pdf", regions=((3, (228, 210, 452, 234)),), again=(_again("Priya Nair"),),
+                warns=(Warned(FLATTENED, ("witness",), (3,)), Warned(ANSWERS))),
+    ),
+    "REDACT-26": (
+        Removal("lease.pdf", ("Once", "Northgate", "3 May", "Doctor", "John"), ((1, (470, 385, 505, 445)),),
+                warns=(Warned(DESCRIPTION, ("Seal of the ALTWORD Trust",), (1,)),), inside=None, left_whole=2,
+                reads=((1, "\u2587 a year the tenant pays the rent"), (1, "The quay is let to \u2587 for ten years."),
+                       (1, "The first payment was paid in full on \u2587."), (1, "Seen by \u2587, harbour master."),
+                       (1, _LAST_LINE)),
+                gone=("Northgate", "3 May", "Doctor", "Lee", "John Smith"), again=(_again("ALTWORD"),)),
+    ),
+    "REDACT-27": (
+        Removal("layers.pdf", regions=((1, (320, 90, 480, 400)),), warns=None, again=(_again("WORD"),)),
+    ),
+    "REDACT-28": (
+        Removal("survey.pdf", ("Varn",), warns=None, reads=((1, "Edda \u2587 surveyed the fish quay"),),
+                gone=("Varn",)),
+        Removal("survey.pdf", ("Ice house",), warns=None, gone=("Ice house",)),
+    ),
+    "REDACT-29": (
+        Removal("downwards.pdf", ("\u6e2f\u533a", "\u6ce8"), inside=None, gone=("\u6e2f\u533a", "\u6ce8"),
+                reads=tuple((1, words) for words in ("\u6771\u4eac\u90fd", "\u306e\u9b5a\u5e02\u5834"))),
+    ),
+    "REDACT-30": (
+        Removal("released.pdf", ("Holm",), warns=(Warned(BEFORE, ("9",)),), again=(
+            _again("Exemption", (3, 1)), _again("Varn"), _again("Quay"), _again("Brandt"), _again("Holm", (1,))),
+                rest_looks_the_same=False,
+                reads=((1, "(b)(6)"), (1, "Exemption 6"), (1, "Ask Mr Holm"),
+                       (1, "Exemption 5, the advice of a lawyer"), (1, "Exemption 4"), (1, "WITHHELD"),
+                       (1, "Removed by the Records Office"), (2, "Exemption 4"), (2, "\u975e\u516c\u958b"))),
+    ),
+}

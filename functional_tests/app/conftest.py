@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from PySide6.QtCore import QEvent, QStandardPaths
+from PySide6.QtCore import QCoreApplication, QEvent, QStandardPaths, Qt
 
 from functional_tests.app.window import DialogWatch, User
 from functional_tests.conftest import SHOW_PAUSE_MS
@@ -31,6 +31,8 @@ if TYPE_CHECKING:
 def qt_app() -> PdfApp:
     """The app, started once for the run, with Qt's test folders in place of the person's own."""
     QStandardPaths.setTestModeEnabled(True)
+    # The window that asks where to save a file is then Qt's own, which a test can type in. The system's is not.
+    QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_DontUseNativeDialogs)
     from app import PdfApp
 
     return PdfApp.instance() or PdfApp([])
