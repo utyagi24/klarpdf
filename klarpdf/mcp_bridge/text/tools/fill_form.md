@@ -10,12 +10,10 @@ Fill AcroForm fields and write the filled copy. The fields stay editable afterwa
 error, not a silent no-op, so a typo cannot report success while writing nothing. A field
 that appears on several pages is filled on all of them.
 
-For a checkbox or radio button, send `true` / `false` and the widget's own on-state is
-looked up for you — or send that export value (`get_form_fields` reports it as `on_state`)
-if you would rather be explicit. Anything else is an **error** naming the states the widget
-accepts, and nothing is written: a state the button does not have used to be resolved as
-"off", so asking to tick a box with `"3"` on a form whose states are `"1"` and `"2"` cleared
-it and reported success.
+For a checkbox, send `true` / `false`, or the value `get_form_fields` reports as `on_state`. Several
+buttons can be one field under one name: radio buttons, or the checkboxes Yes and No of one question.
+Send the `on_state` of the one to choose, and the others are emptied. `true` and `false` do not say
+which, so they are an **error** there. So is a value no button has, and nothing is written.
 
 For a dropdown or a list, send the words of a choice, or its code. Send a list of them where
 `get_form_fields` gives a list. What is not a choice is an **error**, unless the field has
@@ -36,7 +34,8 @@ the page looks right, but a system that reads the XFA data will see an empty for
 
 - `path` (string, required): the PDF to fill. It is never changed.
 - `values` (object, required): each field's name, as `get_form_fields` gives it, with the value to
-  write. A checkbox or radio button takes `true`, `false` or its `on_state`. A dropdown or a list
+  write. A checkbox takes `true`, `false` or its `on_state`. A field with several buttons takes the
+  `on_state` of one. A dropdown or a list
   takes one of its `choices` or `codes`, and a list that allows it several, such as
   `["June", "July"]`. Any other field takes text. `null` empties any field. A field left out of
   `values` keeps its value.

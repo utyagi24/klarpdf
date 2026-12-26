@@ -94,7 +94,7 @@ Source / Donate… — which is handed to your own browser.
 - **Edit what you drew** — select, move (or **nudge** with arrow keys), **resize**, restyle (on several marks at once, only the setting you change), re-order and group copy/paste; each action one undo step, all editable after reopening.
 - **Stamps, signatures & watermarks** — text or image, any angle, baked at save; **sign with a photo** and its white background keys out automatically; redraw a signature's ink in black, blue or any colour.
 - **Change a mark in place** — right-click to recolour, or add and remove markup layers.
-- **Fill forms** right on the page: text of one line or several, checkboxes, dropdowns, and lists that take one answer or several. **Create fields** too — text, checkbox or dropdown.
+- **Fill forms** right on the page: text of one line or several, checkboxes, radio buttons, dropdowns, and lists that take one answer or several. **Create fields** too — text, checkbox or dropdown.
 
 **Redact — for real**
 - **Destructive redaction** — drag over text or a region and it is permanently removed at save, cross-engine verified.

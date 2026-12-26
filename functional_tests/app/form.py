@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 import pymupdf as fitz
@@ -19,7 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from functional_tests.app.window import settle
-from functional_tests.form_page import Shown, blue, marked, shown_on
+from functional_tests.form_page import ColourAt, Shown, blue, buttons_of, chosen, marked, shown_on
 
 if TYPE_CHECKING:
     from functional_tests.app.window import Window
@@ -93,21 +95,34 @@ class Form:
 
     def marked(self, name: str) -> list[str]:
         """The rows of a list that are white on blue on screen, open or not."""
-        view = self.window.qt.view
         rows = self._open_list(name)
         if rows is not None:
             looks = rows.viewport().grab().toImage()
             return [rows.item(n).text() for n in range(rows.count()) if _is_blue(rows, n, looks)]
-        shown, picture = self._field(name), view.viewport().grab().toImage()
+        shown = self._field(name)
+        with self._screen(shown.page) as colour_at:
+            return marked(shown, colour_at)
+
+    @contextmanager
+    def _screen(self, page_number: int) -> Iterator[ColourAt]:
+        """The colours on screen, by their place on a page."""
+        view = self.window.qt.view
+        picture = view.viewport().grab().toImage()
         scale = picture.devicePixelRatio()
-        with self.window.sheet(shown.page) as sheet:
+        with self.window.sheet(page_number) as sheet:
 
             def colour_at(x: float, y: float) -> tuple[int, int, int]:
                 spot = view.mapFromScene(sheet.to_scene(x, y))
                 colour = picture.pixelColor(round(spot.x() * scale), round(spot.y() * scale))
                 return colour.red(), colour.green(), colour.blue()
 
-            return marked(shown, colour_at)
+            yield colour_at
+
+    def chosen(self, name: str) -> list[str]:
+        """The words beside the buttons of a field that have a dot or a cross on screen."""
+        shown = self._field(name)
+        with self._screen(shown.page) as colour_at:
+            return chosen(self._page(shown.page), name, colour_at)
 
     def rows_in_sight(self, name: str) -> list[str]:
         """The rows of a list that show."""
@@ -124,6 +139,12 @@ class Form:
         shown = self._field(name)
         middle = (shown.box.tl + shown.box.br) / 2
         self.window.click_on_page(shown.page, middle.x, middle.y)
+
+    def click_button(self, name: str, answer: str) -> None:
+        """Click the radio button or the tick box of a field that has the word ``answer`` beside it."""
+        number = self._field(name).page
+        box = buttons_of(self._page(number), name)[answer]
+        self.window.click_on_page(number, (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2)
 
     def click_beside(self, name: str) -> None:
         """Click the page to the right of a field. With a dropdown open, the click goes to its list, as Qt has it."""

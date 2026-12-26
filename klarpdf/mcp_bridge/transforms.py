@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING, TypedDict
 
 from klarpdf.mcp_bridge.queries import open_document, resolve_pages
 from klarpdf.model.edit_engine import PyMuPDFEngine
-from klarpdf.model.pymupdf_constants import PDF_WIDGET_TYPE_TEXT
+from klarpdf.model.pymupdf_constants import PDF_WIDGET_TYPE_RADIOBUTTON, PDF_WIDGET_TYPE_TEXT
 from klarpdf.model.virtual_document import PasswordRequired, VirtualDocument
 from klarpdf.util.atomic import atomic_replace
 from klarpdf.util.paths import normalize_path
@@ -475,7 +475,6 @@ def fill_form(
             raise ValueError(
                 f"no such form field(s): {unknown} — the document has {sorted(known)}"
             )
-        _check_button_values(fields, values)
         for name, value in _answers(fields, values).items():
             # `null` empties the field (M199, #519). The core reads None as "drop the change made
             # to this field", and the app's undo relies on that. Passed through, it kept the old
@@ -500,14 +499,13 @@ def fill_form(
         return reply
 
 
-# Values a caller may reasonably write for a button instead of naming its export state. PyMuPDF
-# resolves each to the widget's own on/off state, which is the convenience worth keeping — the
-# point of the check below is that it is a *closed* set, not that anything truthy will do.
+# Values a caller may reasonably write for a button instead of naming its export state. The point of
+# the check below is that it is a *closed* set, not that anything truthy will do.
 _BOOLEAN_WORDS = frozenset({"true", "false", "yes", "no", "on", "off"})
 
 
-def _check_button_values(fields: Iterable[FormField], values: dict[str, object]) -> None:
-    """Reject a checkbox/radio value that is neither a real export state nor a boolean.
+def _button_answer(buttons: list[FormField], value: object) -> object:
+    """The answer for a radio button or a tick box, or an error for one that says nothing the field knows.
 
     ``fill_form`` already refuses an unknown field *name* — "a typo that writes nothing and reports
     success is the worst outcome here" — and the guarantee stopped there, one argument short. A
@@ -515,30 +513,32 @@ def _check_button_values(fields: Iterable[FormField], values: dict[str, object])
     with ``"3"`` (the obvious slip on a form whose states are ``"1"`` and ``"2"``) **cleared** it
     and reported the field under ``filled``. That is worse than the no-op the name check exists to
     prevent: it is a wrong answer on a form, reported as success (TC-002 retest, NEW ISSUE 8).
+    ``"Of"`` is rejected too (the owner, 2026-08-16).
 
-    Only buttons are checked, and only when the widget declares its states — a text field takes any
-    string (see :func:`_answers`), and a button with no ``/AP`` states has nothing to validate against. A
-    bare ``None`` clears the field and is always allowed.
-
-    ``"Of"`` is rejected too, though it happens to do the right thing today: it lands on ``Off`` by
-    falling through the same silent path that mishandles ``"3"``, and keeping one wrong-input case
-    working *by luck* is what makes the other one hard to see. Owner decision, 2026-08-16.
+    Several buttons can be one field, such as Cash, Card and Cheque (M227.4). Then ``true`` does not say which, and
+    ``false`` could be the answer No.
     """
-    states: dict[str, set[str]] = {}
-    for field in fields:
-        if field.states:
-            states.setdefault(field.name, set()).update(field.states)
-    for name, value in values.items():
-        allowed = states.get(name)
-        if not allowed or value is None or isinstance(value, bool):
-            continue
-        if str(value) in allowed or str(value).casefold() in _BOOLEAN_WORDS:
-            continue
-        raise ValueError(
-            f"{value!r} is not a state of the button field {name!r} — it accepts "
-            f"{sorted(allowed)}, or a boolean (true ticks it, false clears it). Nothing was "
-            "written; `get_form_fields` reports each widget's `on_state` and `states`."
-        )
+    name = buttons[0].name
+    answers = list(dict.fromkeys(button.on_state for button in buttons if button.on_state))
+    states = {state for button in buttons for state in button.states}
+    if value is None:
+        return None
+    if not isinstance(value, bool) and str(value) in states:
+        return str(value)
+    if not answers and len(buttons) > 1 and buttons[0].type == PDF_WIDGET_TYPE_RADIOBUTTON:
+        raise ValueError(f"the form does not say what the buttons of {name!r} stand for, so none can be chosen. "
+                         "Nothing was written.")
+    word, several = str(value).casefold(), len(answers) > 1
+    if word in _BOOLEAN_WORDS and several:
+        raise ValueError(f"the field {name!r} has several buttons, and {json.dumps(value)} does not say which. "
+                         f"Send one of {answers}, or null to empty the field. Nothing was written.")
+    if word in _BOOLEAN_WORDS:
+        return word in ("true", "yes", "on")
+    other = "null, which empties it" if several else "a boolean (true ticks it, false clears it)"
+    raise ValueError(
+        f"{value!r} is not a state of the button field {name!r} — it accepts {sorted(states)}, or {other}. "
+        "Nothing was written; `get_form_fields` reports each widget's `on_state` and `states`."
+    )
 
 
 #: How many of a field's choices an error lists. A list of countries has about 200.
@@ -551,14 +551,20 @@ def _answers(fields: Iterable[FormField], values: dict[str, object]) -> dict[str
     In a dropdown or a list, an answer is the words of a choice or its code. The form says whether another answer is
     allowed too. Before M227, a choice that was not there was written, and ``filled`` listed the field.
     """
-    kinds = {field.name: field for field in fields}
+    kinds: dict[str, list[FormField]] = {}
+    for field in fields:
+        kinds.setdefault(field.name, []).append(field)
     return {name: _answer(kinds[name], value) for name, value in values.items()}
 
 
-def _answer(field: FormField, value: object) -> object:
+def _answer(places: list[FormField], value: object) -> object:
+    """``value`` for one field, given each place the pages show it."""
+    field = places[-1]
     offered = field.choices
-    if value is None or (offered is None and field.type != PDF_WIDGET_TYPE_TEXT):
-        return value  # a button is checked by `_check_button_values`
+    if offered is None and field.type != PDF_WIDGET_TYPE_TEXT:
+        return _button_answer(places, value)
+    if value is None:
+        return value
     if offered is not None and offered.several and isinstance(value, list):
         return offered.pick(_row(field.name, offered, one) for one in value)
     if isinstance(value, list) and offered is not None:

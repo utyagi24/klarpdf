@@ -10,7 +10,7 @@ from PySide6.QtCore import Qt
 
 from functional_tests.app.form import Form
 from functional_tests.app.window import User, Window
-from functional_tests.form_page import saved, stands, stars
+from functional_tests.form_page import saved, saved_buttons, stands, stars
 
 CopyPdf = Callable[..., Path]
 CTRL, SHIFT = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.ShiftModifier
@@ -282,3 +282,39 @@ def test_a_list_with_more_rows_than_its_box_shows(user: User, copy_pdf: CopyPdf)
     window.save()
     assert (saved(path)["flag"].shows, saved(path)["flag"].marked) == (shown, ["Sweden"])
     assert saved(path)["flag"].stores == "SE"
+
+
+@pytest.mark.case("FORM-19")
+def test_choose_a_radio_button(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("berth-form.pdf")
+    before = saved_buttons(path, 2, "payment")
+    window, form = open_form(user, path, page=2)
+    assert form.chosen("payment") == ["Cash"]
+    for click, then in (("Card", ["Card"]), ("Card", ["Card"]), ("Cheque", ["Cheque"])):
+        form.click_button("payment", click)
+        assert form.chosen("payment") == then
+    for then in (["Card"], ["Cash"]):
+        window.choose("Edit ▸ Undo")
+        assert form.chosen("payment") == then
+    assert nothing_changed(window)
+    form.click_button("payment", "Card")
+    window.save()
+    after = saved_buttons(path, 2, "payment")
+    assert [answer for answer, button in after.items() if button.chosen] == ["Card"]
+    assert saved(path)["payment"].stores == "Card"
+    looks = [before["Card"].picture, before["Cash"].picture, before["Cheque"].picture]
+    assert [button.picture for button in after.values()] == looks, "the ring or the dot is another one"
+
+
+@pytest.mark.case("FORM-20")
+def test_tick_boxes_that_are_one_question(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("berth-form.pdf")
+    window, form = open_form(user, path, page=2)
+    assert form.chosen("before") == []
+    for click, then in (("Yes", ["Yes"]), ("No", ["No"]), ("No", []), ("Yes", ["Yes"])):
+        form.click_button("before", click)
+        assert form.chosen("before") == then
+    window.save()
+    after = saved_buttons(path, 2, "before")
+    assert [(button.chosen, button.has_cross) for button in after.values()] == [(True, True), (False, False)]
+    assert saved(path)["before"].stores == "Yes"

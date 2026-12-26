@@ -236,3 +236,55 @@ Whitcombe" and "Meridian Star" did. Save with Ctrl+S. The saved file shows the s
 
 In the bridge, call `fill_form` with `values` {"applicant": "Zoë Dvořák", "boat": "Łódź"} and a new file as `out`. Then draw
 page 1 of the new file with `render_page`. It shows the same.
+
+## FORM-19: Choose a radio button (app)
+
+Radio buttons are round buttons that take one answer together. On page 2 of `berth-form.pdf`, "How to pay" has three: Cash,
+Card and Cheque. Cash is chosen.
+
+1. Click the button of Card. Card is chosen, and Cash and Cheque are not.
+2. Click Card again. It stays chosen. Chrome does the same.
+3. Click Cheque. Only Cheque is chosen.
+4. Choose Edit ▸ Undo twice. Cash is chosen again, and nothing changed.
+5. Click Card, and press Ctrl+S. In the saved file, only Card is chosen, and the answer it stores is Card.
+
+The buttons keep the look the form gave them: the same ring, and the same dot in the chosen one.
+
+## FORM-20: Tick boxes that are one question (app)
+
+On page 2 of `berth-form.pdf`, "Been here before" has two tick boxes, Yes and No. They are one field, so only one of them can
+be ticked. None is ticked at first.
+
+1. Click Yes. Only Yes is ticked.
+2. Click No. Only No is ticked.
+3. Click No again. None is ticked. This is different from radio buttons, and Chrome does the same.
+4. Click Yes, and press Ctrl+S. In the saved file, only Yes is ticked, and the answer it stores is Yes.
+
+A ticked box shows a cross, as the form's maker drew it, and not a tick mark.
+
+## FORM-21: Fill in radio buttons and tick boxes (bridge)
+
+Call `get_form_fields` on `berth-form.pdf`. Each button is listed by itself. "payment" is there three times, and `on_state` is
+the answer each button stands for: Cash, Card and Cheque. "before" is there twice, with Yes and No. `value` is Cash for the
+first button of "payment", and Off for the others.
+
+Call `fill_form` on `berth-form.pdf` with each of these `values` and a new file as `out`. Draw page 2 of each new file with
+`render_page`:
+
+| `values` | How to pay | Been here before |
+| --- | --- | --- |
+| {"payment": "Card"} | Only Card is chosen | None is ticked |
+| {"payment": "Cheque", "before": "Yes"} | Only Cheque is chosen | Only Yes is ticked |
+| {"before": "No"} | Only Cash is chosen | Only No is ticked |
+| {"payment": null} | None is chosen | None is ticked |
+
+`fill_form` refuses each of these, and no file is written:
+
+| `values` | What the error says |
+| --- | --- |
+| {"payment": true} | The field has several buttons, and `true` does not say which. It lists Cash, Card and Cheque |
+| {"before": true} | The same, with Yes and No |
+| {"before": false} | The same. It could mean the answer No, or no answer. The error says to send null to empty the field |
+| {"payment": "Bank"} | It is not an answer of this field. It lists the three |
+
+`true` still ticks a tick box that is alone, such as "insured".

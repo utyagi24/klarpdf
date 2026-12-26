@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any, TypeAlias, TypeVar
 
 import pymupdf as fitz
 
+from klarpdf.model.button_answers import fill_button, is_button, on_state, shown_state, states_of
 from klarpdf.model.form_choices import Choices, choices_of, fill_choice, stored_answer
 from klarpdf.model.mark_ids import new_mark_id, write_mark_id
 from klarpdf.model.markup_palette import as_rgb
@@ -118,6 +119,12 @@ class FormField:
         return self.type == PDF_WIDGET_TYPE_TEXT and bool(self.flags & PDF_TX_FIELD_IS_PASSWORD)
 
 
+def _current_value(widget: fitz.Widget, choices: Choices | None) -> object:
+    if choices is not None:
+        return stored_answer(widget, choices)
+    return shown_state(widget) if is_button(widget) else widget.field_value
+
+
 def read_form_fields(vdoc: VirtualDocument) -> list[FormField]:
     """Enumerate fillable widgets across the document's pages, in current page order.
 
@@ -158,9 +165,9 @@ def read_form_fields(vdoc: VirtualDocument) -> list[FormField]:
                     page_index=page_index,
                     rect=(r.x0, r.y0, r.x1, r.y1),
                     choices=choices,
-                    current_value=stored_answer(widget, choices) if choices else widget.field_value,
-                    on_state=widget.on_state(),
-                    states=_button_states(widget),
+                    current_value=_current_value(widget, choices),
+                    on_state=on_state(widget),
+                    states=states_of(widget),
                     flags=widget.field_flags or 0,
                     max_len=widget.text_maxlen or None,
                     hidden=bool(widget._annot.flags & (PDF_ANNOT_IS_HIDDEN | PDF_ANNOT_IS_NO_VIEW)),
@@ -168,34 +175,6 @@ def read_form_fields(vdoc: VirtualDocument) -> list[FormField]:
                 )
             )
     return fields
-
-
-def _button_states(widget: fitz.Widget) -> tuple[str, ...]:
-    """Every appearance state a checkbox / radio defines, ``()`` for anything else.
-
-    PyMuPDF splits them by appearance stream — ``{"normal": [...], "down": [...]}`` — and the two
-    lists disagree in practice: the SSA-3's checkboxes report ``normal: ["1"]`` and
-    ``down: ["1", "Off"]``, so reading either alone loses a state a caller may legitimately write.
-    They are merged, because what the caller wants is the set of values the widget accepts, not
-    which stream draws them.
-
-    **Ordered on-state first, then the rest sorted**, rather than in the order PyMuPDF happens to
-    report. That order comes from the ``/AP/N`` dictionary's keys, which a write rebuilds: the same
-    SSA-3 checkbox reports ``["2", "Off"]`` before a fill and ``["Off", "2"]`` after one, so the
-    field changed under a round-trip that changed nothing about the widget. That breaks the obvious
-    equality assertion in a caller's regression test and makes diffing two listings noisy for no
-    reason (TC-002 retest, NEW ISSUE 10). On-state first because it is the actionable half.
-    """
-    try:
-        states = widget.button_states() or {}
-        on_state = widget.on_state()
-    except Exception:  # noqa: BLE001 — a malformed /AP is not worth failing a whole listing over
-        return ()
-    merged = {state for group in ("normal", "down") for state in states.get(group) or ()}
-    if not merged:
-        return ()
-    lead = [on_state] if on_state in merged else []
-    return tuple(lead + sorted(merged - set(lead)))
 
 
 # ---- XFA (M94) ---------------------------------------------------------------
@@ -1725,8 +1704,9 @@ def apply_form_values(out_doc: fitz.Document, values: dict[str, object]) -> None
 
     Called during materialise after ``insert_pdf(widgets=True)`` has copied the widgets. A value
     whose field no longer exists in the output (its page was deleted) is simply skipped. A dropdown or a list is
-    filled by :func:`klarpdf.model.form_choices.fill_choice`, and a text field by
-    :func:`klarpdf.model.text_answers.fill_text_field`.
+    filled by :func:`klarpdf.model.form_choices.fill_choice`, a text field by
+    :func:`klarpdf.model.text_answers.fill_text_field`, and a radio button or a tick box by
+    :func:`klarpdf.model.button_answers.fill_button`.
     """
     if not values:
         return
@@ -1741,6 +1721,5 @@ def apply_form_values(out_doc: fitz.Document, values: dict[str, object]) -> None
                 fill_choice(widget, choices, value)
             elif widget.field_type == PDF_WIDGET_TYPE_TEXT:
                 fill_text_field(widget, value)
-            else:
-                widget.field_value = value
-                widget.update()
+            elif is_button(widget):
+                fill_button(widget, value)

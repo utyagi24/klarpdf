@@ -65,6 +65,30 @@ def marked(shown: Shown, colour_at: ColourAt) -> list[str]:
     return chosen
 
 
+def buttons_of(page: fitz.Page, name: str) -> dict[str, fitz.Rect]:
+    """The buttons of the field ``name`` on ``page``, each by the word that stands to its right."""
+    words = [(fitz.Rect(word[:4]), word[4]) for word in page.get_text("words")]
+    buttons = {}
+    for widget in page.widgets():
+        if widget.field_name == name:
+            box = fitz.Rect(widget.rect)
+            beside = [(where.x0, word) for where, word in words
+                      if where.x0 >= box.x1 and where.y0 < (box.y0 + box.y1) / 2 < where.y1]
+            buttons[min(beside)[1]] = box
+    return buttons
+
+
+def chosen(page: fitz.Page, name: str, colour_at: ColourAt) -> list[str]:
+    """The answers of a field's buttons that have a dot or a cross in the middle."""
+    return [answer for answer, box in buttons_of(page, name).items()
+            if max(colour_at((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2)) < 120]
+
+
+def has_cross(box: fitz.Rect, colour_at: ColourAt) -> bool:
+    """Whether a box has a mark that reaches all four of its corners, which a tick mark does not."""
+    return all(max(colour_at(x, y)) < 120 for x in (box.x0 + 5.5, box.x1 - 5.5) for y in (box.y0 + 5.5, box.y1 - 5.5))
+
+
 def blue(colour: tuple[int, int, int]) -> bool:
     red, green, blue_part = colour
     return red < 60 and green < 100 and blue_part > red + 60
@@ -99,6 +123,32 @@ def saved(path: Path) -> dict[str, Saved]:
                 one = Saved(shown.words, marked(shown, colour_at) if is_list else [], _stored(doc, widget.xref))
                 assert fields.setdefault(widget.field_name, one) == one, f"{widget.field_name} differs between pages"
     return fields
+
+
+@dataclass(frozen=True)
+class Button:
+    """One button of a saved file: whether it is chosen, and the picture of it."""
+
+    chosen: bool
+    picture: bytes
+    has_cross: bool
+
+
+def saved_buttons(path: Path, page_number: int, name: str) -> dict[str, Button]:
+    """The buttons of the field ``name`` in a saved file, each by the word beside it."""
+    with fitz.open(path) as doc:
+        page = doc[page_number - 1]
+        picture = page.get_pixmap(matrix=fitz.Matrix(_ZOOM, _ZOOM))
+
+        def colour_at(x: float, y: float) -> tuple[int, int, int]:
+            red, green, blue_part = picture.pixel(int(x * _ZOOM), int(y * _ZOOM))
+            return red, green, blue_part
+
+        picked = chosen(page, name, colour_at)
+        return {answer: Button(answer in picked,
+                               page.get_pixmap(matrix=fitz.Matrix(_ZOOM, _ZOOM), clip=box).samples,
+                               has_cross(box, colour_at))
+                for answer, box in buttons_of(page, name).items()}
 
 
 def stands(path: Path, name: str) -> float:

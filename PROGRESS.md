@@ -101,10 +101,10 @@ everything not yet done:
 ### 2026-12-25 · M227 · Filling in a form · Done
 
 A dropdown whose choices have codes opened with blank rows, and picking one erased the answer (#636). A dropdown closed
-without choosing showed a choice that is not the answer (#637). The cases for filling in a form came first, FORM-01 to
-FORM-18, and then the corrections, to text, password, locked and hidden fields too.
+without choosing showed a choice that is not the answer (#637). The bridge chose the wrong radio button. The cases for
+filling in a form came first, FORM-01 to FORM-21, and then the corrections, to text, password, locked and hidden fields too.
 
-Done: [M227](docs/milestones/M227.md) (M227.1, M227.2, M227.3).
+Done: [M227](docs/milestones/M227.md) (M227.1, M227.2, M227.3, M227.4).
 
 ### 2026-12-24 · M226 · Functional cases for known defects · Done
 

@@ -10,7 +10,7 @@ import pymupdf as fitz
 import pytest
 
 from functional_tests.bridge.conftest import Agent, Refused
-from functional_tests.form_page import Saved, marked, saved, shown_on, stands, stars
+from functional_tests.form_page import ColourAt, Saved, chosen, marked, saved, shown_on, stands, stars
 
 CopyPdf = Callable[..., Path]
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
@@ -31,6 +31,15 @@ def fill(agent: Agent, path: Path, values: dict[str, Any]) -> Path:
 
 def drawn(agent: Agent, path: Path, page: int, name: str) -> list[str]:
     """The rows of the list ``name`` that are white on blue in the page's picture from ``render_page``."""
+    with fitz.open(path) as doc:
+        sheet = doc[page - 1]
+        shown = shown_on(sheet, name)
+        assert shown is not None
+        return marked(shown, colours(agent, path, page))
+
+
+def colours(agent: Agent, path: Path, page: int) -> ColourAt:
+    """The colours of a page's picture from ``render_page``."""
     picture = fitz.Pixmap(agent.picture("render_page", path=str(path), page=page, dpi=216))
     zoom = 216 / 72
 
@@ -38,11 +47,7 @@ def drawn(agent: Agent, path: Path, page: int, name: str) -> list[str]:
         red, green, blue = picture.pixel(int(x * zoom), int(y * zoom))[:3]
         return red, green, blue
 
-    with fitz.open(path) as doc:
-        sheet = doc[page - 1]
-        shown = shown_on(sheet, name)
-        assert shown is not None
-        return marked(shown, colour_at)
+    return colour_at
 
 
 @pytest.mark.case("FORM-02")
@@ -146,3 +151,32 @@ def test_letters_such_as_l_with_a_stroke(agent: Agent, copy_pdf: CopyPdf) -> Non
     for field, name in names.items():
         assert saved(out)[field].shows == name
         assert abs(stands(out, field) - stands(path, field)) < 0.5, f"{name} is not as high as the first answer was"
+
+
+@pytest.mark.case("FORM-21")
+def test_fill_in_radio_buttons_and_tick_boxes(agent: Agent, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("berth-form.pdf")
+    fields = agent.call("get_form_fields", path=str(path))["fields"]
+    listed = [(field["name"], field["on_state"], field["value"]) for field in fields
+              if field["name"] in ("payment", "before")]
+    assert listed == [("payment", "Cash", "Cash"), ("payment", "Card", "Off"), ("payment", "Cheque", "Off"),
+                      ("before", "Yes", "Off"), ("before", "No", "Off")]
+    for values, payment, before in (({"payment": "Card"}, ["Card"], []),
+                                    ({"payment": "Cheque", "before": "Yes"}, ["Cheque"], ["Yes"]),
+                                    ({"before": "No"}, ["Cash"], ["No"]),
+                                    ({"payment": None}, [], [])):
+        out = fill(agent, path, values)
+        colour_at = colours(agent, out, 2)
+        with fitz.open(out) as doc:
+            page = doc[1]
+            assert (chosen(page, "payment", colour_at), chosen(page, "before", colour_at)) == (payment, before), values
+    refused = path.with_name("refused.pdf")
+    for values, says in (({"payment": True}, ["does not say which", "'Cash', 'Card', 'Cheque'"]),
+                         ({"before": True}, ["does not say which", "'Yes', 'No'"]),
+                         ({"before": False}, ["does not say which", "'Yes', 'No'", "null"]),
+                         ({"payment": "Bank"}, ["is not a state", "'Cash'", "'Card'", "'Cheque'"])):
+        with pytest.raises(Refused) as error:
+            agent.call("fill_form", path=str(path), values=values, out=str(refused))
+        assert all(part in str(error.value) for part in says), f"{values}: {says} is not in {error.value}"
+        assert not refused.exists()
+    assert saved(fill(agent, path, {"insured": True}))["insured"].stores == "Yes"

@@ -73,13 +73,6 @@ def test_click_off_field_is_not_a_field(win):
     assert win.view.form.field_at(QPointF(5, 2)) is None  # in the gap above page 0
 
 
-def test_checkbox_click_toggles(win):
-    win.view.form.handle_press(_center(win, "agree"))
-    assert win.vdoc.field_value("agree") is True
-    win.view.form.handle_press(_center(win, "agree"))
-    assert win.vdoc.field_value("agree") is False
-
-
 def test_fields_are_highlighted(win):
     win.view.form.repaint()
     assert len(win.view.form._items) == 3  # one wash per fillable field

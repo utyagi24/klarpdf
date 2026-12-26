@@ -13,8 +13,9 @@ under the same `name` and shares one value.
 Each entry also carries what it takes to *fill* it. For a checkbox or radio button,
 `on_state` is the value that ticks **that** widget and `states` lists every value it
 accepts: these are per-widget, not a convention — one form here uses `"1"` on one box and
-`"2"` on another, and `"Yes"` on neither. (`fill_form` also takes plain `true`/`false` and
-resolves the on-state for you.)
+`"2"` on another, and `"Yes"` on neither. Radio buttons under one name are one field, listed button by
+button: `fill_form` takes the `on_state` of the one to choose. For a lone checkbox it also takes
+`true`/`false`.
 
 A dropdown or a list has `choices`: the words the page shows. When the file stores a code for each
 instead, `codes` has them, row by row, and `code` is the code of the answer. `fill_form` takes

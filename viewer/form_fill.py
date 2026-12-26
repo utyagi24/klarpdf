@@ -6,7 +6,8 @@ Click a fillable AcroForm field on the page and edit it in place:
   :class:`~viewer.text_editors.LinesEditor` for several lines;
 * **dropdown** → its choices, in a :class:`~viewer.choice_editors.DropdownEditor`;
 * **list** → a :class:`~viewer.choice_editors.ListEditor` over its box, and the click chooses the row under it;
-* **checkbox** → a single click toggles it (no editor).
+* **checkbox** → a single click toggles it (no editor);
+* **radio button** → a click chooses it, and empties the others of its group.
 
 Committing calls back into the MainWindow, which pushes a
 :class:`~edit_commands.SetFieldValueCommand` (so fills are undoable). The value itself is
@@ -31,6 +32,7 @@ from klarpdf.model.page_edits import read_form_fields
 from klarpdf.model.pymupdf_constants import (
     PDF_WIDGET_TYPE_CHECKBOX,
     PDF_WIDGET_TYPE_LISTBOX,
+    PDF_WIDGET_TYPE_RADIOBUTTON,
     PDF_WIDGET_TYPE_TEXT,
 )
 from viewer.choice_editors import DropdownEditor, ListEditor, row_drawn_at
@@ -90,18 +92,27 @@ class FormFiller:
         if field is None:
             return False
         self._close_editor()
-        if field.type == PDF_WIDGET_TYPE_CHECKBOX:
-            checked = self._current_value(field) not in _UNCHECKED
-            self._on_edit(field.name, not checked)  # toggle
+        if field.type in (PDF_WIDGET_TYPE_CHECKBOX, PDF_WIDGET_TYPE_RADIOBUTTON):
+            self._press_button(field)
         elif field.choices is not None and field.type == PDF_WIDGET_TYPE_LISTBOX:
             self._open_list(field, field.choices, scene_pt, keys)
         elif field.choices is not None:
             self._open_dropdown(field, field.choices, scene_pt)
         elif field.type == PDF_WIDGET_TYPE_TEXT:
             self._open_text(field, scene_pt)
-        else:
-            return False  # radio etc. — not inline-editable yet; let the view handle the click
         return True
+
+    def _press_button(self, field: FormField) -> None:
+        """Choose a radio button or a tick box. A second press empties a tick box, and leaves a radio button chosen."""
+        shown = self._current_value(field)
+        # A tick box placed in this session has no state yet. Its answer is only yes or no.
+        chosen = shown is True or (shown == field.on_state if field.on_state else shown not in _UNCHECKED)
+        if field.on_state is None and field.type == PDF_WIDGET_TYPE_RADIOBUTTON:
+            return  # the form does not say what it stands for
+        if not chosen:
+            self._on_edit(field.name, field.on_state or True)
+        elif field.type == PDF_WIDGET_TYPE_CHECKBOX:
+            self._on_edit(field.name, False)
 
     # ---- inline editors ---------------------------------------------------------
 
