@@ -104,7 +104,7 @@ A dropdown whose choices have codes opened with blank rows, and picking one eras
 without choosing showed a choice that is not the answer (#637). The bridge chose the wrong radio button. The cases for
 filling in a form came first, FORM-01 to FORM-21, and then the corrections, to text, password, locked and hidden fields too.
 
-Done: [M227](docs/milestones/M227.md) (M227.1, M227.2, M227.3, M227.4).
+Done: [M227](docs/milestones/M227.md) (M227.1, M227.2, M227.3, M227.4, M227.5).
 
 ### 2026-12-24 · M226 · Functional cases for known defects · Done
 
@@ -854,9 +854,9 @@ raising a question again.
   field. If a form needs it: recognise the ready-made functions by name and apply them, rather than run scripts from a
   file. Start with number, range and date. Calculation comes last, because one answer changes other fields. To decide:
   whether KlarPDF should follow these rules, and whether Add Form Field should offer them.
-- **`get_form_fields` does not say that a field is hidden** (M227.3, 2026-12-25). The page does not show such a field,
-  and the app no longer opens it. The bridge lists it like the others, so an agent can fill it in and nobody sees the
-  answer. A program that fills forms may want exactly that. To decide: whether the reply should say it.
+- **`fill_form` does not warn that a field it filled in is hidden** (M227.5, 2026-12-26). `get_form_fields` says it since
+  then. The warning would be like the one for a locked field, for an agent that does not look at `hidden`. Of 212 forms on the
+  owner's computer, none has a hidden field. To decide: whether to add it.
 - **Two places that Find and Redact does not look in** (M214.3, 2026-12-24). The text drawn on a stamp that does not show,
   because it is hidden or in a layer that is off. MuPDF does not draw such a stamp, so there is nothing to read. And the
   answer in a form field that is on no page. Of 94 real files, none has either. To decide: whether to look there too.

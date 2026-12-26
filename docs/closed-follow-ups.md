@@ -8,6 +8,8 @@ means `PROGRESS.md` §Roadmap items.
 
 - **Words that another tool's redaction mark asks for** (M215.4, 2026-12-25) — printed since M215.7, the same day (the
   owner). Such a mark can hold words for the bar, such as "Exemption 6". `docs/milestones/M215.md`.
+- **`get_form_fields` does not say that a field is hidden** (M227.3, 2026-12-25) — it does since M227.5, 2026-12-26 (the
+  owner: "lets do this if it is a small change"). `docs/milestones/M227.md`.
 - **Find misses most words where a page draws its letters out of order** (M214.4, 2026-12-24) — became
   [#629](https://github.com/utyagi24/klarpdf/issues/629) the same day. The session that works on M224 takes it (the
   owner).

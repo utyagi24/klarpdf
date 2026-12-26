@@ -375,6 +375,16 @@ def test_field_flags_separate_form_plumbing_from_fields_a_person_fills(awkward_f
     assert fields["married"]["multiline"] is False    # bit 13 means something else on a button
 
 
+def test_a_field_that_only_the_print_shows_is_hidden(awkward_form_pdf):
+    """The page on screen does not show it. FORM-22 has a field that neither shows."""
+    with fitz.open(awkward_form_pdf) as doc:
+        page = doc[0]
+        ssn = next(widget.xref for widget in page.widgets() if widget.field_name == "ssn")
+        doc.xref_set_key(ssn, "F", str(fitz.PDF_ANNOT_IS_PRINT | fitz.PDF_ANNOT_IS_NO_VIEW))
+        doc.saveIncr()
+    assert [f["name"] for f in queries.form_fields(awkward_form_pdf) if f["hidden"]] == ["ssn"]
+
+
 # ---- encryption + resource hygiene -------------------------------------------
 
 
