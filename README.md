@@ -97,7 +97,7 @@ Source / Donate… — which is handed to your own browser.
 - **Fill forms** right on the page: text of one line or several, checkboxes, radio buttons, dropdowns, and lists that take one answer or several. **Create fields** too — text, checkbox or dropdown.
 
 **Redact — for real**
-- **Destructive redaction** — drag over text or a region and it is permanently removed at save, cross-engine verified.
+- **Destructive redaction** — drag over text or a region, and everything under the mark is permanently removed at save: text, pictures, drawings, comments, and what a form field holds. KlarPDF checks the new file before it takes the place of the old one, and has PDFium, the PDF engine of Chrome, read it too. Exports and prints have the marks applied as well.
 - **Find and Redact** — search the whole document with Enter or the Search button, review the hits, redact the ones you check in one undo step. Text the page does not show is found and removed too.
 
 **Foreign annotations** — marks left by another PDF tool

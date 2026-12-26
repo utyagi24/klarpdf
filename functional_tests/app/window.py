@@ -486,6 +486,13 @@ class Window:
         assert free, f"there is a word at each corner of {box} on page {position}"
         self.drag_on_page(position, *free[0])
 
+    def crop(self, position: int, box: tuple[float, float, float, float]) -> None:
+        """Choose Tools ▸ Crop Pages, drag over ``box``, in points on the unturned page, and choose This Page."""
+        self.go_to_page(position)
+        self.choose("Tools ▸ Crop Pages")
+        self.user.watch.answer("This Page")
+        self.drag_on_page(position, box[:2], box[2:])
+
     def marks(self, page: int | None = None) -> list[Highlight]:
         """The black shapes over the pages: the marks that wait. With ``page``, only those on the page at that place
         in the window."""

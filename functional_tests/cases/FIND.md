@@ -842,3 +842,18 @@ same words in an ordinary line at the foot. Open it, tick Match case, and search
 
 None of the matches has a label. The text of a match in a column is the whole column. Its highlight is one box, and
 covers the letters searched for and nothing else.
+
+## FIND-49: Text that Remove Crop shows again (app, known defect #656)
+
+Scope table: `visible-text`
+
+1. Open `long-report.pdf`, and go to page 4. Choose Tools ▸ Crop Pages, drag over the lower half, and choose This Page.
+   Save, close the file, and open it again.
+2. Choose View ▸ Sidebar. In the Pages tab, click page 4, and choose Tools ▸ Remove Crop. The upper half shows again. Do
+   not save.
+3. Search for "heron". You should see 6 matches, with no label. One of them is on page 4, in "A heron stood on the
+   slipway."
+4. Close the find bar. Drag over "heron stood", and press Ctrl+C. You should have copied "heron stood".
+
+Today the search gives 5 matches, and none on page 4. The drag selects one word from the lower half.
+It is so until the file is saved, closed and opened again.

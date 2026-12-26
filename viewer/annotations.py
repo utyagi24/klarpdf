@@ -84,6 +84,7 @@ from klarpdf.model.tuples import Box, Color, Point
 from viewer.blend import MultiplyPixmapItem, MultiplyRectItem
 from viewer.markup_style import MarkupStyle
 from viewer.note_editor import NoteEditor, wash
+from viewer.page_shapes import shape_item
 from viewer.resize_handles import ResizeHandles, resized_rect
 from viewer.text_format_bar import TextBoxStyle, TextFormatBar, qt_font
 from viewer.tools import ArmedTool
@@ -150,14 +151,15 @@ ObjectMark = InkStroke | Line | Shape | ContentMark | NewField
 
 # Scene z for the marks. Every annotation lives in ``[_ANNOT_Z_BASE, _ANNOT_Z_BASE + 1)``, spread
 # by its index in the page's tuple (see :meth:`AnnotationOverlay._annot_z`), so paint order follows
-# the model's z-order instead of the mark's type. Redactions sit one band below (M59.9). Above:
-# search hits (9), text selection (10), the live gesture (11), selection chrome (12–14).
+# the model's z-order instead of the mark's type. Above: marks for redaction (8.5), search hits (9),
+# text selection (10), the live gesture (11), selection chrome (12–14).
 _UNSET = object()  # "no band supplied" — distinct from a genuine `None` band (paint everything)
 _ANNOT_Z_BASE = 6.0
-_REDACTION_Z = 5.0
-# Content marks bake into the page's *content stream*, so they belong below every annotation but
-# above a redaction's fill — the order materialise writes them in (redact → content marks →
-# annotations). An `under=True` watermark sits a hair lower still, under the over-content stamps.
+# A mark for redaction lies over everything else on the page, whatever its place in the page's tuple: a save removes
+# all that is under it, a text box or a stamp of the reader's too (M216.3).
+_REDACTION_Z = 8.5
+# Content marks bake into the page's *content stream*, so they belong below every annotation.
+# An `under=True` watermark sits a hair lower still, under the over-content stamps.
 _CONTENT_MARK_Z = 5.6
 _WATERMARK_Z = 5.4
 # How many rasterised content-mark previews to keep. A content mark is the one overlay built by
@@ -835,27 +837,12 @@ class AnnotationOverlay:
         return pixmap
 
     def _paint_redaction(self, scene: QGraphicsScene, page_index: int, annot: Redaction) -> None:
-        # WYSIWYG: the opaque fill boxes are exactly what bakes into the output at save. A thin red
-        # border distinguishes a still-editable (undoable) pending redaction from a flat black box.
-        #
-        # It sits **below** every other overlay (M59.9 fix) because that is the order a save
-        # produces: `apply_redactions` runs first as a destructive pass, painting its fill into the
-        # page *content* — then `apply_annotations` adds the marks on top of it. It used to paint
-        # above everything, so a drawn mark over a redaction looked covered on screen but came out
-        # on top in the file. Still above the page itself (z 0), so it hides what it will destroy.
-        #
-        # So a redaction keeps a fixed z *below* the whole annotation band, rather than the
-        # index-derived z of every other mark (M59.11): its position in the tuple is irrelevant to
-        # how it bakes, because it is not written as an annotation at all.
-        #
-        # Only the part on the page is drawn. Find and Redact can mark text outside the part of the
-        # page shown (M200), and its box must not paint over the gap or the next page.
-        page_rect = self._view.page_scene_rect(page_index)
-        for box in annot.rects:
-            rect = self._view.scene_rect_for_box(page_index, box).intersected(page_rect)
-            if rect.isEmpty():
+        # Each shape is what a save paints. A thin red line shows that the mark is not applied yet, and can be undone.
+        for shape in annot.shapes:
+            # Only the part on the page. A match can run on past the edge of the page, or of a crop.
+            item = shape_item(self._view, page_index, shape)
+            if item is None:
                 continue
-            item = QGraphicsRectItem(rect)
             item.setBrush(QBrush(QColor.fromRgbF(*annot.fill)))
             item.setPen(QPen(QColor(200, 0, 0), 1))
             item.setZValue(_REDACTION_Z)
@@ -1065,8 +1052,8 @@ class AnnotationOverlay:
 
     def annotation_at(self, scene_pt: QPointF) -> tuple[int, Mark] | None:
         """The ``(page_index, annotation)`` whose painted area contains ``scene_pt``, else None.
-        Topmost (most recently added) wins. Uses the rotation-aware scene mapping, so it works on
-        rotated pages too.
+        Topmost (most recently added) wins, and a mark for redaction lies over all the others. Uses the
+        rotation-aware scene mapping, so it works on rotated pages too.
 
         Geometry comes from :func:`~model.page_edits.rects_of` (M83.2), which answers ``()`` for the
         non-geometric bookkeeping descriptors that share this tuple — so they are skipped by
@@ -1083,8 +1070,13 @@ class AnnotationOverlay:
         page_index, local = self._view.page_and_local_at(scene_pt)
         if page_index is None or local is None:
             return None
-        for annot in reversed(self._view._vdoc.ordered[page_index].annotations):
-            if isinstance(annot, (ForeignDeletion, ForeignMove, ForeignRename)):
+        annotations = self._view._vdoc.ordered[page_index].annotations
+        at = fitz.Point(local.x(), local.y())
+        for annot in reversed(annotations):
+            if isinstance(annot, Redaction) and any(at in fitz.Quad(shape) for shape in annot.shapes):
+                return page_index, annot
+        for annot in reversed(annotations):
+            if isinstance(annot, (ForeignDeletion, ForeignMove, ForeignRename, Redaction)):
                 continue
             # A pen stroke / line is hit by its actual geometry (not its box), so a loop drawn
             # around other marks no longer swallows every click inside it (M59.6 follow-up).

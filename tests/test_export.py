@@ -98,22 +98,6 @@ def test_export_reflects_page_order(vdoc, tmp_path):
     assert "MOVED" in _text(out, 1)      # baked onto the page that moved
 
 
-# ---- redaction is applied destructively in the export ----------------------
-
-
-def test_export_applies_pending_redaction_without_committing_it(vdoc, tmp_path):
-    """A pending redaction is destructive in the *exported* copy, but the working document keeps
-    it (still undoable) — Export is a side artifact like Print, not a redaction point-of-no-return."""
-    # Redact the whole text band on page 0.
-    vdoc.add_annotation(0, Redaction(((60, 88, 540, 112),)))
-    out = str(tmp_path / "flat.pdf")
-    export_flattened_pdf(vdoc, out)
-    assert "HELLO" not in _text(out)                 # the redacted text is gone from the export
-    assert _annot_count(out) == 0                    # and no redaction annotation lingers
-    # The working document is untouched: the redaction is still pending (undoable), not committed.
-    assert vdoc.has_redactions() is True
-
-
 # ---- form fields are flattened too -----------------------------------------
 
 
@@ -246,18 +230,13 @@ def test_export_dpi_scales_pixel_dimensions(vdoc, tmp_path):
 
 
 def test_export_image_is_edits_aware(vdoc, tmp_path):
-    """A large redaction bakes into the exported raster (render_output is the source), so the page
-    image is mostly dark — proving the export reflects edits, not the clean source."""
+    """A large redaction is applied in the exported raster, so the page image is dark. Nothing shows over it: not the
+    text box either, which only the app holds (M216.3)."""
     clean = export_page_images(vdoc, [0], str(tmp_path / "clean.png"))[0]
     vdoc.add_annotation(0, Redaction(((0, 0, 1000, 1000),)))  # cover the whole page
+    vdoc.add_annotation(0, TextBox((72, 200, 520, 700), "on top", fill_color=(1.0, 1.0, 1.0)))
     redacted = export_page_images(vdoc, [0], str(tmp_path / "redacted.png"))[0]
     assert _dark_fraction(redacted) > 0.9 > _dark_fraction(clean)
-
-
-def test_export_pending_redaction_not_committed(vdoc, tmp_path):
-    vdoc.add_annotation(0, Redaction(((60, 88, 540, 112),)))
-    export_page_images(vdoc, [0], str(tmp_path / "x.png"))
-    assert vdoc.has_redactions() is True  # exporting is a side artifact, like print
 
 
 def test_export_no_pages_writes_nothing(vdoc, tmp_path):

@@ -3,7 +3,8 @@
 The window keeps edits apart from the file until a save, and draws them over the page itself. Find looks through
 what the reader sees, so it needs the page with them in place: a text box typed a moment ago, a note, the answer
 in a form field, a stamp (the owner, 2026-12-22). A filled box or a mark for redaction hides the words under it,
-too.
+too. A mark for redaction that is made now is about what is on the page without such marks, so it needs the page
+with none of them (M216.3).
 
 Nothing is worked out twice. The page with its answers filled in is the one the view already draws. The reader's
 marks are drawn on an empty page of the same size by the code a save uses, so Find gives the same matches after the
@@ -21,7 +22,7 @@ from klarpdf.model.content_marks import apply_content_marks, is_content_mark
 from klarpdf.model.foreign_annots import ForeignDeletion, ForeignMove, ForeignRename
 from klarpdf.model.form_fields import apply_new_fields
 from klarpdf.model.mark_ids import page_mark_ids
-from klarpdf.model.page_edits import Redaction, Shape, apply_annotations, apply_form_values
+from klarpdf.model.page_edits import Redaction, apply_annotations, apply_form_values
 from klarpdf.model.page_parts import PageParts, Part, parts_of
 from klarpdf.model.page_text import shown_area
 
@@ -29,21 +30,24 @@ if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Iterator
 
     from klarpdf.model.page_edits import PageEdit
+    from klarpdf.model.tuples import Quad
     from viewer.pdf_view import PdfView
 
 
-def edited_page(view: PdfView, index: int) -> PageParts:
-    """Page ``index`` of ``view``, as the reader sees it. A crop not saved yet is not in it."""
+def edited_page(view: PdfView, index: int, *, with_redactions: bool = True) -> PageParts:
+    """Page ``index`` of ``view``, as the reader sees it, or as it is under the marks for redaction. A crop not saved
+    yet is not in it."""
     ref = view._vdoc.ordered[index]
     page = view._render_source_page(ref) or view._vdoc.sources[ref.source_id][ref.source_page_index]
     under = tuple(edit for edit in ref.annotations if is_content_mark(edit) and edit.under)
-    over = tuple(edit for edit in ref.annotations
-                 if edit not in under and not isinstance(edit, (ForeignDeletion, ForeignMove, ForeignRename)))
+    over = tuple(edit for edit in ref.annotations if edit not in under
+                 and not isinstance(edit, (ForeignDeletion, ForeignMove, ForeignRename, Redaction)))
+    marks = [shape for edit in ref.annotations if isinstance(edit, Redaction) for shape in edit.shapes]
     if not ref.annotations:
         return PageParts(page)
     values = view._vdoc.form_values
     return PageParts(page, [*_drawn(under, page, values), *_in_the_file(page, ref.annotations),
-                            *_drawn(over, page, values)])
+                            *_drawn(over, page, values), *(_covering(marks, page) if with_redactions else [])])
 
 
 def _in_the_file(page: fitz.Page, edits: tuple[PageEdit, ...]) -> Iterator[Part]:
@@ -59,17 +63,31 @@ def _in_the_file(page: fitz.Page, edits: tuple[PageEdit, ...]) -> Iterator[Part]
 
 
 def _drawn(edits: tuple[PageEdit, ...], page: fitz.Page, values: dict[str, object]) -> list[Part]:
-    """``edits`` as a save would draw them, over nothing. A mark for redaction is a filled box, as the window shows
-    it, below the other marks."""
+    """``edits`` as a save would draw them, over nothing."""
     if not edits:
         return []
-    left, top, right, bottom = shown_area(page)
-    empty = fitz.open()
-    sheet = empty.new_page(width=right - left, height=bottom - top)
+    sheet = _empty_like(page)
     apply_content_marks(sheet, edits)
-    apply_annotations(sheet, tuple(Shape("rect", box, color=None, fill_color=edit.fill)
-                                   for edit in edits if isinstance(edit, Redaction) for box in edit.rects))
     apply_annotations(sheet, edits)
     if apply_new_fields(sheet, edits):
-        apply_form_values(empty, values)
+        apply_form_values(sheet.parent, values)
     return list(parts_of(sheet))
+
+
+def _covering(shapes: list[Quad], page: fitz.Page) -> list[Part]:
+    """Filled ``shapes``, over nothing: the marks for redaction, which lie over everything else on the page."""
+    if not shapes:
+        return []
+    sheet = _empty_like(page)
+    drawing = sheet.new_shape()
+    for shape in shapes:
+        drawing.draw_quad(shape)
+        drawing.finish(color=None, fill=(0.0, 0.0, 0.0))
+    drawing.commit()
+    return list(parts_of(sheet))
+
+
+def _empty_like(page: fitz.Page) -> fitz.Page:
+    """The only page of a new document, as large as what shows of ``page``."""
+    left, top, right, bottom = shown_area(page)
+    return fitz.open().new_page(width=right - left, height=bottom - top)

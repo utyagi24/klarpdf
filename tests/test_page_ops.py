@@ -19,7 +19,7 @@ from app import PdfApp
 from edit_commands import RotatePagesCommand
 from klarpdf.model.edit_engine import PyMuPDFEngine
 from klarpdf.model.export import export_selected_pages
-from klarpdf.model.page_edits import Redaction, TextBox
+from klarpdf.model.page_edits import TextBox
 from klarpdf.model.virtual_document import VirtualDocument
 from main_window import MainWindow
 from store.settings import Settings
@@ -109,15 +109,6 @@ def test_extract_applies_per_page_edits(a_pdf, tmp_path):
         assert doc[0].rotation == 90
         assert len(list(doc[0].annots())) == 1  # our annotation, still editable (Save-like)
     assert "RIDES-ALONG" in _text(out)
-
-
-def test_extract_applies_pending_redaction_without_committing_it(a_pdf, tmp_path):
-    v = VirtualDocument.from_path(a_pdf)
-    v.add_annotation(0, Redaction(((60, 60, 540, 90),)))  # covers page 0's text band
-    out = str(tmp_path / "x.pdf")
-    export_selected_pages(v, [0], out)
-    assert A_TEXT[0] not in _text(out)      # destructive in the extracted copy
-    assert v.has_redactions() is True       # still pending (undoable) in the working document
 
 
 def test_extract_leaves_the_working_document_untouched(a_pdf, tmp_path):

@@ -761,7 +761,7 @@ Scope table: `visible-text`, `outside-visible-area`
    more.
 5. In the new file, page 1 has one black shape, pages 10 and 11 have two each, and page 19, which is turned, has one.
    Each is where "heron" was, and the words beside it are whole.
-6. Go to page 5, and choose Tools ▸ Remove Crop. The upper half shows again. It reads "A ▇ stood on the slipway."
+6. In the Pages tab, click page 5, and choose Tools ▸ Remove Crop. The upper half shows again. It reads "A ▇ stood on the slipway."
 
 ## REDACT-36: A marked page in another window (app, not built yet)
 

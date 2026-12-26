@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pymupdf as fitz
 from PySide6.QtCore import QPointF
 from PySide6.QtGui import QBrush, QColor, QGuiApplication
 from PySide6.QtWidgets import QGraphicsRectItem
@@ -52,17 +53,29 @@ _DRAG_THRESHOLD = 4.0  # scene units the pointer must move before a drag counts 
 
 
 def _word_at(words: list[PageWord], x: float, y: float) -> int | None:
-    """The word whose box holds the point. Letters come before a drawing with replacement text, which can lie under
-    them and be far larger."""
-    drawing = None
+    """The word that covers the point. A word drawn at an angle can lie over others, and a drawing with replacement text
+    can lie under them. Both can be far larger, and can be clicked beside the others. So the others come first."""
+    tilted = drawing = None
     for i, w in enumerate(words):
-        for bar, (x0, y0, x1, y1) in w.boxes:
+        for n, (bar, (x0, y0, x1, y1)) in enumerate(w.boxes):
             if x0 <= x <= x1 and y0 <= y <= y1:
-                if bar >= 0:
+                if bar >= 0 and not w.outlines:
                     return i
-                if drawing is None:
-                    drawing = i
-    return drawing
+                if bar < 0:
+                    drawing = i if drawing is None else drawing
+                elif tilted is None and fitz.Point(x, y) in fitz.Quad(w.outlines[n]):   # its box holds more
+                    tilted = i
+    return drawing if tilted is None else tilted
+
+
+def _lines_at(words: list[PageWord], y: float) -> set[int]:
+    """The lines that reach over the height ``y``. Not those at an angle: they can reach over half the page."""
+    spans: dict[int, tuple[float, float]] = {}
+    for w in words:
+        for bar, (_x0, y0, _x1, y1) in w.boxes if not w.outlines else ():
+            top, bottom = spans.get(bar, (y0, y1))
+            spans[bar] = min(top, y0), max(bottom, y1)
+    return {bar for bar, (top, bottom) in spans.items() if top <= y <= bottom}
 
 
 class TextSelection:
@@ -121,12 +134,16 @@ class TextSelection:
         if exact is not None:
             return exact
         lx, ly = local.x(), local.y()
-        # No exact hit: snap to the nearest word, weighting vertical distance so we lock to the
-        # correct line before choosing within it. Replacement text of several words is one piece, and can
-        # be as wide as the page. It is as near as its nearest end.
+        # No exact hit: snap to the nearest word. Beside a line, past its end or in the space before it, that is a word
+        # of the line: a drag along a line must not jump to text above it that happens to be nearer (M216.3). Anywhere
+        # else, vertical distance weighs more, so we lock to the correct line before choosing within it. Replacement
+        # text of several words is one piece, and can be as wide as the page. It is as near as its nearest end.
+        beside = _lines_at(words, ly)
         best_i, best_d = 0, None
         for i, w in enumerate(words):
-            for _bar, (x0, y0, x1, y1) in w.boxes:
+            for bar, (x0, y0, x1, y1) in w.boxes:
+                if beside and bar not in beside:
+                    continue
                 cx = min(max(lx, x0), x1) if " " in w.text else (x0 + x1) / 2
                 cy = (y0 + y1) / 2
                 d = 4 * (cy - ly) ** 2 + (cx - lx) ** 2

@@ -63,13 +63,13 @@ def test_z_follows_tuple_position_not_type():
 
 
 def test_the_annotation_band_never_reaches_the_overlay_chrome():
-    """Every mark stays inside [6, 7), so search hits (9), text selection (10), the live gesture
-    (11) and the selection chrome (12–14) keep sitting above the marks however many there are."""
+    """Every mark stays inside [6, 7), so marks for redaction (8.5), search hits (9), text selection (10), the live
+    gesture (11) and the selection chrome (12–14) keep sitting above the marks however many there are."""
     for count in (1, 2, 50, 500):
         for index in range(min(count, 5)):
             z = AnnotationOverlay._annot_z(index, count)
             assert _ANNOT_Z_BASE <= z < _ANNOT_Z_BASE + 1
-    assert _REDACTION_Z < _ANNOT_Z_BASE               # redactions stay below every mark (M59.9)
+    assert _REDACTION_Z > _ANNOT_Z_BASE + 1           # a save removes every mark under a redaction (M216.3)
 
 
 # ---- the live scene (offscreen GUI) ------------------------------------------

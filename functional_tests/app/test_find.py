@@ -423,9 +423,7 @@ def test_cropping_a_page_while_the_find_bar_is_open(user: User, copy_pdf: CopyPd
     window.go_to_page(4)
     bar.search_for("heron")
     assert (bar.count(), bar.current_page()) == ("1 of 6", 4)
-    window.choose("Tools ▸ Crop Pages")
-    user.watch.answer("This Page")
-    window.drag_on_page(4, (20, 420), (590, 770))
+    window.crop(4, (20, 420, 590, 770))
     assert bar.count().startswith("5 matches"), bar.count()
     assert bar.current() == []
     bar.click("Next")
@@ -438,9 +436,7 @@ def test_cropping_a_page_while_the_find_bar_is_open(user: User, copy_pdf: CopyPd
     bar = window.find_bar
     bar.search_for("Imogen Harkness")
     assert (bar.count(), bar.current_page()) == ("6 of 6", 4)
-    window.choose("Tools ▸ Crop Pages")
-    user.watch.answer("This Page")
-    window.drag_on_page(4, (20, 60), (590, 420))
+    window.crop(4, (20, 60, 590, 420))
     assert bar.count().startswith("5 matches"), bar.count()
 
 
@@ -807,3 +803,25 @@ def test_text_written_from_top_to_bottom(user: User, copy_pdf: CopyPdf) -> None:
         if len(shapes) != 1 or not in_column(shapes[0], place):
             wrong.append(f"{search!r}: its highlight is {shapes}")
     assert not wrong, "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("FIND-49")
+def test_text_that_remove_crop_shows_again(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("long-report.pdf")
+    words = line_at(path, 4, "heron stood")
+    window = user.open(path)
+    window.crop(4, (20, 420, 590, 770))
+    window.save()
+    window.choose("File ▸ Close")
+    window = user.open(path)
+    window.choose("View ▸ Sidebar")
+    window.click_page(4)
+    window.choose("Tools ▸ Remove Crop")
+    window.go_to_page(4)
+
+    middle = (words.y0 + words.y1) / 2
+    window.drag_on_page(4, (words.x0 + 1, middle), (words.x1 - 1, middle))
+    copied = window.copied()
+    window.find_bar.search_for("heron")
+    found = [(shape.page, shape.covers) for shape in window.find_bar.highlights()]
+    assert (copied, found) == ("heron stood", [(page, "heron") for page in (4, 9, 9, 17, 21, 28)])

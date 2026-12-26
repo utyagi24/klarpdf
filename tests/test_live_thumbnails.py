@@ -36,21 +36,6 @@ def _thumb(panel, index):
     return panel.item(index).icon().pixmap(panel.iconSize())
 
 
-def _dark_fraction(pixmap) -> float:
-    """Fraction of (sampled) thumbnail pixels that are near-black — a redaction's opaque box."""
-    img = pixmap.toImage()
-    if img.isNull():
-        return 0.0
-    dark = total = 0
-    for y in range(0, img.height(), 3):
-        for x in range(0, img.width(), 3):
-            c = img.pixelColor(x, y)
-            total += 1
-            if c.red() < 70 and c.green() < 70 and c.blue() < 70:
-                dark += 1
-    return dark / max(1, total)
-
-
 def _diff_fraction(a, b) -> float:
     """Fraction of (sampled) pixels that differ between two same-size thumbnails."""
     ia, ib = a.toImage(), b.toImage()
@@ -78,15 +63,6 @@ def test_edited_document_builds_a_baked_render(win):
     finally:
         if baked is not None:
             baked.close()
-
-
-def test_redaction_shows_as_a_black_box_in_the_thumbnail(win):
-    before = _dark_fraction(_thumb(win.thumbs, 0))
-    win.vdoc.add_annotation(0, Redaction(((50, 50, 500, 700),)))  # large opaque box over page 0
-    win.thumbs.populate()
-    after = _dark_fraction(_thumb(win.thumbs, 0))
-    assert after > before + 0.1            # the baked redaction darkens the thumbnail
-    assert _dark_fraction(_thumb(win.thumbs, 1)) < 0.1   # an unedited page is untouched
 
 
 def test_highlight_changes_the_thumbnail(win):

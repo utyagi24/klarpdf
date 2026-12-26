@@ -90,26 +90,30 @@ def test_print_honours_rotation_override(qapp, vdoc):
 
 
 def test_render_output_applies_edits(qapp, vdoc):
-    """render_output bakes the page-edit layer in (delete + redaction + highlight), so print /
-    preview / Save-as-PDF are WYSIWYG and a pending redaction prints as removed."""
-    from klarpdf.model.page_edits import Highlight, Redaction
+    """render_output bakes the page-edit layer in (delete + highlight), so print / preview / Save-as-PDF are
+    WYSIWYG."""
+    from klarpdf.model.page_edits import Highlight
 
     word = vdoc.sources[vdoc.ordered[0].source_id][0].get_text("words")[0]  # (x0,y0,x1,y1,text,..)
-    vdoc.add_annotation(0, Redaction((tuple(word[:4]),)))  # destroy page 0's first word
     vdoc.add_annotation(1, Highlight((tuple(word[:4]),)))  # highlight (non-destructive) on page 1
     vdoc.delete_pages([2])
 
     with PyMuPDFEngine().render_output(vdoc) as rendered:
         assert rendered.page_count == 2  # the delete is reflected
-        assert word[4] not in rendered[0].get_text("text")  # redaction destroyed the word
         assert any(a.type[0] == fitz.PDF_ANNOT_HIGHLIGHT for a in rendered[1].annots())
 
 
-def test_print_reflects_deleted_page(qapp, vdoc, tmp_path):
-    """render_to_printer prints the edits-applied render, not the raw source pages."""
+def test_print_reflects_the_edits(qapp, vdoc, tmp_path):
+    """render_to_printer prints the edits-applied render, not the raw source pages. A mark for redaction prints as
+    applied: nothing shows over it (M216.3)."""
+    from klarpdf.model.page_edits import Redaction, TextBox
+
     vdoc.delete_pages([1])  # 3 -> 2 pages
+    vdoc.add_annotation(0, Redaction(((0, 0, 1000, 1000),)))
+    vdoc.add_annotation(0, TextBox((72, 200, 520, 700), "on top", fill_color=(1.0, 1.0, 1.0)))
     out = str(tmp_path / "edited.pdf")
     printer = _pdf_printer(out)
     assert render_to_printer(printer, vdoc, current_page=0) is True
     with fitz.open(out) as doc:
         assert doc.page_count == 2
+        assert max(doc[0].get_pixmap(clip=(100, 220, 500, 680), colorspace=fitz.csGRAY).samples) < 60
