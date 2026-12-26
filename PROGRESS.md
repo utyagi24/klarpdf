@@ -847,6 +847,15 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Rules for numbers, dates and patterns in a form's text fields** (the owner, 2026-12-25: "lets leave it as an open
+  question for now"). A PDF has no field type for a number or a date. The rule is a script in the field that calls one of
+  Adobe's ready-made functions, such as `AFNumber_Keystroke`. There are seven kinds: number, percentage, date, time, special
+  (US postcode, phone and social security number, and a pattern of letters and digits), range, and calculation. KlarPDF
+  runs no scripts, so it takes "abc" in a money field and shows 1200 as "1200", and the bridge does not say that a field has
+  a rule ([M227](docs/milestones/M227.md)). Of 1,034 PDF files on the owner's computer, 212 are forms, and none has such a
+  field. If a form needs it: recognise the ready-made functions by name and apply them, rather than run scripts from a
+  file. Start with number, range and date. Calculation comes last, because one answer changes other fields. To decide:
+  whether KlarPDF should follow these rules, and whether Add Form Field should offer them.
 - **`get_form_fields` does not say that a field is hidden** (M227.3, 2026-12-25). The page does not show such a field,
   and the app no longer opens it. The bridge lists it like the others, so an agent can fill it in and nobody sees the
   answer. A program that fills forms may want exactly that. To decide: whether the reply should say it.
