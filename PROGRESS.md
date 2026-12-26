@@ -102,8 +102,12 @@ everything not yet done:
 
 A dropdown whose choices have codes opens with blank rows, and picking one erases the answer (#636). A dropdown closed
 without choosing shows a choice that is not the answer (#637). The cases for filling in a form come first, FORM-01 to
-FORM-14, and then the corrections. They also found defects in other kinds of fields. The design:
+FORM-18, and then the corrections. They also found defects in other kinds of fields. The design:
 [M227](docs/milestones/M227.md).
+
+- **M227.3** · Not started · **The other fields** — text, password, locked and hidden fields, and letters such as Ł and ř.
+
+Done: M227.1, M227.2.
 
 ### 2026-12-24 · M226 · Functional cases for known defects · Done
 

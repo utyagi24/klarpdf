@@ -17,6 +17,10 @@ accepts, and nothing is written: a state the button does not have used to be res
 "off", so asking to tick a box with `"3"` on a form whose states are `"1"` and `"2"` cleared
 it and reported success.
 
+For a dropdown or a list, send the words of a choice, or its code. Send a list of them where
+`get_form_fields` gives a list. What is not a choice is an **error**, unless the field has
+`other_allowed`. A text field takes text only: send a number in quotes, as the page should show it.
+
 Filling a field the document marks **read-only** is allowed — you may be stamping a value
 into a signature line deliberately — but it comes back in `warnings`, because a reader
 cannot edit or clear it afterwards.
@@ -31,8 +35,10 @@ the page looks right, but a system that reads the XFA data will see an empty for
 
 - `path` (string, required): the PDF to fill. It is never changed.
 - `values` (object, required): each field's name, as `get_form_fields` gives it, with the value to
-  write. A checkbox or radio button takes `true`, `false` or its `on_state`. `null` empties any
-  field. A field left out of `values` keeps its value.
+  write. A checkbox or radio button takes `true`, `false` or its `on_state`. A dropdown or a list
+  takes one of its `choices` or `codes`, and a list that allows it several, such as
+  `["June", "July"]`. Any other field takes text. `null` empties any field. A field left out of
+  `values` keeps its value.
 - `out` (string, required): where to write the new PDF.
 - `password` (string or null, default null): the password, if the file needs one to open.
 - `overwrite` (boolean, default false): replace `out` if it already exists. The input is never

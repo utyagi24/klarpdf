@@ -71,6 +71,11 @@ class NewField:
         return self.rect
 
     @property
+    def chosen(self) -> str:
+        """What a new dropdown shows: its initial value, or its first choice."""
+        return self.value or (self.options[0] if self.options else "")
+
+    @property
     def label(self) -> str:
         return f"{kind_label(self.kind)} “{self.name}”" if self.name else kind_label(self.kind)
 
@@ -92,7 +97,7 @@ def apply_new_fields(page: fitz.Page, annotations: tuple[PageEdit, ...]) -> int:
         widget.rect = fitz.Rect(mark.rect)
         if mark.kind == "dropdown":
             widget.choice_values = list(mark.options)
-            widget.field_value = mark.value or (mark.options[0] if mark.options else "")
+            widget.field_value = mark.chosen
         elif mark.kind == "checkbox":
             widget.field_value = bool(mark.value)
         else:

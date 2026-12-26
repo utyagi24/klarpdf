@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any, TypeAlias, TypeVar
 
 import pymupdf as fitz
 
+from klarpdf.model.form_choices import Choices, choices_of, fill_choice, stored_answer
 from klarpdf.model.mark_ids import new_mark_id, write_mark_id
 from klarpdf.model.markup_palette import as_rgb
 from klarpdf.model.pdf_keys import delete_key
@@ -79,8 +80,8 @@ class FormField:
     type_string: str
     page_index: int                 # index into VirtualDocument.ordered (live page order)
     rect: tuple[float, float, float, float]  # widget box in unrotated page points
-    choices: tuple[str, ...] | None  # options for combo/list, else None
-    current_value: object            # the source widget's existing value
+    choices: Choices | None          # what a dropdown or a list offers, else None
+    current_value: object            # the source widget's existing value. A dropdown or list: Chosen, or a text
     # What it takes to *fill* this widget, as opposed to locate it (M94). Defaulted because a
     # NewField has none of it yet: it is not a widget until materialise, so its export values do
     # not exist to be reported.
@@ -122,6 +123,7 @@ def read_form_fields(vdoc: VirtualDocument) -> list[FormField]:
         page = vdoc.sources[ref.source_id][ref.source_page_index]
         for mark in ref.annotations:
             if isinstance(mark, NewField) and mark.name:
+                choices = Choices(words=mark.options, codes=mark.options) if mark.kind == "dropdown" else None
                 fields.append(
                     FormField(
                         name=mark.name,
@@ -129,15 +131,15 @@ def read_form_fields(vdoc: VirtualDocument) -> list[FormField]:
                         type_string=mark.kind,
                         page_index=page_index,
                         rect=mark.rect,
-                        choices=mark.options or None,
-                        current_value=mark.value,
+                        choices=choices,
+                        current_value=mark.value if choices is None else choices.answer(mark.chosen),
                     )
                 )
         for widget in page.widgets() or []:
             if widget.field_type not in FILLABLE_TYPES or not widget.field_name:
                 continue
             r = widget.rect
-            choices = tuple(widget.choice_values) if widget.choice_values else None
+            choices = choices_of(widget)
             fields.append(
                 FormField(
                     name=widget.field_name,
@@ -146,7 +148,7 @@ def read_form_fields(vdoc: VirtualDocument) -> list[FormField]:
                     page_index=page_index,
                     rect=(r.x0, r.y0, r.x1, r.y1),
                     choices=choices,
-                    current_value=widget.field_value,
+                    current_value=stored_answer(widget, choices) if choices else widget.field_value,
                     on_state=widget.on_state(),
                     states=_button_states(widget),
                     flags=widget.field_flags or 0,
@@ -237,12 +239,6 @@ def _is_dynamic(doc: fitz.Document, config_xref: int | None) -> bool:
         return False
     match = _DYNAMIC_RENDER.search(config)
     return match is not None and match.group(1).strip() == "required"
-
-
-# Text-like fields whose "empty" means cleared (vs a checkbox's Off / a radio's deselect).
-_TEXTLIKE = frozenset(
-    {PDF_WIDGET_TYPE_TEXT, PDF_WIDGET_TYPE_COMBOBOX, PDF_WIDGET_TYPE_LISTBOX}
-)
 
 
 # ---- annotations (per-page; ride the PageRef, applied at materialise — v0.4.0) ----
@@ -1716,9 +1712,10 @@ def apply_form_values(out_doc: fitz.Document, values: dict[str, object]) -> None
     """Write ``values`` (field name → value) onto matching widgets in a materialised output.
 
     Called during materialise after ``insert_pdf(widgets=True)`` has copied the widgets. A value
-    whose field no longer exists in the output (its page was deleted) is simply skipped.
+    whose field no longer exists in the output (its page was deleted) is simply skipped. A dropdown or a list is
+    filled by :func:`klarpdf.model.form_choices.fill_choice`.
 
-    Clearing a text-like field is special: PyMuPDF silently ignores ``field_value = ""`` (the
+    Clearing a text field is special: PyMuPDF silently ignores ``field_value = ""`` (the
     assignment doesn't persist), so an already-filled field could never be emptied. We instead
     reset ``/V`` to an empty string and remove the stale ``/AP`` appearance via the xref, and do
     NOT call ``update()`` afterwards (it would rewrite the old value back). ``/AP`` is removed
@@ -1733,7 +1730,10 @@ def apply_form_values(out_doc: fitz.Document, values: dict[str, object]) -> None
             if name not in values:
                 continue
             value = values[name]
-            if widget.field_type in _TEXTLIKE and (value is None or value == ""):
+            choices = choices_of(widget)
+            if choices is not None:
+                fill_choice(widget, choices, value)
+            elif widget.field_type == PDF_WIDGET_TYPE_TEXT and (value is None or value == ""):
                 out_doc.xref_set_key(widget.xref, "V", "()")     # empty PDF string
                 delete_key(out_doc, widget.xref, "AP")  # force a blank appearance
             else:

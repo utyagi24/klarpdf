@@ -227,3 +227,12 @@ beside the list. The box shows Sweden in white on blue. Save with Ctrl+S. The sa
 
 In the bridge, call `fill_form` with `values` {"flag": "Belgium"} and a new file as `out`. Then draw page 2 of the new file
 with `render_page`. The box shows Belgium in white on blue, though Belgium was out of sight before.
+
+## FORM-18: Letters such as Ł and ř (app and bridge)
+
+In the app, open `berth-form.pdf`. Click "Applicant", type "Zoë Dvořák" in place of the name, and press Enter. Click "Boat",
+type "Łódź" in place of the name, and press Enter. Both answers show whole, in the middle of their fields, as "Eleanor
+Whitcombe" and "Meridian Star" did. Save with Ctrl+S. The saved file shows the same.
+
+In the bridge, call `fill_form` with `values` {"applicant": "Zoë Dvořák", "boat": "Łódź"} and a new file as `out`. Then draw
+page 1 of the new file with `render_page`. It shows the same.
