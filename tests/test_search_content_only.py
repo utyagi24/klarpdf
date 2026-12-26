@@ -206,17 +206,18 @@ def test_revert_searches_again_once(opener, multipage_pdf, monkeypatch):
     assert searches == ["alpha"]
 
 
-def test_saving_a_redaction_searches_again_once(opener, multipage_pdf, monkeypatch):
+def test_after_saving_a_redaction_the_find_bar_searches_again_once(opener, multipage_pdf, monkeypatch, agree):
     """The save reads the file again. Its pages are the same, and the text under the redaction is
-    gone, so only a new search can tell."""
+    gone, so only a new search can tell. The panel shows its message then, so the bar closes."""
     win = opener(multipage_pdf)
     _find(win, "alpha")
     (_page, boxes, _snippet) = win.view.search.hits()[0]
     win.undo_stack.push(AddAnnotationCommand(win.vdoc, 0, Redaction(rects=boxes)))
     assert win.view.search.position()[1] == 3      # a mark moves no page
-    monkeypatch.setattr(win, "_confirm_commit", lambda: True)
     searches = _count_searches(win, monkeypatch)
     assert win._write_to(win.path)
+    assert win.redact_panel.isVisibleTo(win) and not win.find_bar.isVisibleTo(win) and not searches
+    win.find_bar.show_bar()
     assert win.find_bar._label.text() == "2 matches"
     assert searches == ["alpha"]
 

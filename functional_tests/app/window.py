@@ -53,7 +53,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
-    QTreeWidget,
     QWidget,
 )
 
@@ -154,8 +153,8 @@ class Shown:
     title: str
     button: str
     text: str = ""
-    #: The rows of its table, each a text for every column.
-    rows: list[tuple[str, ...]] = field(default_factory=list)
+    #: The rows of its list.
+    rows: list[str] = field(default_factory=list)
 
     def give(self, dialog: QWidget) -> bool:
         """Read the window, and click the button. False if it is not the window expected."""
@@ -163,9 +162,8 @@ class Shown:
         if dialog.windowTitle() != self.title or not buttons:
             return False
         self.text = "\n".join(label.text() for label in dialog.findChildren(QLabel) if label.isVisible())
-        for table in dialog.findChildren(QTreeWidget):
-            rows = [table.topLevelItem(n) for n in range(table.topLevelItemCount())]
-            self.rows += [tuple(row.text(column) for column in range(table.columnCount())) for row in rows]
+        self.rows = [listed.item(row).text() for listed in dialog.findChildren(QListWidget)
+                     for row in range(listed.count())]
         QTest.mouseClick(buttons[0], Qt.MouseButton.LeftButton)
         return True
 

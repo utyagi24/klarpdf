@@ -360,7 +360,7 @@ Scope table: `outside-visible-area`, `comments`, `metadata`, `field-filled`
 4. Open `form-fields.pdf`. In the field beside "A field too short for its value", type "Ask the harbour office in Lower
    Meridian about the pelican". Search for "pelican". You should see no marks, and 1 report: Form data.
 
-## REDACT-13: One name, all over a file, is removed (app and bridge, not built yet)
+## REDACT-13: One name, all over a file, is removed (app and bridge, not built yet in the bridge)
 
 Scope table: `visible-text`, `covered-content`, `actualtext`, `field-filled`, `xfa-data`
 
@@ -389,7 +389,7 @@ Scope table: `visible-text`, `covered-content`, `actualtext`, `field-filled`, `x
 5. Search for "5520-1187-0346". You should see 1 mark, labelled "Covered text". The number is still under the old black
    box on page 2, because no mark was on it. The name beside it is gone.
 
-## REDACT-14: Lines close together, and marks that overlap (app and bridge, not built yet)
+## REDACT-14: Lines close together, and marks that overlap (app and bridge, not built yet in the bridge)
 
 Scope table: `visible-text`
 
@@ -402,7 +402,7 @@ Each line takes a fresh copy of the file. No mark covers other text.
 | `annual-report.pdf`, page 3 | Müll | … Zoë ▇er, Jürgen Strauß … KlarPDF first says that the mark is inside a longer word: Müller |
 | `settlement.pdf`, page 4 | Harkness was | ▇ carrying a crate … The heading above still reads "What happened" |
 
-## REDACT-15: A word drawn at an angle (app and bridge, not built yet)
+## REDACT-15: A word drawn at an angle (app and bridge, not built yet in the bridge)
 
 Scope table: `visible-text`
 
@@ -421,7 +421,7 @@ Page 3 of `phrases.pdf` has three lines, "John Smith, account 4417-9902-5531", w
 3. In a fresh copy, search for "4417-9902-5531", and mark it. You should see 3 marks. Each also covers "SAMPLE".
 4. Apply them. Each line reads "John Smith, account ▇". Of "SAMPLE", only "SA" is left.
 
-## REDACT-16: Text that lies over other text (app and bridge, not built yet)
+## REDACT-16: Text that lies over other text (app and bridge, not built yet in the bridge)
 
 Scope table: `covered-content`, `text-boxes-and-stamps`, `field-filled`
 
@@ -442,7 +442,7 @@ over the amount. The mark reaches a little above the box.
 Search the new file for each word that KlarPDF named. The first two, "8,201" and "8,203", are gone. "Pelican" and
 "DRAFT" are not whole any more.
 
-## REDACT-17: Words that are partly cut off (app and bridge, not built yet)
+## REDACT-17: Words that are partly cut off (app and bridge, not built yet in the bridge)
 
 Scope table: `clipped-text`, `outside-visible-area`
 
@@ -457,7 +457,7 @@ Scope table: `clipped-text`, `outside-visible-area`
    costs". Apply it. Both are gone, and "2,450" in the last cell stays. KlarPDF says that 2 shapes cross the edge of the
    mark and were left whole: the borders of the two cells.
 
-## REDACT-18: Every way to draw a word (app and bridge, not built yet)
+## REDACT-18: Every way to draw a word (app and bridge, not built yet in the bridge)
 
 Scope table: `visible-text`, `hidden-text`, `invisible-characters`, `covered-content`, `clipped-text`, `images`, `vector-graphics`
 
@@ -474,7 +474,7 @@ Scope table: `visible-text`, `hidden-text`, `invisible-characters`, `covered-con
    second half of each, (369.6, 163, 425, 189) and (377.2, 200, 425, 218), and apply both. The page shows PIXEL▇ and
    SHAPE▇. Copy the picture out of the file: its second half is blank. The four shapes W, O, R and D are gone.
 
-## REDACT-19: A scan, and words on a photograph (app and bridge, not built yet)
+## REDACT-19: A scan, and words on a photograph (app and bridge, not built yet in the bridge)
 
 Scope table: `ocr-text`, `images`
 
@@ -486,7 +486,7 @@ Scope table: `ocr-text`, `images`
    photograph. Apply the mark. The photograph is blank under the mark, and as it was everywhere else. "Photograph:"
    still stands before the mark.
 
-## REDACT-20: A header that every page shares (app and bridge, not built yet)
+## REDACT-20: A header that every page shares (app and bridge, not built yet in the bridge)
 
 Scope table: `shared-drawing`
 
@@ -497,7 +497,7 @@ The file keeps the header of `long-report.pdf` once, and its 30 pages all show i
 2. In a fresh copy, search for "Meridian Quarterly Review", mark all 30 matches, and apply them. No page has the header.
    The file still keeps that drawing once, and not 30 copies of it.
 
-## REDACT-21: A photograph on two pages (app and bridge, not built yet)
+## REDACT-21: A photograph on two pages (app and bridge, not built yet in the bridge)
 
 Scope table: `images`, `alt-text`, `page-thumbnail`, `metadata`
 
@@ -519,7 +519,7 @@ photograph, smaller.
    second version of the photograph, which was there for printing. Search for "Varn". You should see 2 marks and no
    report: the photographer's name is gone too.
 
-## REDACT-22: Drawn shapes: a chart and a table (app and bridge, not built yet)
+## REDACT-22: Drawn shapes: a chart and a table (app and bridge, not built yet in the bridge)
 
 Scope table: `vector-graphics`
 
@@ -532,7 +532,7 @@ Scope table: `vector-graphics`
 3. In a fresh copy, search for "Crane track", and mark it, on page 1. It is in a pale blue row of a table. Apply it. The
    row reads ▇, 1964, none. The colour and the borders are as they were. KlarPDF names no shape.
 
-## REDACT-23: A link, a video, and nothing left of them in the file (app and bridge, not built yet)
+## REDACT-23: A link, a video, and nothing left of them in the file (app and bridge, not built yet in the bridge)
 
 Scope table: `links`, `media`, `earlier-versions`, `unused-objects`
 
@@ -547,7 +547,7 @@ Scope table: `links`, `media`, `earlier-versions`, `unused-objects`
    * UNUSEDWORD, in a part that nothing used.
 4. Search for "WORD". You should see no marks, and the same 7 reports as in REDACT-06.
 
-## REDACT-24: Comments, text boxes, stamps and highlights (app and bridge, not built yet)
+## REDACT-24: Comments, text boxes, stamps and highlights (app and bridge, not built yet in the bridge)
 
 Scope table: `comments`, `text-boxes-and-stamps`, `highlight-marks`, `unapplied-redactions`, `covered-content`
 
@@ -566,7 +566,7 @@ Scope table: `comments`, `text-boxes-and-stamps`, `highlight-marks`, `unapplied-
    should see 6 marks, because the two marks from before were applied too. You should see 3 reports: REMARKWORD,
    ECHOWORD and STALEWORD.
 
-## REDACT-25: Form fields (app and bridge, not built yet)
+## REDACT-25: Form fields (app and bridge, not built yet in the bridge)
 
 Scope table: `field-filled`, `field-blank`, `xfa-data`
 
@@ -586,7 +586,7 @@ Scope table: `field-filled`, `field-blank`, `xfa-data`
    says that the form keeps a second copy of its answers, and advises Sanitize. Apply it. Search for "Priya Nair", a
    choice of that field. You should see no marks and no reports.
 
-## REDACT-26: Words for screen readers (app and bridge, not built yet)
+## REDACT-26: Words for screen readers (app and bridge, not built yet in the bridge)
 
 Scope table: `actualtext`, `abbreviation`, `alt-text`, `vector-graphics`
 
@@ -605,7 +605,7 @@ Scope table: `actualtext`, `abbreviation`, `alt-text`, `vector-graphics`
 3. The seal stays whole under the black shape, and its right half shows. KlarPDF says that it left 2 shapes whole.
    Search for "ALTWORD". You should see no marks and no reports.
 
-## REDACT-27: A region over a layer that is off (app and bridge, not built yet)
+## REDACT-27: A region over a layer that is off (app and bridge, not built yet in the bridge)
 
 Scope table: `layer-on`, `layer-off`
 
@@ -614,7 +614,7 @@ left still show. Search for "WORD". You should see no marks and no reports. A re
 layer. So the 4 words in layers that are off went too, and nothing of them shows: OFFWORD, PAPERWORD, BOXEDWORD and
 MUTEDWORD.
 
-## REDACT-28: A signed file (app and bridge, not built yet)
+## REDACT-28: A signed file (app and bridge, not built yet in the bridge)
 
 Scope table: `signatures`, `field-filled`
 
@@ -630,7 +630,7 @@ signer.
 3. In a fresh copy, search for "Ice house", and mark it. KlarPDF says the same about the signature, although the mark is
    nowhere near it.
 
-## REDACT-29: Text written from top to bottom (app and bridge, not built yet)
+## REDACT-29: Text written from top to bottom (app and bridge, not built yet in the bridge)
 
 Scope table: `visible-text`
 
@@ -640,7 +640,7 @@ Scope table: `visible-text`
    is above it and "の魚市場" is below it. In the column on the left, "魚市場" is above it and "東京都" is below it. All of
    these stand where they did before.
 
-## REDACT-30: Words that another program's marks ask for (app and bridge, not built yet)
+## REDACT-30: Words that another program's marks ask for (app and bridge, not built yet in the bridge)
 
 Scope table: `unapplied-redactions`
 
@@ -671,7 +671,7 @@ program made and did not apply. Each shows as a red outline.
 4. Search for "Varn", for "Quay" and for "Brandt". You should see no marks and no reports.
 5. Search for "Holm". You should see 1 mark, on "Ask Mr Holm", and no reports.
 
-## REDACT-31: The panel, the marks and undo (app, not built yet)
+## REDACT-31: The panel, the marks and undo (app)
 
 Scope table: `visible-text`, `clipped-text`
 
@@ -694,7 +694,7 @@ Scope table: `visible-text`, `clipped-text`
    marks were applied. It says that 1 match of "Harkness" is still there, because you did not mark it. It also lists 24
    places that were not redacted. Click the match. The page goes to "Neither the Trust nor the Harknesses will speak".
 
-## REDACT-32: A region over a report, and a change to the document (app, not built yet)
+## REDACT-32: A region over a report, and a change to the document (app)
 
 Scope table: `visible-text`, `highlight-marks`
 
@@ -709,7 +709,7 @@ Scope table: `visible-text`, `highlight-marks`
 5. Save under a new name. The message says that 1 mark was applied, and that nothing in the file holds "44179902" any
    more. It does not name "Harkness", because you left all its matches alone.
 
-## REDACT-33: Several words, and one save (app, not built yet)
+## REDACT-33: Several words, and one save (app)
 
 Scope table: `visible-text`, `covered-content`
 
@@ -728,7 +728,7 @@ Scope table: `visible-text`, `covered-content`
 
    It does not name "Trust".
 
-## REDACT-34: Marks made by selecting text (app, not built yet)
+## REDACT-34: Marks made by selecting text (app)
 
 Scope table: `visible-text`, `actualtext`, `field-filled`
 
@@ -745,7 +745,7 @@ over the text. Save each under a new name.
 | `lease.pdf` | From "For the landlord:" to the end of the signature | Both are gone. "24 March 2026" is still there. Search for "John Smith". You should see no marks and no reports |
 | `settlement.pdf`, page 3 | From "Full name" into the field beside it | The mark is only on "Full name". The field still shows "Imogen Harkness", and you can type in it |
 
-## REDACT-35: Marks go with their pages (app, not built yet)
+## REDACT-35: Marks go with their pages (app)
 
 Scope table: `visible-text`, `outside-visible-area`
 
@@ -764,7 +764,7 @@ Scope table: `visible-text`, `outside-visible-area`
    Each is where "heron" was, and the words beside it are whole.
 6. In the Pages tab, click page 5, and choose Tools ▸ Remove Crop. The upper half shows again. It reads "A ▇ stood on the slipway."
 
-## REDACT-36: A marked page in another window (app, not built yet)
+## REDACT-36: A marked page in another window (app)
 
 Scope table: `visible-text`
 
@@ -776,7 +776,7 @@ Scope table: `visible-text`
 4. Look at `settlement.pdf` in its own window. It still has its 12 marks, and Edit ▸ Undo takes them away. Its file is
    unchanged.
 
-## REDACT-37: Cancel, close, and replace the file (app, not built yet)
+## REDACT-37: Cancel, close, and replace the file (app)
 
 Scope table: `visible-text`, `earlier-versions`
 
@@ -789,7 +789,7 @@ Scope table: `visible-text`, `earlier-versions`
 4. You cannot choose Edit ▸ Undo or File ▸ Revert to Saved. File ▸ Close closes the window and asks nothing.
 5. Open the file again. Search for "Harkness". You should see no matches and 24 reports.
 
-## REDACT-38: Marks over what you added yourself (app, not built yet)
+## REDACT-38: Marks over what you added yourself (app)
 
 Scope table: `highlight-marks`, `text-boxes-and-stamps`
 
@@ -805,7 +805,7 @@ Scope table: `highlight-marks`, `text-boxes-and-stamps`
    can select it, and you cannot move it or type in it. Page 2 shows the stamp.
 5. Search for "Holt". You should see 1 match with no label, and no report.
 
-## REDACT-39: Exports, while marks wait (app, not built yet)
+## REDACT-39: Exports, while marks wait (app)
 
 Scope table: `visible-text`, `field-filled`, `xfa-data`
 
@@ -823,7 +823,7 @@ message after it:
 After each, the document in the window still has its 12 marks, and `settlement.pdf` is unchanged. At the end, choose
 Edit ▸ Undo. The 12 marks are gone.
 
-## REDACT-40: A file with a password (app, not built yet)
+## REDACT-40: A file with a password (app)
 
 Scope table: `visible-text`
 
@@ -836,7 +836,7 @@ Scope table: `visible-text`
    still shows no tick at "Allow copying text and images". Search for "Harkness". You should see no matches and 24
    reports.
 
-## REDACT-41: A page with no text to search (app, not built yet)
+## REDACT-41: A page with no text to search (app)
 
 Scope table: `ocr-text`, `images`
 
@@ -846,7 +846,7 @@ Scope table: `ocr-text`, `images`
 3. The message says that KlarPDF finds "Penhaligon" nowhere in the file. It also says that page 3 is a picture with no
    text, so you have to look at it yourself. Page 3 still shows "Thomas Penhaligon".
 
-## REDACT-42: Marks that another program made (app, not built yet)
+## REDACT-42: Marks that another program made (app)
 
 Scope table: `unapplied-redactions`
 
@@ -857,7 +857,7 @@ Scope table: `unapplied-redactions`
    "Holm", mark the 1 match, and save under a new name. The question says that the file held 8 redaction marks before.
 3. You can read "417". The other places are redacted, as in REDACT-30.
 
-## REDACT-43: Thousands of marks (app, not built yet)
+## REDACT-43: Thousands of marks (app)
 
 Scope table: `visible-text`
 

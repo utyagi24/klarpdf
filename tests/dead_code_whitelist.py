@@ -60,9 +60,6 @@ KEEP: dict[tuple[str, str], str] = {
         "MuPDF reads it: an option of its filter"),
     ("klarpdf/model/redact_page.py", "stroke_path"):
         "a device callback: MuPDF calls it for each line that the page draws",
-    # ---- built before the surfaces that use it (M214) -------------------------------------------
-    ("klarpdf/model/apply_marks.py", "left_whole"):
-        "the shapes that stay whole, for the message after a save (M216.5) and the bridge (M217). Remove this then",
     # ---- read by the MCP SDK --------------------------------------------------------------------
     ("klarpdf/mcp_bridge/server.py", "identifier"):
         "the SDK reads an extension's identifier to advertise it in capabilities.extensions",

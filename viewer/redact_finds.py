@@ -16,14 +16,14 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QPen
 from PySide6.QtWidgets import QAbstractGraphicsShapeItem
 
-from klarpdf.model.page_edits import Redaction
-from klarpdf.model.page_letters import union
+from klarpdf.model.page_edits import Redaction, Searched
+from klarpdf.model.page_letters import box_outline, union
 from klarpdf.model.redaction_marks import Mark, Outlines
 from viewer import search
 from viewer.edited_page import edited_page
@@ -31,10 +31,11 @@ from viewer.page_shapes import shape_item
 from viewer.redacting import as_edit
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Iterator
 
     from klarpdf.model.reports import Finds, RedactionSearch, Report
-    from klarpdf.model.virtual_document import State
+    from klarpdf.model.tuples import Box, Quad
+    from klarpdf.model.virtual_document import State, VirtualDocument
     from viewer.pdf_view import PdfView
 
 _OUTLINE = QColor(142, 36, 170)   # around a report
@@ -42,14 +43,24 @@ _OUTLINE = QColor(142, 36, 170)   # around a report
 _Z = 8.4
 
 
+class LeftWhole(NamedTuple):
+    """A drawn shape that crosses the edge of a mark. KlarPDF cannot cut one, so all of it is still there."""
+
+    box: Box
+
+    @property
+    def outlines(self) -> tuple[Quad, ...]:
+        return (box_outline(self.box),)
+
+
 @dataclass(eq=False)
 class Place:
-    """A match or a report."""
+    """A match, a report, or a shape that was left whole."""
 
     #: Its page, counted from 0. ``None`` for the whole file.
     page: int | None
     #: The mark that a match can get, or what is only reported.
-    found: Mark | Report
+    found: Mark | Report | LeftWhole
     #: A mark lies over all of it.
     marked: bool = False
     #: The reader wants a mark on it. Only for a match.
@@ -66,6 +77,8 @@ class RedactFinds:
         self._steps = QTimer(view)   # the view's own, so it stops when the view is destroyed
         self._steps.setInterval(0)
         self._steps.timeout.connect(self._step)
+        #: The searches that came to an end since the file was read, and whether each found reports and no match.
+        self._asked: dict[Searched, bool] = {}
         self._forget()
 
     def _forget(self) -> None:
@@ -80,11 +93,13 @@ class RedactFinds:
         self.searched = False
         #: What was found is forgotten because the document changed.
         self.outdated = False
+        self._words: Searched | None = None
         self._search: RedactionSearch | None = None   # while it has something left to read
         self._next = 0   # the page to read next
         self._document: State | None = None
         self._marks: dict[int, tuple[Redaction, ...]] = {}   # those on each page, when they were last looked at
         self._current: Place | None = None
+        self._pointed: list[Place] = []   # a place of the message, when the reader went to it
         self._items: dict[Place, list[QAbstractGraphicsShapeItem]] = {}
 
     def clear(self) -> None:
@@ -94,13 +109,14 @@ class RedactFinds:
 
     # ---- the search ------------------------------------------------------------------
 
-    def search(self, words: str, *, match_case: bool, whole_words: bool) -> None:
-        """Look for ``words`` in the document as it is now."""
+    def search(self, asked: Searched) -> None:
+        """Look for the words in the document as it is now."""
         from klarpdf.model.reports import RedactionSearch  # it takes 15 ms to load, which only a search needs
 
         self.clear()
         vdoc = self._view._vdoc
-        self._search = RedactionSearch(vdoc, words, match_case=match_case, whole_words=whole_words)
+        self._words = asked
+        self._search = RedactionSearch(vdoc, asked.words, match_case=asked.match_case, whole_words=asked.whole_words)
         self._document = vdoc.without_redactions().snapshot()
         self.searched = True
         if search.SEARCH_IN_STEPS:
@@ -125,6 +141,8 @@ class RedactFinds:
             self._add(page, self._search.in_file())
             self._search = None
             self._steps.stop()
+            assert self._words is not None
+            self._asked[self._words] = bool(self.reports) and not self.matches
         self.on_change()
 
     def _add(self, page: int, finds: Finds) -> None:
@@ -147,7 +165,7 @@ class RedactFinds:
         for match in self.matches:
             if match.ticked and not match.marked:
                 assert match.page is not None and isinstance(match.found, Mark)
-                edits[match.page].append(as_edit(match.found))
+                edits[match.page].append(as_edit(match.found, self._words))
         return edits
 
     def document_changed(self) -> None:
@@ -169,10 +187,19 @@ class RedactFinds:
 
     def file_reloaded(self) -> None:
         """The file was read again, so what was found belongs to a document that is gone."""
+        self._asked = {}
         if self.searched:
             self.clear()
             self.outdated = True
             self.on_change()
+
+    def searches_of(self, vdoc: VirtualDocument) -> tuple[Searched, ...]:
+        """The searches to speak of once the marks in ``vdoc`` are applied: each that a mark is from, and each that had
+        reports and no match. In the order they were made. A page from another window brings its own."""
+        marked = dict.fromkeys(edit.search for ref in vdoc.ordered for edit in ref.annotations
+                               if isinstance(edit, Redaction) and edit.search is not None)
+        return tuple(dict.fromkeys((*(asked for asked, only_reports in self._asked.items()
+                                      if only_reports or asked in marked), *marked)))
 
     def _marks_on(self, page: int) -> tuple[Redaction, ...]:
         return tuple(edit for edit in self._view._vdoc.ordered[page].annotations if isinstance(edit, Redaction))
@@ -200,10 +227,17 @@ class RedactFinds:
         else:
             self._view.goto_page(place.page)
 
+    def point_at(self, place: Place) -> None:
+        """Show a place of the message, and only that one."""
+        self._remove_items()
+        self._pointed = [place]
+        self._paint(self._pointed)
+        self.go_to(place)
+
     def repaint(self) -> None:
         """Put the shapes on the pages again, after the pages were laid out."""
         self._remove_items()
-        self._paint([*self.matches, *self.reports])
+        self._paint([*self.matches, *self.reports, *self._pointed])
 
     def _paint(self, places: Iterable[Place]) -> None:
         for place in places:
@@ -236,3 +270,31 @@ class RedactFinds:
                 except RuntimeError:
                     pass   # the scene was cleared to be laid out again, and the item went with it
         self._items = {}
+
+
+class StillThere(NamedTuple):
+    """What a search still finds after the marks were applied."""
+
+    search: Searched
+    matches: list[Place]
+    reports: list[Place]
+    #: The words of each place that only the options leave out.
+    left_out: list[tuple[str, ...]]
+
+
+def look_again(new: VirtualDocument, searches: Iterable[Searched], unread: set[int]) -> Iterator[StillThere | None]:
+    """Look for the same words in ``new``, the file with the marks applied. It reads one page at a time, and gives what
+    a search found once it has read them all. The pages that the second check cannot read go to ``unread``."""
+    from klarpdf.model.reports import RedactionSearch  # as in RedactFinds.search
+
+    for asked in searches:
+        look = RedactionSearch(new, asked.words, match_case=asked.match_case, whole_words=asked.whole_words)
+        found = StillThere(asked, [], [], [])
+        for page in range(new.page_count + 1):
+            finds = look.on_page(page) if page < new.page_count else look.in_file()
+            found.matches.extend(Place(page, mark) for mark in finds.marks)
+            found.reports.extend(Place(report.page, report) for report in finds.reports)
+            found.left_out.extend(finds.left_out)
+            unread.update(look.not_checked)
+            yield None
+        yield found

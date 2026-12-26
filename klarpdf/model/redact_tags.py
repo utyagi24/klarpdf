@@ -22,16 +22,17 @@ PARTLY_REDACTED = "Picture, partly redacted"
 
 
 def settle_tags(doc: fitz.Document, touched: Mapping[tuple[int, int], set[int]], copy_of: Mapping[tuple[int, int], int],
-                gone: set[int]) -> list[str]:
+                gone: set[int]) -> list[tuple[str, tuple[int, ...]]]:
     """Bring the tags of ``doc`` in line with its pages after a redaction.
 
     ``touched`` has the numbers of the pieces that a mark touches, by the page and the drawing they are in. ``copy_of``
     says which copy of a shared drawing a page has now. ``gone`` are the comments, fields, links and videos that are not
-    there any more. Gives the descriptions of pictures that were replaced.
+    there any more. Gives the descriptions of pictures that were replaced, each with the pages that show the picture.
     """
     tree = TagTree(doc)
     if _mupdf.pdf_is_null(tree.root):
         return []
+    page_of = {doc.page_xref(number): number for number in range(doc.page_count)}
     marked: dict[int, Tag] = {}
     in_order: list[Tag] = []
     for tag in tree.every():
@@ -42,7 +43,7 @@ def settle_tags(doc: fitz.Document, touched: Mapping[tuple[int, int], set[int]],
                 marked[id(inside)] = inside
                 inside = inside.inside
     removed: set[int] = set()
-    replaced: list[str] = []
+    replaced: list[tuple[str, tuple[int, ...]]] = []
     for tag in reversed(in_order):   # the tags in a tag before the tag itself
         if id(tag) not in marked:
             continue
@@ -51,7 +52,7 @@ def settle_tags(doc: fitz.Document, touched: Mapping[tuple[int, int], set[int]],
             removed |= _numbers(tree, tag)
             _drop(tag.inside.object, tag.object)
         elif tag.description not in ("", PARTLY_REDACTED):
-            replaced.insert(0, tag.description)
+            replaced.insert(0, (tag.description, tuple(sorted(page_of[xref] for xref in tag.drawn_on))))
     if removed:
         for key in ("ParentTree", "IDTree"):
             _forget(_mupdf.pdf_dict_gets(tree.root, key), removed)
