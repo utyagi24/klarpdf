@@ -284,6 +284,7 @@ Call `fill_form` on `berth-form.pdf` with each of these `values` and a new file 
 | --- | --- |
 | {"payment": true} | The field has several buttons, and `true` does not say which. It lists Cash, Card and Cheque |
 | {"before": true} | The same, with Yes and No |
+| {"before": false} | The same. It could mean the answer No, or no answer. The error says to send null to empty the field |
 | {"payment": "Bank"} | It is not an answer of this field. It lists the three |
 
 `true` still ticks a tick box that is alone, such as "insured".

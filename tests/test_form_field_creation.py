@@ -568,6 +568,16 @@ def test_double_clicking_a_created_field_types_into_it(win, qapp):
     assert win.view.form._editor is not None, "double-click did not open the inline editor"
 
 
+def test_a_click_ticks_a_checkbox_placed_in_this_session(win):
+    """It is not in the file yet, so it has no state to compare with."""
+    win.vdoc.add_annotation(0, NewField(RECT, "agreed", "checkbox", ""))
+    win.view.form.repaint()
+    middle = win.view.scene_rect_for_box(0, RECT).center()
+    for ticked in (True, False):
+        win.view.form.handle_press(middle)
+        assert win.vdoc.field_value("agreed") is ticked
+
+
 def test_a_created_field_grabs_from_its_middle_not_just_its_border(win, qapp):
     """The reported symptom precisely: grabbing used to need a precise hit on the edge."""
     from PySide6.QtCore import QEvent
