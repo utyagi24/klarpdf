@@ -26,6 +26,7 @@ from documents import annual_report, draw_lines, scanned_letter, tables, wrap
 from overlaps import overlaps
 from pieces import pieces
 from settlement import settlement
+from survey import survey
 
 HERE = Path(__file__).resolve().parent
 
@@ -749,6 +750,7 @@ _FILES: dict[str, Callable[[Path], None]] = {
     "settlement.pdf": lambda path: settlement().save(path, garbage=3, deflate=True),
     "overlaps.pdf": lambda path: _save(overlaps(), path),
     "pieces.pdf": lambda path: _save(pieces(), path),
+    "survey.pdf": survey,
 }
 
 

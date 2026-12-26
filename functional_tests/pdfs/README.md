@@ -2,7 +2,8 @@
 
 The cases in [`../cases/`](../cases/) use these files. We make them ourselves, with
 [`make_pdfs.py`](make_pdfs.py), [`documents.py`](documents.py), [`settlement.py`](settlement.py),
-[`overlaps.py`](overlaps.py), [`pieces.py`](pieces.py) and [`berth_form.py`](berth_form.py), and keep them here (M212):
+[`overlaps.py`](overlaps.py), [`pieces.py`](pieces.py), [`survey.py`](survey.py) and
+[`berth_form.py`](berth_form.py), and keep them here (M212):
 
 * **Only files we make.** A document such as a company's annual report is not ours to publish. Once
   added, it stays in the repository's history for good. A case can name a public document as an extra
@@ -172,6 +173,25 @@ text above each line says how:
 Page 2 has a heading, "What your policy covers", a table with lines, and a highlight on "Pay the premium by Friday." The
 heading, the cell "Flood cover" and the highlighted line are each drawn in two goes. On page 3, the letters of "(ii)" in
 "Clause (ii) applies." are drawn from the last to the first, and everything else in the ordinary way.
+
+## survey.pdf
+
+Made for M215, for the cases in [`REDACT.md`](../cases/REDACT.md) about regions and about a signed file. Three pages, US
+Letter: a surveyor's report on a quay. The surveyor, the trawler and the harbour are made up.
+
+* Page 1: a table with a dark blue heading, and every second row on pale blue. At the foot is a digital signature with a
+  picture: a drawn line, and "Signed by Edda Varn, 17 April 2026". The signature is real, and covers the whole file. Its
+  certificate holds the made-up address edda.varn@harbour.example, and nobody vouches for it. So a viewer says that the
+  signature is valid and that the signer is not known. The key is made when the file is made, and is not kept.
+* Page 2: a photograph of a trawler, with the number "LM 417" on its bow. The number is part of the picture, so no search
+  finds it on the page. The picture has these too:
+  * a description for screen readers, "The trawler Corvina, LM 417, beside the fish quay";
+  * the photographer's name, the place where it was taken, and a small preview;
+  * a second version for printing, larger and in grey.
+
+  The file also keeps a small picture of this page, as some programs do for their sidebar.
+* Page 3: a chart of drawn shapes on a pale blue panel, with six bars, a grid and a red line. Beside it is the
+  photograph of page 2 again, smaller. The file keeps the photograph once.
 
 ## berth-form.pdf
 
