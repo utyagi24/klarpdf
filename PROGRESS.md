@@ -856,9 +856,12 @@ raising a question again.
   field. If a form needs it: recognise the ready-made functions by name and apply them, rather than run scripts from a
   file. Start with number, range and date. Calculation comes last, because one answer changes other fields. To decide:
   whether KlarPDF should follow these rules, and whether Add Form Field should offer them.
-- **`get_form_fields` does not say that a field is hidden** (M227.3, 2026-12-25). The page does not show such a field,
-  and the app no longer opens it. The bridge lists it like the others, so an agent can fill it in and nobody sees the
-  answer. A program that fills forms may want exactly that. To decide: whether the reply should say it.
+- **`get_form_fields` does not say that a field is hidden** (M227.3; the owner, 2026-12-26: "leave it as open question for
+  now"). The page does not show such a field, and the app no longer opens it. The bridge lists it like the others, with its
+  answer, and `fill_form` fills it in without a warning. So an agent can fill in an answer nobody sees, or repeat one as if
+  the page showed it. Of 212 forms on the owner's computer, none has a hidden field. If it is taken up: `get_form_fields`
+  says for each field whether it is hidden (`FormField.hidden` has it), and `fill_form` fills it in with a warning, as it
+  does for a locked field. It should not refuse, because a program may mean to fill it in. To decide: whether to do it.
 - **Two places that Find and Redact does not look in** (M214.3, 2026-12-24). The text drawn on a stamp that does not show,
   because it is hidden or in a layer that is off. MuPDF does not draw such a stamp, so there is nothing to read. And the
   answer in a form field that is on no page. Of 94 real files, none has either. To decide: whether to look there too.
