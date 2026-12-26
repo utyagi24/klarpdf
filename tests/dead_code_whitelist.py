@@ -46,6 +46,20 @@ KEEP: dict[tuple[str, str], str] = {
     **dict.fromkeys(
         [("klarpdf/model/tag_tree.py", name) for name in ("op_BMC", "op_BDC", "op_EMC")],
         "MuPDF calls it for each of these instructions as it reads a page"),
+    **dict.fromkeys(
+        [("klarpdf/model/shared_drawings.py", f"op_{name}") for name in (
+            "BI", "sc_pattern", "BDC", "gs_end", "q", "Q", "Tf", "TD", "Tstar", "TJ", "dquote", "s", "B", "Bstar", "b",
+            "bstar")],
+        "MuPDF calls it for each of these instructions as it reads a page or a drawing"),
+    **dict.fromkeys(
+        [("klarpdf/model/content_filter.py", name) for name in ("text_filter", "culler", "image_filter")],
+        "MuPDF calls it for each letter, shape and picture as it filters a page"),
+    **dict.fromkeys(
+        [("klarpdf/model/content_filter.py", name) for name in (
+            "instance_forms", "recurse", "ascii", "newlines", "no_update")],
+        "MuPDF reads it: an option of its filter"),
+    ("klarpdf/model/redact_page.py", "stroke_path"):
+        "a device callback: MuPDF calls it for each line that the page draws",
     # ---- built before the surfaces that use it (M214) -------------------------------------------
     **dict.fromkeys(
         [("klarpdf/model/reports.py", name) for name in ("RedactionSearch", "advice")],

@@ -512,6 +512,39 @@ were never pushed, and are kept here. Measured on PyMuPDF 1.27.2.3.
   only no-break spaces, on 203 of the Cisco 10-K's 285 pages. Those change nothing a reader searches
   or copies, so only a page whose replacement text holds more than spaces needs the second run.
 
+## MuPDF's filter
+
+From M215.3, which takes single letters, shapes and pictures out of a page with `pdf_filter_page_contents` and
+`PdfSanitizeFilterOptions2`. Measured on PyMuPDF 1.27.2.3. `klarpdf/model/content_filter.py` runs the filter, and
+`klarpdf/model/ready_page.py` makes up for most of this before it runs.
+
+- **Two options have no value.** `PdfFilterOptions()` leaves `no_update` and `newlines` as whatever was in memory. 19 of
+  48 runs dropped the result and said nothing. Set both to 0, and check that the page's `/Contents` changed.
+- **It cannot pass an error on.** An error in a callback is lost, and the letter stays. Keep it and raise it afterwards.
+- **A shared drawing starts with none of the settings around it.** A letter in it is then asked for at the wrong place,
+  or is lost when the font is set outside. So the drawing's copy says its settings itself.
+- **It leaves out an instruction that sets a default** at the start of a drawing, such as `0 Tc` or `1 w`, because it
+  takes the default to hold there. When the page around the drawing set something else, the drawing changes. The same
+  happens after a graphics state that sets the line's width or the font. A font from a graphics state also loses its
+  name, and the filter writes `/ExtGState` in its place.
+- **Soft masks, patterns and fonts made of drawings are changed where they are,** for every page that uses them. A soft
+  mask is also looked for at the corner of the page, and not where it is.
+- **Letters that are a clipping shape** (`Tr` 4 to 7): when they all go, the filter leaves out everything up to the next
+  `Q`, and asks for none of it. A count of what it asked for is then wrong.
+- **What is drawn in an empty clipping shape** is dropped by the first pass, drawings included.
+- **A shape that is painted and clips in one instruction** (`W f`) is asked for with a kind of its own,
+  `FZ_CULL_CLIP_PATH_FILL`. Code that knows only `FZ_CULL_PATH_FILL` leaves it on the page.
+- **It writes the colour that holds at a clipping shape,** painted with or not. That can be a pattern which nothing uses
+  any more, and the page then keeps the pattern and the picture in it.
+- **A box that it gives can be too large.** A line's box has room for the longest corner the line could have. A
+  gradient's box is as large as the gradient could be, and not the part that shows.
+- **A piece with replacement text of its own** is left out as a whole when one letter in it goes.
+
+**`xref_set_key` makes a new object.** PyMuPDF writes the whole object as text, changes the one value and reads it back.
+A list of names that is written in a page is another one after that. A reference to it that was kept from before
+belongs to the old page, and a change made through it is lost without a word. So take such a list from the page again
+when it is needed, or change the one value with `pdf_dict_puts` or `pdf_dict_dels`.
+
 ## Cloud commit identity
 
 - **A cloud session commits as `Claude <noreply@anthropic.com>` unless told otherwise, and the

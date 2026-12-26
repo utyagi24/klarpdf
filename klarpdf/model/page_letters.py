@@ -175,6 +175,16 @@ class PageLetters:
                 if number not in self._read.without_letters for quad in _outlines(line)]
 
 
+def drawn_letters(part: Part) -> Iterator[tuple[str, Point, Quad]]:
+    """Each letter that ``part`` draws, in the file's own order: the letter, where it stands, and its ink's outline.
+    One that is printed twice is here twice. Letters with no width are not here: MuPDF gives them no place."""
+    textpage = _read_part(part, _DRAWN | fitz.TEXT_ACCURATE_BBOXES, everything=True)
+    for line in _text_lines(textpage):
+        for letter, ink in zip(line, _outlines(line), strict=True):
+            at = letter.m_internal.origin
+            yield chr(letter.m_internal.c), (at.x, at.y), ink
+
+
 class InkLine:
     """One of MuPDF's lines, and the outline of the ink of each letter on it. ``numbers`` has the number of each letter,
     and ``None`` for one that has no ink."""
