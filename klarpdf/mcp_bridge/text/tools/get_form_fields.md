@@ -26,6 +26,9 @@ takes several answers, `value` is a list too.
 the field: a `read_only` field is form plumbing, not something to offer the user — real
 forms carry 3-pt slivers that are indistinguishable from real fields without it.
 
+`hidden` is `true` for a field the page does not show. The user cannot see it or its `value`, so say
+that it is hidden when you mention it or fill it in.
+
 # Parameters
 
 - `path` (string, required): the PDF to read.
@@ -62,3 +65,5 @@ forms carry 3-pt slivers that are indistinguishable from real fields without it.
   - `multiline` (boolean): `true` for a text field that takes several lines.
   - `max_len` (integer or null): the most characters a text field takes, or `null` when there is no
     limit.
+  - `hidden` (boolean): `true` when the form hides the field, so the page does not show it on screen.
+    A few forms print such a field.
