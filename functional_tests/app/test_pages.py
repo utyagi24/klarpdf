@@ -182,3 +182,11 @@ def test_other_programs_read_the_file_after_many_page_edits(
             if seen != expected:
                 differences.append(f"{reading.program} reads {what} as {seen}, not {expected}")
     assert differences == [], "\n".join(differences)
+
+
+@pytest.mark.case("PAGES-16")
+def test_go_to_a_page_that_is_short(user: User, copy_pdf: Callable[..., Path]) -> None:
+    window = user.open(copy_pdf("long-report.pdf"))
+    window.crop(4, (20, 420, 590, 770))
+    window.go_to_page(2)
+    window.go_to_page(4)   # it checks what the page box shows

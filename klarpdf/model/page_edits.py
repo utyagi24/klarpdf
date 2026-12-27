@@ -33,6 +33,7 @@ from klarpdf.model.button_answers import fill_button, is_button, on_state, shown
 from klarpdf.model.form_choices import Choices, choices_of, fill_choice, stored_answer
 from klarpdf.model.mark_ids import new_mark_id, write_mark_id
 from klarpdf.model.markup_palette import as_rgb
+from klarpdf.model.page_text import box_outline
 from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_CIRCLE,
     PDF_ANNOT_FREE_TEXT,
@@ -57,7 +58,7 @@ from klarpdf.model.pymupdf_constants import (
     PDF_WIDGET_TYPE_TEXT,
 )
 from klarpdf.model.text_answers import fill_text_field
-from klarpdf.model.tuples import Box, Color, Point
+from klarpdf.model.tuples import Box, Color, Point, Quad
 
 # Widget types we treat as fillable (text, the button family, and the choice family).
 FILLABLE_TYPES = frozenset(
@@ -408,10 +409,10 @@ class TextBox:
 class Redaction:
     """One or more regions to **destructively** remove (M21).
 
-    Unlike :class:`Highlight` / :class:`TextBox` (which merely overlay), a redaction deletes the
-    text / images / vector graphics under its rects at materialise via PyMuPDF's
-    ``apply_redactions`` — the content is *gone* from the output, not just covered. Each rect is
-    painted with an opaque ``fill`` (black by default).
+    Unlike :class:`Highlight` / :class:`TextBox` (which merely overlay), a redaction deletes everything under its
+    shapes, and each is painted with an opaque ``fill`` (black by default). The app writes the file with
+    :class:`~klarpdf.model.redacted_copy.RedactedCopy` (M216.3). The bridge still uses PyMuPDF's ``apply_redactions``,
+    until M217.
 
     ``rects`` is a tuple (mirroring :class:`Highlight`): a region drag is a single rect, while a
     text-flow "Redact Selection" is one rect **per line** — unioned into a continuous bar so the
@@ -420,8 +421,15 @@ class Redaction:
     undo/redo.
     """
 
-    rects: tuple[tuple[float, float, float, float], ...]
-    fill: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    rects: tuple[Box, ...]
+    fill: Color = (0.0, 0.0, 0.0)
+    #: The shape in each of ``rects``, which tilts with text drawn at an angle. Empty when all of them are upright.
+    outlines: tuple[Quad, ...] = ()
+
+    @property
+    def shapes(self) -> tuple[Quad, ...]:
+        """What it covers."""
+        return self.outlines or tuple(map(box_outline, self.rects))
 
 
 #: The mark kinds a save can write by **appending** to the file it was given (M116) — the

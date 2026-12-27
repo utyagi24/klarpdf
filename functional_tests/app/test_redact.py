@@ -12,6 +12,7 @@ from PySide6.QtCore import QEvent, QObject
 from PySide6.QtWidgets import QApplication, QWidget
 
 from functional_tests import redact_expected as expected
+from functional_tests.app.highlights import Highlight
 from functional_tests.app.redact_panel import MATCHES, REPORTS, Listed, RedactPanel
 from functional_tests.app.window import QUESTION, Shown, User, Window
 from functional_tests.conftest import fingerprint, only
@@ -147,6 +148,16 @@ def mark_all(window: Window, *words: str) -> None:
         window.panel.click("Mark for Redaction")
 
 
+def waiting(window: Window) -> int:
+    """How many marks a person counts on the pages. A mark on a word with a large first letter has two shapes, which
+    touch."""
+    groups: list[list[Highlight]] = []
+    for shape in window.marks():
+        touching = [group for group in groups if any(shape.touches(other) for other in group)]
+        groups = [group for group in groups if group not in touching] + [[shape, *sum(touching, [])]]
+    return len(groups)
+
+
 def marks_in(said: Shown) -> int:
     """How many marks the question speaks of."""
     count = re.search(r"\b(\d+) marks?\b", said.text)
@@ -237,18 +248,11 @@ def select(window: Window, page: int, words: str) -> None:
     window.drag_on_page(page, (at.x0 + 1, middle(at)[1]), (at.x1 - 1, middle(at)[1]))
 
 
-def crop(window: Window, page: int, box: tuple[float, float, float, float]) -> None:
-    window.go_to_page(page)
-    window.choose("Tools ▸ Crop Pages")
-    window.user.watch.answer("This Page")
-    window.drag_on_page(page, box[:2], box[2:])
-
-
 @pytest.mark.case("REDACT-12")
 def test_what_is_changed_and_not_saved(user: User, copy_pdf: CopyPdf) -> None:
     window = user.open(copy_pdf("long-report.pdf"))
     panel = window.panel
-    crop(window, 4, (20, 420, 590, 770))
+    window.crop(4, (20, 420, 590, 770))
     outside = expected.Report("Outside the page", "heron", 4, placed=False)
     five = tuple(int(page in (17, 21, 28)) + 2 * int(page == 9) for page in range(1, 31))
     panel.open()
@@ -331,24 +335,24 @@ def test_the_panel_the_marks_and_undo(user: User, copy_pdf: CopyPdf, tmp_path: P
 
     panel.tick("Harknesses")
     panel.click("Mark for Redaction")
-    assert len(window.marks()) == 11
+    assert waiting(window) == 11
     assert [row.ticked for row in panel.matches() if not row.marked] == [False]
 
     window.go_to_page(1)
     heading = line_at(window.path, 1, "HARKNESS v MERIDIAN HARBOUR TRUST")
     window.right_click_on_page(1, heading.x0 + 10, middle(heading)[1], "Remove redaction")
-    assert len(window.marks()) == 10
+    assert waiting(window) == 10
     assert [row.text for row in panel.matches() if not row.marked][0].startswith("HARKNESS v MERIDIAN")
     for step, count in (("Undo", 11), ("Undo", 0), ("Redo", 11)):
         window.choose(f"Edit ▸ {step}")
-        assert len(window.marks()) == count, f"after {step}"
+        assert waiting(window) == count, f"after {step}"
 
     panel.search_for("Harkness")
     assert len(panel.matches()) == 12
     assert sum(row.marked for row in panel.matches()) == 11
     assert [row.page for row in panel.matches() if label_of(row) == COVERED] == [2]
     panel.close()
-    assert not panel_shapes(window) and len(window.marks()) == 11
+    assert not panel_shapes(window) and waiting(window) == 11
 
     window.save_as(tmp_path / "redacted.pdf")
     assert panel.marks_applied() == 11
@@ -505,13 +509,13 @@ def letter_of(path: Path, page: int, word: str, number: int, which: int = 0) -> 
 
 
 def signature_end(path: Path) -> tuple[float, float]:
-    """A place at the right end of the signature in the lease."""
+    """A place at the right end of the signature in the lease. It is the first drawing after the label."""
     with fitz.open(path) as doc:
         page = doc[0]
         label = page.search_for("For the landlord:")[0]
         boxes = [fitz.Rect(shape["rect"]) for shape in page.get_drawings()]
     near = [box for box in boxes if box.y0 < label.y1 and box.y1 > label.y0 and box.x0 >= label.x1]
-    return max(box.x1 for box in near) - 2, middle(label)[1]
+    return min(near, key=lambda box: box.x0).x1 - 2, middle(label)[1]
 
 
 # ---- marks and pages ---------------------------------------------------------------------------------
@@ -523,7 +527,7 @@ def test_marks_go_with_their_pages(user: User, copy_pdf: CopyPdf, tmp_path: Path
     mark_all(window, "heron")
     window.panel.close()
     assert [mark.page for mark in window.marks()] == [4, 9, 9, 17, 21, 28]
-    crop(window, 4, (20, 420, 590, 770))
+    window.crop(4, (20, 420, 590, 770))
     assert not window.marks(4)
     window.choose("View ▸ Sidebar")
     window.click_page(17)
@@ -543,8 +547,11 @@ def test_marks_go_with_their_pages(user: User, copy_pdf: CopyPdf, tmp_path: Path
         assert not [n for n, on_page in enumerate(text, start=1) if "heron" in on_page]
         shapes = {page.number + 1: black_shapes(page) for page in doc.pages()}
     assert {page: count for page, count in shapes.items() if count} == {1: 1, 10: 2, 11: 2, 19: 1}
-    window.go_to_page(5)
+    window.click_page(5)
     window.choose("Tools ▸ Remove Crop")
+    window.save()   # what shows again can be copied once the file is opened again (#656)
+    window.choose("File ▸ Close")
+    window = user.open(window.path)
     window.press("Ctrl+A")
     assert "Astoodontheslipway." in plain(window.copied())
 
@@ -573,7 +580,7 @@ def test_a_marked_page_in_another_window(user: User, copy_pdf: CopyPdf, tmp_path
     text = page_reads(target.path, 3)
     assert "Harkness" not in text and text.count("Imogen") == 2 and "PaymentstoMsaremadebybanktransfer" in text
     assert not target.can_choose("Edit ▸ Undo")
-    assert len(source.marks()) == 12
+    assert waiting(source) == 12
     source.choose("Edit ▸ Undo")
     assert not source.marks() and fingerprint(path) == before
 
@@ -590,12 +597,12 @@ def test_cancel_close_and_replace_the_file(user: User, copy_pdf: CopyPdf) -> Non
     said = user.watch.read(QUESTION, "Cancel")
     window.save()
     assert "settlement.pdf" in said.text and "replace" in said.text.lower()
-    assert fingerprint(path) == before and len(window.marks()) == 12
+    assert fingerprint(path) == before and waiting(window) == 12
 
     user.watch.answer("Save")
     user.watch.read(QUESTION, "Cancel")
     window.choose("File ▸ Close")
-    assert window.qt.isVisible() and fingerprint(path) == before and len(window.marks()) == 12
+    assert window.qt.isVisible() and fingerprint(path) == before and waiting(window) == 12
 
     user.watch.read(QUESTION, "Apply and Save")
     window.save()
@@ -626,7 +633,8 @@ def test_marks_over_what_you_added_yourself(user: User, copy_pdf: CopyPdf, tmp_p
     window.click_on_page(4, 330, 38)
     window.type("Seen by Ms Holt on Friday")
     window.click_on_page(4, 300, 700)
-    user.watch.fill_in("Add Stamp or Watermark", "OK", Preset=("Draft",), Apply_to=("Pages…", "2"))
+    user.watch.fill_in("Add Stamp or Watermark", "OK", Preset=("Draft",),
+                       Place=("Watermark (whole page)",), Apply_to=("Pages…", "2"))
     window.choose("Tools ▸ Stamp / Watermark…")
 
     mark_all(window, "heron")
@@ -669,7 +677,7 @@ def test_exports_while_marks_wait(user: User, copy_pdf: CopyPdf, tmp_path: Path)
         user.watch.read("Redactions applied", "Close")
         then()
         window.choose(f"File ▸ Export ▸ {item}")
-        assert len(window.marks()) == 12 and fingerprint(path) == before
+        assert waiting(window) == 12 and fingerprint(path) == before
         return out, said
 
     window.click_page(2)
@@ -793,5 +801,6 @@ def test_thousands_of_marks(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> No
     assert marks_in(said) == 4164
     inside = only([one for one in warnings_in(said) if one.kind == INSIDE], "longer words")
     assert inside.names[0].startswith("weather") and inside.marks == 147
-    text = "".join(page_reads(window.path, page) for page in range(1, 31))
-    assert "the" not in text.lower() and "wear" in text
+    with fitz.open(window.path) as doc:
+        text = "".join(page.get_text() for page in doc.pages())
+    assert "the" not in text.lower() and "wear" in plain(text)

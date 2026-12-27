@@ -243,3 +243,10 @@ Each one should give an error that says what is wrong, and write no file in the 
 
 Then call it with ["-3"]. `split` still reads that as page 1 to page 3, so it writes one file with those three
 pages.
+
+## PAGES-16: Go to a page that is short (app, known defect #655)
+
+Open `long-report.pdf`, and go to page 4. Choose Tools ▸ Crop Pages, drag over the lower half, and choose This Page. Go
+to page 2, and then to page 4. Page 4 is at the top of the window, and the page box in the toolbar shows 4.
+
+Today it shows 5, because more of page 5 is on screen.

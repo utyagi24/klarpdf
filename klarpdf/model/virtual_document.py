@@ -12,6 +12,7 @@ This module is GUI-free and headless-testable (no Qt). The undo/redo wiring live
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -920,6 +921,16 @@ class VirtualDocument:
         sub._password_staged, sub._new_password = self._password_staged, self._new_password
         sub._permissions = self._permissions
         return sub
+
+    def without_redactions(self) -> VirtualDocument:
+        """A throwaway view of this document that has every edit but the marks for redaction (M216.3). It shares the
+        live sources, as :meth:`subset` does, so **never** ``close()`` it."""
+        from klarpdf.model.page_edits import Redaction
+
+        view = copy.copy(self)
+        view.ordered = [ref.with_annotations(a for a in ref.annotations if not isinstance(a, Redaction))
+                        for ref in self.ordered]
+        return view
 
     def page_visible_size(self, index: int) -> tuple[float, float]:
         """The on-screen ``(width, height)`` of the page at ``index`` — its (cropped) content

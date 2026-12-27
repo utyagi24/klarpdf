@@ -15,6 +15,8 @@ repo root:  py -3.12 -m PyInstaller packaging/app/klarpdf.spec --noconfirm
 import sys
 from pathlib import Path
 
+from PyInstaller.utils.hooks import copy_metadata
+
 ROOT = Path(SPECPATH).resolve().parent.parent  # spec lives in packaging/app/; ROOT is the repo root
 ICON = str(ROOT / "packaging" / "app" / "klarpdf.ico")  # embedded in both exes (M10)
 
@@ -87,6 +89,8 @@ a = Analysis(
         # the headless suite cannot catch it, so `tests/test_about_dialog.py` asserts this list.
         (str(ROOT / "LICENSE"), "."),
         (str(ROOT / "THIRD_PARTY_LICENSES"), "."),
+        # PDFium's own licence texts, and those of the libraries built into it. PyInstaller finds the library itself.
+        *copy_metadata("pypdfium2"),
     ],
     # QtSvg renders the toolbar icons (ui/icons.py); QtPrintSupport drives the print dialog
     # (viewer/printing.py). Pin both so the freeze always carries them + their plugins.

@@ -55,6 +55,12 @@ class Highlight:
         return (self.left() <= area.x0 + 1 and min(ys) <= area.y0 + 1
                 and self.right() >= area.x1 - 1 and max(ys) >= area.y1 - 1)
 
+    def touches(self, other: Highlight) -> bool:
+        """Whether the boxes round the two meet, on one page."""
+        (ys, others) = ([y for _x, y in shape.corners] for shape in (self, other))
+        return (self.page == other.page and self.left() <= other.right() + 0.1 and other.left() <= self.right() + 0.1
+                and min(ys) <= max(others) + 0.1 and min(others) <= max(ys) + 0.1)
+
     def left(self) -> float:
         """Its left edge."""
         return min(x for x, _y in self.corners)

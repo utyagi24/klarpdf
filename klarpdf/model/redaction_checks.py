@@ -54,12 +54,32 @@ _POINTER = re.compile(r"\b(\d+) \d+ R\b")
 _OF_THE_FILE = ("/ObjStm", "/XRef")
 
 
+#: What each fault means, for the reader.
+_SAYS: dict[_What, str] = {
+    "text under a mark": "there is still text under a mark",
+    "no text beside a mark": "some text that is not under a mark is gone",
+    "an item under a mark": "there is still a comment, a form field or a link under a mark",
+    "a mark is not painted": "a mark does not cover all of its place",
+    "PDFium reads text under a mark": "a second PDF program still reads text under a mark",
+    "PDFium cannot read it": "the second PDF program cannot read the page",
+    "a part that nothing uses": "the file still holds a part that nothing uses",
+    "an earlier version": "the file still holds an earlier version of the document",
+    "something after the end": "the file has something after its end",
+}
+
+
 class Fault(NamedTuple):
     """What a check found."""
 
     what: _What
     #: The page, counted from 0. ``None`` when it is about the whole file.
     page: int | None = None
+
+    @property
+    def sentence(self) -> str:
+        """What it means, for the reader."""
+        said = _SAYS[self.what]
+        return f"{said[0].upper()}{said[1:]}." if self.page is None else f"Page {self.page + 1}: {said}."
 
 
 def faults_in(data: bytes, password: str | None, before: fitz.Document, areas: Mapping[int, Sequence[Area]],

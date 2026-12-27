@@ -88,6 +88,7 @@ from klarpdf.model.page_edits import (
     with_new_ids,
 )
 from klarpdf.model.pymupdf_constants import PDF_ANNOT_TEXT
+from klarpdf.model.redacted_copy import NotRedacted
 from klarpdf.model.virtual_document import (
     IMAGE_EXTENSIONS,
     PageRef,
@@ -119,6 +120,7 @@ from viewer.markup_style import (
 )
 from viewer.page_widget import PageWidget
 from viewer.pdf_view import PdfView
+from viewer.redacting import busy, marks_on_selection, redacted_first, write_redacted
 from viewer.search import FindBar, SearchController, SearchResultsPanel
 from viewer.text_selection import TextSelection
 from viewer.tools import REDACT_TOOLS, ArmedTool, InteractionMode
@@ -2065,24 +2067,6 @@ class MainWindow(QMainWindow):
             return {}
         return self._text_selection.line_bars()
 
-    def _apply_selection_bars(self, make: Callable[[tuple[Box, ...]], PageEdit], label: str) -> None:
-        """Apply a line-bar mark to the current text selection — one continuous bar per line, one
-        undo step across the touched pages. ``make(rects)`` builds the descriptor.
-
-        Text redaction only, since M59.10: the three markup verbs went to :meth:`_apply_markup`,
-        which merges with what is already on the page. Redactions deliberately stay on this plain
-        add path — they are destructive and colourless, and overlapping rects already union
-        harmlessly in ``apply_redactions``, so there is nothing for a merge to fix."""
-        by_page = self._selection_line_bars()
-        if not by_page:
-            return
-        self._text_selection.clear()  # so the mark shows, not the blue selection over it
-        self._note_edit_on(min(by_page))   # a selection can span pages — follow the first marked
-        self.undo_stack.beginMacro(label)
-        for page_index, rects in by_page.items():
-            self.undo_stack.push(AddAnnotationCommand(self.vdoc, page_index, make(tuple(rects))))
-        self.undo_stack.endMacro()
-
     def _apply_markup(self, mark_type: type[TextMarkup], color: Color, label: str) -> None:
         """Paint the current text selection with a markup mark, **merging** with what is already
         there (M59.10) instead of stacking a second descriptor on top: same colour folds in, a
@@ -2298,7 +2282,17 @@ class MainWindow(QMainWindow):
         self._apply_markup(Strikeout, self._strike_color, "Strike out")
 
     def _redact_selection(self) -> None:
-        self._apply_selection_bars(Redaction, "Redact selection")
+        """Mark the selected text for redaction: one mark on each page, one undo step."""
+        with busy():
+            marks = marks_on_selection(self.view, self._text_selection)
+        if not marks:
+            return
+        self._text_selection.clear()  # so the mark shows, not the blue selection over it
+        self._note_edit_on(min(marks))   # a selection can span pages — follow the first marked
+        self.undo_stack.beginMacro("Redact selection")
+        for page_index, mark in marks.items():
+            self.undo_stack.push(AddAnnotationCommand(self.vdoc, page_index, mark))
+        self.undo_stack.endMacro()
 
     # ---- notes on text markup (M90.1; the M81 model) ----------------------------
     #
@@ -3070,12 +3064,16 @@ class MainWindow(QMainWindow):
         fd, tmp = tempfile.mkstemp(suffix=".pdf", dir=directory)
         os.close(fd)
         try:
-            PyMuPDFEngine().materialize(self.vdoc, tmp)
-            atomic_replace(tmp, target_path)
+            with busy():
+                if self.vdoc.has_redactions():
+                    write_redacted(self.vdoc, tmp)
+                else:
+                    PyMuPDFEngine().materialize(self.vdoc, tmp)
+                atomic_replace(tmp, target_path)
         except Exception as exc:  # noqa: BLE001 — report any failure; the original file is left intact
             if os.path.exists(tmp):
                 os.remove(tmp)
-            QMessageBox.critical(self, "Save failed", str(exc))
+            self._say_failed("Save failed", exc)
             return False
         self.undo_stack.setClean()
         if committing:
@@ -3083,6 +3081,14 @@ class MainWindow(QMainWindow):
             # into a leak. Same reload-in-place path as Revert.
             self._reset_to_file(target_path)
         return True
+
+    def _say_failed(self, title: str, why: Exception) -> None:
+        """Say that nothing was written, and why. A check of the redaction can be what stopped it."""
+        said = str(why)
+        if isinstance(why, NotRedacted):
+            said = ("KlarPDF checked the new file and removed it again, because the redaction is not right in it.\n\n"
+                    f"{why}\n\nNothing was saved. The marks are still on the pages.")
+        QMessageBox.critical(self, title, said)
 
     # ---- export (a derived copy, not the editable document) ---------------------
 
@@ -3092,6 +3098,7 @@ class MainWindow(QMainWindow):
         default_tag: str,
         write: Callable[[VirtualDocument, str], _Written],
         confirm: Callable[[str], bool] | None = None,
+        pages: Iterable[int] | None = None,
     ) -> tuple[str, _Written] | None:
         """Shared plumbing for the PDF-writing exports: flush a pending inline form edit, ask for
         the target (default name = the document's, tagged ``default_tag``), then ``write(vdoc,
@@ -3102,7 +3109,10 @@ class MainWindow(QMainWindow):
 
         ``confirm(path)``, when given, runs after the target is chosen and vetoes the export by
         returning False (the reduced export's overwrite-the-original guard). Returns ``(path,
-        write's result)`` on success, else ``None`` — so a caller can report on the written file."""
+        write's result)`` on success, else ``None`` — so a caller can report on the written file.
+
+        ``pages`` are those to export, or all of them. ``write`` gets a document with only those, and with the marks
+        for redaction on them applied already (M216.3)."""
         if self._form_filler is not None:
             self._form_filler.commit_pending()  # flush an open inline field editor first
         default = self.vdoc.path or ""
@@ -3119,13 +3129,15 @@ class MainWindow(QMainWindow):
         directory = os.path.dirname(os.path.abspath(path)) or "."
         fd, tmp = tempfile.mkstemp(suffix=".pdf", dir=directory)
         os.close(fd)
+        vdoc = self.vdoc if pages is None else self.vdoc.subset(pages)
         try:
-            result = write(self.vdoc, tmp)
+            with busy(), redacted_first(vdoc, directory) as clean:
+                result = write(clean, tmp)
             atomic_replace(tmp, path)
         except Exception as exc:  # noqa: BLE001 — report any failure; an existing target is left intact
             if os.path.exists(tmp):
                 os.remove(tmp)
-            QMessageBox.critical(self, "Export failed", str(exc))
+            self._say_failed("Export failed", exc)
             return None
         return path, result
 
@@ -3147,7 +3159,8 @@ class MainWindow(QMainWindow):
         self._export_pdf(
             "Export Selected Pages",
             "extracted",
-            lambda vdoc, tmp: export_selected_pages(vdoc, indices, tmp),
+            lambda vdoc, tmp: export_selected_pages(vdoc, range(vdoc.page_count), tmp),
+            pages=indices,
         )
 
     def _export_reduced_pdf(self) -> None:

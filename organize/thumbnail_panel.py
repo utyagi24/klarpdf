@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Iterable
 
 import pymupdf as fitz
 from PySide6.QtCore import (
@@ -17,6 +18,7 @@ from PySide6.QtCore import (
     QMimeData,
     QModelIndex,
     QPoint,
+    QPointF,
     QRectF,
     QSize,
     Qt,
@@ -46,8 +48,11 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QAbstractItemView, QListWidget, QListWidgetItem, QWidget
 
 from klarpdf.model.edit_engine import PyMuPDFEngine
+from klarpdf.model.redact_page import Area, moved
+from klarpdf.model.redacted_copy import areas_on
 from klarpdf.model.tuples import Box
 from klarpdf.model.virtual_document import IMAGE_EXTENSIONS, VirtualDocument
+from viewer.page_shapes import polygon
 from viewer.reveal import is_settled
 
 _DRAG_W = 96    # width of the page image carried under the cursor while dragging
@@ -76,6 +81,17 @@ _WHEEL_NOTCH = 120
 # intermediate fractions, not only on thumbnail boundaries) while keeping the page the legible unit.
 # See `ThumbnailPanel.wheelEvent` for why the step is a fraction of the pitch and not a pixel count.
 _NOTCH_PER_THUMB = 3
+
+
+def _paint_marks(image: QImage, areas: Iterable[Area], to_image: fitz.Matrix) -> None:
+    """Paint what the marks for redaction cover on ``image``, a picture of their page."""
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    for area in areas:
+        painter.setBrush(QColor.fromRgbF(*area.fill))
+        painter.drawPolygon(polygon(moved(area.outline, to_image), lambda corner: QPointF(*corner)))
+    painter.end()
 
 
 class ThumbnailPanel(QListWidget):
@@ -400,11 +416,14 @@ class ThumbnailPanel(QListWidget):
             self.pageActivated.emit(index.row())
 
     def _edited_render(self) -> fitz.Document | None:
-        """The edits-applied output document (rotation + redactions + annotations + form fills baked
+        """The edits-applied output document (rotation + annotations + form fills baked
         in) when the document has **any** page edit, else ``None`` so clean pages render straight from
         the source — the fast path. Shares the ``render_output`` path that print / save use (M25), so
         a thumbnail shows exactly what a Save would write. The caller owns it and must close it.
         A malformed edit returns ``None`` rather than blanking the sidebar — the source render shows.
+
+        Marks for redaction are not in it. :meth:`_thumbnail` paints them on the picture (M216.3): they lie over
+        everything else on the page, and applying them takes more than a second for 400 pages, after every edit.
         """
         # The third term keeps a document on the edits-applied path even after its last model
         # annotation is removed: our marks are still baked into the source bytes, so the fast source
@@ -418,7 +437,7 @@ class ThumbnailPanel(QListWidget):
         if not has_edits:
             return None
         try:
-            return PyMuPDFEngine().render_output(self._vdoc)
+            return PyMuPDFEngine().render_output(self._vdoc.without_redactions())
         except Exception:  # noqa: BLE001 — edits that cannot be applied fall back to the source pages
             return None
 
@@ -432,8 +451,9 @@ class ThumbnailPanel(QListWidget):
                 page = baked[index]  # page i == ordered[i], with rotation + every edit baked in
                 zoom = _THUMB_MAX_W / max(1.0, page.rect.width)
                 pm = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
-                img = QImage(pm.samples, pm.width, pm.height, pm.stride, QImage.Format.Format_RGB888)
-                return QIcon(QPixmap.fromImage(img.copy()))
+                img = QImage(pm.samples, pm.width, pm.height, pm.stride, QImage.Format.Format_RGB888).copy()
+                _paint_marks(img, areas_on(ref), page.rotation_matrix * fitz.Matrix(zoom, zoom))
+                return QIcon(QPixmap.fromImage(img))
             except Exception:  # noqa: BLE001, S110 — fall through to a plain source render
                 pass
         page = self._vdoc.sources[ref.source_id][ref.source_page_index]

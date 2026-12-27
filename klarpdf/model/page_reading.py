@@ -18,9 +18,9 @@ from __future__ import annotations
 from itertools import groupby
 from typing import TYPE_CHECKING, NamedTuple
 
-from klarpdf.model.page_letters import PageLetters, reach, union
+from klarpdf.model.page_letters import PageLetters, reach
 from klarpdf.model.page_parts import Part
-from klarpdf.model.page_text import box_outline
+from klarpdf.model.page_text import box_outline, is_tilted
 from klarpdf.model.spelling import written_out
 from klarpdf.model.tag_words import actual_text, ends_word
 
@@ -31,7 +31,7 @@ if TYPE_CHECKING:  # named in annotations only
 
     from klarpdf.model.page_letters import LetterId
     from klarpdf.model.tag_words import InFile, TagWords
-    from klarpdf.model.tuples import Box, Point
+    from klarpdf.model.tuples import Box, Point, Quad
 
 #: In a line of :func:`in_lines`: a space between a drawing and what is beside it.
 SPACE = -1
@@ -58,6 +58,8 @@ class PageWord(NamedTuple):
     boxes: tuple[tuple[int, Box], ...]
     #: Its letters, also those that replacement text stands for. A drawing has none.
     letters: tuple[LetterId, ...] = ()
+    #: The shape in each of ``boxes``, for a word drawn at an angle: its box covers the text around it too. Else empty.
+    outlines: tuple[Quad, ...] = ()
 
 
 def tag_entry(n: int) -> int:
@@ -263,8 +265,12 @@ def _word(letters: PageLetters, tags: Sequence[TagWords], line: int, word: list[
     entries = [entry for entry, _said in word]
     covered = [i for entry in entries for i in ([entry] if entry >= 0 else tags[tag_entry(entry)].letters)]
     drawings = [(entry, box) for entry in entries if entry < 0 and (box := tags[tag_entry(entry)].drawing)]
-    return PageWord("".join(said for _entry, said in word), line, (*_boxes(letters, covered), *drawings),
-                    tuple(letters.ids[i] for i in covered))
+    shapes = _shapes(letters, covered)
+    outlines = [*(outline for _number, _box, outline in shapes), *(box_outline(box) for _entry, box in drawings)]
+    tilted = any(is_tilted(outline, box) for _number, box, outline in shapes)
+    return PageWord("".join(said for _entry, said in word), line,
+                    (*((number, box) for number, box, _outline in shapes), *drawings),
+                    tuple(letters.ids[i] for i in covered), tuple(outlines) if tilted else ())
 
 
 def page_text(page: fitz.Page, part: Part | None = None) -> str:
@@ -284,9 +290,10 @@ def _said(letters: PageLetters, tags: Sequence[TagWords], entry: int) -> str:
     return letters.chars[entry] if entry >= 0 else tags[tag_entry(entry)].words
 
 
-def _boxes(letters: PageLetters, covered: list[int]) -> list[tuple[int, Box]]:
-    """Where ``covered``, the letters of a word, are: a box for each line, with its number."""
+def _shapes(letters: PageLetters, covered: list[int]) -> list[tuple[int, Box, Quad]]:
+    """Where ``covered``, the letters of a word, are: for each line, its number, a box and the shape in it."""
     # A character that does not show has the box of what is beside it, which can be the space before the word.
     chars = letters.chars
     covered = [i for i in covered if chars[i] <= "~" or written_out(chars[i])] or covered
-    return [(letters.number_of_line(run[0]), union(letters.boxes[i] for i in run)) for run in letters.runs(covered)]
+    return [(letters.number_of_line(run[0]), box, outline)
+            for run in letters.runs(covered) for box, outline in letters.shapes(run)]

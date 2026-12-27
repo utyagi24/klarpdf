@@ -7,6 +7,7 @@ import pytest
 
 from klarpdf.model import redact_page, redacted_copy, redaction_checks
 from klarpdf.model.apply_marks import Applied, apply_marks
+from klarpdf.model.page_edits import Redaction
 from klarpdf.model.page_letters import box_outline
 from klarpdf.model.redact_page import Area
 from klarpdf.model.redacted_copy import NotRedacted, RedactedCopy
@@ -20,6 +21,12 @@ LINE = b"BT /C 10 Tf 1 0 0 1 20 100 Tm (one two three) Tj ET /OC /Off BDC BT /C 
 #: "three" starts, give or take a hundredth of a point. The second is thin, and goes on past the edge of that part.
 MARKS = {0: [Area(box_outline((43, 90, 63, 105)), (1.0, 0.0, 0.0))],
          1: [Area(box_outline((33, 70, 58.0095, 85)), (1.0, 0.0, 0.0)), Area(box_outline((340, 50, 400, 50.3)))]}
+
+
+def as_edit(areas):
+    """The mark that the app keeps for ``areas``. It has one colour."""
+    outlines = tuple(area.outline for area in areas)
+    return Redaction(tuple((ul[0], ul[1], lr[0], lr[1]) for ul, _ur, _ll, lr in outlines), areas[0].fill, outlines)
 
 
 def two_pages():
@@ -164,7 +171,9 @@ def test_a_redacted_copy(pages, lock, tmp_path):
     if lock is None:   # crops that are not saved yet, one of them on a page that is turned
         vdoc.set_crop([0], (15, 30, 300, 150))
         vdoc.set_crop([1], (30, 10, 300, 150))
-    copy = RedactedCopy(vdoc, {pages.index(number): areas for number, areas in MARKS.items()})
+    for number, areas in MARKS.items():
+        vdoc.add_annotation(pages.index(number), as_edit(areas))
+    copy = RedactedCopy(vdoc)
     assert copy.applied.marks_in_file == 1
     copy.write(str(out))
     copy.close()
@@ -180,8 +189,9 @@ def test_a_redacted_copy(pages, lock, tmp_path):
 def test_no_file_is_left_when_a_check_finds_something(tmp_path, monkeypatch):
     two_pages().save(tmp_path / "source.pdf")
     vdoc = VirtualDocument.from_path(str(tmp_path / "source.pdf"))
+    vdoc.add_annotation(0, as_edit(MARKS[0]))
     monkeypatch.setattr(redacted_copy, "apply_marks", lambda _doc, _marks: Applied())
-    with pytest.raises(NotRedacted, match="page 1: a mark is not painted; page 1: PDFium reads text under a mark; "
-                       "page 1: text under a mark"):
-        RedactedCopy(vdoc, {0: MARKS[0]}).write(str(tmp_path / "out.pdf"))
+    with pytest.raises(NotRedacted, match="Page 1: a mark does not cover all of its place. Page 1: a second PDF "
+                                          "program still reads text under a mark. Page 1: there is still text"):
+        RedactedCopy(vdoc).write(str(tmp_path / "out.pdf"))
     assert [path.name for path in tmp_path.iterdir()] == ["source.pdf"]

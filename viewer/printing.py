@@ -1,7 +1,7 @@
 """Printing render path (PLAN.md, M12 + M25).
 
 Rendering is **edits-aware**: it rasterises the same in-memory output document a Save would write
-(:meth:`model.edit_engine.PyMuPDFEngine.render_output`), so the printout shows the page order,
+(:func:`~klarpdf.model.redacted_copy.as_saved`), so the printout shows the page order,
 rotations, form values, highlights, text boxes, and (destructive) redactions exactly as they will
 be saved. A *pending* redaction therefore prints as removed without becoming a point of no return —
 the render copy is a throwaway; the shared sources and the undo stack are never touched.
@@ -23,7 +23,7 @@ from PySide6.QtGui import QImage, QPainter
 from PySide6.QtPrintSupport import QAbstractPrintDialog, QPrintDialog, QPrinter
 from PySide6.QtWidgets import QDialog, QMessageBox, QWidget
 
-from klarpdf.model.edit_engine import PyMuPDFEngine
+from klarpdf.model.redacted_copy import as_saved
 
 if TYPE_CHECKING:  # named in annotations only
     from klarpdf.model.virtual_document import VirtualDocument
@@ -67,7 +67,7 @@ def render_to_printer(
     """Paint the selected pages of ``vdoc`` (edits applied), fit to each printable page. Returns
     False if the document could not be rendered or the job could not start."""
     try:
-        rendered = PyMuPDFEngine().render_output(vdoc)
+        rendered = as_saved(vdoc)
     except Exception as exc:  # noqa: BLE001 — a malformed edit must not crash the app mid-print
         if parent is not None:
             QMessageBox.critical(parent, "Print", f"Could not render the document:\n{exc}")

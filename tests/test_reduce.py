@@ -20,7 +20,6 @@ import main_window as mw
 from app import PdfApp
 from klarpdf.model.edit_engine import GARBAGE_DEDUP, PyMuPDFEngine
 from klarpdf.model.export import export_flattened_pdf, export_reduced_pdf
-from klarpdf.model.page_edits import Redaction
 from klarpdf.model.virtual_document import VirtualDocument
 from main_window import MainWindow
 from store.settings import Settings
@@ -153,13 +152,10 @@ def test_reduce_is_edits_aware_and_leaves_the_original_untouched(image_pdf, tmp_
     original_size = os.path.getsize(image_pdf)
     v = VirtualDocument.from_path(image_pdf)
     v.delete_pages([1])
-    v.add_annotation(0, Redaction(((60, 50, 540, 70),)))  # covers page 0's text band
     out = str(tmp_path / "small.pdf")
     export_reduced_pdf(v, out, dpi=72, jpg_quality=30)
     with fitz.open(out) as doc:
         assert doc.page_count == 1              # the deleted page is gone from the copy
-    assert "keep-this-text" not in _text(out, 0)  # pending redaction applied in the copy…
-    assert v.has_redactions() is True             # …but still pending in the working document
     assert os.path.getsize(image_pdf) == original_size  # original untouched by default
 
 

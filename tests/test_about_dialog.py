@@ -98,6 +98,11 @@ def test_spec_bundles_license_file_at_bundle_root(name):
     assert re.search(pattern, spec), f"{name} not bundled to bundle root in {SPEC.name}"
 
 
+def test_spec_bundles_the_licence_texts_of_pdfium():
+    """PyInstaller finds PDFium's library by itself, and leaves its licence texts out (M216.3)."""
+    assert '*copy_metadata("pypdfium2")' in SPEC.read_text(encoding="utf-8")
+
+
 # --- the dialogs --------------------------------------------------------------------------------
 
 

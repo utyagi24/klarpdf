@@ -95,7 +95,8 @@ class ForeignAnnot:
     @property
     def label(self) -> str:
         """What to call it in a menu — the type, plus the author when the file names one."""
-        return f"{self.kind_name}{f' by {self.author}' if self.author else ''}"
+        name = "Redaction Mark" if self.kind_name == "Redact" else self.kind_name   # "Delete Redact" is not clear
+        return f"{name}{f' by {self.author}' if self.author else ''}"
 
 
 @dataclass(frozen=True)

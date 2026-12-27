@@ -573,24 +573,6 @@ def test_saving_twice_without_a_reload_would_double_stamp(vdoc, tmp_path):
 # ---- composition with the other passes ------------------------------------------
 
 
-def test_a_stamp_over_a_redaction_survives_the_destructive_pass(vdoc, tmp_path):
-    """Redaction rewrites the content stream, so ordering matters: redact first, then stamp. A
-    stamp placed over a redacted box must still be there afterwards."""
-    ref = vdoc.ordered[0]
-    box = next(tuple(w[:4]) for w in vdoc.sources[ref.source_id][0].get_text("words")
-               if w[4] == SECRET)
-    vdoc.add_annotation(0, Redaction((box,)))
-    vdoc.add_annotation(0, Stamp((box[0], box[1] - 4, box[2] + 60, box[3] + 4), "VOID"))
-
-    saved = fitz.open(_materialize(vdoc, tmp_path))
-    try:
-        text = saved[0].get_text()
-        assert SECRET not in text          # the redaction still destroyed it
-        assert "VOID" in text              # and the stamp survived on top
-    finally:
-        saved.close()
-
-
 def test_annotations_still_layer_above_a_stamp(vdoc, tmp_path):
     """Content marks bake below the annotation overlays, which stay editable — so a text box over a
     watermark reads exactly as it does on the page's own ink."""

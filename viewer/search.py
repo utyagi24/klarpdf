@@ -56,12 +56,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QHideEvent, QKeyEvent, QPolygonF, QShowEvent
+from PySide6.QtGui import QBrush, QColor, QHideEvent, QKeyEvent, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractGraphicsShapeItem,
     QCheckBox,
-    QGraphicsPolygonItem,
-    QGraphicsRectItem,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -74,8 +72,8 @@ from PySide6.QtWidgets import (
 from klarpdf.model.find_text import Search
 from klarpdf.model.form_fields import NewField
 from klarpdf.model.page_parts import PageParts
-from klarpdf.model.page_text import is_tilted
 from viewer.edited_page import edited_page
+from viewer.page_shapes import shape_item
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Callable, Iterable
@@ -675,27 +673,10 @@ class SearchController:
             page_index, found = self._hits[i]
             if page_index >= page_count:
                 continue  # a structural edit shrank the doc; these stale hits are about to be cleared
-            for box, outline in zip(found.boxes, found.outlines, strict=True):   # one per line
-                # Only the part on the page: a match outside it must not paint the gap or the
-                # next page (M200).
-                page_rect = self._view.page_scene_rect(page_index)
-                item: QAbstractGraphicsShapeItem
-                if is_tilted(outline, box):
-                    # A word drawn at an angle: its upright box covers the text around it, and its
-                    # outline covers only its letters (M208.2, #573).
-                    ul, ur, ll, lr = outline
-                    shape = QPolygonF([self._view.scene_point_for(page_index, corner)
-                                       for corner in (ul, ur, lr, ll)])
-                    if not page_rect.contains(shape.boundingRect()):
-                        shape = shape.intersected(QPolygonF(page_rect))
-                    if shape.isEmpty():
-                        continue
-                    item = QGraphicsPolygonItem(shape)
-                else:
-                    rect = self._view.scene_rect_for_box(page_index, box).intersected(page_rect)
-                    if rect.isEmpty():
-                        continue
-                    item = QGraphicsRectItem(rect)
+            for outline in found.outlines:   # one per line
+                item = shape_item(self._view, page_index, outline)
+                if item is None:
+                    continue
                 item.setBrush(QBrush(_CURRENT if i == self._idx else _HIT))
                 item.setPen(QColor(0, 0, 0, 0))
                 item.setZValue(9)
