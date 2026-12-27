@@ -994,3 +994,47 @@ def test_what_is_under_a_mark_cannot_be_moved(user: User, copy_pdf: CopyPdf, tmp
     form = Form(window)
     form.click("client")
     assert form.nothing_open() and "on page 2, has a redaction mark" in window.short_message()
+
+
+@pytest.mark.case("REDACT-46")
+def test_a_warning_before_the_file_is_replaced(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
+    path, elsewhere, warning = copy_pdf("settlement.pdf"), "Apply and Save As\u2026", "keeps no copy"
+    before, redacted = fingerprint(path), path.with_name("settlement-redacted.pdf")
+    window = user.open(path)
+    panel, watch = window.panel, user.watch
+    mark_all(window, "Harkness")
+    panel.close()
+
+    watch.save_to(tmp_path / "other.pdf")
+    said = watch.read(QUESTION, "Cancel")
+    window.choose("File ▸ Save As…")
+    assert warning not in said.text and said.buttons == ["Apply and Save", "Cancel"] and said.enter == "Cancel"
+
+    said = watch.read(QUESTION, elsewhere)
+    watch.fill_in("Save PDF As", "Cancel")
+    window.save()
+    assert "replace settlement.pdf" in said.text and warning in said.text
+    assert said.buttons == ["Apply and Save", elsewhere, "Cancel"] and said.enter == elsewhere
+    assert not redacted.exists() and waiting(window) == 12
+
+    watch.read(QUESTION, elsewhere)
+    watch.save_to(path)
+    watch.answer("Yes", "already exists")
+    said = watch.read(QUESTION, elsewhere)
+    watch.save_to(None)
+    window.save()
+    assert warning in said.text
+    window.path = redacted
+    panel.wait_until_searched()
+    assert panel.marks_applied() == 12 and window.qt.windowTitle().startswith("settlement-redacted.pdf")
+    assert fingerprint(path) == before and "Harkness" not in page_reads(redacted, 1)
+
+    mark_all(window, "5520-1187-0346")
+    first = fingerprint(redacted)
+    watch.answer("Save")
+    watch.read(QUESTION, elsewhere)
+    watch.save_to(tmp_path / "second.pdf")
+    said = watch.read("Redactions applied", "Close")
+    window.choose("File ▸ Close")
+    assert "1 mark was applied" in said.text
+    assert not window.qt.isVisible() and (tmp_path / "second.pdf").exists() and fingerprint(redacted) == first
