@@ -98,6 +98,10 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-27 · M229 · A name for each decision of the scope table · Done
+
+Done: [M229](docs/milestones/M229.md). The functional tests' run lists the decisions and the rows that no case names.
+
 ### 2026-12-26 · M228 · Cropping a page, and removing the crop · Done
 
 After Remove Crop, the part of the page that came back was blank, and a search did not find its text (#656). A mark made

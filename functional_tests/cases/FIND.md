@@ -33,6 +33,8 @@ dropped in the owner's review, on 2026-12-22.
 
 ## FIND-01: One phrase, with each option (app and bridge)
 
+Scope table: `word-ends`
+
 Open `phrases.pdf`. Search for each of these:
 
 | Search for | Options | Matches |
@@ -65,6 +67,8 @@ You should see 5 matches, as for "fast car". Tick Whole words: 4 matches, as in 
 
 ## FIND-03: A word split over two lines, and joined letters (app and bridge)
 
+Scope table: `split-words`
+
 1. Open `words.pdf`, and look at page 1. Some of its words are split at the end of a line. Search for each
    of these, with Whole words off and then on. The count is the same both times:
 
@@ -94,7 +98,7 @@ You should see one match. Its text in List All, and in the bridge's `snippet`, i
 
 ## FIND-05: Letters that do not show do not make a word longer (app and bridge)
 
-Scope table: `hidden-text`, `covered-content`, `clipped-text`, `outside-visible-area`
+Scope table: `hidden-text`, `covered-content`, `clipped-text`, `outside-visible-area`, `word-ends-unseen-letters`
 
 Tick Whole words.
 
@@ -229,7 +233,7 @@ it. You should see 30 matches, one on each page.
 
 ## FIND-15: Text hidden by how it is drawn (app and bridge)
 
-Scope table: `visible-text`, `hidden-text`
+Scope table: `visible-text`, `hidden-text`, `hidden-text-always-found`
 
 Open `page-content.pdf`, and look at page 1. The left of each line says how the text on its right is
 drawn. Search for each word:
@@ -275,7 +279,7 @@ Open `page-content.pdf`, and look at page 2. Search for each word:
 
 ## FIND-18: Text cut off, and text that runs off the page (app and bridge)
 
-Scope table: `clipped-text`, `outside-visible-area`
+Scope table: `clipped-text`, `outside-visible-area`, `partly-cut-off`, `bridge-search`
 
 Open `page-content.pdf`, and look at page 3. Search for each of these:
 
@@ -345,7 +349,7 @@ BOXEDWORD and the note MUTEDWORD.
 
 ## FIND-22: Text given to screen readers (app and bridge)
 
-Scope table: `actualtext`, `abbreviation`
+Scope table: `actualtext`, `abbreviation`, `find-searches`
 
 A PDF can give screen readers other words than the letters on the page. Open `screen-reader.pdf`. Its
 first line shows "Patent No. US 8,301", and gives screen readers "Number United States" in place of
@@ -381,7 +385,7 @@ its blue tag. The words before it are cut short with "…" where there is no roo
 
 ## FIND-23: Comments, and the notes of highlights (app and bridge)
 
-Scope table: `comments`, `highlight-marks`
+Scope table: `comments`, `highlight-marks`, `find-searches`
 
 Open `annotations.pdf`. Search for each word:
 
@@ -405,7 +409,7 @@ highlight or an underline.
 
 ## FIND-24: Text boxes, stamps, and marks that cover text (app and bridge)
 
-Scope table: `text-boxes-and-stamps`, `covered-content`, `unapplied-redactions`
+Scope table: `text-boxes-and-stamps`, `covered-content`, `unapplied-redactions`, `find-searches`
 
 Open `annotations.pdf`. Search for each word:
 
@@ -421,7 +425,7 @@ Open `annotations.pdf`. Search for each word:
 
 ## FIND-25: Form fields (app and bridge)
 
-Scope table: `field-filled`, `field-blank`, `field-hidden`
+Scope table: `field-filled`, `field-blank`, `field-hidden`, `find-searches`
 
 Open `form-fields.pdf`, and search for "WORD". You should see these 6 matches, each labelled "Form
 field":
@@ -496,6 +500,8 @@ says how to narrow the search, and names only settings that `search` has.
 
 ## FIND-31: Where a word ends, with Whole words (app and bridge)
 
+Scope table: `word-ends`
+
 Open `words.pdf`, and look at page 2. It shows "ZX4471" in ten forms, one on each line. Search for
 "ZX4471". You should see 10 matches. Tick Whole words. You should see 8 matches:
 
@@ -516,6 +522,8 @@ Each match highlights "ZX4471" only. Then search for "Smith", still with Whole w
 matches, both on page 1, in "Smith-Jones".
 
 ## FIND-32: Straight quotes and curly ones (app and bridge)
+
+Scope table: `quotes`
 
 The keyboard types straight quotes, and most documents show curly ones
 ([#601](https://github.com/utyagi24/klarpdf/issues/601)).
@@ -631,6 +639,8 @@ Open `scanned-letter.pdf`. The same letter is on each of its four pages, as a pi
 
 ## FIND-37: Accents, dashes and other alphabets (app and bridge)
 
+Scope table: `accents`, `dashes`
+
 Open `annual-report.pdf`, and look at page 3. Search for each of these. You should see one match each time:
 
 | Search for | What the page shows |
@@ -655,6 +665,8 @@ others still are.
 
 ## FIND-38: A heading with its letters spaced out (app and bridge)
 
+Scope table: `spaced-out-headings`
+
 Some documents put a space between the letters of a heading. Open `annual-report.pdf`, and look at the top of page 3.
 The heading is "S T A T E M E N T  O F  A C C O U N T S". Tick Match case, and search for each of these:
 
@@ -669,7 +681,7 @@ Each highlight covers the letters searched for. "STATE" is only a part of the wo
 
 ## FIND-39: Text that runs on from a drawing (app and bridge)
 
-Scope table: `actualtext`
+Scope table: `actualtext`, `large-first-letter`
 
 What you copy from a page, you can search for. `lease.pdf` has a large "O" drawn as a picture, a row of dots, and a
 signature. Each has a text of its own, which is what copying gives (TEXT-01). Search for each of these:
@@ -687,6 +699,8 @@ Tick Whole words, and search for "Once". You should see 1 match.
 
 ## FIND-40: A word that starts with a large letter (app and bridge)
 
+Scope table: `large-first-letter`
+
 Some paragraphs start with a letter several lines tall. The rest of its word starts right beside it, in small letters.
 Tick Match case, and search for each of these:
 
@@ -701,6 +715,8 @@ hit with a box for the large letter and one for the rest. The text of the first 
 `snippet`, starts with "Harkness was carrying".
 
 ## FIND-41: A spaced-out heading with two letters close together (app and bridge)
+
+Scope table: `spaced-out-headings`
 
 Page-layout programs space out the letters of a heading, and still put some pairs closer together, such as "A" and
 "Y". Open `settlement.pdf`, and look at the heading of page 2: "S C H E D U L E  O F  P AY M E N T S". Tick Match case,
@@ -788,6 +804,8 @@ Scope table: `visible-text`, `text-boxes-and-stamps`
    still covers the word, now turned with the page.
 
 ## FIND-45: A word printed twice, to look bold (app and bridge)
+
+Scope table: `printed-twice`
 
 Some programs print a word twice, the second time a little to the right, to make it look bold. The reader sees one word.
 Open `overlaps.pdf`, and look at page 4. Tick Match case, and search for each of these. The results are the same with

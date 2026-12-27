@@ -4,11 +4,11 @@ Usage: python tools/redaction_scope_page.py OUT.html
        python tools/redaction_scope_page.py --index
 
 The Markdown file is the source. This script reads its shape, checks it, and writes the page from
-tools/redaction_scope_page.html. It fails, and writes nothing, if a row's number is out of order, a
-row's lasting name is missing, malformed or used twice, a column other than Notes is missing or out
-of order, a "row N" in the text points past the last row, or the index at the top of the file does
-not list every row in order. --index prints the index as it should be, to paste over the old one
-after a row is added, removed or renamed.
+tools/redaction_scope_page.html. It fails, and writes nothing, if a row's number is out of order, the
+lasting name of a row or a decision is missing, malformed or used twice, a column other than Notes is
+missing or out of order, a "row N" in the text points past the last row, a name in backticks belongs to
+nothing, or the index at the top of the file does not list every row in order. --index prints the index
+as it should be, to paste over the old one after a row is added, removed or renamed.
 
 The page has a filter box, a box per column to hide it, and the column headings and the first two
 columns stay in view while the table scrolls.
@@ -30,10 +30,13 @@ TEMPLATE = Path(__file__).with_name("redaction_scope_page.html")
 COLUMNS = ["Selection", "Find", "Find and Redact", "Redact (in the area)", "Flatten", "Sanitize", "Notes"]
 
 BULLET = re.compile(r"^- \*\*(?P<key>.+?):\*\* (?P<text>.*)$")
-NUMBERED = re.compile(r"^1\. \*\*(?P<title>.+?)\*\* (?P<text>.*)$")
+DECISION = re.compile(r"^1\. \*\*(?P<title>.+?)\*\* \(`(?P<name>[^`]*)`\) (?P<text>.+)$")
 ROW = re.compile(r"^#### (?P<n>\d+)\. (?P<item>.+)$")
-#: A row's lasting name: what a test case points at, because row numbers change.
+#: The lasting name of a row or a decision: what a test case points at, because numbers change.
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+NAME_REF = re.compile(r"`([^`]+)`")
+#: How a decision ends when a functional test case cannot check it.
+FOR_UNIT_TESTS = "Unit tests check this, and no case can."
 ROW_REF = re.compile(r"\b[Rr]ows? (\d+(?:(?:, | and )\d+)*)")
 INDEX_ROW = re.compile(
     r"^\| (?P<n>\d+) \| `(?P<lasting>[^`]+)` \| \[(?P<name>.+)\]\(#(?P<slug>[^)]+)\) \| (?P<group>.+) \|$"
@@ -52,13 +55,22 @@ class Row:
 
 
 @dataclass
+class Decision:
+    """One decision: its title, its lasting name and its text."""
+
+    title: str
+    name: str
+    text: str
+
+
+@dataclass
 class Scope:
     """Everything the page shows, read from the Markdown file."""
 
     columns_legend: list[tuple[str, str]] = field(default_factory=list)
     values_legend: list[tuple[str, str]] = field(default_factory=list)
-    made: list[tuple[str, str]] = field(default_factory=list)
-    still_open: list[tuple[str, str]] = field(default_factory=list)
+    made: list[Decision] = field(default_factory=list)
+    still_open: list[Decision] = field(default_factory=list)
     rows: list[Row] = field(default_factory=list)
     index: list[tuple[int, str, str, str]] = field(default_factory=list)
 
@@ -89,9 +101,11 @@ def parse(text: str) -> tuple[Scope, list[str]]:
                 target = scope.columns_legend if subsection == "Columns" else scope.values_legend
                 target.append((match["key"], match["text"]))
         elif section == "Decisions":
-            if match := NUMBERED.match(line):
-                target = scope.made if subsection == "Made" else scope.still_open
-                target.append((match["title"], match["text"]))
+            if match := DECISION.match(line):
+                decisions = scope.made if subsection == "Made" else scope.still_open
+                decisions.append(Decision(match["title"], match["name"], match["text"]))
+            elif line.startswith("1. "):
+                errors.append(f"line {lineno}: a decision reads `1. **Title.** (`its-name`) Text`: {line[:60]!r}")
         elif section == "The table":
             if match := ROW.match(line):
                 row = Row(group, int(match["n"]), match["item"])
@@ -110,13 +124,15 @@ def parse(text: str) -> tuple[Scope, list[str]]:
             elif row is not None and line.startswith("  ") and cell_key in row.cells:
                 row.cells[cell_key] += "\n" + line[2:]
 
-    seen: dict[str, int] = {}
+    seen: dict[str, str] = {}
+    decisions = scope.made + scope.still_open
+    for what, name in [(f"row {r.number}", r.name) for r in scope.rows] + [(repr(d.title), d.name) for d in decisions]:
+        if not NAME.fullmatch(name):
+            errors.append(f"{what} needs a name in lower case, words joined by hyphens: {name!r}")
+        elif name in seen:
+            errors.append(f"{what} has the name {name!r} of {seen[name]}")
+        seen.setdefault(name, what)
     for row in scope.rows:
-        if not NAME.fullmatch(row.name):
-            errors.append(f"row {row.number} needs a Name in lower case, words joined by hyphens: {row.name!r}")
-        elif row.name in seen:
-            errors.append(f"row {row.number} has the Name {row.name!r} of row {seen[row.name]}")
-        seen.setdefault(row.name, row.number)
         keys = list(row.cells)
         expected = [c for c in COLUMNS if c in row.cells]
         missing = [c for c in COLUMNS[:-1] if c not in row.cells]
@@ -125,8 +141,11 @@ def parse(text: str) -> tuple[Scope, list[str]]:
         if keys != expected:
             errors.append(f"row {row.number} has its columns out of order")
     every_text = [t for r in scope.rows for t in (r.item, *r.cells.values())]
-    every_text += [f"{a} {b}" for a, b in scope.columns_legend + scope.values_legend + scope.made]
+    every_text += [f"{a} {b}" for a, b in scope.columns_legend + scope.values_legend]
+    every_text += [f"{d.title} {d.text}" for d in decisions]
     for t in every_text:
+        errors += [f"`{name}` is the name of no row and no decision"
+                   for name in NAME_REF.findall(t) if name not in seen]
         for ref in ROW_REF.finditer(t):
             for n in re.findall(r"\d+", ref[1]):
                 if not 1 <= int(n) <= len(scope.rows):
@@ -220,6 +239,9 @@ def page(scope: Scope) -> str:
     def pairs(items: list[tuple[str, str]], fmt: str) -> str:
         return "".join(fmt.format(esc(a), esc(b)) for a, b in items)
 
+    def listed(decisions: list[Decision]) -> str:
+        return "".join(f"<li><b>{esc(d.title)}</b> <code>{esc(d.name)}</code> {esc(d.text)}</li>" for d in decisions)
+
     return (
         TEMPLATE.read_text(encoding="utf-8")
         .replace("{{HEAD}}", "".join(f"<th>{esc(c)}</th>" for c in COLUMNS))
@@ -227,8 +249,8 @@ def page(scope: Scope) -> str:
         .replace("{{TOGGLES}}", toggles)
         .replace("{{LEGEND}}", pairs(scope.columns_legend, "<dt>{}</dt><dd>{}</dd>"))
         .replace("{{VALUES}}", pairs(scope.values_legend, "<dt>{}</dt><dd>{}</dd>"))
-        .replace("{{MADE}}", pairs(scope.made, "<li><b>{}</b> {}</li>"))
-        .replace("{{DECISIONS}}", pairs(scope.still_open, "<li><b>{}</b> {}</li>") or "<li>None.</li>")
+        .replace("{{MADE}}", listed(scope.made))
+        .replace("{{DECISIONS}}", listed(scope.still_open) or "<li>None.</li>")
         .replace("{{COUNT}}", str(len(scope.rows)))
         .replace("{{GROUPS}}", str(len({r.group for r in scope.rows})))
     )
@@ -251,7 +273,7 @@ def main(argv: list[str]) -> int:
     out = Path(argv[1])
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page(scope), encoding="utf-8")
-    print(f"wrote {out}: {len(scope.rows)} rows")
+    print(f"wrote {out}: {len(scope.rows)} rows and {len(scope.made)} decisions")
     return 0
 
 

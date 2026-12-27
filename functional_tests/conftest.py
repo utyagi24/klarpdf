@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, TypeVar
 
 import pytest
 
-from functional_tests.case_documents import SURFACES, read_all
+from functional_tests.case_documents import GROUP_OF_COLUMN, SURFACES, not_named, read_all
 from functional_tests.known_defects import check, on_github
 
 if TYPE_CHECKING:
@@ -60,7 +60,8 @@ class _Run:
 
     def __init__(self, config: pytest.Config) -> None:
         self.cases, self.groups, self.problems = read_all()
-        self.chosen_groups = [g.upper() for g in config.getoption("--group")] or self.groups
+        self.asked_groups = [g.upper() for g in config.getoption("--group")]
+        self.chosen_groups = self.asked_groups or self.groups
         self.problems += [f"there is no case document for the group {g}: functional_tests/cases/{g}.md"
                           for g in self.chosen_groups if g not in self.groups]
         surface = config.getoption("--surface")
@@ -203,6 +204,7 @@ class _Run:
                                if c.runs_on(s) and (s, c.name) not in tested])
         listed("Read by other PDF programs", [f"{self.tests[i][1]} ({self.tests[i][0]}): {programs}"
                                               for i, programs in self.read_by.items()])
+        self._write_what_no_case_names(write)
         if self.problems:
             write("Problems, which fail the run:", red=True)
             for problem in self.problems:
@@ -212,6 +214,15 @@ class _Run:
         outcomes = [o.partition(" #")[0] for o, _s in self.results.values()]   # without the number of a defect's issue
         counts = ", ".join(f"{outcomes.count(o)} {o}" for o in dict.fromkeys(outcomes))
         write(f"{len(outcomes)} tests: {counts or 'none run'}. {time.monotonic() - self.started:.1f} s in all.")
+
+    def _write_what_no_case_names(self, write: Callable[[str], None]) -> None:
+        """The rows and decisions of the scope table that have no case yet. It does not fail the run (M229)."""
+        missing = {what: names for what, names in not_named(self.cases.values(), self.asked_groups).items() if names}
+        if missing:
+            write("In the scope table, and named by no case:")
+        for what, names in missing.items():
+            group = GROUP_OF_COLUMN.get(what)
+            write(f"  {what}{f', for {group} cases' if group else ''}: {', '.join(names)}")
 
 
 def _numbers(issues: Sequence[int]) -> str:
