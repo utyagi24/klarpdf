@@ -176,13 +176,6 @@ def test_emptied_outline_keeps_the_tab_with_an_empty_tree(app, a_pdf, b_pdf):
     assert _items(win) == [("Chapter 1", 0), ("Section 1.1", 1), ("Chapter 2", 2)]
 
 
-def test_collapsed_branch_stays_collapsed_across_an_edit(app, a_pdf):
-    win = app.open_document(a_pdf)
-    win.outline.topLevelItem(0).setExpanded(False)  # user folds Chapter 1
-    win._reorder([2], 0)  # any edit repopulates the tree
-    assert win.outline.topLevelItem(0).isExpanded() is False
-
-
 # ---- reload-in-place remounts the sidebar ---------------------------------------
 
 

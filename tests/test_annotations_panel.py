@@ -343,14 +343,3 @@ def test_click_outlines_a_foreign_mark(qapp, foreign_pdf, tmp_path):
     finally:
         w.undo_stack.setClean()
         w.close()
-
-
-def test_reload_keeps_the_active_tab_by_label(win):
-    """The tab set can change across a remount — the active tab is matched by label, so asking for
-    Annotations while reading the Outline keeps Outline current."""
-    tabs = win.pages_dock.widget()
-    tabs.setCurrentIndex(1)  # Outline
-    win._add_annotation(0, Highlight((_word_box(win),)))
-    _show_annotations(win)                               # remounts with a third tab
-    tabs = win.pages_dock.widget()
-    assert tabs.tabText(tabs.currentIndex()) == "Outline"

@@ -415,17 +415,22 @@ class MainWindow(QMainWindow):
         mounted Annotations tab away once its list is empty, or to bring it back on the undo — never
         to introduce one (M79.3): chrome arrives when the reader asks for it, not while they are
         marking up a page."""
+        before = self.outline
         if self.outline is not None:
             self.view.currentPageChanged.disconnect(self.outline.set_current)
             self.outline = None
         self.annotations_panel = None  # dies with the retired container below
         old = self.pages_dock.widget()  # None at construction
+        # The open tab, read before the Pages panel moves to the new tabs below: without it, the old ones open another.
+        previous = old.tabText(old.currentIndex()) if isinstance(old, QTabWidget) else None
         wanted = self._sidebar_tabs_wanted()
         extra: list[tuple[QWidget, str]] = []  # (widget, tab label) beyond Pages
         if "outline" in wanted and self.vdoc.has_outline():
             from organize.outline_panel import OutlinePanel  # lazy — TOC-less docs never pay it
 
             self.outline = OutlinePanel(self.vdoc)
+            if before is not None:
+                self.outline.collapse_as(before)
             self.outline.entryActivated.connect(self.view.goto_destination)
             self.view.currentPageChanged.connect(self.outline.set_current)
             self.outline.set_current(self.view.current_page)
@@ -451,13 +456,11 @@ class MainWindow(QMainWindow):
             # Mirror the Pages panel's bounds: one surface, one set of limits, either document kind.
             tabs.setMinimumWidth(self.thumbs.minimumWidth())
             tabs.setMaximumWidth(self.thumbs.maximumWidth())
-            if isinstance(old, QTabWidget):
-                # A reload keeps the active tab — matched by label, since the tab *set* can differ
-                # (e.g. the Annotations tab just appeared or vanished).
-                labels = [tabs.tabText(i) for i in range(tabs.count())]
-                previous = old.tabText(old.currentIndex())
-                if previous in labels:
-                    tabs.setCurrentIndex(labels.index(previous))
+            # A reload keeps the active tab — matched by label, since the tab *set* can differ
+            # (e.g. the Annotations tab just appeared or vanished).
+            labels = [tabs.tabText(i) for i in range(tabs.count())]
+            if previous in labels:
+                tabs.setCurrentIndex(labels.index(previous))
             self.pages_dock.setWidget(tabs)
         else:
             self.pages_dock.setWidget(self.thumbs)

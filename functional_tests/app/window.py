@@ -54,6 +54,9 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QTabWidget,
+    QToolButton,
+    QTreeWidget,
     QWidget,
 )
 
@@ -658,6 +661,55 @@ class Window:
         note = self._note()
         assert note is not None, "no note is open"
         QTest.mouseClick(note.viewport(), Qt.MouseButton.LeftButton, pos=note.viewport().rect().center())
+        self.step_done()
+
+    # ---- the sidebar ------------------------------------------------------------------------
+
+    def sidebar_tabs(self) -> tuple[list[str], str]:
+        """The names of the sidebar's tabs, and the one that is open."""
+        tabs = self._tabs()
+        return [tabs.tabText(place) for place in range(tabs.count())], tabs.tabText(tabs.currentIndex())
+
+    def _tabs(self) -> QTabWidget:
+        tabs = self.qt.pages_dock.widget()
+        assert isinstance(tabs, QTabWidget) and tabs.isVisible(), "the sidebar shows no tabs"
+        return tabs
+
+    def click_tab(self, name: str) -> None:
+        """Click a tab of the sidebar."""
+        bar, (names, _open) = self._tabs().tabBar(), self.sidebar_tabs()
+        QTest.mouseClick(bar, Qt.MouseButton.LeftButton, pos=bar.tabRect(names.index(name)).center())
+        self.step_done()
+
+    def add_tab(self, name: str) -> None:
+        """Click the small arrow beside the Sidebar button in the toolbar, and choose a tab."""
+        sidebar = self._menu_item("View ▸ Sidebar")
+        [button] = [b for b in self.qt.findChildren(QToolButton) if b.isVisible() and b.defaultAction() == sidebar]
+        [item] = [a for a in button.menu().actions() if a.isVisible() and a.text() == name]
+        item.trigger()
+        self.step_done()
+
+    def outline(self) -> list[str]:
+        """The entries that show in the Outline tab, from the top."""
+        tree = self._outline()
+        item, shown = tree.topLevelItem(0), []
+        while item is not None:
+            shown.append(item.text(0))
+            item = tree.itemBelow(item)
+        return shown
+
+    def _outline(self) -> QTreeWidget:
+        tree = self._tabs().currentWidget()
+        assert isinstance(tree, QTreeWidget) and tree.isVisible(), "the Outline tab is not open"
+        return tree
+
+    def click_arrow_in_outline(self, name: str) -> None:
+        """Click the arrow before an entry of the Outline tab, which hides or shows the entries below it."""
+        tree = self._outline()
+        [item] = tree.findItems(name, Qt.MatchFlag.MatchExactly | Qt.MatchFlag.MatchRecursive)
+        row = tree.visualItemRect(item)
+        spot = QPoint(row.left() - tree.indentation() // 2, row.center().y())
+        QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton, pos=spot)
         self.step_done()
 
     # ---- the Pages tab ----------------------------------------------------------------------
