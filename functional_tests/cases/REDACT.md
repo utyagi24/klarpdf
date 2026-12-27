@@ -153,6 +153,10 @@ anything. A window says how many marks there are, that everything under them goe
 replaces. Under that is a list of all that KlarPDF says before anything is removed, each with its page. A longer word
 that several marks are inside of is there once, with the number of marks. The buttons are Apply and Save, and Cancel.
 
+**When the save replaces the file that is open,** the question also warns that KlarPDF keeps no copy of it. It then has
+one more button, **Apply and Save As…**. That asks for another name, and suggests the file's name with "-redacted" after
+it. The file that was open stays as it is. Enter chooses this button. It does not matter whether the panel is open.
+
 **After saving,** the panel opens if it was closed. The section Marks is empty, and says how many marks were applied and
 that KlarPDF checked the new file. Then KlarPDF looks for the words again in the new file, and "Stays in the file" shows
 what is still there:
@@ -965,3 +969,23 @@ Scope table: `text-boxes-and-stamps`, `field-filled`
    after each.
 7. Open `form-fields.pdf`. The field at the top of page 2 is another copy of the first field on page 1. Draw a region
    over it. You cannot type in the field on page 1 either, because both change together.
+
+## REDACT-46: A warning before the file itself is replaced (app)
+
+Scope table: `visible-text`, `earlier-versions`
+
+1. Open `settlement.pdf`, search for "Harkness", and mark all 12 matches. Close the panel.
+2. Choose File ▸ Save As…, and type a new name. The question about the marks has no warning, and no button Apply and Save
+   As…. Choose Cancel.
+3. Press Ctrl+S. The question says that settlement.pdf is replaced, and that KlarPDF keeps no copy of it. It has the
+   buttons Apply and Save, Apply and Save As…, and Cancel. Enter would choose Apply and Save As….
+4. Choose Apply and Save As…. The name in the window that opens is "settlement-redacted.pdf". Choose Cancel there.
+   Nothing is saved, and the 12 marks are still there.
+5. Press Ctrl+S, and choose Apply and Save As… again. This time type the name settlement.pdf, and say that it may be
+   replaced. The question comes again, because this replaces the file.
+6. Choose Apply and Save As… there too, and leave the name "settlement-redacted.pdf". KlarPDF does not ask about the marks
+   again. The window now has settlement-redacted.pdf, and the panel says that 12 marks were applied. `settlement.pdf` is
+   unchanged.
+7. Search for "5520-1187-0346", and mark the 1 match. Choose File ▸ Close, and then Save. In the question, choose Apply
+   and Save As…, and type a new name. A message says that 1 mark was applied. Close it, and the window closes too. The
+   new file is there, and settlement-redacted.pdf is as it was after step 6.

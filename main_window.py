@@ -330,6 +330,7 @@ class MainWindow(QMainWindow):
         # Chrome remembered while a chrome-free reading mode is up (M78); None = ordinary window.
         self._chrome_state: _ChromeState | None = None
         self._applied: Done | None = None   # what the last save did, if it applied marks for redaction
+        self._elsewhere = False   # the last save wrote nothing, because the reader wants another name for the file
         self.pages_dock = QDockWidget("Sidebar", self)
         # Closable (hide/show via View ▸ Sidebar) but NOT floatable or movable — it must stay
         # docked, never tear off into a separate window the user can lose (the inherited M2 bug).
@@ -3029,18 +3030,19 @@ class MainWindow(QMainWindow):
         if self._write_to(self.vdoc.path):
             self._watcher.record_current()  # our own write is the new synced state, not a change
             return True
-        return False
+        return self._elsewhere and self._apply_and_save_as(agreed=True)
 
     def save_as(self) -> bool:
         return self._save_under(self.vdoc.path or "")
 
-    def _apply_and_save_as(self) -> None:
-        """Apply and Save As… in Find and Redact. The reader asks for the marks to be applied, so those of another
-        program are too, also when there are no others."""
+    def _apply_and_save_as(self, *, agreed: bool = False) -> bool:
+        """Apply and Save As… in Find and Redact, and in the question before a save. The reader asks for the marks to be
+        applied, so those of another program are too, also when there are no others. ``agreed``: the reader has read
+        the question, and is not asked again."""
         name = os.path.splitext(self.vdoc.path)[0] if self.vdoc.path else "Untitled"
-        self._save_under(f"{name}-redacted.pdf", redact=True)
+        return self._save_under(f"{name}-redacted.pdf", redact=True, agreed=agreed)
 
-    def _save_under(self, suggested: str, *, redact: bool = False) -> bool:
+    def _save_under(self, suggested: str, *, redact: bool = False, agreed: bool = False) -> bool:
         """Ask for a name, and save the document there."""
         if self._form_filler is not None:
             self._form_filler.commit_pending()
@@ -3049,8 +3051,8 @@ class MainWindow(QMainWindow):
             return False
         if not path.lower().endswith(".pdf"):
             path += ".pdf"
-        if not self._write_to(path, redact=redact):
-            return False
+        if not self._write_to(path, redact=redact, agreed=agreed):
+            return self._elsewhere and self._apply_and_save_as(agreed=True)
         old = self.path
         self.vdoc.path = self.path = path
         self._app.rename_window(old, path, self)
@@ -3059,7 +3061,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"{os.path.basename(path)} — KlarPDF[*]")
         return True
 
-    def _write_to(self, target_path: str, *, redact: bool = False) -> bool:
+    def _write_to(self, target_path: str, *, redact: bool = False, agreed: bool = False) -> bool:
         """Materialize to a temp file in the same directory, then atomically os.replace it in.
 
         A save that applies **any** redaction is a *point of no return*: the redaction is destructive
@@ -3073,8 +3075,10 @@ class MainWindow(QMainWindow):
         different reason: it bakes into the page content stream and leaves nothing author-tagged to
         read back, so a model copy surviving the save would bake a *second* mark on the next one.
 
-        ``redact``: apply the marks for redaction that the file holds, also when the reader made none."""
-        self._applied = None
+        ``redact``: apply the marks for redaction that the file holds, also when the reader made none. ``agreed``: the
+        reader has said yes to that already. They are asked all the same when it is the file that is open (M216.11).
+        """
+        self._applied, self._elsewhere = None, False
         redacting, stamping = redact or self.vdoc.has_redactions(), self.vdoc.has_content_marks()
         if stamping and not redacting and not self._confirm_stamps():
             return False
@@ -3083,7 +3087,8 @@ class MainWindow(QMainWindow):
         os.close(fd)
         try:
             if redacting:
-                self._applied = self._apply_marks(self.vdoc, range(self.vdoc.page_count), tmp, target_path)
+                self._applied = self._apply_marks(self.vdoc, range(self.vdoc.page_count), tmp, target_path,
+                                                  agreed=agreed)
                 if self._applied is None:
                     os.remove(tmp)
                     return False
@@ -3111,17 +3116,23 @@ class MainWindow(QMainWindow):
         return True
 
     def _apply_marks(self, vdoc: VirtualDocument, pages: Sequence[int], tmp: str, path: str, *, export: bool = False,
-                     ) -> Done | None:
+                     agreed: bool = False) -> Done | None:
         """Ask the reader, and write ``vdoc`` to ``tmp`` with its marks applied. It has these ``pages`` of the document,
         and will be at ``path``. ``None`` if the reader does not agree."""
         from ui.redaction_question import RedactionQuestion
 
-        def agreed(said: list[Warned]) -> bool:
-            question = RedactionQuestion(self, marks_in(vdoc), said, path, export=export,
-                                         stamps=not export and vdoc.has_content_marks())
-            return question.exec() == QDialog.DialogCode.Accepted
+        replaces = not export and self.vdoc.path is not None and normalize_path(path) == normalize_path(self.vdoc.path)
 
-        return write_redacted(vdoc, tmp, self.view, pages, agreed)
+        def asked(said: list[Warned]) -> bool:
+            if agreed and not replaces:
+                return True
+            question = RedactionQuestion(self, marks_in(vdoc), said, path, export=export, replaces=replaces,
+                                         stamps=not export and vdoc.has_content_marks())
+            answer = question.exec()
+            self._elsewhere = answer == RedactionQuestion.ELSEWHERE
+            return answer == QDialog.DialogCode.Accepted
+
+        return write_redacted(vdoc, tmp, self.view, pages, asked)
 
     def _say_applied(self, done: Done, path: str) -> None:
         """Say what was done, and what is still in the file at ``path``, in a window of its own."""

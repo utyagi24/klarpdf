@@ -100,9 +100,18 @@ def test_an_export_of_a_page_with_marks(win, out, agree):
 @pytest.mark.parametrize("write", ["save_as", "_export_flattened_pdf"])
 @pytest.mark.parametrize("stopped_by", ["a check", "the reader"])
 def test_nothing_is_written(win, out, write, stopped_by, monkeypatch):
+    """In Save As, the check stops a save to the other name that the reader chose in the question. KlarPDF does not ask
+    for one more."""
     said = []
-    monkeypatch.setattr(QMessageBox, "critical", lambda _window, _title, text: said.append(text))
+
+    def show(_window, _title, text):
+        assert not said
+        said.append(text)
+
+    monkeypatch.setattr(QMessageBox, "critical", show)
     if stopped_by == "a check":
+        if write == "save_as":
+            monkeypatch.setattr(RedactionQuestion, "exec", lambda _question: RedactionQuestion.ELSEWHERE)
         monkeypatch.setattr(redacted_copy, "faults_in", lambda *_asked: [Fault("text under a mark", 1)])
     else:
         monkeypatch.setattr(RedactionQuestion, "exec", lambda _question: QDialog.DialogCode.Rejected)

@@ -15,6 +15,7 @@ would deliver it.
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -123,8 +124,13 @@ class _FileName:
         box = dialog.findChild(QLineEdit, "fileNameEdit")
         if self.path is not None:
             box.setText(str(self.path))
-        [save] = [b for b in dialog.findChildren(QPushButton) if b.text().replace("&", "") == "Save"]
-        QTest.mouseClick(save, Qt.MouseButton.LeftButton)
+
+        def click() -> None:
+            [save] = [b for b in dialog.findChildren(QPushButton) if b.text().replace("&", "") == "Save"]
+            QTest.mouseClick(save, Qt.MouseButton.LeftButton)
+
+        # A moment later: the click can open a question about a file that is there, and waits until that is answered.
+        QTimer.singleShot(0, click)
         return True
 
 
@@ -155,6 +161,9 @@ class Shown:
     text: str = ""
     #: The rows of its list.
     rows: list[str] = field(default_factory=list)
+    #: The names of its buttons, and the one that Enter chooses.
+    buttons: list[str] = field(default_factory=list)
+    enter: str = ""
 
     def give(self, dialog: QWidget) -> bool:
         """Read the window, and click the button. False if it is not the window expected."""
@@ -164,6 +173,8 @@ class Shown:
         self.text = "\n".join(label.text() for label in dialog.findChildren(QLabel) if label.isVisible())
         self.rows = [listed.item(row).text() for listed in dialog.findChildren(QListWidget)
                      for row in range(listed.count())]
+        names = {b.text().replace("&", ""): b.isDefault() for b in dialog.findChildren(QPushButton)}
+        self.buttons, self.enter = sorted(names), "".join(name for name, default in names.items() if default)
         QTest.mouseClick(buttons[0], Qt.MouseButton.LeftButton)
         return True
 
@@ -361,7 +372,10 @@ class Window:
         """
         self.qt.raise_()
         self.qt.activateWindow()
-        QTest.qWaitForWindowActive(self.qt, 2000)
+        # Not qWaitForWindowActive: a question that has just closed counts as this window for it.
+        started = time.monotonic()
+        while QApplication.activeWindow() != self.qt and time.monotonic() - started < 2:
+            QTest.qWait(5)
         combination = QKeySequence(keys)[0]
         target = self.qt.focusWidget() or self.qt
         QTest.keyClick(target, combination.key(), combination.keyboardModifiers())
