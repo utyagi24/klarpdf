@@ -1169,6 +1169,14 @@ Scope table: `visible-text`, `field-filled`
 4. Call `mark_text` on `settlement.pdf` with "Harkness". Call `fill_form` on the marked copy, with "Imogen Alexandra
    Harkness" for the field "claimant". It is refused: the field has a redaction mark on it, and the longer name would
    not be under the mark. Choose "The solicitor" for "payee" instead. That works, and the 12 marks are still there.
+5. In `berth-form.pdf`, the field "applicant" is on page 1 and on page 2, with the same answer. Call `mark_regions` with
+   the place that `get_form_fields` gives for the one on page 2. Call `fill_form` on the marked copy, with "Imogen
+   Harkness" for "applicant". It is refused, and the message names page 2: the field on page 1 has no mark, but both
+   change together.
+6. In a fresh copy of `berth-form.pdf`, put a redaction mark on the field "boat" with another PDF program, and do not
+   apply it. Call `fill_form` with "Meridian Dawn" for "boat", and a new `out`. It is refused in the same way, and no
+   file is written. Delete the mark with `edit_annotations`, and call `fill_form` again. Now the field has the new
+   answer.
 
 ## REDACT-55: A file with a password (bridge, not built yet)
 
