@@ -20,7 +20,7 @@ if TYPE_CHECKING:  # named in annotations only
 
     from klarpdf.model.apply_marks import Applied, Item
 
-Kind = Literal["Also covers", "Inside a longer word", "Will be flattened", "Will be removed",
+Kind = Literal["Also covers", "Inside a longer word", "Its words are gone", "Will be flattened", "Will be removed",
                "Will be removed with its note", "Picture description", "Picture on other pages",
                "Second copy of the answers", "Signature", "Marks that were there before"]
 _ORDER: tuple[Kind, ...] = get_args(Kind)
@@ -28,6 +28,8 @@ _ORDER: tuple[Kind, ...] = get_args(Kind)
 MEANS: dict[Kind, str] = {
     "Also covers": "A mark lies over these words too. They go with it.",
     "Inside a longer word": "The match is only a part of this word. The rest of the word stays.",
+    "Its words are gone": "You deleted what this mark was made for, such as a text box. The mark is still there, and "
+                          "its place on the page goes black.",
     "Will be flattened": "What it shows becomes a part of the page. Nobody can edit it any more.",
     "Will be removed": "It goes as a whole.",
     "Will be removed with its note": "A mark touches highlighted, underlined or struck out words. The highlight goes "
@@ -42,7 +44,7 @@ MEANS: dict[Kind, str] = {
                                     "own colour and with the words that it asks for.",
 }
 #: What the reader calls each of the PDF's own kinds of item.
-_ITEMS = {
+ITEMS = {
     "Caret": "insertion mark", "Circle": "oval", "FileAttachment": "attached file", "FreeText": "text box",
     "Highlight": "highlight", "Ink": "drawing", "Line": "line", "PolyLine": "line", "Polygon": "shape",
     "Square": "box", "Squiggly": "underline", "Stamp": "stamp", "StrikeOut": "line through words",
@@ -60,6 +62,8 @@ class Flags(NamedTuple):
     inside: str | None = None
     #: The other words it covers, a phrase for each line.
     also_covers: tuple[str, ...] = ()
+    #: What it was made for, when that is not on the page any more.
+    gone: str | None = None
 
 
 class Warned(NamedTuple):
@@ -86,7 +90,9 @@ def _about_marks(flags: Iterable[Flags], numbers: Sequence[int]) -> Iterator[War
     for flag in flags:
         if flag.also_covers:
             pages["Also covers", " / ".join(flag.also_covers)].append(numbers[flag.page])
-        if flag.inside:
+        if flag.gone is not None:
+            pages["Its words are gone", flag.gone].append(numbers[flag.page])
+        elif flag.inside:
             pages["Inside a longer word", flag.inside].append(numbers[flag.page])
     for (kind, about), on in pages.items():
         yield Warned(kind, about, tuple(sorted(set(on))), len(on))
@@ -118,7 +124,7 @@ def _about_all(applied: Applied, numbers: Sequence[int]) -> Iterator[Warned]:
 
 
 def _name_of(item: Item) -> str:
-    name = _ITEMS.get(item.kind, "comment")
+    name = ITEMS.get(item.kind, "comment")
     return f"{name} “{item.text}”" if item.text else name
 
 

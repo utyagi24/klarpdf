@@ -936,7 +936,7 @@ Scope table: `visible-text`
 8. Click Apply and Save As…. The name in the window that opens is "settlement-redacted.pdf". Save there. The question
    speaks of 13 marks. `settlement.pdf` is unchanged.
 
-## REDACT-45: What is under a mark cannot be moved or changed (app, not built yet)
+## REDACT-45: What is under a mark cannot be moved or changed (app)
 
 Scope table: `text-boxes-and-stamps`, `field-filled`
 

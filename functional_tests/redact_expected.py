@@ -188,6 +188,7 @@ CASES: dict[str, tuple[Search, ...]] = {
 #: The kinds of warning, from the two tables at the top of ``cases/REDACT.md``.
 INSIDE = "Inside a longer word"
 COVERS = "Also covers"
+GONE = "Its words are gone"
 FLATTENED = "Will be flattened"
 REMOVED = "Will be removed"
 WITH_ITS_NOTE = "Will be removed with its note"

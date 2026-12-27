@@ -11,10 +11,12 @@ def test_what_the_approved_cases_do_not_reach():
         flattened=(Item("Widget", "name", (0, 2)), Item("Projection", "", (1,))),
         removed=(Item("Highlight", "", (1,)), Item("FileAttachment", "costs.xls", (0,))),
         reader_extensions=True, pictures=(((0,), (1, 2)),))
-    flags = [Flags(2, "Harknesses", ("COPY", "DRAFT")), Flags(0, "Harknesses"), Flags(0)]
+    flags = [Flags(2, "Harknesses", ("COPY", "DRAFT")), Flags(0, "Harknesses"), Flags(0),
+             Flags(1, "Harknesses", gone="Harkness")]
     assert [tuple(one) for one in warnings(applied, flags, [3, 5, 9])] == [
         ("Also covers", "COPY / DRAFT", (9,), 1),
         ("Inside a longer word", "Harknesses", (3, 9), 2),
+        ("Its words are gone", "Harkness", (5,), 1),
         ("Will be flattened", "form field “name”", (3, 9), 1),
         ("Will be flattened", "comment", (5,), 1),
         ("Will be removed", "attached file “costs.xls”", (3,), 1),

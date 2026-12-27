@@ -323,26 +323,6 @@ def draw(window: Window, tool: str, start: tuple[float, float], end: tuple[float
     window.drag_on_page(4, start, end)
 
 
-def add_text_box(window: Window, at: tuple[float, float], lines: list[str], then_click: tuple[float, float]) -> None:
-    """Add a text box on page 4, and click somewhere else, which ends typing in it."""
-    window.choose("Tools ▸ Add Text Box")
-    window.click_on_page(4, *at)
-    for number, line in enumerate(lines):
-        if number:
-            window.press("Return")
-        window.type(line)
-    window.click_on_page(4, *then_click)
-
-
-def add_stamp(window: Window, preset: str, at: tuple[float, float] | None) -> None:
-    """Stamp page 4, where it is clicked. With no place, add a watermark to it."""
-    place = "Watermark (whole page)" if at is None else "Stamp (click to place)"
-    window.user.watch.fill_in("Add Stamp or Watermark", "OK", Preset=(preset,), Place=(place,))
-    window.choose("Tools ▸ Stamp / Watermark…")
-    if at is not None:
-        window.click_on_page(4, *at)
-
-
 def near(place: fitz.Rect, wanted: tuple[float, float, float, float], within: float = 2.5) -> bool:
     return all(abs(a - b) <= within for a, b in zip(place, wanted, strict=True))
 
@@ -366,7 +346,7 @@ def test_what_a_crop_cuts_off_does_not_show(user: User, copy_pdf: Callable[..., 
         window.press(keys)
     draw(window, "Rectangle", *corners)
     draw(window, "Line", *corners)
-    add_text_box(window, (300, first.y0 + 28), ["Compare", "these", "charts"], then_click=(570, 740))
+    window.add_text_box(4, (300, first.y0 + 28), ["Compare", "these", "charts"], then_click=(570, 740))
     window.crop(4, (200, 150, 590, first.y0 + 38))
     assert window.in_colour(4)
     assert window.bare_around(4), "nothing lies on the grey"
@@ -400,9 +380,9 @@ def test_work_on_a_page_just_cropped(user: User, copy_pdf: Callable[..., Path]) 
     window.crop(4, (200, 400, 590, 780))
     window.press("Ctrl+V")
     draw(window, "Rectangle", (500, 690), (570, 750))
-    add_text_box(window, (530, 480), [words], then_click=(210, 770))
-    add_stamp(window, "Confidential", (395, 590))
-    add_stamp(window, "Draft", None)
+    window.add_text_box(4, (530, 480), [words], then_click=(210, 770))
+    window.add_stamp(4, "Confidential", (395, 590))
+    window.add_stamp(4, "Draft")
     user.watch.answer("Save", says="can no longer be moved or removed")
     window.save()
 
@@ -424,8 +404,8 @@ def test_change_a_mark_that_a_crop_goes_through(user: User, copy_pdf: Callable[.
     window = user.open(path)
     window.go_to_page(4)
     draw(window, "Rectangle", (340, 640), (470, 760))
-    add_text_box(window, (130, 690), ["one", "two", "three", "four", "five"], then_click=(570, 600))
-    add_stamp(window, "Confidential", (120, 600))
+    window.add_text_box(4, (130, 690), ["one", "two", "three", "four", "five"], then_click=(570, 600))
+    window.add_stamp(4, "Confidential", (120, 600))
     window.crop(4, (100, 400, 590, 720))
     assert window.bare_around(4), "the stamp ends at the edge"
 

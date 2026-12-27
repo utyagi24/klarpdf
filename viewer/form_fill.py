@@ -55,7 +55,7 @@ class FormFiller:
     def __init__(self, view: PdfView, on_edit: Callable[[str, object], None]) -> None:
         self._view = view
         self._on_edit = on_edit          # callback(field_name, value) -> pushes the undo command
-        self._fields = self._to_fill_in()
+        self._read_fields()
         self._items: list[QGraphicsRectItem] = []
         self._editor: Editor | None = None  # the live inline editor, if any
         self._editor_field: FormField | None = None  # the field it edits — so it can follow zoom/scroll
@@ -66,9 +66,11 @@ class FormFiller:
         v = self._view._vdoc.field_value(field.name)
         return field.current_value if v is None else v
 
-    def _to_fill_in(self) -> list[FormField]:
-        """The fields a reader can fill in: not one the form locks, and not one the page does not show."""
-        return [field for field in read_form_fields(self._view._vdoc) if not field.read_only and not field.hidden]
+    def _read_fields(self) -> None:
+        #: Every copy of every field, on the pages as they are now.
+        self._copies = read_form_fields(self._view._vdoc)
+        #: Those a reader can fill in: not one the form locks, and not one the page does not show.
+        self._fields = [field for field in self._copies if not field.read_only and not field.hidden]
 
     def field_at(self, scene_pt: QPointF) -> FormField | None:
         """The fillable field whose box contains ``scene_pt``, else None."""
@@ -93,6 +95,8 @@ class FormFiller:
         if field is None:
             return False
         self._close_editor()
+        if self._view.lock.refuses_answer(field, self._copies):
+            return True
         if field.type in (PDF_WIDGET_TYPE_CHECKBOX, PDF_WIDGET_TYPE_RADIOBUTTON):
             self._press_button(field)
         elif field.choices is not None and field.type == PDF_WIDGET_TYPE_LISTBOX:
@@ -223,7 +227,7 @@ class FormFiller:
 
     def repaint(self) -> None:
         """Refresh field geometry + paint faint wash over each fillable field."""
-        self._fields = self._to_fill_in()  # page order may have changed
+        self._read_fields()  # page order may have changed
         self._refresh_list()
         self._clear_items()
         scene = self._view.scene()

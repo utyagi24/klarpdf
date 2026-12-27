@@ -537,6 +537,40 @@ class Window:
         assert free, f"there is a word at each corner of {box} on page {position}"
         self.drag_on_page(position, *free[0])
 
+    def add_text_box(self, position: int, at: tuple[float, float], lines: list[str],
+                     then_click: tuple[float, float]) -> None:
+        """Choose Tools ▸ Add Text Box, click a page, and type. A click somewhere else ends typing."""
+        self.choose("Tools ▸ Add Text Box")
+        self.click_on_page(position, *at)
+        for number, line in enumerate(lines):
+            if number:
+                self.press("Return")
+            self.type(line)
+        self.click_on_page(position, *then_click)
+
+    def add_stamp(self, position: int, preset: str, at: tuple[float, float] | None = None) -> None:
+        """Stamp a page where it is clicked. With no place, add a watermark to the page the window is at."""
+        place = "Watermark (whole page)" if at is None else "Stamp (click to place)"
+        self.user.watch.fill_in("Add Stamp or Watermark", "OK", Preset=(preset,), Place=(place,))
+        self.choose("Tools ▸ Stamp / Watermark…")
+        if at is not None:
+            self.click_on_page(position, *at)
+
+    def short_message(self) -> str:
+        """What the short message over the page says. Empty when there is none."""
+        shown = [label.text() for label in self.qt.view.viewport().findChildren(QLabel) if label.isVisible()]
+        assert len(shown) <= 1, f"{len(shown)} messages lie over the page"
+        return shown[0] if shown else ""
+
+    def picture_of(self, position: int, area: fitz.Rect | None = None) -> bytes:
+        """What shows of a page, or of an ``area`` of it, to tell whether anything there changed."""
+        view = self.qt.view
+        if area is None:
+            shown = view.mapFromScene(view.page_scene_rect(position - 1)).boundingRect()
+        else:
+            shown = QRect(*(self._on_screen(position, *corner) for corner in (area.tl, area.br))).normalized()
+        return b"".join(self._rows_shown(QRectF(shown)))
+
     def crop(self, position: int, box: tuple[float, float, float, float]) -> None:
         """Choose Tools ▸ Crop Pages, drag over ``box``, in points on the unturned page, and choose This Page."""
         self.go_to_page(position)

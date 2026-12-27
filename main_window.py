@@ -2525,6 +2525,8 @@ class MainWindow(QMainWindow):
             find_annotation,
         )
 
+        if self.view.lock.refuses(page_index, (mark,)):
+            return False   # an own mark in its place can have its words elsewhere
         ref = self.vdoc.ordered[page_index]
         source = self.vdoc.page_of(ref)
         annot = find_annotation(source, mark.id)

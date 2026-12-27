@@ -25,6 +25,7 @@ from klarpdf.model.mark_ids import page_mark_ids
 from klarpdf.model.page_edits import Redaction, apply_annotations, apply_form_values
 from klarpdf.model.page_parts import PageParts, Part, parts_of
 from klarpdf.model.page_text import shown_area
+from klarpdf.model.pymupdf_constants import PDF_ANNOT_REDACT
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Iterator
@@ -48,6 +49,17 @@ def edited_page(view: PdfView, index: int, *, with_redactions: bool = True) -> P
     values = view._vdoc.form_values
     return PageParts(page, [*_drawn(under, page, values), *_in_the_file(page, ref.annotations),
                             *_drawn(over, page, values), *(_covering(marks, page) if with_redactions else [])])
+
+
+def shapes_marked(view: PdfView, index: int) -> Iterator[Quad]:
+    """What the marks for redaction on page ``index`` cover: those the reader made, and those the file holds."""
+    ref = view._vdoc.ordered[index]
+    for edit in ref.annotations:
+        if isinstance(edit, Redaction):
+            yield from edit.shapes
+    for part in _in_the_file(view._vdoc.page_of(ref), ref.annotations):
+        if part.annot is not None and fitz.mupdf.pdf_annot_type(part.annot) == PDF_ANNOT_REDACT:
+            yield from (shape for _box, shape in part.shapes())
 
 
 def _in_the_file(page: fitz.Page, edits: tuple[PageEdit, ...]) -> Iterator[Part]:
