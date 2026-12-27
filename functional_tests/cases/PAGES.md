@@ -334,3 +334,15 @@ instant just after you press it.
    Page. The fields end at the edge of the page. Nothing of them lies on the grey.
 2. Click on the grey, where the left half of "Boat" was. Nothing opens.
 3. Click on the half of "Boat" that shows, and type "Meridian Dawn". Save. The saved form has that answer.
+
+## PAGES-24: The sidebar stays as you left it (app)
+
+1. Open `settlement.pdf`, and choose View ▸ Sidebar. Click the small arrow beside the Sidebar button in the toolbar, and
+   choose Outline. The sidebar has the tabs Pages and Outline, and Pages is open.
+2. Click the tab Outline. "Settlement agreement" has one entry below it. Click the arrow before it, to close it.
+3. Highlight a line on page 1. Click the small arrow beside the Sidebar button again, and choose Annotations. The sidebar
+   has a third tab. Outline is still open, and "Settlement agreement" is still closed.
+4. Click the tab Pages. Choose Tools ▸ Redact, drag over an empty place on page 4, and save. The window now has the new
+   file. Pages is still open in the sidebar, with page 4 marked.
+5. Click the tab Outline. "Settlement agreement" is still closed. Rotate the page, and choose File ▸ Revert to Saved.
+   Outline is still open.

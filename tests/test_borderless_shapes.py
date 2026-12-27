@@ -283,7 +283,7 @@ def test_a_dashed_text_box_still_reports_its_dashed_border():
 # ---- the Colors menu ------------------------------------------------------------------------
 
 
-def test_the_border_row_ends_in_a_no_border_dot_that_needs_a_fill():
+def test_the_border_row_ends_in_a_no_border_dot_that_needs_a_fill(qapp):
     """The default style has no fill, so No Border is greyed out: a shape with neither would not
     show. No Fill is offered, because there is a border."""
     button = ColorsButton()
@@ -295,7 +295,7 @@ def test_the_border_row_ends_in_a_no_border_dot_that_needs_a_fill():
     assert fill_dot.isEnabled() and fill_dot.toolTip() == "Remove fill"
 
 
-def test_with_a_fill_no_border_is_offered_and_then_no_fill_is_not():
+def test_with_a_fill_no_border_is_offered_and_then_no_fill_is_not(qapp):
     button = ColorsButton()
     seen = []
     button.styleChanged.connect(lambda style, changes: seen.append(changes))
@@ -314,7 +314,7 @@ def test_with_a_fill_no_border_is_offered_and_then_no_fill_is_not():
     assert len(seen) == 2 and button.chosen_style().fill_color == pytest.approx(_YELLOW_FILL)
 
 
-def test_a_border_colour_turns_the_border_back_on():
+def test_a_border_colour_turns_the_border_back_on(qapp):
     button = ColorsButton()
     button.set_style(MarkupStyle(fill_color=_YELLOW_FILL, border=False))
     button._border_row.buttons["Blue"].click()

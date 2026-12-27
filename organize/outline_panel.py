@@ -111,6 +111,10 @@ class OutlinePanel(QTreeWidget):
                 collapsed.add(self._path_of(item))
         return collapsed
 
+    def collapse_as(self, other: OutlinePanel) -> None:
+        """Close the branches that are closed in ``other``, the panel that this one replaces after a save (M216.12)."""
+        self._apply_collapsed_paths(other._collapsed_paths())
+
     def _apply_collapsed_paths(self, collapsed: set[tuple[str, ...]]) -> None:
         if not collapsed:
             return

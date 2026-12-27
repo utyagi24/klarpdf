@@ -11,6 +11,7 @@ import pytest
 
 from functional_tests import other_readers
 from functional_tests.app.form import Form
+from functional_tests.app.redact_panel import QUESTION
 from functional_tests.app.window import User, Window
 from functional_tests.conftest import fingerprint
 from functional_tests.letters import line_at, plain
@@ -444,3 +445,34 @@ def test_a_field_that_a_crop_goes_through(user: User, copy_pdf: Callable[..., Pa
     window.type("Meridian Dawn")
     window.save()
     assert stored(path, "boat") == "Meridian Dawn"
+
+
+@pytest.mark.case("PAGES-24")
+def test_the_sidebar_stays_as_it_was(user: User, copy_pdf: Callable[..., Path]) -> None:
+    window = user.open(copy_pdf("settlement.pdf"))
+    window.choose("View ▸ Sidebar")
+    window.add_tab("Outline")
+    assert window.sidebar_tabs() == (["Pages", "Outline"], "Pages")
+    window.click_tab("Outline")
+    entries = window.outline()
+    assert entries == ["Settlement agreement", "Payments to Imogen Harkness", "Claim form", "Exhibit A"]
+    window.click_arrow_in_outline("Settlement agreement")
+    closed = [entries[0], *entries[2:]]
+    assert window.outline() == closed
+    window.highlight(1, line_at(window.path, 1, "This agreement"))
+    assert window.outline() == closed
+    window.add_tab("Annotations")
+    tabs = ["Pages", "Outline", "Annotations"]
+    assert window.sidebar_tabs() == (tabs, "Outline") and window.outline() == closed
+
+    window.click_tab("Pages")
+    window.draw_region(4, (500, 760, 560, 780))
+    user.watch.read(QUESTION, "Apply and Save")
+    window.save()
+    assert not window.marks() and window.sidebar_tabs() == (tabs, "Pages") and window.page_marked() == 4
+    window.click_tab("Outline")
+    assert window.outline() == closed
+    window.choose("Edit ▸ Rotate Right")
+    user.watch.answer("Discard")
+    window.choose("File ▸ Revert to Saved")
+    assert window.sidebar_tabs() == (tabs, "Outline")
