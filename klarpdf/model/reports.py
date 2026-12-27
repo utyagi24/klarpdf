@@ -172,15 +172,21 @@ class RedactionSearch:
                       for place in left_out])
 
     def in_file(self) -> Finds:
-        """What the file holds that belongs to no page. Ask for this last."""
+        """What the file holds that belongs to no page. Ask for this last.
+
+        A deleted tag that names a page is left to :meth:`on_page`, also when nobody asked for that page."""
         origin = self._vdoc.origin_source_id
         if origin is None:   # a new document, not saved yet: no file
             return Finds([], [], [])
         held = self._texts_of(origin)
+        file = self._vdoc.sources[origin]
+        pages = {file.page_xref(ref.source_page_index) for ref in self._vdoc.ordered if ref.source_id == origin}
 
         def places(search: Search) -> Iterator[_Place]:
             for tag in self._tags_of(origin):
-                if tag.lost:   # with no page. One with a page was reported there
+                if tag.lost and tag.page_xref in pages:
+                    continue
+                if tag.lost:
                     yield from _held(search, "Deleted content", tag.texts, tag)
                 elif not tag.drawn_on:   # it describes an object, not a drawing
                     yield from _held(search, "Picture description", (tag.description,), tag)

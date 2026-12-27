@@ -111,7 +111,7 @@ def all_marks(doc: fitz.Document, marks: Mapping[int, Sequence[Area]]) -> tuple[
     in_file = 0
     looks = Looks()
     for number in range(doc.page_count):
-        for part in _of_kind(doc, number, "Redact"):
+        for part in of_kind(doc, number, "Redact"):
             in_file += 1
             to_file = from_file(part.page)
             to_file.invert()
@@ -156,7 +156,7 @@ class _Items:
         """Draw into the pages what is to stay of the items, and take the items out of the file."""
         self._number_items()
         for number in self.areas:
-            for part in _of_kind(self._doc, number, "Widget"):
+            for part in of_kind(self._doc, number, "Widget"):
                 if self._touched(number, part):
                     self._fields[_field_name(part.object)] = [], []
         self.answers_kept = bool(self._fields) and not _mupdf.pdf_is_null(_mupdf.pdf_dict_gets(self._form, "XFA"))
@@ -228,7 +228,7 @@ def _list_of(doc: fitz.Document, number: int) -> Any:
     return _mupdf.pdf_dict_gets(_mupdf.pdf_new_indirect(pdf, doc.page_xref(number), 0), "Annots")
 
 
-def _of_kind(doc: fitz.Document, number: int, kind: str) -> Iterator[Part]:
+def of_kind(doc: fitz.Document, number: int, kind: str) -> Iterator[Part]:
     """The items on page ``number`` that are of this ``kind``. A page with none is not opened."""
     items = _list_of(doc, number)
     if any(_mupdf.pdf_to_name(_mupdf.pdf_dict_gets(_mupdf.pdf_array_get(items, n), "Subtype")) == kind
