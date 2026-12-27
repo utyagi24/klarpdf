@@ -1,8 +1,7 @@
 """What Find and Redact marks, reports and leaves out (M214, ``klarpdf/model/reports.py``).
 
-The first test holds the core to the approved cases in ``functional_tests/cases/REDACT.md``. No window and no tool
-shows reports yet. When M216 and M217 build the cases, they check this from the outside, and this test goes. The others
-are about places those cases do not reach.
+REDACT-01 to REDACT-12 in ``functional_tests/cases/REDACT.md`` check this from the outside. These tests are about places
+that those cases do not reach.
 """
 
 from __future__ import annotations
@@ -15,7 +14,6 @@ import pymupdf as fitz
 import pytest
 
 from app import PdfApp
-from functional_tests.redact_expected import ADVICE, CASES, MATCH_CASE, WHOLE_WORDS
 from klarpdf.model.page_edits import Highlight, Redaction
 from klarpdf.model.picture_details import picture_details
 from klarpdf.model.reports import RedactionSearch
@@ -46,28 +44,6 @@ def look(vdoc, words, *, page=None, **options):
 
 def told(reports):
     return [(r.kind, r.text) for r in reports]
-
-
-@pytest.mark.parametrize("case", CASES)
-def test_the_approved_cases(case):
-    for expected in CASES[case]:
-        vdoc = VirtualDocument.from_path(str(PDFS / expected.pdf))
-        marks, reports, left_out = look(vdoc, expected.words, match_case=MATCH_CASE in expected.ticked,
-                                        whole_words=WHOLE_WORDS in expected.ticked)
-        if len(expected.marks) == 1:   # all of them, wherever they are
-            assert sum(map(len, marks)) == expected.marks[0], expected
-        else:
-            assert [len(one) for one in marks] == [*expected.marks, *[0] * (len(marks) - len(expected.marks))], expected
-        assert expected.labels in (None, tuple(m.found.label for one in marks for m in one if m.found.label)), expected
-        if isinstance(expected.reports, int):
-            assert len(reports) == expected.reports, expected
-        else:
-            assert [(r.kind, r.page, bool(r.boxes)) for r in reports] == [
-                (r.kind, None if r.page is None else r.page - 1, r.placed) for r in expected.reports], expected
-            assert [r.text for r, one in zip(reports, expected.reports, strict=True) if one.text not in r.text] == []
-        assert {r.kind: r.advice for r in reports}.items() <= ADVICE.items(), expected
-        names = list(dict.fromkeys(word for words in left_out for word in words))
-        assert (len(left_out), tuple(names[:10])) == (expected.left_out, expected.names), expected
 
 
 def test_changes_not_saved_yet_count(qapp):

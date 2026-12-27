@@ -12,17 +12,11 @@ has it, so that it is removed.
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QGraphicsRectItem
 
 from app import PdfApp
-from klarpdf.model.edit_engine import PyMuPDFEngine
-from klarpdf.model.hidden_text import all_text
-from klarpdf.model.page_edits import Redaction
 from main_window import MainWindow
 from store.settings import Settings
 from tests.conftest import covered_doc, grounded_doc, record_drawings, write_hidden_text_pdf
-from ui.redact_matches_dialog import RedactMatchesDialog
 
 
 @pytest.fixture(scope="session")
@@ -97,67 +91,12 @@ def test_a_hidden_row_in_the_list_says_why(cash_win, qapp):
     assert "the page shows only part of it" in rows[1].toolTip()
 
 
-def test_no_highlight_lands_off_the_page(win):
-    """A match outside the page has no highlight: drawn, it would cover the gap or the next page."""
-    assert win.view.search.search("o", to_redact=True) == 4
-    page = win.view.page_scene_rect(0)
-    items = win.view.search._items
-    assert len(items) == 1                                   # the one in "Shown" alone is on the page
-    assert all(page.contains(item.rect()) for item in items)
-
-
-def test_going_to_a_hit_outside_the_page_stays_on_its_page(win, monkeypatch):
-    shown = []
-    monkeypatch.setattr(win.view, "ensure_box_visible", lambda page, box: shown.append((page, box)))
-    win.view.search.search("bravo", to_redact=True)
-    win.view.search.goto(0)
-    ((page, (x0, y0, x1, y1)),) = shown[-1:]
-    assert page == 0
-    assert 0 <= x0 <= x1 <= 300 and 0 <= y0 <= y1 <= 400     # the part shown is 300 x 400
-
-
 def test_a_crop_not_yet_saved_hides_what_it_cuts_off(win):
     """The app's crop (M48) shows less of the page until it is saved."""
     win.vdoc.set_crop([0], (100.0, 0.0, 300.0, 400.0))   # cuts off "Shown" and "al" of "alpha"
     assert win.view.search.search("Shown alpha") == 1
     assert win.view.search.label(0) == "Partly cut off"
     assert win.view.search.search("Shown") == 0
-
-
-def test_find_and_redact_marks_and_removes_hidden_text(win, monkeypatch, tmp_path):
-    counts = []
-
-    def fake_exec(self):
-        self.query.setText("o")
-        self.search_button.click()   # typing alone does not search (M205.1)
-        counts.append(self.count_label.text())
-        return QDialog.DialogCode.Accepted
-
-    monkeypatch.setattr(RedactMatchesDialog, "exec", fake_exec)
-    win._redact_matches()
-    assert counts == ["4 matches — untick any you want to keep. Not all of them show on the page: 3 outside the page."]
-    (mark,) = [a for a in win.vdoc.page_annotations(0) if isinstance(a, Redaction)]
-    assert len(mark.rects) == 4
-    out = str(tmp_path / "redacted.pdf")
-    PyMuPDFEngine().materialize(win.vdoc, out)
-    import pymupdf as fitz
-
-    with fitz.open(out) as saved:
-        text = all_text(saved[0])
-    assert "o" not in text
-    assert "alpha" in text and "Left" in text
-
-
-def test_a_pending_redaction_outside_the_page_paints_nothing_off_it(win, monkeypatch):
-    monkeypatch.setattr(RedactMatchesDialog, "exec",
-                        lambda self: (self.query.setText("bravo"), self.search_button.click(),
-                                     QDialog.DialogCode.Accepted)[2])
-    win._redact_matches()
-    win.view._build_scene()
-    page = win.view.page_scene_rect(0)
-    black = [item for item in win.view.scene().items()
-             if isinstance(item, QGraphicsRectItem) and item.brush().color() == Qt.GlobalColor.black]
-    assert all(page.contains(item.sceneBoundingRect().adjusted(1, 1, -1, -1)) for item in black)
 
 
 # ---- text drawn so that nothing shows (M201) -------------------------------------------------

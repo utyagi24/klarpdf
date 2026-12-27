@@ -36,6 +36,7 @@ from klarpdf.model.file_texts import FileTexts
 from klarpdf.model.find_text import ReadPage, Search, in_place, touches
 from klarpdf.model.hidden_text import OUTSIDE
 from klarpdf.model.mark_words import words_of
+from klarpdf.model.page_edits import Redaction
 from klarpdf.model.page_letters import box_outline, union
 from klarpdf.model.page_parts import PageParts, Part
 from klarpdf.model.page_text import boxes_touch, shares_line
@@ -48,6 +49,7 @@ if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Callable, Hashable, Iterable, Iterator
 
     from klarpdf.model.find_text import Found, InText
+    from klarpdf.model.page_letters import LetterId
     from klarpdf.model.redaction_marks import Mark
     from klarpdf.model.tag_tree import Tag
     from klarpdf.model.tuples import Box, Quad
@@ -141,7 +143,9 @@ class RedactionSearch:
 
     def on_page(self, number: int, parts: PageParts | None = None) -> Finds:
         """What page ``number`` of the document holds, counted from 0. ``parts`` is the page as the reader sees it, when
-        that is not as the file has it. It can be a page of a copy of the file."""
+        that is not as the file has it. It can be a page of a copy of the file.
+
+        A mark that is on the page already is for some words. No new mark says that it covers those too."""
         ref = self._vdoc.ordered[number]
         in_file = self._vdoc.sources[ref.source_id][ref.source_page_index]
         read = ReadPage(parts or PageParts(in_file), ref.crop_override)
@@ -152,7 +156,8 @@ class RedactionSearch:
         if page.second_text is None:
             self.not_checked.append(number)
         matches, reports, left_out = self._sorted_out(lambda search: [*page.places(search)])
-        return Finds(page.marks(matches), reports, left_out)
+        others = [letter for edit in ref.annotations if isinstance(edit, Redaction) for letter in edit.own]
+        return Finds(page.marks(matches, others), reports, left_out)
 
     def in_file(self) -> Finds:
         """What the file holds that belongs to no page. Ask for this last."""
@@ -256,10 +261,10 @@ class _PageLook:
                 boxes = [(rect.x0, rect.y0, rect.x1, rect.y1) for rect in rects]
                 yield place._replace(gets=self._with_shapes(place.gets, [(box, box_outline(box)) for box in boxes]))
 
-    def marks(self, matches: list[_Match]) -> list[Mark]:
-        """The marks for ``matches``."""
+    def marks(self, matches: list[_Match], others: list[LetterId]) -> list[Mark]:
+        """The marks for ``matches``. ``others`` are the letters that the marks already on the page are for."""
         marking = Marking(self._read)
-        return marking.flagged([marking.mark(part, found) for part, found in matches])
+        return marking.flagged([marking.mark(part, found) for part, found in matches], others)
 
     def _with_shapes(self, report: Any, shapes: Iterable[tuple[Box, Quad]]) -> Report:
         """``report`` with those of ``shapes`` that a viewer shows."""

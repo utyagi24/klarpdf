@@ -54,6 +54,7 @@ from PySide6.QtWidgets import (
 
 from edit_commands import (
     AddAnnotationCommand,
+    AddMarksCommand,
     CropPagesCommand,
     DeleteCommand,
     InsertCommand,
@@ -73,7 +74,6 @@ from klarpdf.model.edit_engine import PyMuPDFEngine
 from klarpdf.model.form_fields import FIELD_KINDS, kind_label
 from klarpdf.model.page_edits import (
     Highlight,
-    Redaction,
     Strikeout,
     TextBox,
     TextMarkup,
@@ -101,6 +101,7 @@ from organize.thumbnail_panel import ThumbnailPanel
 from store.file_watch import FileWatcher
 from store.settings import Settings
 from ui import icons
+from ui.redact_panel import RedactPanel
 from viewer.annotations import (
     FOREIGN_NOTE_GREY,
     OBJECT_TYPES,
@@ -150,6 +151,7 @@ class _ChromeState(TypedDict):
     markup: bool
     sidebar: bool
     findbar: bool
+    redact: bool
     results: bool
     zoom: float
     fit: str | None
@@ -332,6 +334,10 @@ class MainWindow(QMainWindow):
         _no_title_bar.setFixedHeight(0)   # an empty widget still claims a strip; this one cannot
         self.pages_dock.setTitleBarWidget(_no_title_bar)
         self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.pages_dock)
+        self.redact_panel = RedactPanel(self.view, self)
+        self.redact_panel.markRequested.connect(self._mark_matches)
+        self.view.to_redact = self.redact_panel.finds
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.redact_panel)
         # Which optional tabs the reader has asked for (M79.1) — the sidebar button's ▾ menu writes
         # it; the menu itself is built in _build_actions, which runs after this first mount.
         self._sidebar_tab_actions: dict[str, QAction] = {}
@@ -817,7 +823,7 @@ class MainWindow(QMainWindow):
         # Search & redact (M64): the one redaction verb that is not a gesture, so it is a dialog —
         # find every occurrence, review the hits, mark the ones you meant. No toolbar slot: it is a
         # one-shot command, and §Design budgets keeps the toolbar to modes.
-        a_redact_find = act("Find and Redact…", self._redact_matches)
+        a_redact_find = act("Find and Redact…", self._find_and_redact)
         a_redact_find.setToolTip("Find and Redact — redact every occurrence of a word or phrase")
         # Text marks + signature (M62, merged at M69.3). Both are the one R4 content-draw engine
         # (M61), and a stamp and a watermark are now **one** entry: they were never two features —
@@ -1393,7 +1399,11 @@ class MainWindow(QMainWindow):
     def _on_find_visibility(self, visible: bool) -> None:
         """Keep the toolbar Find toggle lit exactly while the bar is up, whoever moved it (✕, Esc,
         a document change, fullscreen restore). Reporting the state, not choosing it — so block the
-        button's own signal, as the sidebar-tab sync does, to avoid a show/hide feedback loop."""
+        button's own signal, as the sidebar-tab sync does, to avoid a show/hide feedback loop.
+
+        The find bar and Find and Redact both put shapes over the pages, so opening the bar closes the panel."""
+        if visible and self.redact_panel.isVisible():
+            self.redact_panel.close()
         if self._a_find_toggle.isChecked() != visible:
             blocked = self._a_find_toggle.blockSignals(True)
             self._a_find_toggle.setChecked(visible)
@@ -1466,13 +1476,14 @@ class MainWindow(QMainWindow):
             "markup": self.markup_bar.isVisible(),
             "sidebar": self.pages_dock.isVisible(),
             "findbar": self.find_bar.isVisible(),
+            "redact": self.redact_panel.isVisible(),
             "results": self.search_results.isVisible(),
             "zoom": self.view.zoom,
             "fit": self.view._fit_mode,
             "slideshow": slideshow,
         }
         for widget in (self.menuBar(), self._main_toolbar, self.markup_bar,
-                       self.pages_dock, self.find_bar, self.search_results):
+                       self.pages_dock, self.find_bar, self.search_results, self.redact_panel):
             widget.hide()
         self.showFullScreen()
         if slideshow:
@@ -1494,6 +1505,7 @@ class MainWindow(QMainWindow):
         self.markup_bar.setVisible(state["markup"])
         self.pages_dock.setVisible(state["sidebar"])
         self.find_bar.setVisible(state["findbar"])
+        self.redact_panel.setVisible(state["redact"])
         self.search_results.setVisible(state["results"])
         if state["maximized"]:
             self.showMaximized()
@@ -1603,6 +1615,7 @@ class MainWindow(QMainWindow):
         # and the count follows (#553). The view stays on the page the reader was on (M203).
         self.view.reload(self._pages_moved(index))
         self.find_bar.refresh_after_edit()
+        self.redact_panel.document_changed()
         # The counter's *total* is pushed from here rather than signalled: there is no
         # `pageCountChanged`, and insert / delete / undo change the count without moving the current
         # page, so binding it to `currentPageChanged` would leave "of 320" on screen after deleting
@@ -1911,38 +1924,19 @@ class MainWindow(QMainWindow):
         self.view.arm(ArmedTool.FIELD)
         self._a_select.setChecked(True)
 
-    def _redact_matches(self) -> None:
-        """Tools ▸ Find and Redact… — mark every checked occurrence for redaction (M64).
-
-        The dialog drives the real search controller, so the hits highlight on the page while they
-        are reviewed. What comes back is ordinary :class:`Redaction` descriptors — **nothing is
-        destroyed here**: they stay editable and undoable until the existing confirmed Save applies
-        them, which keeps one destructive path in the app instead of a second one.
-
-        One :class:`Redaction` per page holding that page's boxes, all inside one macro, so a
-        hundred hits across twenty pages is a single undo step.
-        """
-        from ui.redact_matches_dialog import RedactMatchesDialog
-
-        dialog = RedactMatchesDialog(self, self.view)
-        accepted = dialog.exec() == QDialog.DialogCode.Accepted
-        hits = dialog.checked_hits() if accepted else []
-        self._search.clear()          # drop the dialog's highlights either way
+    def _find_and_redact(self) -> None:
+        """Tools ▸ Find and Redact…: open its panel, or go to it. The find bar and the panel each put shapes over the
+        pages, so only one of them is open at a time."""
         if self.find_bar.isVisible():
-            self.find_bar.hide_bar()      # the find bar's own query is stale now
-        if not hits:
-            return
-        by_page: dict[int, list[Box]] = {}
-        for page_index, box in hits:
-            by_page.setdefault(page_index, []).append(box)
-        label = f"Redact {len(hits)} match{'es' if len(hits) != 1 else ''}"
-        self.undo_stack.beginMacro(label)
-        for page_index, boxes in sorted(by_page.items()):
-            self._note_edit_on(page_index)
-            self.undo_stack.push(
-                AddAnnotationCommand(self.vdoc, page_index, Redaction(tuple(boxes)))
-            )
-        self.undo_stack.endMacro()
+            self.find_bar.hide_bar()
+        self.redact_panel.open()
+
+    def _mark_matches(self) -> None:
+        """Mark for Redaction: a mark on each match that is ticked, as one step to undo."""
+        marks = self.redact_panel.finds.edits()
+        count = sum(map(len, marks.values()))
+        with busy():
+            self.undo_stack.push(AddMarksCommand(self.vdoc, marks, f"Redact {count} match{'' if count == 1 else 'es'}"))
 
     # Armed tools whose lit button lives on the markup bar (M71) — every one-shot except CROP
     # (menu-only since M48; its state shows as the drag band) and FIELD (dialog-then-drag, menu-
@@ -2289,10 +2283,8 @@ class MainWindow(QMainWindow):
             return
         self._text_selection.clear()  # so the mark shows, not the blue selection over it
         self._note_edit_on(min(marks))   # a selection can span pages — follow the first marked
-        self.undo_stack.beginMacro("Redact selection")
-        for page_index, mark in marks.items():
-            self.undo_stack.push(AddAnnotationCommand(self.vdoc, page_index, mark))
-        self.undo_stack.endMacro()
+        self.undo_stack.push(AddMarksCommand(self.vdoc, {page: [mark] for page, mark in marks.items()},
+                                             "Redact selection"))
 
     # ---- notes on text markup (M90.1; the M81 model) ----------------------------
     #
@@ -3290,6 +3282,7 @@ class MainWindow(QMainWindow):
         # The text may differ on the same pages, so the search runs again (#553), once: in
         # _on_doc_changed, when clearing the history runs it, or below when the history was empty.
         self._search.file_reloaded()
+        self.redact_panel.finds.file_reloaded()
         self.undo_stack.clear()        # empties history; an empty stack is clean → title * clears
         # After a reload-in-place, memory matches disk by definition — resync the watcher here, in
         # the one shared place. Revert previously skipped this: reverting while the file had also
@@ -3496,5 +3489,6 @@ class MainWindow(QMainWindow):
         # Stop a search that is still reading pages. Closing hides the window without destroying
         # it, so its search went on to the last page (TC-056 P2).
         self._search.clear()
+        self.redact_panel.finds.clear()
         self._app.forget_window(self.path)
         super().closeEvent(event)

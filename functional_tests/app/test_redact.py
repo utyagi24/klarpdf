@@ -17,7 +17,7 @@ from functional_tests.app.redact_panel import MATCHES, REPORTS, Listed, RedactPa
 from functional_tests.app.window import QUESTION, Shown, User, Window
 from functional_tests.conftest import fingerprint, only
 from functional_tests.find_expected import COVERED, WHOLE_WORDS
-from functional_tests.letters import Shape, line_at, plain
+from functional_tests.letters import PASSWORD, Shape, line_at, plain
 from functional_tests.redact_expected import (
     ANSWERS,
     COVERS,
@@ -59,8 +59,11 @@ def differences(panel: RedactPanel, search: Search) -> list[str]:
     panel.tick_only(search.ticked)
     panel.search_for(search.words)
     matches, reports = panel.matches(), panel.reports()
-    check("the matches on each page", [row.page for row in matches],
-          [page for page, count in enumerate(search.marks, start=1) for _match in range(count)])
+    if len(search.marks) == 1:
+        check("the matches", len(matches), search.marks[0])
+    else:
+        check("the matches on each page", [row.page for row in matches],
+              [page for page, count in enumerate(search.marks, start=1) for _match in range(count)])
     if search.labels is not None:
         check("the labels", tuple(filter(None, map(label_of, matches))), search.labels)
     if isinstance(search.reports, int):
@@ -329,7 +332,7 @@ def test_the_panel_the_marks_and_undo(user: User, copy_pdf: CopyPdf, tmp_path: P
     assert only(says(matches, INSIDE), "matches inside a longer word").says == ("Inside a longer word: Harknesses",)
     assert "24 places that will not be redacted" in panel.says()
 
-    panel.click_row(REPORTS, "Abara & Finch Solicitors, for Imogen Harkness")
+    panel.click_row(REPORTS, "Finch Solicitors, for Imogen Harkness")
     assert window.page_shown() == 2
     assert [shape for shape in panel.outlines(2) if shape.on_screen], "the outline on page 2 is on screen"
 
@@ -719,12 +722,12 @@ def test_a_file_with_a_password(user: User, copy_pdf: CopyPdf) -> None:
     path = copy_pdf("settlement.pdf")
     window = user.open(path)
     user.watch.fill_in("Password Protection", "OK", tick=("Add a password",), untick=("Allow copying text and images",),
-                       **{"New password:": ("harbour-27",), "Confirm:": ("harbour-27",)})
+                       **{"New password:": (PASSWORD,), "Confirm:": (PASSWORD,)})
     window.choose("File ▸ Password Protection…")
     window.save()
     window.choose("File ▸ Close")
 
-    user.watch.type_in("Password", "harbour-27", "OK")
+    user.watch.type_in("Password", PASSWORD, "OK")
     window = user.open(path)
     assert not differences(window.panel, expected.CASES["REDACT-11"][0])
     mark_all(window, "Harkness")
@@ -732,10 +735,10 @@ def test_a_file_with_a_password(user: User, copy_pdf: CopyPdf) -> None:
     window.save()
     window.choose("File ▸ Close")
     with fitz.open(path) as doc:
-        assert doc.needs_pass and doc.authenticate("harbour-27")
+        assert doc.needs_pass and doc.authenticate(PASSWORD)
         assert not doc.permissions & fitz.PDF_PERM_COPY and doc.permissions & fitz.PDF_PERM_PRINT
 
-    user.watch.type_in("Password", "harbour-27", "OK")
+    user.watch.type_in("Password", PASSWORD, "OK")
     window = user.open(path)
     assert not differences(window.panel, Search("settlement.pdf", "Harkness", reports=24))
 

@@ -5,9 +5,9 @@ snippet** (M47) — paints them, and tracks a "current" hit for next/prev naviga
 scrolling each into view. :class:`FindBar` is the small UI (text field + Match case / Whole words
 toggles (M75) + prev/next/close + List All) MainWindow shows on Ctrl+F; :class:`SearchResultsPanel`
 is the M47 doc-wide hit list
-(page + snippet, click-to-jump) that appears only on List All — and is the reviewable-hit-list
-surface M64 (search & redact) later extends with checkboxes. What each should find is in
-``docs/redaction-scope.md``.
+(page + snippet, click-to-jump) that appears only on List All. What it should find is in
+``docs/redaction-scope.md``. Find and Redact has a panel and a search of its own
+(:mod:`ui.redact_panel`, M216.4).
 
 **The matches come from the core's search**, :class:`klarpdf.model.find_text.Search` (M213), which the
 bridge's ``search`` and ``redact_text`` use too. It gives each match its boxes, its line and its
@@ -20,10 +20,6 @@ its row in the list. Hidden and covered text is always found, because other prog
 #526). A match with no letter in the part of the page a viewer shows is left out. Until M213 a
 **Hidden text** box turned hidden text on (M203, #532), and text boxes and form fields were left out.
 
-**Find and Redact looks through less, until M216**: the page's text and its stamps, as the file has
-them. It marks what it finds, and no mark can remove a comment or a text box not saved yet. It keeps
-the matches with no letter in view, so that they are removed too.
-
 **A comment that holds the current match is open**, with the match marked in it. The main window
 opens and closes it, whenever :attr:`SearchController.on_current` says the current match changed.
 
@@ -31,16 +27,15 @@ opens and closes it, whenever :attr:`SearchController.on_current` says the curre
 clicks and keys that are waiting, so it stays usable while a search runs. Each page's hits are
 added, painted and listed as it is read, and the count grows with them. Next and Previous act at
 once on the hits found so far, as they would once the search has ended: the owner's choice
-(2026-12-10). Find and Redact can mark only once every page has been read. A new search, or closing
+(2026-12-10). A new search, or closing
 the bar or the window, stops the one before. Not a second thread: PyMuPDF does not support one
 (``docs/milestones/M152.md``).
 
 **The find bar's search starts where the reader is** (M206). It reads the page at the top of the
 view, then the pages after and before it in turn, outward. The first hit at or below the top of the
 view is current. When no page after has one, the closest hit before it is. Hits stay in the order of
-the document, so hits found on earlier pages go in above the current one, and its number grows.
-Find and Redact reads from page 1, so its rows are only ever added at the end. All of this is the
-owner's choice (2026-12-10).
+the document, so hits found on earlier pages go in above the current one, and its number grows. All of
+this is the owner's choice (2026-12-10).
 
 **Closing the find bar keeps its hits** (M205.4). It takes their highlights off the page, and
 reopening it shows them again with the same current hit, unless an edit since may have changed
@@ -71,7 +66,6 @@ from PySide6.QtWidgets import (
 
 from klarpdf.model.find_text import Search
 from klarpdf.model.form_fields import NewField
-from klarpdf.model.page_parts import PageParts
 from viewer.edited_page import edited_page
 from viewer.page_shapes import shape_item
 
@@ -83,11 +77,11 @@ if TYPE_CHECKING:  # named in annotations only
     from klarpdf.model.tuples import Box
     from viewer.pdf_view import PdfView
 
-_HIT = QColor(255, 235, 59, 90)        # all matches: translucent yellow
-_CURRENT = QColor(255, 138, 0, 150)    # current match: stronger orange
+HIT = QColor(255, 235, 59, 90)        # all matches: translucent yellow
+CURRENT = QColor(255, 138, 0, 150)    # current match: stronger orange
 
 #: What each label means, for a row's tooltip.
-_LABEL_SENTENCES: dict[Label, str] = {
+LABEL_SENTENCES: dict[Label, str] = {
     "Hidden text": "The file holds this text, but at least part of it does not show: it has the colour of what is "
                    "behind it, or it is transparent or too small.",
     "Covered text": "The file holds this text, but at least part of it is under something else on the page.",
@@ -200,7 +194,6 @@ class SearchController:
         self._query = ""
         # What the last search looks for, and Match case and Whole words, as it ran with them (M205.4).
         self._looking_for = Search("")
-        self._to_redact = False
         self._options: tuple[bool, bool] | None = None
         # The highlights are on the page. The find bar takes them off when it closes, and keeps
         # the hits to show again when it opens (M205.4).
@@ -216,8 +209,8 @@ class SearchController:
         self._on_change: Callable[[], None] | None = None
 
     def search(self, query: str, case_sensitive: bool = False,
-               whole_word: bool = False, to_redact: bool = False,
-               keep_current: bool = False, keep_if_found: bool = False, from_view: bool = False,
+               whole_word: bool = False, keep_current: bool = False, keep_if_found: bool = False,
+               from_view: bool = False,
                on_change: Callable[[], None] | None = None) -> int:
         """Find all matches for ``query``, one page at a time, and select the first.
 
@@ -231,9 +224,6 @@ class SearchController:
         The query is one phrase: its words together, in order (M211). ``whole_word`` off, either
         end may sit inside a longer word, so "fast car" finds "superfast cars". On, neither may.
         ``case_sensitive`` keeps the matches with the same capitals.
-
-        ``to_redact`` is Find and Redact's search (the module's docstring): only the page's text and its
-        stamps, as the file has them, and the matches with no letter in view too.
 
         ``keep_current`` is for a search run again after an edit (#553): the view stays where it is,
         and the hit that was current stays current if it is still found (:meth:`_find_again`).
@@ -259,7 +249,6 @@ class SearchController:
         self._answers = self._view._vdoc.form_values
         self._on_change = on_change
         self._options = (case_sensitive, whole_word)
-        self._to_redact = to_redact
         self._visible = True
         self._paused = False
         self._looking_for = Search(self._query, match_case=case_sensitive, whole_words=whole_word)
@@ -304,7 +293,7 @@ class SearchController:
         page added, removed, moved or cropped, and the file not read again (:meth:`pages_changed`). A
         rotation changes no hit (#553). What a mark changes, :meth:`catch_up` puts right.
         """
-        if (self._run is not None and not self._paused) or not self._query or self._to_redact:
+        if (self._run is not None and not self._paused) or not self._query:
             return False
         return (query == self._query and self._options == (case_sensitive, whole_word)
                 and not self.pages_changed())
@@ -386,14 +375,9 @@ class SearchController:
         and return where they are."""
         ref = self._view._vdoc.ordered[page_index]
         self._marks[page_index] = ref.annotations
-        if self._to_redact:
-            page = self._view._vdoc.sources[ref.source_id][ref.source_page_index]
-            parts = PageParts(page, searched=("page", "stamp", "mark"))
-        else:
-            parts = edited_page(self._view, page_index)
         # A crop not yet saved shows less of the page than the file does (M48).
-        hits = [_Hit(page_index, found) for found in self._looking_for.among(parts, ref.crop_override)
-                if found.in_view or self._to_redact]
+        found_here = self._looking_for.among(edited_page(self._view, page_index), ref.crop_override)
+        hits = [_Hit(page_index, found) for found in found_here if found.in_view]
         old = self.hits_on(page_index)
         if hits == self._hits[old.start:old.stop]:   # none, or a page read again that finds the same
             return range(0)
@@ -444,7 +428,7 @@ class SearchController:
         if vdoc.form_values != self._answers:
             self._answers = vdoc.form_values
             changed |= {index for index in self._marks if self._has_fields(index)}
-        if not changed or self._to_redact:
+        if not changed:
             return
         if self._run is not None:
             left = self._run.pages[self._run.read:]
@@ -612,7 +596,7 @@ class SearchController:
         15,474 hits, and as long at the end of a search (M205.3). ``reveal`` brings it into view."""
         old, self._idx = self._idx, index
         try:
-            for i, colour in ((old, _HIT), (index, _CURRENT)):
+            for i, colour in ((old, HIT), (index, CURRENT)):
                 for item in self._items_of[i] if i >= 0 else []:
                     item.setBrush(QBrush(colour))
         except RuntimeError:   # a scene rebuilt without its highlights painted again
@@ -677,7 +661,7 @@ class SearchController:
                 item = shape_item(self._view, page_index, outline)
                 if item is None:
                     continue
-                item.setBrush(QBrush(_CURRENT if i == self._idx else _HIT))
+                item.setBrush(QBrush(CURRENT if i == self._idx else HIT))
                 item.setPen(QColor(0, 0, 0, 0))
                 item.setZValue(9)
                 scene.addItem(item)
@@ -698,21 +682,15 @@ class SearchResultsPanel(QListWidget):
     Enter on the highlighted row (M204). Up and Down move only the highlight. Exists in
     the layout but stays hidden until the FindBar's List All toggle shows it (no dead chrome).
 
-    In **checkable** mode (M64) each row gains a checkbox and the list becomes the review step of
-    search-&-redact: the snippet is what lets you untick the "Smithsonian" that a search for "Smith"
-    turned up. Clicking a row still jumps to the hit, so a doubtful one can be inspected on the page
-    before deciding — which is the point of reviewing on the real panel rather than in a bare list.
-
     :attr:`hitChosen` fires after a click or Enter has made a row's hit current, so the find bar
     can redraw its count (M203, #531).
     """
 
     hitChosen = Signal()
 
-    def __init__(self, view: PdfView, parent: QWidget | None = None, checkable: bool = False) -> None:
+    def __init__(self, view: PdfView, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._view = view
-        self._checkable = checkable
         self._listed = 0   # how many of the controller's found_on() pages have rows
         self.setUniformItemSizes(True)
         self.setMaximumHeight(180)  # a band under the find bar, never crowding out the page
@@ -727,9 +705,8 @@ class SearchResultsPanel(QListWidget):
     def extend(self) -> None:
         """Add a row for each hit found since the rows were last built, and mark the current hit.
 
-        While a search runs, its hits arrive page by page, and the rows already there keep their
-        ticks (M205.3). A new row arrives ticked. Each page's rows go in at their place in the
-        document, so row ``i`` is always hit ``i``. The find bar's search finds earlier pages too
+        While a search runs, its hits arrive page by page (M205.3). Each page's rows go in at their
+        place in the document, so row ``i`` is always hit ``i``. The search finds earlier pages too
         (M206). Their rows go in above, and the list scrolls by as many, so the rows on screen stay
         where they are. With too few rows below them to fill the list, it scrolls as far as it can,
         and they move down.
@@ -771,47 +748,14 @@ class SearchResultsPanel(QListWidget):
             tip = f"Page {page_index + 1}"
             if label is not None:   # where it is, or why it cannot be seen
                 text += f"   [{label}]"
-                tip += f". {_LABEL_SENTENCES[label]}"
+                tip += f". {LABEL_SENTENCES[label]}"
             item = QListWidgetItem(text)
             item.setToolTip(tip)
-            if self._checkable:
-                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                item.setCheckState(Qt.CheckState.Checked)   # opt-out, not opt-in: the user asked
-            self.insertItem(i, item)                        # for all of them, then prunes
-
-    def checked_hits(self) -> list[tuple[int, Box]]:
-        """``(page_index, box)`` for every ticked row — what a redaction would actually cover.
-
-        One row can yield **more than one box**: a match wrapping a line break occupies a rectangle
-        on each, and redacting only the first is what leaves the tail of the phrase readable under
-        a black box. A row is a match; redaction works in rectangles, so the rows are flattened.
-        """
-        hits = search_of(self._view).hits()
-        return [
-            (page_index, box)
-            for row, (page_index, boxes, _snippet) in zip(range(self.count()), hits, strict=False)
-            if self.item(row).checkState() == Qt.CheckState.Checked
-            for box in boxes
-        ]
-
-    def set_all_checked(self, checked: bool) -> None:
-        """Tick or untick every row. Without :attr:`itemChanged` for each: a caller that counts the
-        ticked rows on each change would count 23,964 rows 23,964 times."""
-        state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
-        blocked = self.blockSignals(True)
-        for row in range(self.count()):
-            self.item(row).setCheckState(state)
-        self.blockSignals(blocked)
-
-    def any_checked(self) -> bool:
-        """Is any row ticked? (TC-056 P1)"""
-        return any(self.item(row).checkState() == Qt.CheckState.Checked for row in range(self.count()))
+            self.insertItem(i, item)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         # Enter goes to the highlighted row's hit, as a click does (M204, #556). The arrow keys
-        # only move the highlight, and the page stays: the owner's choice (2026-12-09). Accepting
-        # Enter here keeps it from reaching Find and Redact's Search button, which Enter presses
-        # where no button has the focus (M205.1).
+        # only move the highlight, and the page stays: the owner's choice (2026-12-09).
         item = self.currentItem()
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and item is not None:
             self._on_item_clicked(item)
@@ -829,7 +773,7 @@ class FindBar(QWidget):
     :class:`SearchController`.
 
     **Match case** and **Whole words** (M75) are M64's existing ``search()`` filters, surfaced on
-    the interactive bar at last — same labels as the Find-and-Redact dialog, both off by default.
+    the interactive bar at last — same labels as in Find and Redact, both off by default.
     Toggling one re-runs the live query in place, so the hits, the count label and a visible results
     panel all follow without retyping. A query of several words is a phrase either way
     (see :meth:`SearchController.search`).

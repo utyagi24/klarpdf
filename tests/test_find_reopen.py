@@ -93,20 +93,6 @@ def test_find_next_does_nothing_while_the_bar_is_closed(win):
     assert win.view.search.position() == (0, 2 * PAGES)
 
 
-def test_find_and_redact_drops_the_kept_hits(win, monkeypatch):
-    """Find and Redact runs its own search with the same controller, so the bar's kept hits are
-    gone, and the bar searches again when it opens."""
-    from ui.redact_matches_dialog import RedactMatchesDialog
-
-    _find(win)
-    win.find_bar.hide_bar()
-    monkeypatch.setattr(RedactMatchesDialog, "exec", lambda self: 0)
-    win._redact_matches()
-    searches = _searches(win, monkeypatch)
-    win.find_bar.show_bar()
-    assert searches == ["alpha"]
-
-
 # ---- a search closed before it ended (the owner's choice, 2026-12-10) -----------------------
 
 

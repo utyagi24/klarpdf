@@ -30,7 +30,7 @@ from klarpdf.model.page_parts import Part, corners_in_order
 from klarpdf.model.picture_blanks import blanked
 from klarpdf.model.ready_page import ReadyPage
 from klarpdf.model.redact_tags import settle_tags
-from klarpdf.model.redaction_marks import TOUCHING, Outlines, overlap
+from klarpdf.model.redaction_marks import Outlines, overlap
 from klarpdf.model.shared_drawings import forget_undrawn, items_on_pages
 
 if TYPE_CHECKING:  # named in annotations only
@@ -294,7 +294,7 @@ class Under:
             return False
         if is_line:
             shape = self._as_drawn(box)
-        if any(_inside(shape, outline) for outline in self._marks.near(shape)):
+        if self._marks.any_around(shape):
             return True
         self.crossed = True
         return False
@@ -322,7 +322,7 @@ class Under:
         """The marks on a picture that is ``placed`` so, on the picture's own square. ``None`` when one of them covers
         all of it."""
         shape = moved(_WHOLE_PICTURE, placed)
-        if any(_inside(shape, outline) for outline in self._marks.near(shape)):
+        if self._marks.any_around(shape):
             return None
         back = fitz.Matrix(placed)
         if back.invert():   # squeezed to a line, so nothing of it shows
@@ -443,21 +443,6 @@ def moved(shape: Quad, move: fitz.Matrix) -> Quad:
 def _rounded(shape: Quad) -> Quad:
     ul, ur, ll, lr = ((round(x, 6), round(y, 6)) for x, y in shape)
     return ul, ur, ll, lr
-
-
-def _inside(shape: Quad, outline: Quad) -> bool:
-    """Is all of ``shape`` inside ``outline``, or on its edge?"""
-    ul, ur, ll, _lr = outline
-    for a, b in ((ul, ur), (ul, ll)):
-        across, down = b[0] - a[0], b[1] - a[1]
-        length = (across * across + down * down) ** 0.5
-        if not length:
-            return False
-        for x, y in shape:
-            along = ((x - a[0]) * across + (y - a[1]) * down) / length
-            if not -TOUCHING <= along <= length + TOUCHING:
-                return False
-    return True
 
 
 def links_under(page: fitz.Page, areas: Sequence[Area]) -> Iterator[tuple[Any, int]]:

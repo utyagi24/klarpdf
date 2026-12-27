@@ -16,7 +16,6 @@ from PySide6.QtWidgets import QGraphicsPolygonItem, QGraphicsRectItem
 from app import PdfApp
 from main_window import MainWindow
 from store.settings import Settings
-from ui.redact_matches_dialog import RedactMatchesDialog
 from viewer import search as search_mod
 
 PAGES = 6
@@ -158,7 +157,7 @@ def test_the_current_match_stays_and_its_number_grows(win):
     win.find_bar.find_next()
     win.find_bar.find_next()
     assert _current(search) == "alpha 4.2"
-    (item,) = [item for item in search._items if item.brush().color() == search_mod._CURRENT]
+    (item,) = [item for item in search._items if item.brush().color() == search_mod.CURRENT]
     assert item.rect().top() == pytest.approx(win.view.scene_rect_for_box(3, search.hits()[37][1][0]).top())
 
 
@@ -243,18 +242,3 @@ def test_pages_removed_under_a_running_search_are_not_read(win):
     win.vdoc.delete_pages([4, 5])
     _to_the_end(search)
     assert search.found_on() == [0, 1, 2, 3]
-
-
-def test_find_and_redact_still_reads_from_page_one(win):
-    win.view.goto_page(3)
-    dialog = RedactMatchesDialog(win, win.view)
-    try:
-        dialog.query.setText("alpha")
-        dialog.search_button.click()
-        search = win.view.search
-        search._steps.stop()
-        _to_the_end(search)
-        assert search.found_on() == list(range(PAGES))
-        assert search.position() == (0, PAGES * LINES)
-    finally:
-        dialog.deleteLater()

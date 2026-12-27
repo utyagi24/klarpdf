@@ -59,7 +59,8 @@ class Search:
 
     pdf: str
     words: str
-    #: How many marks each page gets, from page 1 on. Pages with none at the end can be left out.
+    #: How many marks each page gets, from page 1 on. Pages with none at the end can be left out. One number alone is
+    #: for all the pages together.
     marks: tuple[int, ...] = ()
     #: The labels of the marks that have one, or None where the case does not say.
     labels: tuple[str, ...] | None = ()

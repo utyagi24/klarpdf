@@ -60,6 +60,7 @@ from PySide6.QtWidgets import (
 from functional_tests.app.find_bar import FindBar
 from functional_tests.app.highlights import BLACK, BLUE, Highlight, highlights
 from functional_tests.app.redact_panel import RedactPanel
+from functional_tests.letters import opened
 
 if TYPE_CHECKING:
     from app import PdfApp
@@ -310,6 +311,8 @@ class Window:
         """Wait after a step, as a person does. An edit can make an open find bar search again, page
         by page, so wait for that too: how long it takes depends on the computer."""
         self.user.step_done()
+        if QApplication.activeWindow() is None:   # after a dialog, a desktop makes the window active again
+            self.qt.activateWindow()
         self.find_bar.wait_until_searched()
         self.panel.wait_until_searched()
 
@@ -402,7 +405,7 @@ class Window:
     def sheet(self, position: int) -> Iterator[Sheet]:
         """The page at ``position``, to tell which place on it a place on screen is."""
         ref = self.qt.vdoc.ordered[position - 1]
-        with fitz.open(self.path) as doc:
+        with opened(self.path) as doc:
             page = doc[ref.source_page_index]
             if ref.rotation_override is not None:
                 page.set_rotation(ref.rotation_override)

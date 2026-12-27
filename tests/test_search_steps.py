@@ -15,12 +15,11 @@ from __future__ import annotations
 
 import pymupdf as fitz
 import pytest
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QTimer
 
 from app import PdfApp
 from main_window import MainWindow
 from store.settings import Settings
-from ui.redact_matches_dialog import RedactMatchesDialog
 from viewer import search as search_mod
 
 PAGES = 6
@@ -171,8 +170,8 @@ def test_next_changes_two_colours_and_paints_nothing_again(win, monkeypatch):
     search.next()
     assert full == []
     colours = [item.brush().color() for item in search._items]
-    assert colours[1] == search_mod._CURRENT
-    assert all(colour == search_mod._HIT for i, colour in enumerate(colours) if i != 1)
+    assert colours[1] == search_mod.CURRENT
+    assert all(colour == search_mod.HIT for i, colour in enumerate(colours) if i != 1)
 
 
 # ---- the first hit, Next and Previous ------------------------------------------------------
@@ -311,54 +310,6 @@ def test_the_list_grows_as_hits_are_found(win):
 
 
 # ---- Find and Redact ----------------------------------------------------------------------
-
-
-def test_find_and_redact_marks_only_when_every_page_is_read(win):
-    """A redaction must cover every match the reader asked for, so Mark for Redaction waits for
-    the last page. The rows arrive as found, and an unticked row stays unticked."""
-    dialog = RedactMatchesDialog(win, win.view)
-    try:
-        dialog.query.setText("alpha")
-        dialog.search_button.click()
-        search = win.view.search
-        search._steps.stop()
-        assert dialog.count_label.text() == "Searching…"
-        search._step()
-        assert dialog.results.count() == 2
-        assert not dialog.redact_button.isEnabled()
-        dialog.results.item(0).setCheckState(Qt.CheckState.Unchecked)
-        search._step()
-        assert dialog.results.count() == 4
-        assert dialog.results.item(0).checkState() == Qt.CheckState.Unchecked
-        assert not dialog.redact_button.isEnabled()
-        while search.running():
-            search._step()
-        assert dialog.redact_button.isEnabled()
-        assert dialog.count_label.text() == "12 matches — untick any you want to keep."
-        assert len(dialog.checked_hits()) == 2 * PAGES - 1
-    finally:
-        dialog.deleteLater()
-
-
-def test_find_and_redact_greys_out_select_all_and_none_until_the_end(win):
-    """TC-056 P1: rows found after Select None arrived ticked, so a reader who chose a few matches
-    marked 22,060. Select All and Select None wait for the last page: the owner's choice
-    (2026-12-10)."""
-    dialog = RedactMatchesDialog(win, win.view)
-    try:
-        dialog.query.setText("alpha")
-        dialog.search_button.click()
-        search = win.view.search
-        search._steps.stop()
-        search._step()
-        assert not dialog.select_all_button.isEnabled()
-        assert not dialog.select_none_button.isEnabled()
-        while search.running():
-            search._step()
-        assert dialog.select_all_button.isEnabled()
-        assert dialog.select_none_button.isEnabled()
-    finally:
-        dialog.deleteLater()
 
 
 def test_closing_the_window_stops_its_search(qapp, pages_pdf, tmp_path):

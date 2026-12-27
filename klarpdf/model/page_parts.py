@@ -201,25 +201,14 @@ def parts_of(page: fitz.Page) -> Iterator[Part]:
 
 class PageParts:
     """What the reader sees on ``page``: its ``parts``, from the lowest to the topmost. Without them, the page as its
-    file has it.
+    file has it."""
 
-    ``searched`` is what a search looks through, when that is not all of them. Everything still counts as
-    drawn, so that a box over a word covers it.
-    """
-
-    def __init__(self, page: fitz.Page, parts: Sequence[Part] | None = None,
-                 searched: Sequence[PartKind] | None = None) -> None:
+    def __init__(self, page: fitz.Page, parts: Sequence[Part] | None = None) -> None:
         self.page = page
         self._parts = parts
-        self._searched = searched
 
     @cached_property
     def parts(self) -> tuple[Part, ...]:
-        """The parts a search looks through."""
-        return tuple(part for part in self.drawn if self._searched is None or part.kind in self._searched)
-
-    @cached_property
-    def drawn(self) -> tuple[Part, ...]:
         """All the parts, in the order :meth:`draw` draws them."""
         return tuple(parts_of(self.page) if self._parts is None else self._parts)
 
@@ -234,8 +223,7 @@ class PageParts:
 
     def comments(self) -> Iterator[tuple[Part, Comment]]:
         """The text of each mark that has one, in the order of the marks."""
-        if self._searched is None:
-            for part in self.parts:
-                comment = part.comment()
-                if comment is not None:
-                    yield part, comment
+        for part in self.parts:
+            comment = part.comment()
+            if comment is not None:
+                yield part, comment

@@ -176,14 +176,14 @@ class RedactPanel:
         """All that the panel says beside its lists and buttons."""
         return "\n".join(self._labels())
 
-    def _list(self, name: str) -> QListWidget:
+    def _lists(self, name: str) -> list[QListWidget]:
+        """The list of this name, or nothing. A list with nothing in it need not show."""
         found = [li for li in self.qt.findChildren(QListWidget) if li.isVisible() and li.accessibleName() == name]
-        assert len(found) == 1, f"the panel shows {len(found)} lists named {name}"
-        return found[0]
+        assert len(found) <= 1, f"the panel shows {len(found)} lists named {name}"
+        return found
 
     def _rows(self, name: str) -> list[QListWidgetItem]:
-        rows = self._list(name)
-        return [rows.item(n) for n in range(rows.count())]
+        return [rows.item(n) for rows in self._lists(name) for n in range(rows.count())]
 
     def matches(self) -> list[Listed]:
         """The matches, from the top."""
@@ -235,7 +235,7 @@ class RedactPanel:
         """Click the row of a list that holds ``text``."""
         rows = [item for item in self._rows(name) if text in item.text()]
         assert len(rows) == 1, f"{len(rows)} rows of {name} hold {text!r}"
-        self._click_item(self._list(name), rows[0])
+        self._click_item(self._lists(name)[0], rows[0])
         self.window.step_done()
 
     def tick(self, text: str) -> None:
@@ -243,7 +243,7 @@ class RedactPanel:
         rows = [item for item in self._rows(MATCHES) if text in item.text()]
         assert len(rows) == 1, f"{len(rows)} matches hold {text!r}"
         assert _listed(rows[0]).ticked is not None, f"{text!r} has no tick box"
-        self._click_item(self._list(MATCHES), rows[0], on_the_box=True)
+        self._click_item(self._lists(MATCHES)[0], rows[0], on_the_box=True)
         self.window.step_done()
 
     @staticmethod

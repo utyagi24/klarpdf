@@ -14,7 +14,7 @@ documented limitation: undoing the paste in A does not restore the page in B.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -221,6 +221,18 @@ class AddAnnotationCommand(_SnapshotCommand):
 
     def _apply(self) -> None:
         self._vdoc.add_annotation(self._index, self._annotation)
+
+
+class AddMarksCommand(_SnapshotCommand):
+    """Add several edits to several pages in one step. One command for each of thousands of marks takes seconds."""
+
+    def __init__(self, vdoc: VirtualDocument, marks: Mapping[int, Sequence[PageEdit]], text: str) -> None:
+        super().__init__(vdoc, text)
+        self._marks = marks
+
+    def _apply(self) -> None:
+        for index, marks in self._marks.items():
+            self._vdoc.set_annotations(index, (*self._vdoc.ordered[index].annotations, *marks))
 
 
 class RemoveAnnotationCommand(_SnapshotCommand):

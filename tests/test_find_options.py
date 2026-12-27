@@ -91,16 +91,3 @@ def test_an_empty_box_with_both_options_ticked_shows_no_count(phrase_win):
     assert bar._label.text() == ""
     assert phrase_win.view.search.position() == (-1, 0)
     assert phrase_win.view.search._items == []     # the old highlights go too
-
-
-def test_find_and_redact_dialog_is_unaffected(win, monkeypatch):
-    """M64's dialog drives the same controller with its own checkboxes — the bar's toggles must
-    not leak into it. (The dialog constructs its own state; this pins the seam stays separate.)"""
-    from ui.redact_matches_dialog import RedactMatchesDialog
-
-    win.find_bar.show_bar()
-    win.find_bar._case_box.setChecked(True)      # bar option on…
-    dialog = RedactMatchesDialog(win, win.view)
-    assert dialog.case_sensitive.isChecked() is False   # …dialog default untouched
-    assert dialog.whole_word.isChecked() is False
-    dialog.deleteLater()

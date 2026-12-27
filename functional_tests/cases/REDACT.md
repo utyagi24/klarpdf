@@ -5,9 +5,8 @@ saving. In the bridge, it is `mark_text`, `mark_regions` and `apply_redactions`.
 
 REDACT-01 to REDACT-12 are for M214: the words that a search finds in the file and cannot mark. REDACT-13 to REDACT-30
 are for M215: what each mark covers, and what goes when the marks are applied. REDACT-31 to REDACT-43 are for M216: the
-app's windows, and marks together with the app's other features. The app shows all of this from
-[M216](../../docs/milestones/M216.md) on, and the bridge from [M217](../../docs/milestones/M217.md) on, so none of these
-cases is built yet. M217 adds cases for the tools.
+app's windows, and marks together with the app's other features. [M216](../../docs/milestones/M216.md) builds this for
+the app, and [M217](../../docs/milestones/M217.md) for the bridge. M217 adds cases for the tools.
 
 **A mark.** Find and Redact puts a mark on each match that has a place on the page. Saving, or `apply_redactions`,
 then removes what is under the marks.
@@ -87,8 +86,8 @@ mark, such as the colour of a table's row.
 
 **The Find and Redact panel.** Tools ▸ Find and Redact… opens it, on the right side of the window. It never covers the
 page. So you can scroll the page, draw a region on it or undo a step while the panel is open. Drag its edge to make it
-wider or narrower. It cannot be taken out of the window. Each window has a panel of its own, for its own file. From top to
-bottom, it has:
+wider or narrower. It cannot be taken out of the window. Each window has a panel of its own, for its own file. Before a
+search, it says in a few words how marking works. After one, from top to bottom, it has:
 
 * The box for the words, the button Search, and the options Match case and Whole words.
 * **The matches.** Each has a tick box, its page and the words around it. A second line gives the match's label, such as
@@ -98,6 +97,8 @@ bottom, it has:
 * **The reports**, under a heading such as "24 places that will not be redacted". Each has its page and its text. A second
   line gives the kind of place and the advice. Each report that has a place is outlined on its page.
 * The button **Mark for Redaction**. It puts a mark on each match that is ticked.
+
+A list with nothing in it does not show.
 
 Click a match or a report, and the page goes to that place. A match or a report that lies wholly under a mark says
 "Marked", and has no tick box. So nothing gets the same mark twice.
@@ -149,7 +150,7 @@ reported. [`pdfs/README.md`](../pdfs/README.md) says what each test PDF holds. U
 and Whole words are not ticked. "Search for" means: in the app, choose Tools ▸ Find and Redact…, type the words and
 press Enter. In the bridge, call `mark_text` with the words.
 
-## REDACT-01: Text cut off, and text outside the page (app and bridge, not built yet)
+## REDACT-01: Text cut off, and text outside the page (app and bridge, not built yet in the bridge)
 
 Scope table: `clipped-text`, `outside-visible-area`
 
@@ -167,7 +168,7 @@ Open `page-content.pdf`, and look at page 3. Search for each of these:
 Each report is on page 3, and advises Sanitize. A Cut off report has an outline where the letters would be. An Outside
 the page report has none.
 
-## REDACT-02: Layers that are off (app and bridge, not built yet)
+## REDACT-02: Layers that are off (app and bridge, not built yet in the bridge)
 
 Scope table: `layer-on`, `layer-off`
 
@@ -182,7 +183,7 @@ reports of the kind Hidden layer, and each advises Sanitize:
 Each has an outline at its place on the page, although nothing shows there. The note is a Hidden layer report, and not a
 Comment, because the reader cannot open it.
 
-## REDACT-03: Words for screen readers (app and bridge, not built yet)
+## REDACT-03: Words for screen readers (app and bridge, not built yet in the bridge)
 
 Scope table: `actualtext`, `alt-text`, `tags-to-nothing`
 
@@ -193,7 +194,7 @@ Scope table: `actualtext`, `alt-text`, `tags-to-nothing`
 2. Search for "John Smith". You should see 1 mark, on the whole signature, and no report. The signature is on the page,
    so a mark can go on it.
 
-## REDACT-04: Comments, and the names on them (app and bridge, not built yet)
+## REDACT-04: Comments, and the names on them (app and bridge, not built yet in the bridge)
 
 Scope table: `comments`, `highlight-marks`, `text-boxes-and-stamps`
 
@@ -206,7 +207,7 @@ Scope table: `comments`, `highlight-marks`, `text-boxes-and-stamps`
 3. Search for "Sam". You should see 1 report, a Comment author: the reply to the note is by Sam, and does not say so in
    its text.
 
-## REDACT-05: What form fields hold and do not show (app and bridge, not built yet)
+## REDACT-05: What form fields hold and do not show (app and bridge, not built yet in the bridge)
 
 Scope table: `field-filled`, `field-blank`, `field-hidden`
 
@@ -231,7 +232,7 @@ Scope table: `field-filled`, `field-blank`, `field-hidden`
 4. Search for "long answer". You should see 1 mark and no report. The field shows these words, and only the end of its
    answer is out of view.
 
-## REDACT-06: Words in the file, but on no page (app and bridge, not built yet)
+## REDACT-06: Words in the file, but on no page (app and bridge, not built yet in the bridge)
 
 Scope table: `bookmarks`, `metadata`, `xfa-data`, `links`, `javascript`, `attachments`, `media`, `search-index`, `app-private-data`, `earlier-versions`, `unused-objects`
 
@@ -249,7 +250,7 @@ The file holds eleven more such words, and Find and Redact says nothing about th
 address of a link, in an attached file, in a script, in a video, in search data and private data for other programs, in
 an earlier version of the page, and in a part that nothing uses.
 
-## REDACT-07: One name, all over a file (app and bridge, not built yet)
+## REDACT-07: One name, all over a file (app and bridge, not built yet in the bridge)
 
 Scope table: `visible-text`, `covered-content`, `clipped-text`, `outside-visible-area`, `layer-off`, `actualtext`, `alt-text`, `tags-to-nothing`, `comments`, `highlight-marks`, `text-boxes-and-stamps`, `field-filled`, `field-blank`, `field-hidden`, `xfa-data`, `bookmarks`, `metadata`
 
@@ -295,7 +296,7 @@ And for the whole file:
 
 In the bridge, the file is unchanged.
 
-## REDACT-08: A person the page never names (app and bridge, not built yet)
+## REDACT-08: A person the page never names (app and bridge, not built yet in the bridge)
 
 Scope table: `field-filled`, `field-blank`, `tags-to-nothing`, `xfa-data`, `metadata`
 
@@ -306,7 +307,7 @@ Scope table: `field-filled`, `field-blank`, `tags-to-nothing`, `xfa-data`, `meta
 2. Search for "Rosalind". You should see no marks and no reports, and KlarPDF says that the file does not hold the word
    in any place it looks.
 
-## REDACT-09: Match case and Whole words, on marks and on reports (app and bridge, not built yet)
+## REDACT-09: Match case and Whole words, on marks and on reports (app and bridge, not built yet in the bridge)
 
 With either option ticked, Find and Redact also says how many matches and reports it leaves out, and names the words
 they are in. For example: "11 matches. 1 more is not included: Harknesses." Each word is named
@@ -325,7 +326,7 @@ once, in the order of the file, without the comma or the full stop after it.
 
 With neither option ticked, it says nothing about words that are not included.
 
-## REDACT-10: More words left out than there is room for (app and bridge, not built yet)
+## REDACT-10: More words left out than there is room for (app and bridge, not built yet in the bridge)
 
 Open `annual-report.pdf`. Tick Whole words, and search for "in". You should see 31 marks. 59 more are not included, in
 44 different words. The first ten are named: meeting, spring, begin, winter, Corvina, inner, basin, findings,
@@ -333,7 +334,7 @@ footing and engineers. Then it says that there are 34 others.
 
 In the app, you can open the full list. In the bridge, the reply names them all.
 
-## REDACT-11: A number only the second check finds (app and bridge, not built yet)
+## REDACT-11: A number only the second check finds (app and bridge, not built yet in the bridge)
 
 Scope table: `visible-text`
 
@@ -344,7 +345,7 @@ search never joins digits that stand apart, because in a table they are often se
    number. The advice is to draw a region over it.
 2. Search for "4 4 1 7 9 9 0 2". You should see 1 mark, on the same number, and no report.
 
-## REDACT-12: What you changed and did not save (app, not built yet)
+## REDACT-12: What you changed and did not save (app)
 
 Scope table: `outside-visible-area`, `comments`, `metadata`, `field-filled`
 
@@ -678,7 +679,7 @@ Scope table: `visible-text`, `clipped-text`
    window shows, not even for a moment.
 2. Search for "Harkness". You should see 12 matches, each with a tick. The row of "Harknesses" also says "Inside a longer
    word: Harknesses". Under them are "24 places that will not be redacted".
-3. In the list of reports, click "Abara & Finch Solicitors, for Imogen Harkness". The page goes to the table on page 2. An
+3. In the list of reports, click "… Finch Solicitors, for Imogen Harkness". The page goes to the table on page 2. An
    outline shows where the words are cut off.
 4. Take the tick off "Harknesses", and click Mark for Redaction. The panel stays open. There are 11 marks on the pages.
    Their rows say "Marked". The row of "Harknesses" still has its tick box, and no tick.

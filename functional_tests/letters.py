@@ -17,7 +17,17 @@ import pymupdf as fitz
 #: A shape on the page: its corners in order around it, in points on the unturned page.
 Shape = Sequence[tuple[float, float]]
 
+#: The password of every locked file in the cases.
+PASSWORD = "harbour-27"
+
 _SOFT_HYPHEN = "\N{SOFT HYPHEN}"
+
+
+def opened(path: Path) -> fitz.Document:
+    """The file at ``path``, unlocked if it has a password."""
+    doc = fitz.open(path)
+    assert not doc.needs_pass or doc.authenticate(PASSWORD), f"{path.name} has another password"
+    return doc
 
 
 def letters_under(path: Path, page: int, shapes: Sequence[Shape]) -> str:
@@ -54,7 +64,7 @@ def in_column(shape: Shape, place: tuple[float, float, float], within: float = 1
 
 def tilted_word(path: Path, page: int, word: str) -> Shape:
     """The shape of a word drawn at an angle, which page ``page`` holds once."""
-    with fitz.open(path) as doc:
+    with opened(path) as doc:
         [quad] = doc[page - 1].search_for(word, quads=True)
     return [(p.x, p.y) for p in (quad.ul, quad.ur, quad.lr, quad.ll)]
 
@@ -68,7 +78,7 @@ def same_place(shape: Shape, other: Shape, within: float = 1.5) -> bool:
 
 def line_at(path: Path, page: int, text: str) -> fitz.Rect:
     """Where page ``page`` draws ``text``, which it holds once, on one line."""
-    with fitz.open(path) as doc:
+    with opened(path) as doc:
         sheet = doc[page - 1]
         found = sheet.search_for(text, textpage=sheet.get_textpage(flags=fitz.TEXT_IGNORE_ACTUALTEXT))
     assert len(found) == 1, f"{path.name}, page {page}: {text!r} is there {len(found)} times"
@@ -77,13 +87,13 @@ def line_at(path: Path, page: int, text: str) -> fitz.Rect:
 
 def drawings(path: Path, page: int = 1) -> list[fitz.Rect]:
     """The box around each shape that page ``page`` draws, in the order it draws them."""
-    with fitz.open(path) as doc:
+    with opened(path) as doc:
         return [drawn["rect"] for drawn in doc[page - 1].get_drawings()]
 
 
 def pictures(path: Path, page: int = 1) -> list[fitz.Rect]:
     """The box around each picture that page ``page`` shows, in the order it draws them."""
-    with fitz.open(path) as doc:
+    with opened(path) as doc:
         return [fitz.Rect(shown["bbox"]) for shown in doc[page - 1].get_image_info()]
 
 
@@ -91,7 +101,7 @@ def pictures(path: Path, page: int = 1) -> list[fitz.Rect]:
 def _letters(path: Path, _changed: int, page: int) -> list[tuple[str, float, float]]:
     """Each letter the page draws, and its middle. ``_changed`` is when the file was last written, so
     a file saved again is read again."""
-    with fitz.open(path) as doc:
+    with opened(path) as doc:
         sheet = doc[page - 1]
         sheet.set_cropbox(sheet.mediabox)  # or the letters outside the part shown are left out
         blocks = sheet.get_text("rawdict", flags=fitz.TEXT_IGNORE_ACTUALTEXT)["blocks"]
