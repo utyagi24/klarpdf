@@ -127,10 +127,14 @@ class ResizeHandles:
         self._place(page_index, points)
 
     def _place(self, page_index: int, points: Mapping[str, Point]) -> None:
+        """Not a handle beyond the edge of the page, where a crop has cut the mark off (M228)."""
         self.hide()
         self._page = page_index
-        for name, (px, py) in points.items():
-            centre = self._view.scene_rect_for_box(page_index, (px, py, px, py)).center()
+        page = self._view.page_scene_rect(page_index).adjusted(-1, -1, 1, 1)   # a handle on the edge counts
+        for name, point in points.items():
+            centre = self._view.scene_point_for(page_index, point)
+            if not page.contains(centre):
+                continue
             item = QGraphicsRectItem(
                 QRectF(centre.x() - _SIZE / 2, centre.y() - _SIZE / 2, _SIZE, _SIZE)
             )

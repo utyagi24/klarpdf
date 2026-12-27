@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 import pymupdf as fitz
 
 from klarpdf.model.line_in_pieces import added_space, in_one_piece, may_be_in_pieces
-from klarpdf.model.page_text import box_outline, read_page, shown_area, with_downward_text_right
+from klarpdf.model.page_text import box_outline, read_page, with_downward_text_right
 from klarpdf.model.text_over_text import LEVEL, as_seen, on_another_line
 
 if TYPE_CHECKING:  # named in annotations only
@@ -36,6 +36,9 @@ _DRAWN = fitz.TEXTFLAGS_TEXT | fitz.TEXT_IGNORE_ACTUALTEXT
 Spot = tuple[int, int]
 #: A letter, the point it stands on, and how many of the same letter the page has read there before it.
 LetterId = tuple[str, "Point", int]
+#: Two readings of one page place a letter this close, in points. MuPDF rounds the numbers when it writes a page again.
+#: The most that this moved a letter, on 1,065 files, is a tenth of this.
+SAME_PLACE = 0.02
 
 
 class PageLetters:
@@ -245,7 +248,7 @@ def _outlines(line: Any) -> list[Quad]:
 
 def _read_part(part: Part, flags: int, *, everything: bool) -> fitz.TextPage:
     """One reading of ``part``, as :func:`~klarpdf.model.page_text.read_page` reads a page."""
-    area = fitz.INFINITE_RECT() if everything else fitz.Rect(shown_area(part.page))
+    area = fitz.INFINITE_RECT() if everything else fitz.Rect(part.shown)
     textpage = _mupdf.FzStextPage(_mupdf.FzRect(area.x0, area.y0, area.x1, area.y1))
     options = _mupdf.FzStextOptions(flags & ~fitz.TEXT_MEDIABOX_CLIP if everything else flags)
     device = _mupdf.fz_new_stext_device(textpage, options)

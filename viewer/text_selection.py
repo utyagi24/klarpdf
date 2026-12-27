@@ -20,6 +20,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtGui import QBrush, QColor, QGuiApplication
 from PySide6.QtWidgets import QGraphicsRectItem
 
+from klarpdf.model.page_parts import Part
 from klarpdf.model.page_reading import as_text, page_words
 from viewer.blend import MultiplyRectItem
 from viewer.tools import ArmedTool
@@ -99,7 +100,8 @@ class TextSelection:
             ref = self._view._vdoc.ordered[page_index]
             # Only what the page itself prints, so it makes no difference that a mark or a form field was
             # moved or changed since the file was read.
-            cached = page_words(self._view._vdoc.sources[ref.source_id][ref.source_page_index])
+            page = self._view._vdoc.page_of(ref)
+            cached = page_words(page, Part("page", page, frame=ref.crop_override))
             self._words[page_index] = cached
         return cached
 
@@ -366,8 +368,10 @@ class TextSelection:
         item_type = QGraphicsRectItem if self._highlight_preview_rgb() is None else MultiplyRectItem
         self._band = self._view.overlay_band()
         for page_index, boxes in self.line_bars(self._band).items():
+            page = self._view.page_scene_rect(page_index)
             for box in boxes:
-                item = item_type(self._view.scene_rect_for_box(page_index, box))
+                # A crop can go through a letter, and what it cuts off must not show (M228).
+                item = item_type(self._view.scene_rect_for_box(page_index, box).intersected(page))
                 item.setBrush(brush)
                 item.setPen(QColor(0, 0, 0, 0))
                 item.setZValue(10)

@@ -23,9 +23,10 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import pymupdf as fitz
 
 from klarpdf.model.content_filter import Cut
+from klarpdf.model.crops import from_file
 from klarpdf.model.mark_words import PutIn
 from klarpdf.model.page_instructions import OURS, START, rewritten, stored_from
-from klarpdf.model.page_letters import box_outline, drawn_letters
+from klarpdf.model.page_letters import SAME_PLACE, box_outline, drawn_letters
 from klarpdf.model.page_parts import Part, corners_in_order
 from klarpdf.model.picture_blanks import blanked
 from klarpdf.model.ready_page import ReadyPage
@@ -271,7 +272,7 @@ class Under:
             across, down = _cell(at)
             here = [(far, char in chars, under) for x in (across - 1, across, across + 1)
                     for y in (down - 1, down, down + 1) for place, char, under in self._letters.get((x, y), ())
-                    if (far := max(abs(place[0] - at[0]), abs(place[1] - at[1]))) < _SAME]
+                    if (far := max(abs(place[0] - at[0]), abs(place[1] - at[1]))) < SAME_PLACE]
             if here := [one for one in here if one[1]] or here:   # another letter can stand on the same point
                 # Text can lie twice on a page: as print, and as a hidden copy a little beside it. Two that stand on the
                 # same point go together.
@@ -302,7 +303,7 @@ class Under:
     def _as_drawn(self, box: Box) -> Quad:
         """The box of a line as it is drawn. MuPDF's ``box`` leaves room for the longest corner it could have."""
         for wide, drawn in self._lines:
-            if all(abs(a - b) < _SAME for a, b in zip(box, wide, strict=True)):
+            if all(abs(a - b) < SAME_PLACE for a, b in zip(box, wide, strict=True)):
                 return box_outline(drawn)
         return box_outline(box)
 
@@ -414,21 +415,11 @@ class _Pictures:
 
 # ---- shapes and places -----------------------------------------------------------------------------
 
-#: Two readings of one page place a letter this close, in points. MuPDF rounds the numbers when it writes a page again.
-#: The most that this moved a letter, on 1,065 files, is a tenth of this.
-_SAME = 0.02
 _CELL = 1.0
 
 
 def _cell(at: Point) -> tuple[int, int]:
     return round(at[0] / _CELL), round(at[1] / _CELL)
-
-
-def from_file(page: fitz.Page) -> fitz.Matrix:
-    """How a place in the file's own measure is turned into one on the unturned page."""
-    box, to_page = _mupdf.FzRect(), _mupdf.FzMatrix()
-    _mupdf.pdf_page_transform(_mupdf.pdf_page_from_fz_page(page.this), box, to_page)
-    return fitz.Matrix(to_page) * page.derotation_matrix
 
 
 def _point(at: Point, move: fitz.Matrix) -> Point:

@@ -19,8 +19,8 @@ from pathlib import Path
 
 import pymupdf as fitz
 
+from klarpdf.model.crops import crop_to, show_whole
 from klarpdf.model.pymupdf_constants import PDF_ENCRYPT_AES_256, PDF_ENCRYPT_KEEP
-from klarpdf.model.tuples import Box
 from klarpdf.model.virtual_document import PageRef, VirtualDocument, pin_file_id
 
 #: Keywords for ``Document.save``: cleanup levels and switches, and the passwords of an encrypted
@@ -176,19 +176,6 @@ def append_options() -> SaveKeywords:
         "incremental": True,
         "encryption": PDF_ENCRYPT_KEEP,
     }
-
-
-def _apply_crop(page: fitz.Page, rect: Box) -> None:
-    """Apply a ``PageRef.crop_override`` to an output page via ``set_cropbox`` (M48).
-
-    ``rect`` is in the page's unrotated **content** frame (origin = the current CropBox top-left,
-    the space word boxes live in); ``set_cropbox`` wants the unrotated **MediaBox** frame — shift
-    by the CropBox origin, then clamp to the MediaBox (a reset rect is exactly the MediaBox; a
-    dragged rect was already clamped by the model). Crop *hides* the area outside the rect — the
-    content stays in the file (Redact removes)."""
-    cx, cy = page.cropbox_position
-    target = fitz.Rect(rect[0] + cx, rect[1] + cy, rect[2] + cx, rect[3] + cy) & page.mediabox
-    page.set_cropbox(target)
 
 
 def _encryption_args(vdoc: VirtualDocument) -> SaveKeywords:
@@ -567,6 +554,7 @@ class PyMuPDFEngine:
         out = vdoc.locked_origin_copy() if vdoc.keeps_origin_lock() else vdoc.fresh_source(origin)
         try:
             self._apply_page_edits(out, vdoc)
+            self._apply_crops(out, vdoc)
             if vdoc.outline_override is not None:
                 from klarpdf.model.destinations import apply_outline_destinations
 
@@ -665,8 +653,8 @@ class PyMuPDFEngine:
         for i, ref in enumerate(vdoc.ordered):
             if ref.rotation_override is not None:
                 out[i].set_rotation(ref.rotation_override)
-            if ref.crop_override is not None:
-                _apply_crop(out[i], ref.crop_override)  # set_cropbox takes unrotated coords
+            if ref.uncropped:
+                show_whole(out[i])   # the marks are measured on the whole page
             to_draw = vdoc.marks_to_append(i) if appending else None
             if to_draw is None:
                 strip_klarpdf_annotations(out[i])
@@ -699,6 +687,13 @@ class PyMuPDFEngine:
         from klarpdf.model.page_edits import apply_form_values
 
         apply_form_values(out, vdoc.form_values)
+
+    def _apply_crops(self, out: fitz.Document, vdoc: VirtualDocument) -> None:
+        """Crop the pages the reader cropped. This comes last (M228): a crop moves the corner that every place on the
+        page is measured from, and the marks and the links are written with the places of before."""
+        for i, ref in enumerate(vdoc.ordered):
+            if ref.crop_override is not None:
+                crop_to(out[i], ref.crop_override)
 
     def _graft_output(self, vdoc: VirtualDocument) -> fitz.Document:
         """The structural route: assemble a new document out of the ordered pages.
@@ -741,6 +736,7 @@ class PyMuPDFEngine:
             from klarpdf.model.links_remap import remap_internal_links
 
             remap_internal_links(out, vdoc)
+            self._apply_crops(out, vdoc)
             # The outline goes out in two passes (M150): `set_toc` writes the tree — titles, levels,
             # open state and a destination it understands — and `apply_outline_destinations` then
             # writes each bookmark's *real* destination over the one it guessed, so a page move

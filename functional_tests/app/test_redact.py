@@ -29,6 +29,7 @@ from functional_tests.redact_expected import (
     Warned,
 )
 from functional_tests.redacted_file import colours_of, drawings_stored, every_part, picture_change, wrong_in
+from functional_tests.saved_file import page_reads
 
 CopyPdf = Callable[..., Path]
 FLAGS = ("Marked", INSIDE, COVERS)
@@ -437,12 +438,6 @@ def test_several_words_and_one_save(user: User, copy_pdf: CopyPdf, tmp_path: Pat
 # ---- marks from selected text ------------------------------------------------------------------------
 
 
-def page_reads(path: Path, page: int) -> str:
-    """The text of a page, without spaces."""
-    with fitz.open(path) as doc:
-        return plain(doc[page - 1].get_text())
-
-
 def redact_selection(window: Window, page: int, place: tuple[float, float]) -> None:
     window.right_click_on_page(page, *place, "Redact Selection")
 
@@ -560,9 +555,7 @@ def test_marks_go_with_their_pages(user: User, copy_pdf: CopyPdf, tmp_path: Path
     assert {page: count for page, count in shapes.items() if count} == {1: 1, 10: 2, 11: 2, 19: 1}
     window.click_page(5)
     window.choose("Tools ▸ Remove Crop")
-    window.save()   # what shows again can be copied once the file is opened again (#656)
-    window.choose("File ▸ Close")
-    window = user.open(window.path)
+    window.panel.close()   # Ctrl+A is then about the page, and not about the box in the panel
     window.press("Ctrl+A")
     assert "Astoodontheslipway." in plain(window.copied())
 

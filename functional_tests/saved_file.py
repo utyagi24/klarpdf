@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pymupdf as fitz
 
+from functional_tests.letters import box, letters_under, plain
+
 _LABEL = re.compile(r"\bPage (\d+)\b")
 
 
@@ -71,6 +73,59 @@ def bookmark_pages(path: Path) -> dict[str, int]:
     page apart, which show the same label."""
     with fitz.open(path) as doc:
         return {title: number for _level, title, number, *_rest in doc.get_toc(simple=False)}
+
+
+def page_reads(path: Path, page: int) -> str:
+    """The text of a page, without spaces."""
+    with fitz.open(path) as doc:
+        return plain(doc[page - 1].get_text())
+
+
+def marks_on_paper(path: Path, page: int) -> dict[str, tuple[int, int]]:
+    """The highlights and text boxes on a page, by the words that each is on or has, without spaces. Each is with its
+    top left corner, in points from the corner of the paper, whatever part of it shows."""
+    with fitz.open(path) as doc:
+        sheet = doc[page - 1]
+        sheet.set_rotation(0)
+        x, y = sheet.cropbox_position
+        marks = [(annot.info["content"] if annot.type[0] == fitz.PDF_ANNOT_FREE_TEXT
+                  else letters_under(path, page, [box(*annot.rect)]), annot.rect) for annot in sheet.annots()]
+        return {words: (round(rect.x0 + x), round(rect.y0 + y)) for words, rect in marks}
+
+
+def marks_of(path: Path, page: int) -> list[str]:
+    """The kind of each mark on a page, such as "Square" for a rectangle."""
+    with fitz.open(path) as doc:
+        return [annot.type[1] for annot in doc[page - 1].annots()]
+
+
+def places_on_paper(path: Path, page: int) -> dict[str, list[fitz.Rect]]:
+    """Where the marks and the stamps on a page are, in points from the corner of the paper: by the kind of a mark, such
+    as "Square" for a rectangle, or by the word of a stamp."""
+    found: dict[str, list[fitz.Rect]] = {}
+    with fitz.open(path) as doc:
+        sheet = doc[page - 1]
+        corner = (*sheet.cropbox_position, *sheet.cropbox_position)
+        for annot in sheet.annots():
+            found.setdefault(annot.type[1], []).append(annot.rect + corner)
+        for *place, word, _block, _line, _number in sheet.get_text("words"):
+            if word in ("CONFIDENTIAL", "DRAFT"):
+                found.setdefault(word, []).append(fitz.Rect(place) + corner)
+    return found
+
+
+def text_boxes(path: Path, page: int) -> list[str]:
+    """What each text box on a page shows, without spaces: the words that its drawing has room for."""
+    with fitz.open(path) as doc:
+        sheet = doc[page - 1]
+        return [plain(annot.get_text()) for annot in sheet.annots() if annot.type[0] == fitz.PDF_ANNOT_FREE_TEXT]
+
+
+def stored(path: Path, name: str) -> str:
+    """The answer that the file has for a form field on its first page."""
+    with fitz.open(path) as doc:
+        [answer] = [str(field.field_value) for field in doc[0].widgets() if field.field_name == name]
+        return answer
 
 
 def highlight_notes(path: Path) -> list[str]:

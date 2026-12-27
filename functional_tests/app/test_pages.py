@@ -6,12 +6,27 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pymupdf as fitz
 import pytest
 
 from functional_tests import other_readers
-from functional_tests.app.window import User
+from functional_tests.app.form import Form
+from functional_tests.app.window import User, Window
 from functional_tests.conftest import fingerprint
-from functional_tests.saved_file import bookmarks, bookmarks_astray, labels, shapes, turns
+from functional_tests.letters import line_at, plain
+from functional_tests.saved_file import (
+    bookmarks,
+    bookmarks_astray,
+    labels,
+    marks_of,
+    marks_on_paper,
+    page_reads,
+    places_on_paper,
+    shapes,
+    stored,
+    text_boxes,
+    turns,
+)
 
 if TYPE_CHECKING:
     from functional_tests.other_readers import Reading
@@ -185,8 +200,267 @@ def test_other_programs_read_the_file_after_many_page_edits(
 
 
 @pytest.mark.case("PAGES-16")
-def test_go_to_a_page_that_is_short(user: User, copy_pdf: Callable[..., Path]) -> None:
+def test_stay_on_a_page_that_is_short(user: User, copy_pdf: Callable[..., Path]) -> None:
     window = user.open(copy_pdf("long-report.pdf"))
+    window.choose("View ▸ Sidebar")
     window.crop(4, (20, 420, 590, 770))
+    assert (window.page_shown(), window.page_marked()) == (4, 4), "after the crop"
     window.go_to_page(2)
     window.go_to_page(4)   # it checks what the page box shows
+    window.choose("Edit ▸ Undo")
+    assert (window.page_shown(), window.page_marked()) == (4, 4), "after Undo"
+
+
+@pytest.mark.case("PAGES-17")
+def test_marks_stay_on_their_words_when_a_page_is_cropped(user: User, copy_pdf: Callable[..., Path]) -> None:
+    path = copy_pdf("long-report.pdf")
+    charts, heron = "The harbourmaster compared the older charts", "A heron stood on the slipway."
+    lower, upper = line_at(path, 4, charts), line_at(path, 4, heron)
+    window = user.open(path)
+
+    window.go_to_page(4)
+    window.highlight(4, lower)
+    window.choose("Tools ▸ Add Text Box")
+    window.click_on_page(4, 28, 700)
+    window.type("Check")
+    window.click_on_page(4, 560, 740)   # away from the box, which ends typing in it
+    window.save()
+    marks = marks_on_paper(path, 4)
+    assert set(marks) == {plain(charts), "Check"}
+
+    window.crop(4, (20, 420, 590, 770))
+    window.save()
+    window.choose("File ▸ Close")
+    window = user.open(path)
+    assert marks_on_paper(path, 4) == marks, "after the crop"
+
+    window.choose("View ▸ Sidebar")
+    window.click_page(4)
+    window.choose("Tools ▸ Remove Crop")
+    window.choose("View ▸ Fit Page")
+    there = upper - (20, 420, 20, 420)   # the file measures from the corner of the crop
+    assert window.has_ink(4, there), "the upper half shows"
+    window.highlight(4, there)
+    window.save()
+    three = marks_on_paper(path, 4)
+    assert three == marks | {plain(heron): three[plain(heron)]}, "after Remove Crop"
+    assert plain(heron) in page_reads(path, 4)
+    window.click_page(4)
+    window.choose("Edit ▸ Rotate Right")
+    window.crop(4, (20, 20, 600, 400))
+    window.save()
+    assert [label for label in ("Page4", plain(heron), plain(charts)) if label in page_reads(path, 4)] == [
+        "Page4", plain(heron)]
+    assert marks_on_paper(path, 4) == three, "after the second crop"
+
+    window.click_page(4)
+    window.choose("Tools ▸ Remove Crop")
+    assert window.shape_on_page(4) == "wide", "the page is still on its side"
+    window.save()
+    assert marks_on_paper(path, 4) == three, "with no crop"
+    assert plain(charts) in page_reads(path, 4)
+
+
+@pytest.mark.case("PAGES-18")
+def test_start_to_crop_on_a_word(user: User, copy_pdf: Callable[..., Path]) -> None:
+    path = copy_pdf("long-report.pdf")
+    line = line_at(path, 4, "A heron stood on the slipway.")
+    word, end = (line.x0 + 20, (line.y0 + line.y1) / 2), (580, line.y0 + 200)
+    window = user.open(path)
+    window.go_to_page(4)
+
+    window.choose("Tools ▸ Crop Pages")
+    window.user.watch.answer("This Page")
+    window.drag_on_page(4, word, end, after_click=True)
+    assert window.shape_on_page(4) == "wide", "only the area is left"
+    window.choose("Edit ▸ Undo")
+
+    window.choose("Tools ▸ Rectangle")
+    window.drag_on_page(4, word, end, after_click=True)
+    window.save()
+    assert marks_of(path, 4) == ["Square"]
+
+    window.choose("Tools ▸ Redact")
+    window.drag_on_page(4, (20, 420), (300, 600), after_click=True)
+    [black] = window.marks(4)
+    assert black.around(fitz.Rect(20, 420, 300, 600))
+
+
+@pytest.mark.case("PAGES-19")
+def test_start_to_crop_on_what_is_being_typed(user: User, copy_pdf: Callable[..., Path]) -> None:
+    path = copy_pdf("long-report.pdf")
+    window = user.open(path)
+
+    def crop_from(position: int, start: tuple[float, float]) -> None:
+        window.choose("Tools ▸ Crop Pages")
+        window.user.watch.answer("This Page")
+        window.drag_on_page(position, start, (580, start[1] + 120))
+        assert window.shape_on_page(position) == "wide", "only the area is left"
+
+    window.go_to_page(4)
+    window.choose("Tools ▸ Add Text Box")
+    window.click_on_page(4, 28, 300)
+    window.type("Check")
+    crop_from(4, (35, 305))
+    window.save()
+    assert set(marks_on_paper(path, 4)) == {"Check"}
+
+    window = user.open(copy_pdf("berth-form.pdf"))
+    form = Form(window)
+    form.replace("boat", "Meridian Dawn")
+    crop_from(1, form.middle_of("boat"))
+    window.choose("Edit ▸ Undo")
+    assert form.shows("boat") == "Meridian Dawn"
+    form.click_row("service", "Water")
+    crop_from(1, form.middle_of("service"))
+    window.choose("Edit ▸ Undo")
+    assert form.marked("service") == ["Water"]
+
+
+def draw(window: Window, tool: str, start: tuple[float, float], end: tuple[float, float]) -> None:
+    """Draw something on page 4."""
+    window.choose(f"Tools ▸ {tool}")
+    window.drag_on_page(4, start, end)
+
+
+def add_text_box(window: Window, at: tuple[float, float], lines: list[str], then_click: tuple[float, float]) -> None:
+    """Add a text box on page 4, and click somewhere else, which ends typing in it."""
+    window.choose("Tools ▸ Add Text Box")
+    window.click_on_page(4, *at)
+    for number, line in enumerate(lines):
+        if number:
+            window.press("Return")
+        window.type(line)
+    window.click_on_page(4, *then_click)
+
+
+def add_stamp(window: Window, preset: str, at: tuple[float, float] | None) -> None:
+    """Stamp page 4, where it is clicked. With no place, add a watermark to it."""
+    place = "Watermark (whole page)" if at is None else "Stamp (click to place)"
+    window.user.watch.fill_in("Add Stamp or Watermark", "OK", Preset=(preset,), Place=(place,))
+    window.choose("Tools ▸ Stamp / Watermark…")
+    if at is not None:
+        window.click_on_page(4, *at)
+
+
+def near(place: fitz.Rect, wanted: tuple[float, float, float, float], within: float = 2.5) -> bool:
+    return all(abs(a - b) <= within for a, b in zip(place, wanted, strict=True))
+
+
+def middle(place: fitz.Rect) -> tuple[float, float]:
+    return (place.x0 + place.x1) / 2, (place.y0 + place.y1) / 2
+
+
+@pytest.mark.case("PAGES-20")
+def test_what_a_crop_cuts_off_does_not_show(user: User, copy_pdf: Callable[..., Path]) -> None:
+    path = copy_pdf("long-report.pdf")
+    first = line_at(path, 4, "The harbourmaster compared the older charts")
+    last = line_at(path, 4, "as the plan required. Each crew compared the drainage plan without closing the port.")
+    ends = (first.x0 + 1, first.y0 + 5), (last.x1 - 1, last.y1 - 5)
+    corners = (50, first.y0 - 6), (560, last.y1 + 6)
+    window = user.open(path)
+    window.go_to_page(4)
+
+    for keys in ("Ctrl+H", "Ctrl+U"):
+        window.drag_on_page(4, *ends)
+        window.press(keys)
+    draw(window, "Rectangle", *corners)
+    draw(window, "Line", *corners)
+    add_text_box(window, (300, first.y0 + 28), ["Compare", "these", "charts"], then_click=(570, 740))
+    window.crop(4, (200, 150, 590, first.y0 + 38))
+    assert window.in_colour(4)
+    assert window.bare_around(4), "nothing lies on the grey"
+    assert not window.in_colour(5), "nothing lies on page 5"
+
+    def copy_all() -> str:
+        window.press("Ctrl+A")
+        assert window.bare_around(4), "the blue ends at the edges"
+        return plain(window.copied())
+
+    copied = copy_all()
+    window.save()
+    shows = page_reads(path, 4).removesuffix("Compare")   # what a text box says is not copied with the page's words
+    assert page_reads(path, 3) + shows + page_reads(path, 5) in copied, "what shows of page 4, and no more"
+    window.choose("File ▸ Close")
+    window = user.open(path)
+    assert copy_all() == copied
+
+
+@pytest.mark.case("PAGES-21")
+def test_work_on_a_page_just_cropped(user: User, copy_pdf: Callable[..., Path]) -> None:
+    path = copy_pdf("long-report.pdf")
+    words = "Check the depth of the water here"
+    window = user.open(path)
+    window.go_to_page(3)
+    window.choose("Tools ▸ Rectangle")
+    window.drag_on_page(3, (80, 80), (160, 130))
+    window.click_on_page(3, 120, 100)
+    window.press("Ctrl+C")
+
+    window.crop(4, (200, 400, 590, 780))
+    window.press("Ctrl+V")
+    draw(window, "Rectangle", (500, 690), (570, 750))
+    add_text_box(window, (530, 480), [words], then_click=(210, 770))
+    add_stamp(window, "Confidential", (395, 590))
+    add_stamp(window, "Draft", None)
+    user.watch.answer("Save", says="can no longer be moved or removed")
+    window.save()
+
+    places = places_on_paper(path, 4)
+    pasted, drawn = places["Square"]
+    assert near(pasted, (200, 400, 280, 450)), "as near to its old place as the crop allows"
+    assert near(drawn, (500, 690, 570, 750))
+    [typed] = places["FreeText"]
+    assert near(typed, (530, 480, 590, typed.y1)), "it ends at the edge of the page"
+    assert text_boxes(path, 4) == [plain(words)]
+    [stamp], [watermark] = places["CONFIDENTIAL"], places["DRAFT"]
+    assert middle(stamp) == pytest.approx((395, 590), abs=10)
+    assert middle(watermark) == pytest.approx((395, 590), abs=15), "it lies over the part that shows"
+
+
+@pytest.mark.case("PAGES-22")
+def test_change_a_mark_that_a_crop_goes_through(user: User, copy_pdf: Callable[..., Path]) -> None:
+    path = copy_pdf("long-report.pdf")
+    window = user.open(path)
+    window.go_to_page(4)
+    draw(window, "Rectangle", (340, 640), (470, 760))
+    add_text_box(window, (130, 690), ["one", "two", "three", "four", "five"], then_click=(570, 600))
+    add_stamp(window, "Confidential", (120, 600))
+    window.crop(4, (100, 400, 590, 720))
+    assert window.bare_around(4), "the stamp ends at the edge"
+
+    window.click_on_page(4, 400, 680)
+    assert not window.in_colour(5), "nothing of the rectangle and its outline is on page 5"
+    window.drag_on_page(4, (400, 680), (420, 680))
+    window.press("Up")
+    window.drag_on_page(4, (490, 639), (510, 609))
+    window.double_click_on_page(4, 135, 695)
+    window.press("Ctrl+Home")
+    window.press("End")
+    window.type(" more")
+    window.click_on_page(4, 570, 600)
+
+    window.choose("View ▸ Sidebar")
+    window.click_page(4)
+    window.choose("Tools ▸ Remove Crop")
+    user.watch.answer("Save", says="can no longer be moved or removed")
+    window.save()
+    [rectangle] = places_on_paper(path, 4)["Square"]
+    assert near(rectangle, (360, 609, 510, 759)), "its lower part is still there"
+    assert text_boxes(path, 4) == ["onemoretwothreefourfive"]
+
+
+@pytest.mark.case("PAGES-23")
+def test_a_field_that_a_crop_goes_through(user: User, copy_pdf: Callable[..., Path]) -> None:
+    path = copy_pdf("berth-form.pdf")
+    window = user.open(path)
+    form = Form(window)
+    x, y = form.middle_of("boat")
+    window.crop(1, (x, 20, 590, 700))
+    assert window.bare_around(1), "the fields end at the edge"
+    window.click_on_page(1, x - 60, y)
+    assert form.nothing_open()
+    window.click_on_page(1, x + 60, y)
+    window.type("Meridian Dawn")
+    window.save()
+    assert stored(path, "boat") == "Meridian Dawn"

@@ -117,14 +117,16 @@ def test_press_off_page_stays_armed_and_unresolved(win):
     assert win.view.armed is ArmedTool.REDACT
 
 
-def test_no_commit_click_on_text_restores_the_combined_arm(win):
-    """A click on a word (no drag) selects nothing — the arm must return to REDACT, or the next
-    press on a margin would drag-select text instead of rubber-banding."""
+@pytest.mark.parametrize(("where", "resolved"), [(_word_span_in_view, ArmedTool.REDACT_TEXT),
+                                                 (_margin_span_in_view, ArmedTool.REDACT_REGION)])
+def test_no_commit_click_restores_the_combined_arm(win, where, resolved):
+    """A click with no drag marks nothing — the arm must return to REDACT, or the next press would
+    make the first one's gesture: select text from a margin, or rubber-band from a word."""
     win.view.arm(ArmedTool.REDACT)
-    p0, _p1 = _word_span_in_view(win)
+    p0, _p1 = where(win)
     _press(win.view, p0)
-    assert win.view.armed is ArmedTool.REDACT_TEXT
-    _release(win.view, p0)  # zero-length drag → nothing selected → nothing committed
+    assert win.view.armed is resolved
+    _release(win.view, p0)  # zero-length drag → nothing committed
     assert win.view.armed is ArmedTool.REDACT
     assert win.vdoc.page_annotations(0) == ()
 

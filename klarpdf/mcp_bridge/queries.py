@@ -113,7 +113,7 @@ def open_document(path: str | os.PathLike[str], password: str | None = None) -> 
 def _page_of(vdoc: VirtualDocument, index0: int) -> fitz.Page:
     """The live source page behind output index ``index0`` (0-based)."""
     ref = vdoc.ordered[index0]
-    return vdoc.sources[ref.source_id][ref.source_page_index]
+    return vdoc.page_of(ref)
 
 
 _NO_PAGES = (
@@ -323,7 +323,7 @@ def _page_sizes(vdoc: VirtualDocument) -> list[PageSize]:
     for index0 in range(vdoc.page_count):
         width, height = vdoc.page_visible_size(index0)
         ref = vdoc.ordered[index0]
-        native = vdoc.sources[ref.source_id][ref.source_page_index].rotation
+        native = vdoc.page_of(ref).rotation
         rotation = native if ref.rotation_override is None else ref.rotation_override
         seen.setdefault((round(width, 1), round(height, 1), rotation % 360), []).append(index0 + 1)
     return [

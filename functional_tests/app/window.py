@@ -407,7 +407,13 @@ class Window:
             page = doc[ref.source_page_index]
             if ref.rotation_override is not None:
                 page.set_rotation(ref.rotation_override)
-            yield Sheet(page, self.qt.view.page_scene_rect(position - 1))
+            in_file = page.cropbox_position
+            if ref.uncropped:
+                page.set_cropbox(page.mediabox)
+            if ref.crop_override is not None:
+                corner = page.cropbox_position
+                page.set_cropbox(fitz.Rect(ref.crop_override) + (corner.x, corner.y, corner.x, corner.y))
+            yield Sheet(page, self.qt.view.page_scene_rect(position - 1), page.cropbox_position - in_file)
 
     def page_at(self, place: QPointF) -> int | None:
         """The position of the page that is at a place in the main view, or None in a gap."""
@@ -430,6 +436,50 @@ class Window:
         with self.sheet(position) as sheet:
             corners = [view.mapFromScene(sheet.to_scene(p.x, p.y)) for p in (area.tl, area.br)]
         return all(view.viewport().rect().contains(c) for c in corners)
+
+    def has_ink(self, position: int, area: fitz.Rect) -> bool:
+        """Whether something dark is drawn in an area of a page, all of which is on screen."""
+        assert self.shows(position, area), f"{area} on page {position} is not on screen"
+        ends = [self._on_screen(position, *corner) for corner in (area.tl, area.br)]
+        picture = self.qt.view.viewport().grab(QRect(*ends).normalized()).toImage()
+        return any(picture.pixelColor(x, y).lightness() < 100
+                   for x in range(picture.width()) for y in range(picture.height()))
+
+    def _rows_shown(self, area: QRectF) -> Iterator[bytes]:
+        """The colours in an area of the main view, row by row: four bytes for each pixel."""
+        picture = self.qt.view.viewport().grab().toImage().convertToFormat(QImage.Format.Format_RGB32)
+        scale = picture.devicePixelRatio()
+        inside = QRectF(area.topLeft() * scale, area.size() * scale).toRect().intersected(picture.rect())
+        colours, width = bytes(picture.constBits()), picture.bytesPerLine()
+        for y in range(inside.top(), inside.bottom() + 1):
+            yield colours[y * width + 4 * inside.left():y * width + 4 * (inside.right() + 1)]
+
+    def bare_around(self, position: int) -> bool:
+        """Whether nothing is drawn on the grey around a page: beside it, and in the gaps above and below it."""
+        view = self.qt.view
+        page, window = (view.mapFromScene(view.page_scene_rect(position - 1)).boundingRect().adjusted(-2, -2, 2, 2),
+                        view.viewport().rect())   # two pixels, for the line around the page
+        gap = 6
+        sides = [QRectF(window.left(), page.top(), page.left() - window.left(), page.height()),
+                 QRectF(page.right() + 1, page.top(), window.right() - page.right(), page.height()),
+                 QRectF(window.left(), page.top() - gap, window.width(), gap),
+                 QRectF(window.left(), page.bottom() + 1, window.width(), gap)]
+        rows = [row for side in sides if side.width() > 0 for row in self._rows_shown(side) if row]
+        assert rows, f"page {position} has no grey around it on screen"
+        return all(row == rows[0][:4] * (len(row) // 4) for row in rows)
+
+    def in_colour(self, position: int) -> bool:
+        """Whether something on a page is in colour, in the part of it on screen."""
+        view = self.qt.view
+        rows = list(self._rows_shown(QRectF(view.mapFromScene(view.page_scene_rect(position - 1)).boundingRect())))
+        assert rows, f"page {position} is not on screen"
+        return any(not row[0::4] == row[1::4] == row[2::4] for row in rows)
+
+    def highlight(self, position: int, line: fitz.Rect) -> None:
+        """Drag over the words in ``line``, right-click them, and choose Highlight Selection."""
+        middle = (line.y0 + line.y1) / 2
+        self.drag_on_page(position, (line.x0 + 1, middle), (line.x1 - 1, middle))
+        self.right_click_on_page(position, line.x0 + 5, middle, "Highlight Selection")
 
     def click_on_page(self, position: int, x: float, y: float) -> None:
         """Click a place on a page."""
@@ -520,14 +570,20 @@ class Window:
         """The blue shapes over the pages: the selected text, one for each line or drawing it is on."""
         return highlights(self, (BLUE,))
 
-    def drag_on_page(self, position: int, start: tuple[float, float], end: tuple[float, float]) -> None:
-        """Press on one place on a page, move to another, and let go."""
-        viewport, none = self.qt.view.viewport(), Qt.KeyboardModifier.NoModifier
+    def drag_on_page(self, position: int, start: tuple[float, float], end: tuple[float, float], *,
+                     after_click: bool = False) -> None:
+        """Press on one place on a page, move to another, and let go. What is open over the page there gets the drag,
+        such as a field. ``after_click`` is for a quick click at the same place just before."""
+        viewport, left, none = self.qt.view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
         first, last = self._on_screen(position, *start), self._on_screen(position, *end)
-        QTest.mousePress(viewport, Qt.MouseButton.LeftButton, none, first)
-        QTest.mouseMove(viewport, (first + last) / 2)
-        QTest.mouseMove(viewport, last)
-        QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, none, last)
+        if after_click:
+            QTest.mouseClick(viewport, left, none, first)
+        there = viewport.childAt(first) or viewport
+        first, last = there.mapFrom(viewport, first), there.mapFrom(viewport, last)
+        (QTest.mouseDClick if after_click else QTest.mousePress)(there, left, none, first)
+        QTest.mouseMove(there, (first + last) / 2)
+        QTest.mouseMove(there, last)
+        QTest.mouseRelease(there, left, none, last)
         self.step_done()
 
     def _note(self) -> QPlainTextEdit | None:
@@ -568,6 +624,13 @@ class Window:
         modifier = Qt.KeyboardModifier.ControlModifier if ctrl else Qt.KeyboardModifier.NoModifier
         QTest.mouseClick(self.qt.thumbs.viewport(), Qt.MouseButton.LeftButton, modifier, self._row_centre(position))
         self.step_done()
+
+    def page_marked(self) -> int:
+        """The page marked in the Pages tab. Only one is."""
+        thumbs = self.qt.thumbs
+        marked = {thumbs.currentRow() + 1} | {row.row() + 1 for row in thumbs.selectedIndexes()}
+        assert len(marked) == 1, f"the Pages tab marks pages {sorted(marked)}"
+        return marked.pop()
 
     def drag_selected_pages(self, onto: Window, *, below: int | None = None, above: int | None = None) -> Held:
         """Drag the pages chosen in the Pages tab, and drop them in ``onto``'s Pages tab, just below
@@ -644,31 +707,34 @@ class Window:
 class Sheet:
     """A page in the main view. It turns a place on screen into a place on the page, and back.
 
-    The place on the page is in points on the unturned page, as PyMuPDF gives the place of text. The
-    turn is worked out here with PyMuPDF, and not with the app's own code, so a case can check where
-    the app draws.
+    The place on the page is in points on the unturned page of the file, as PyMuPDF gives the place of
+    text. The turn is worked out here with PyMuPDF, and not with the app's own code, so a case can
+    check where the app draws.
     """
 
-    def __init__(self, page: fitz.Page, on_screen: QRectF) -> None:
+    def __init__(self, page: fitz.Page, on_screen: QRectF, corner: fitz.Point) -> None:
         #: The page's number in the file, counting from 1.
         self.number = page.number + 1
         self._page = page
+        #: The top left corner of what shows, on the page as the file has it. The reader can have cropped it since.
+        self._corner = corner
         self._left, self._top = on_screen.left(), on_screen.top()
         self._scale = on_screen.width() / page.rect.width
 
     def words(self) -> list[tuple[Any, ...]]:
         """The words of the page, each with its box first."""
-        return self._page.get_text("words")
+        x, y = self._corner
+        return [(x0 + x, y0 + y, x1 + x, y1 + y, *more) for x0, y0, x1, y1, *more in self._page.get_text("words")]
 
     def to_points(self, place: QPointF) -> tuple[float, float]:
         """A place in the main view, as a place on the unturned page."""
         shown = fitz.Point((place.x() - self._left) / self._scale, (place.y() - self._top) / self._scale)
-        point = shown * self._page.derotation_matrix
+        point = shown * self._page.derotation_matrix + self._corner
         return point.x, point.y
 
     def to_scene(self, x: float, y: float) -> QPointF:
         """A place on the unturned page, as a place in the main view."""
-        shown = fitz.Point(x, y) * self._page.rotation_matrix
+        shown = (fitz.Point(x, y) - self._corner) * self._page.rotation_matrix
         return QPointF(self._left + shown.x * self._scale, self._top + shown.y * self._scale)
 
 

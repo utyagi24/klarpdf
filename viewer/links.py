@@ -109,7 +109,7 @@ class LinkNavigator:
         vdoc = self._view._vdoc
         ref = vdoc.ordered[page_index]
         source = vdoc.sources[ref.source_id]
-        page = source[ref.source_page_index]
+        page = vdoc.page_of(ref)
         target_map = link_target_map(vdoc.ordered)
         if ref.source_id not in self._page_maps:
             self._page_maps[ref.source_id] = page_index_map(source)
@@ -148,7 +148,7 @@ class LinkNavigator:
                 # owner's rule is that a link changes how far down the document you are and
                 # nothing else (2026-09-20).
                 _left, top = content_point(
-                    vdoc.sources[dest_ref.source_id][dest_ref.source_page_index], target
+                    vdoc.page_of(dest_ref), target
                 )
             boxes.append((box, (dest, top)))
         self._links[page_index] = boxes
@@ -159,9 +159,10 @@ class LinkNavigator:
     ) -> _Target | None:
         # The pointer goes into page points once. Mapping each box onto the screen instead cost
         # 16 ms a move on a page with 91 links, because each mapping reads the page twice (M175).
-        page_index, local = self._view.page_and_local_at(scene_pt)
-        if page_index is None or local is None:
+        at = self._view.shown_point_at(scene_pt)
+        if at is None:
             return None
+        page_index, local = at
         x, y = local.x(), local.y()
         for (x0, y0, x1, y1), target in entries_for(page_index):
             if min(x0, x1) <= x <= max(x0, x1) and min(y0, y1) <= y <= max(y0, y1):

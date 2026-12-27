@@ -384,6 +384,11 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   shapes and pictures out of a page. It also loses settings around shared drawings, changes soft masks and patterns for
   other pages, and skips what shows in clipping letters. Use `Applying` (`klarpdf/model/redact_page.py`), and never the
   filter by itself. Its places, one by one: `docs/why-the-rules.md` §MuPDF's filter.
+- **A crop moves the corner that every place on a page is measured from** (M228, #656). Text, marks and links all have
+  other numbers after it. MuPDF also draws and reads nothing outside the crop. So the save crops last, when all marks and
+  links are written. Read a page with `VirtualDocument.page_of(ref)`, and never with `vdoc.sources[…][…]`: after Remove
+  Crop, `page_of` gives the whole page, and the marks are measured on that one. A test in `tests/test_project_rules.py`
+  checks it.
 - **`xref_set_key` makes a new object** (M215.3). PyMuPDF writes the object as text and reads it back. A MuPDF
   dictionary that code took from the object before then belongs to the old one, and a change to it is lost without a
   word. Take it from the object again. Details: `docs/why-the-rules.md` §MuPDF's filter.

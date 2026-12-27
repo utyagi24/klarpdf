@@ -72,9 +72,10 @@ class FormFiller:
 
     def field_at(self, scene_pt: QPointF) -> FormField | None:
         """The fillable field whose box contains ``scene_pt``, else None."""
-        page_index, local = self._view.page_and_local_at(scene_pt)
-        if page_index is None or local is None:
+        at = self._view.shown_point_at(scene_pt)
+        if at is None:
             return None
+        page_index, local = at
         lx, ly = local.x(), local.y()
         for f in self._fields:
             if f.page_index == page_index:
@@ -156,7 +157,7 @@ class FormFiller:
         self._place(editor, field)
         editor.setFocus()
         ref = self._view._vdoc.ordered[field.page_index]
-        page = self._view._render_source_page(ref) or self._view._vdoc.sources[ref.source_id][ref.source_page_index]
+        page = self._view._render_source_page(ref) or self._view._vdoc.page_of(ref)
         _, press = self._view.page_and_local_at(scene_pt)
         found = press and row_drawn_at(page, field.name, field.rect, choices, fitz.Point(press.x(), press.y()))
         top, row = found or (choices.top, None)
@@ -228,7 +229,10 @@ class FormFiller:
         scene = self._view.scene()
         brush = QBrush(_FIELD_TINT)
         for f in self._fields:
-            rect = self._view.scene_rect_for_box(f.page_index, f.rect)
+            page = self._view.page_scene_rect(f.page_index)
+            rect = self._view.scene_rect_for_box(f.page_index, f.rect).intersected(page)
+            if rect.isEmpty():
+                continue  # cut off by a crop
             item = QGraphicsRectItem(rect)
             item.setBrush(brush)
             item.setPen(QColor(0, 0, 0, 0))

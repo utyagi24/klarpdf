@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 import pymupdf as fitz
 
 from klarpdf.model.mark_ids import page_mark_ids
+from klarpdf.model.page_text import shown_area
 from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_CARET,
     PDF_ANNOT_CIRCLE,
@@ -85,6 +86,14 @@ class Part:
     moved: Point = (0.0, 0.0)
     #: Draw what is in a layer that is off too. For the page itself.
     every_layer: bool = False
+    #: The part of the page the reader sees, when that is smaller than its visible area: the app's crop that is not
+    #: saved yet (M48).
+    frame: Box | None = None
+
+    @property
+    def shown(self) -> Box:
+        """The part of the page that a viewer shows, on the unturned page."""
+        return self.frame or shown_area(self.page)
 
     def draw(self, device: Any, turn: fitz.Matrix | None = None) -> None:
         """Draw this part into MuPDF's ``device``, on the unturned page. ``turn`` then turns it."""

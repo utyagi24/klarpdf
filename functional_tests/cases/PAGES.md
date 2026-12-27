@@ -244,9 +244,93 @@ Each one should give an error that says what is wrong, and write no file in the 
 Then call it with ["-3"]. `split` still reads that as page 1 to page 3, so it writes one file with those three
 pages.
 
-## PAGES-16: Go to a page that is short (app, known defect #655)
+## PAGES-16: Stay on a page that is short (app)
 
-Open `long-report.pdf`, and go to page 4. Choose Tools ▸ Crop Pages, drag over the lower half, and choose This Page. Go
-to page 2, and then to page 4. Page 4 is at the top of the window, and the page box in the toolbar shows 4.
+1. Open `long-report.pdf`, choose View ▸ Sidebar, and go to page 4. Choose Tools ▸ Crop Pages, drag over the lower half,
+   and choose This Page. Page 4 is at the top of the window, and more of page 5 is on screen than of page 4. The page
+   box in the toolbar still shows 4, and page 4 is the one marked in the Pages tab.
+2. Go to page 2, and then to page 4. The page box shows 4 again.
+3. Choose Edit ▸ Undo. The whole page 4 shows, and the page box shows 4.
 
-Today it shows 5, because more of page 5 is on screen.
+## PAGES-17: Marks stay on their words when you crop a page, and when you remove the crop (app)
+
+1. Open `long-report.pdf`, and go to page 4. In the lower half, highlight "The harbourmaster compared the older charts".
+   Choose Tools ▸ Add Text Box, click in the left margin a little above the foot of the page, and type "Check".
+2. Choose Tools ▸ Crop Pages, drag over the lower half, and choose This Page. The highlight is on the same words, and the
+   text box is where it was. Save, close the file, and open it again. Both are still there.
+3. Choose View ▸ Sidebar. In the Pages tab, click page 4, and choose Tools ▸ Remove Crop. Choose View ▸ Fit Page to see
+   all of it. The whole page shows, and both are where they were. In the upper half, highlight "A heron stood on the
+   slipway." Save. The saved page is whole, and has both highlights.
+4. Choose Edit ▸ Rotate Right. Choose Tools ▸ Crop Pages, drag over the half with the heading "Page 4", and choose This
+   Page. Save. Page 4 shows only that half, on its side. "A heron stood on the slipway." is highlighted.
+5. Choose Tools ▸ Remove Crop again. The whole page shows, still on its side. Save. Both highlights are on their words, and
+   the text box is in the margin.
+
+## PAGES-18: Start to crop on a word (app)
+
+A quick click comes just before each drag, at the same place. A worn mouse button does this too: it lets go for an
+instant just after you press it.
+
+1. Open `long-report.pdf`, and go to page 4. Choose Tools ▸ Crop Pages. Click on "heron" in "A heron stood on the
+   slipway.", press there again at once, and drag to the right and down, over a quarter of the page. The area you drag
+   over is marked, and no word is selected. Choose This Page. The page shows only that area.
+2. Choose Edit ▸ Undo. Choose Tools ▸ Rectangle. Click and drag in the same way, from the same word. Save. The page has
+   one rectangle.
+3. Choose Tools ▸ Redact. Click and drag in the same way, but start in the margin. One black area covers what you
+   dragged over.
+
+## PAGES-19: Start to crop on what you are typing (app)
+
+1. Open `long-report.pdf`, and go to page 4. Choose Tools ▸ Add Text Box, click in the left margin, and type "Check". Do
+   not click anywhere else. Choose Tools ▸ Crop Pages, start on the word you typed, and drag to the right and down.
+   Choose This Page. The page shows only that area. Save. The saved page has the text box, with "Check".
+2. Open `berth-form.pdf`. In the field "Boat", type "Meridian Dawn". Do not press Enter. Choose Tools ▸ Crop Pages,
+   start on that field, and drag to the right and down. Choose This Page. The page shows only that area. Choose
+   Edit ▸ Undo. The field shows "Meridian Dawn".
+3. In the list "Service wanted", click "Water". Crop from that list in the same way. The page shows only that area.
+   Choose Edit ▸ Undo. "Water" is still marked.
+
+## PAGES-20: What a crop cuts off does not show, and is not copied (app)
+
+1. Open `long-report.pdf`, and go to page 4. The paragraph that starts with "The harbourmaster compared the older charts"
+   has six lines. Select all of it, and press Ctrl+H to highlight it. Select it again, and press Ctrl+U to underline it.
+   Choose Tools ▸ Rectangle, and draw around it. Choose Tools ▸ Line, and draw across it from corner to corner. Choose
+   Tools ▸ Add Text Box, click on its third line, and type three lines of text.
+2. Choose Tools ▸ Crop Pages. Drag so that the left edge and the lower edge both go through the paragraph, and choose This
+   Page. Everything ends at the edges of the page. Nothing of it lies on the grey around the pages, or on page 5.
+3. Press Ctrl+A, and then Ctrl+C. The blue ends at the edges of the page too. Paste into a text editor. Of page 4, you get
+   what shows of the page's own words, and not one that you cropped away.
+4. Save, close the file, open it again, and copy everything in the same way. You get the same text.
+
+## PAGES-21: Work on a page that you have just cropped (app)
+
+1. Open `long-report.pdf`. On page 3, draw a rectangle near the top left corner, and copy it with Ctrl+C.
+2. Go to page 4. Choose Tools ▸ Crop Pages, drag over the lower right part, and choose This Page. Do not save.
+3. Press Ctrl+V. The rectangle is on the part of page 4 that shows.
+4. Choose Tools ▸ Rectangle, and draw one near the lower right corner. It is where you draw it.
+5. Choose Tools ▸ Add Text Box, click near the right edge, and type "Check the depth of the water here". The box ends at the
+   edge of the page, and shows all the words.
+6. Choose Tools ▸ Stamp / Watermark…, choose "Confidential", and click in the middle of the page. The stamp is there. Add
+   the watermark "Draft" to this page. It lies over the part that shows.
+7. Save. In the saved file, everything is in the same place.
+
+## PAGES-22: Change a mark that a crop goes through (app)
+
+1. Open `long-report.pdf`, and go to page 4. Choose Tools ▸ Rectangle, and draw one near the foot of the page. Choose Tools ▸
+   Add Text Box, click to the left of it, and type five short lines. Choose Tools ▸ Stamp / Watermark…, choose
+   "Confidential", and click near the left edge.
+2. Choose Tools ▸ Crop Pages. Drag so that the lower edge goes through the rectangle and the text box, and the left edge
+   through the stamp. Choose This Page. The stamp ends at the edge of the page.
+3. Click the rectangle. Its blue outline ends at the lower edge, and is not on page 5. Drag it a little to the right. It
+   moves to the right, and not up. Press the Up key. It moves up a little.
+4. Drag its upper right corner. Only that corner moves.
+5. Double-click the text box, and type one more word at the end of the first line. Click somewhere else.
+6. Choose Tools ▸ Remove Crop. The rectangle has its lower part, and the text box has all five lines. Save. The saved
+   page has them too.
+
+## PAGES-23: A form field that a crop goes through (app)
+
+1. Open `berth-form.pdf`. Choose Tools ▸ Crop Pages. Drag so that the left edge goes through the fields, and choose This
+   Page. The fields end at the edge of the page. Nothing of them lies on the grey.
+2. Click on the grey, where the left half of "Boat" was. Nothing opens.
+3. Click on the half of "Boat" that shows, and type "Meridian Dawn". Save. The saved form has that answer.

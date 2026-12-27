@@ -278,6 +278,8 @@ def test_a_redaction_is_never_appended(plain_pdf, tmp_path):
     [
         ("rotation", lambda v: v.rotate_pages([0], 90)),
         ("crop", lambda v: v.set_crop([0], (10, 10, 200, 200))),
+        ("the file's crop removed",
+         lambda v: v.ordered.__setitem__(0, dataclasses.replace(v.ordered[0], uncropped=True))),
         ("form fill", lambda v: v.set_field_value("name", "typed")),
         ("metadata edited", lambda v: v.set_metadata_override({"title": "new"})),
         ("metadata removed", lambda v: v.set_metadata_override({})),

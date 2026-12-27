@@ -805,6 +805,11 @@ def test_text_written_from_top_to_bottom(user: User, copy_pdf: CopyPdf) -> None:
     assert not wrong, "\n" + "\n".join(wrong)
 
 
+def on_letters(bar: FindBar) -> list[tuple[int, str]]:
+    """The page of each match, and the letters its shape covers."""
+    return [(shape.page, shape.covers) for shape in bar.highlights()]
+
+
 @pytest.mark.case("FIND-49")
 def test_text_that_remove_crop_shows_again(user: User, copy_pdf: CopyPdf) -> None:
     path = copy_pdf("long-report.pdf")
@@ -818,10 +823,18 @@ def test_text_that_remove_crop_shows_again(user: User, copy_pdf: CopyPdf) -> Non
     window.click_page(4)
     window.choose("Tools ▸ Remove Crop")
     window.go_to_page(4)
+    there = words - (20, 420, 20, 420)   # the file measures from the corner of the crop
+    assert window.has_ink(4, there), "the words show"
 
-    middle = (words.y0 + words.y1) / 2
-    window.drag_on_page(4, (words.x0 + 1, middle), (words.x1 - 1, middle))
+    middle = (there.y0 + there.y1) / 2
+    window.drag_on_page(4, (there.x0 + 1, middle), (there.x1 - 1, middle))
     copied = window.copied()
+    six = [(page, "heron") for page in (4, 9, 9, 17, 21, 28)]
     window.find_bar.search_for("heron")
-    found = [(shape.page, shape.covers) for shape in window.find_bar.highlights()]
-    assert (copied, found) == ("heron stood", [(page, "heron") for page in (4, 9, 9, 17, 21, 28)])
+    assert (copied, on_letters(window.find_bar)) == ("heron stood", six)
+
+    window.save()
+    window.choose("File ▸ Close")
+    window = user.open(path)
+    window.find_bar.search_for("heron")
+    assert (on_letters(window.find_bar), window.shape_on_page(4)) == (six, "tall"), "after saving"

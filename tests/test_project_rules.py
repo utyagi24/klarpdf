@@ -14,6 +14,8 @@ each held on the day it became a test, by habit alone:
   value. The standard reads that as a missing key, but pypdf does not, and it failed on the
   bookmarks and the cleared form fields KlarPDF wrote that way. Use
   ``klarpdf.model.pdf_keys.delete_key``.
+* **A page is read with ``page_of``** (M228, #656), and not from ``VirtualDocument.sources``. A page whose crop the
+  reader removed is shown whole, and its marks are measured on the whole page. The file in ``sources`` still crops it.
 * **No ``.connect`` to a signal of ``windowHandle()``** (CLAUDE.md, *Never connect a widget's slot
   to a signal on a QObject that outlives it*). PySide6 does not reliably drop the connection when
   the widget dies, so the slot later runs on freed memory: a crash, not an exception.
@@ -243,6 +245,37 @@ def test_no_shipped_code_connects_to_a_window_handle_signal():
         "the widget, and PySide6 does not reliably drop the connection, so the slot later runs on "
         "freed memory. Use the widget event Qt delivers to the widget itself, such as "
         "QEvent.Type.DevicePixelRatioChange (CLAUDE.md, Gotchas)."
+    )
+
+
+# ---- a page is read with page_of ------------------------------------------------------------------
+
+
+def _pages_from_sources(tree: ast.AST) -> list[int]:
+    """Lines that take a page straight from a document in ``sources``: ``vdoc.sources[source][number]``."""
+    return sorted(
+        node.lineno
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Subscript)
+        and isinstance(node.value.value, ast.Attribute) and node.value.value.attr == "sources"
+    )
+
+
+def test_the_page_check_finds_a_page_and_not_a_file():
+    tree = ast.parse("page = vdoc.sources[ref.source_id][ref.source_page_index]\ndoc = vdoc.sources[ref.source_id]\n")
+    assert _pages_from_sources(tree) == [1]
+
+
+@needs_git
+def test_shipped_code_reads_a_page_with_page_of():
+    found = [
+        path.relative_to(ROOT).as_posix()
+        for path in _shipped_modules()
+        for _line in _pages_from_sources(ast.parse(path.read_text("utf-8")))
+    ]
+    assert found == ["klarpdf/model/virtual_document.py"], (   # page_of itself
+        f"a page is read from VirtualDocument.sources: {found}. Use VirtualDocument.page_of(ref). The page in "
+        "`sources` is cropped as its file crops it, also after Remove Crop, and the marks are not measured on it."
     )
 
 
