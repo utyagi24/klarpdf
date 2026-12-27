@@ -8,10 +8,12 @@ it: each case's heading, and its Scope table line if it has one. A heading looks
 The brackets say who the case is for: ``app``, ``bridge`` or ``app and bridge``. After a comma, they
 can add ``by hand`` (a person runs it, and it has no test), ``not built yet``, or ``not built yet in
 the app`` or ``in the bridge``. ``known defect #582`` marks what KlarPDF gets wrong today, with its
-issue on GitHub. It too can end in ``in the app`` or ``in the bridge``. A case that checks rows of
-the scope table names them on a line of its own, by their lasting names:
+issue on GitHub. It too can end in ``in the app`` or ``in the bridge``. A case that checks rows or
+decisions of the scope table names them on a line of its own, by their lasting names:
 
-    Scope table: `clipped-text`, `outside-visible-area`
+    Scope table: `clipped-text`, `partly-cut-off`
+
+:func:`not_named` finds the rows and decisions that no case names (M229).
 
 ``functional_tests/README.md`` says how to write a case.
 """
@@ -21,13 +23,18 @@ from __future__ import annotations
 import importlib.util
 import re
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 CASES = Path(__file__).resolve().parent / "cases"
 SCOPE_TABLE = ROOT / "docs" / "redaction-scope.md"
 SURFACES = ("app", "bridge")
+#: The feature group whose cases check each column of the scope table (M212).
+GROUP_OF_COLUMN = {"Selection": "TEXT", "Find": "FIND", "Find and Redact": "REDACT", "Redact (in the area)": "REDACT",
+                   "Flatten": "FLATTEN", "Sanitize": "SANITIZE"}
 
 _HEADING = re.compile(r"^## (?P<name>(?P<group>[A-Z]+)-\d{2}): (?P<title>.+) \((?P<marks>[^()]+)\)$")
 _SCOPE_LINE = re.compile(r"^Scope table: (?P<names>.+)$")
@@ -53,7 +60,8 @@ class Case:
     not_built: tuple[str, ...]
     #: The issue of what KlarPDF gets wrong in this case, by surface.
     defects: dict[str, int]
-    scope_rows: tuple[str, ...]
+    #: The rows and the decisions of the scope table that the case checks.
+    scope_names: tuple[str, ...]
     where: str
 
     def runs_on(self, surface: str) -> bool:
@@ -110,7 +118,7 @@ def read_document(path: Path) -> tuple[list[Case], list[str]]:
             surfaces, by_hand, not_built, defects = marks
             cases.append(Case(match["name"], group, match["title"], surfaces, by_hand, not_built, defects, (), where))
         elif in_case and (scope := _SCOPE_LINE.match(line)):
-            cases[-1] = replace(cases[-1], scope_rows=tuple(_SCOPE_NAME.findall(scope["names"])))
+            cases[-1] = replace(cases[-1], scope_names=tuple(_SCOPE_NAME.findall(scope["names"])))
     seen: set[str] = set()
     for case in cases:
         if case.name in seen:
@@ -119,15 +127,35 @@ def read_document(path: Path) -> tuple[list[Case], list[str]]:
     return cases, problems
 
 
-def scope_row_names() -> set[str]:
-    """The lasting names of the scope table's rows, read by the script that builds its page."""
+def _scope_page() -> Any:
+    """The script that reads the scope table, and builds its page. It is loaded from its file, so it has no type."""
     spec = importlib.util.spec_from_file_location("redaction_scope_page", ROOT / "tools" / "redaction_scope_page.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module  # its dataclasses look themselves up here while it loads
     spec.loader.exec_module(module)
-    scope, _errors = module.parse(SCOPE_TABLE.read_text(encoding="utf-8"))
-    return {row.name for row in scope.rows}
+    return module
+
+
+def not_named(cases: Iterable[Case], groups: Iterable[str] = ()) -> dict[str, list[str]]:
+    """What the scope table asks for and no case names: the decisions, and for each column, its rows.
+
+    A column is checked by the cases of one group, so only those count for it. A row where the operation does nothing
+    is left out, and so is a decision that only unit tests can check. With ``groups``, only their columns.
+    """
+    page = _scope_page()
+    scope, _errors = page.parse(SCOPE_TABLE.read_text(encoding="utf-8"))
+    cases, groups = list(cases), list(groups)
+    missing: dict[str, list[str]] = {}
+    for column, group in GROUP_OF_COLUMN.items():
+        if not groups or group in groups:
+            named = {name for case in cases if case.group == group for name in case.scope_names}
+            missing[column] = [r.name for r in scope.rows if r.cells[column] != "—" and r.name not in named]
+    if not groups:
+        named = {name for case in cases for name in case.scope_names}
+        missing["Decisions"] = [d.name for d in scope.made
+                                if not d.text.endswith(page.FOR_UNIT_TESTS) and d.name not in named]
+    return missing
 
 
 def read_all() -> tuple[dict[str, Case], list[str], list[str]]:
@@ -141,12 +169,10 @@ def read_all() -> tuple[dict[str, Case], list[str], list[str]]:
         problems += wrong
         for case in found:
             cases.setdefault(case.name, case)
-    named = {name for case in cases.values() for name in case.scope_rows}
-    if named:
-        rows = scope_row_names()
-        for case in cases.values():
-            problems += [
-                f"{case.where}: {case.name} names `{name}`, which no row of docs/redaction-scope.md has"
-                for name in case.scope_rows if name not in rows
-            ]
+    scope, errors = _scope_page().parse(SCOPE_TABLE.read_text(encoding="utf-8"))
+    problems += [f"docs/redaction-scope.md: {error}" for error in errors]
+    names = {one.name for one in (*scope.rows, *scope.made)}
+    for case in cases.values():
+        problems += [f"{case.where}: {case.name} names `{name}`, which no row and no decision of "
+                     "docs/redaction-scope.md has" for name in case.scope_names if name not in names]
     return cases, groups, problems

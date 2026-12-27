@@ -50,6 +50,9 @@ Known defects: TEXT-07 (app) #582, TEXT-07 (bridge) #582
 Passes now, though marked a known defect, which fails the run: none
 No test yet: none
 Read by other PDF programs: PAGES-09 (app): pypdf and Poppler
+In the scope table, and named by no case:
+  Flatten, for FLATTEN cases: layer-off, tags-to-nothing, …
+  Decisions: extract-text-hidden, …
 Problems in the case documents and tests: none
 ```
 
@@ -63,8 +66,14 @@ Problems in the case documents and tests: none
 * **Passes now, though marked a known defect**: the defect is gone. This fails the run until the mark
   is taken off, so from then on the case is an ordinary check.
 * **No test yet**: cases nobody has written the code for.
+* **In the scope table, and named by no case**: what still has no case, and does not fail the run. The decisions, and
+  for each column of the table, its rows. Each column belongs to one group: Selection to TEXT, Find to FIND, Find and
+  Redact and Redact to REDACT, Flatten to FLATTEN, Sanitize to SANITIZE. So a row that has a Find case and no Flatten
+  case is listed for Flatten. A run of one group lists only that group's columns. A case that names a rule can still
+  check it badly, so the list does not replace a review.
 * **Problems** fail the run: a case heading written wrongly, a test that names no case, a case
-  that names a row the scope table does not have, or a known defect whose issue is closed.
+  that names a row or a decision the scope table does not have, a mistake in the shape of the scope table, or a known
+  defect whose issue is closed.
 
 ## What is here
 
@@ -102,9 +111,9 @@ with a heading:
 * **The text** says what to do and what you should then see, in plain English. It names menu items
   as the screen shows them, such as Edit ▸ Rotate Right, and the bridge's tools and arguments by
   name. A person must be able to run it from the text alone.
-* **A case that checks the scope table** names its rows on a line of their own, by their lasting
-  names: ``Scope table: `clipped-text`, `outside-visible-area` ``. The table decides what should
-  happen, and the case says how to see it happen.
+* **A case that checks the scope table** names its rows and its decisions on a line of their own, by their lasting
+  names: ``Scope table: `clipped-text`, `partly-cut-off` ``. The table decides what should happen, and the case says how
+  to see it happen. Name a decision only when the case would fail without it.
 
 **A known defect** ([M226](../docs/milestones/M226.md)). A case says what the reader should get, also
 where KlarPDF gets it wrong today. Never write the case or its test to match the wrong result, and never

@@ -1,8 +1,7 @@
 # TEXT: Selecting and reading text
 
 Selecting text with the mouse and copying it, in the app. In the bridge, reading a page's text with
-`extract_text`. Both should give the same words, line by line (scope table, "The bridge's extract_text gives what
-copying gives").
+`extract_text`. Both should give the same words, line by line (scope table, `extract-text-as-copied`).
 
 **ActualText.** A tagged PDF can say that a piece of a page reads as something else than what is drawn there.
 The PDF standard calls this ActualText. It is used for a letter drawn as a picture, for two letters joined in one
@@ -70,7 +69,7 @@ gives "John Smith".
 
 ## TEXT-03: Read a page that holds ActualText (bridge)
 
-Scope table: `actualtext`, `abbreviation`, `alt-text`, `tags-to-nothing`
+Scope table: `actualtext`, `abbreviation`, `alt-text`, `tags-to-nothing`, `extract-text-as-copied`
 
 Call `extract_text` on `lease.pdf`. The page's `text` should hold each of these once, in this order:
 
@@ -90,7 +89,7 @@ each. It does not hold "LOSTWORD", which belongs to a tag that points at nothing
 
 ## TEXT-04: Read text that lies over other text (app and bridge)
 
-Scope table: `visible-text`
+Scope table: `visible-text`, `extract-text-as-copied`, `printed-twice`
 
 In the app, open `overlaps.pdf`, press Ctrl+A, and copy. In the bridge, call `extract_text` on it. Both should give
 these lines, each of them once and whole:
@@ -108,7 +107,7 @@ these lines, each of them once and whole:
 
 ## TEXT-05: Words in text boxes, stamps and form fields are left out (app and bridge)
 
-Scope table: `text-boxes-and-stamps`, `field-filled`
+Scope table: `text-boxes-and-stamps`, `field-filled`, `extract-text-as-copied`, `extract-text-other-words`
 
 In the app, open `overlaps.pdf`, press Ctrl+A, and copy. In the bridge, call `extract_text` on it. Neither should give any
 of these words:
@@ -135,7 +134,7 @@ Call `extract_text` on page 4 alone, and on `lease.pdf`. Those pages have no suc
 
 ## TEXT-06: Read a line the file draws in pieces (app and bridge)
 
-Scope table: `visible-text`
+Scope table: `visible-text`, `extract-text-as-copied`
 
 In the app, open `pieces.pdf`, press Ctrl+A, and copy. In the bridge, call `extract_text` on it. Both should give each of
 these once, as a line of its own:
