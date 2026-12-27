@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import pymupdf as fitz
 import pytest
 from PySide6.QtCore import QSize
-from PySide6.QtGui import QColor, QFontMetrics, QPalette
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QFontMetrics, QPalette
 from PySide6.QtWidgets import QListWidget, QListWidgetItem
 
 from app import PdfApp
@@ -27,6 +28,9 @@ def test_only_the_words_of_the_file_have_the_full_colour(dark):
                          (QPalette.ColorRole.Text, ink), (QPalette.ColorRole.HighlightedText, ink)):
         colours.setColor(role, colour)   # a chosen row has the same colours, so only what the row does differs
     rows.setPalette(colours)
+    # Its own letters: GitHub's Windows computer has none, and draws boxes in their place.
+    helvetica = QFontDatabase.addApplicationFontFromData(fitz.Font("helv").buffer)
+    rows.setFont(QFont(QFontDatabase.applicationFontFamilies(helvetica), 9))
     rows.setItemDelegate(MatchRows(rows, second_line=True))
     item = QListWidgetItem(rows)
     item.setData(SAID, Said("HHH", "HHHHHH", "Comment", "HHH"))

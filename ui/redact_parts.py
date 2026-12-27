@@ -341,7 +341,7 @@ class Section(QWidget):
         self.heading.setText(name)
         self.heading.setAutoRaise(True)
         self.heading.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.heading.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.heading.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.heading.setFont(in_bold(self.heading.font()))
         self.heading.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.heading.setArrowType(Qt.ArrowType.DownArrow)
@@ -351,7 +351,8 @@ class Section(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(2)
-        outer.addWidget(self.heading)
+        # As wide as its words: Windows 11 puts them in the middle of a wider button.
+        outer.addWidget(self.heading, 0, Qt.AlignmentFlag.AlignLeft)
         outer.addWidget(self._body, 1)
         self.heading.clicked.connect(self._fold)
 
