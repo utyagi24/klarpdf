@@ -1,7 +1,7 @@
 # KlarPDF MCP bridge
 
 KlarPDF's PDF engine as [MCP](https://modelcontextprotocol.io) tools — for Claude Code, Claude
-Desktop, Codex CLI, Gemini CLI, and any other client that speaks MCP over stdio. Twenty-four
+Desktop, Codex CLI, Gemini CLI, and any other client that speaks MCP over stdio. Twenty-five
 tools: read a document without pulling it whole into context; work out its structure from its
 headings, links and tables, and write that back as bookmarks; transform it by splitting, merging,
 reordering, rotating, deleting pages, filling forms, and adding and changing annotations; and
@@ -399,7 +399,7 @@ machine, an agent you are still learning to trust, a directory of client documen
 
 | Switch | Environment variable | What it does |
 |---|---|---|
-| `--read-only` | `KLARPDF_MCP_READ_ONLY=1` | Registers only the ten read tools. The fourteen transform and redaction tools are never advertised, so the model does not see them and cannot ask for them. |
+| `--read-only` | `KLARPDF_MCP_READ_ONLY=1` | Registers only the eleven read tools. The fourteen transform and redaction tools are never advertised, so the model does not see them and cannot ask for them. |
 | `--allow-root DIR` | `KLARPDF_MCP_ALLOW_ROOTS` | Confines every path — inputs and outputs alike — to that directory tree. Repeatable on the command line; the variable takes a list separated by your platform's path separator (`:` on macOS and Linux, `;` on Windows). |
 
 Pass them wherever your client names the command:
@@ -468,6 +468,7 @@ error, never a silent clamp. Every tool takes an optional `password` — see
 | `render_page` | One page — or one `clip` region of it — as a PNG image block. |
 | `get_form_fields` | Fillable fields, one entry per occurrence, with each one's checkbox on-state and read-only / required / multiline / max-length. |
 | `get_annotations` | Every mark on the page — anyone's — with its `note`, colour and boxes; `mine` / `editable` say who wrote it and whether the app can edit it. |
+| `get_pictures` | Where each picture is, and the other pages that show the same one. A region removes a picture only when it covers all of it, so an entry goes into `mark_regions` just as it is. |
 
 | Transform — writes a **new** file | |
 |---|---|
@@ -483,7 +484,7 @@ error, never a silent clamp. Every tool takes an optional `password` — see
 | Redact — **destructive**, verified | |
 |---|---|
 | `mark_text` | Put a redaction mark on every match of some words, in a copy: the marked copy. Nothing is removed yet. The reply also lists what stays in the file, such as the words in its title. |
-| `mark_regions` | The same for areas of the page. What `search`, `get_annotations`, `get_form_fields` or `get_links` gave can go in just as it is. |
+| `mark_regions` | The same for areas of the page. What `search`, `get_annotations`, `get_form_fields`, `get_links` or `get_pictures` gave can go in just as it is. |
 | `apply_redactions` | Remove what is under the marks, but for those you `reject`, and check the new file. |
 
 ### What the write tools guarantee
@@ -646,7 +647,8 @@ one.
 
 **What is under a mark is removed, and not only covered**: text, pictures, drawings, comments, links,
 and what a form field holds. A black shape is left in its place. A picture that is only partly under a
-mark stays, and that part of it goes black.
+mark stays, and that part of it goes black. `get_pictures` gives the exact place of each picture, so that
+a mark can cover all of it.
 
 **The new file is checked before you get it.** KlarPDF reads the written file, and so does PDFium, the
 PDF program inside Chrome, which comes with the bridge. No text may be left under a mark, the text
@@ -694,8 +696,8 @@ prompt, so prompting would hang the client instead of asking anyone anything.
 Each tool's description carries what you need **before** calling it. Every tool also has a page,
 `klarpdf://docs/<tool>`, with its description, a list of its parameters and a list of the fields
 its reply holds, each saying what it means. The reference half — the counting and scope rules, how
-to feed `search` hits to `mark_regions` — is on the pages of the eleven tools whose replies need
-it, and those eleven are listed as MCP resources:
+to feed `search` hits to `mark_regions` — is on the pages of the twelve tools whose replies need
+it, and those twelve are listed as MCP resources:
 
 ```
 klarpdf://docs/mark_text
@@ -709,6 +711,7 @@ klarpdf://docs/set_outline
 klarpdf://docs/annotate
 klarpdf://docs/edit_annotations
 klarpdf://docs/get_annotations
+klarpdf://docs/get_pictures
 ```
 
 This is not organisation for its own sake. Claude Code truncates a tool description at 2,048

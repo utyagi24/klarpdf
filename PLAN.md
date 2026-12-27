@@ -1045,6 +1045,7 @@ and already produces the page + snippet output `search` needs.
 | `render_page(path, page, dpi)` → image block | `export_page_images` (single page) | query |
 | `get_form_fields(path)` | `page_edits.read_form_fields` | query |
 | `get_annotations(path, pages)` → every mark, ours and foreign (M101) | raw `page.annots()` + `page_edits.parse_annotation` for the `editable` flag | query |
+| `get_pictures(path, pages)` → where each picture is ([M217](docs/milestones/M217.md)) | `picture_places.picture_places` | query |
 | `organize_pages(path, pages, out)` → extract, delete, copy and reorder in one call ([M220](docs/milestones/M220.md)) | `util/page_range.py:parse_page_list` + `VirtualDocument.pages_with_new_ids` + `materialize` | transform |
 | `split` / `merge` / `delete_pages` / `rotate` → out path | `VirtualDocument` ops + `materialize` | transform |
 | `fill_form(path, values, out)` | `set_field_value` + `materialize` | transform |

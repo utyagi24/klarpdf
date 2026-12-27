@@ -15,12 +15,12 @@ For words, use `mark_text`, which finds them all.
 
 `regions` is a list of `{"page": 1, "box": [x0, y0, x1, y1]}`, in page points from the top left. A
 region can have several `boxes` instead. **What another tool gave can go in just as it is**: a hit
-of `search`, a report of `mark_text`, or an entry of `get_annotations`, `get_form_fields` or
-`get_links`.
+of `search`, a report of `mark_text`, or an entry of `get_annotations`, `get_form_fields`,
+`get_links` or `get_pictures`.
 
 Each region is one mark. In the reply, `text` has the words that show under it: often more than you
 aimed at. A picture goes as a whole only when the region covers all of it. Otherwise only the part
-under the region goes black. `when_applied` says what else goes or changes. Read it before you apply
+under the region goes black. `get_pictures` gives the exact place of each. `when_applied` says what else goes or changes. Read it before you apply
 the marks.
 
 To mark words and areas in one copy, call the second tool on the marked copy, with no `out`. A
@@ -74,6 +74,12 @@ the steps.
     are some.
 
 # Reference
+
+## A region on a picture
+
+A region removes a picture only when it covers all of it. Otherwise the part under the region is
+blank, and the rest of the picture stays. `get_pictures` gives the exact place of each picture. Give
+its entry just as it is.
 
 ## A region on a comment, a form field or a link
 

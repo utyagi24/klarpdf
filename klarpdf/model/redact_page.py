@@ -46,7 +46,8 @@ BLACK: Color = (0.0, 0.0, 0.0)
 WHITE: Color = (1.0, 1.0, 1.0)
 #: The kinds of annotation that go when a mark touches them: links, and those that hold a video, a sound or a 3D model.
 GO_WHOLE = frozenset(("Link", "Movie", "Sound", "Screen", "RichMedia", "3D"))
-_WHOLE_PICTURE: Quad = ((0.0, 1.0), (1.0, 1.0), (0.0, 0.0), (1.0, 0.0))
+#: The corners of a picture before anything moves it: a file places each one as a square of 1 by 1.
+WHOLE_PICTURE: Quad = ((0.0, 1.0), (1.0, 1.0), (0.0, 0.0), (1.0, 0.0))
 
 
 class Area(NamedTuple):
@@ -317,12 +318,12 @@ class Under:
 
     def no_picture(self, _number: int, placed: fitz.Matrix, picture: Any) -> Any:
         """``picture``, or nothing where a mark touches it."""
-        return None if self._any(moved(_WHOLE_PICTURE, placed)) else picture
+        return None if self._any(moved(WHOLE_PICTURE, placed)) else picture
 
     def on_picture(self, placed: fitz.Matrix) -> list[Quad] | None:
         """The marks on a picture that is ``placed`` so, on the picture's own square. ``None`` when one of them covers
         all of it."""
-        shape = moved(_WHOLE_PICTURE, placed)
+        shape = moved(WHOLE_PICTURE, placed)
         if self._marks.any_around(shape):
             return None
         back = fitz.Matrix(placed)

@@ -35,6 +35,7 @@ READ_TOOLS = {
     "render_page",
     "get_form_fields",
     "get_annotations",
+    "get_pictures",
 }
 
 

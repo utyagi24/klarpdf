@@ -52,6 +52,9 @@ KEEP: dict[tuple[str, str], str] = {
             "bstar")],
         "MuPDF calls it for each of these instructions as it reads a page or a drawing"),
     **dict.fromkeys(
+        [("klarpdf/model/picture_places.py", name) for name in ("op_q", "op_Q", "op_cm", "op_BI")],
+        "MuPDF calls it for each of these instructions as it reads a page or a drawing"),
+    **dict.fromkeys(
         [("klarpdf/model/content_filter.py", name) for name in ("text_filter", "culler", "image_filter")],
         "MuPDF calls it for each letter, shape and picture as it filters a page"),
     **dict.fromkeys(
