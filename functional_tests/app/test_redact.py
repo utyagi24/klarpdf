@@ -1,0 +1,797 @@
+"""The app's cases in functional_tests/cases/REDACT.md: Find and Redact, the marks, and saving."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterable, Sequence
+from pathlib import Path
+
+import pymupdf as fitz
+import pytest
+from PySide6.QtCore import QEvent, QObject
+from PySide6.QtWidgets import QApplication, QWidget
+
+from functional_tests import redact_expected as expected
+from functional_tests.app.redact_panel import MATCHES, REPORTS, Listed, RedactPanel
+from functional_tests.app.window import QUESTION, Shown, User, Window
+from functional_tests.conftest import fingerprint, only
+from functional_tests.find_expected import COVERED, WHOLE_WORDS
+from functional_tests.letters import Shape, line_at, plain
+from functional_tests.redact_expected import (
+    ANSWERS,
+    COVERS,
+    FLATTENED,
+    INSIDE,
+    WITH_ITS_NOTE,
+    Removal,
+    Search,
+    Warned,
+)
+from functional_tests.redacted_file import colours_of, drawings_stored, every_part, picture_change, wrong_in
+
+CopyPdf = Callable[..., Path]
+FLAGS = ("Marked", INSIDE, COVERS)
+
+
+def by_case(cases: dict[str, tuple[Search, ...]] | dict[str, tuple[Removal, ...]]) -> list[object]:
+    """Each search or removal as a test of its own, tied to its case."""
+    return [pytest.param(name, one, marks=pytest.mark.case(name), id=f"{name} {one}")
+            for name, several in cases.items() for one in several]
+
+
+# ---- what a search finds ----------------------------------------------------------------------------
+
+
+def label_of(row: Listed) -> str | None:
+    """The label of a match, such as "Covered text"."""
+    return next((said for said in row.says if not said.startswith(FLAGS)), None)
+
+
+def differences(panel: RedactPanel, search: Search) -> list[str]:
+    """Search, and say how what the panel and the pages show differs from what the search should give."""
+    wrong = []
+
+    def check(what: str, got: object, right: object) -> None:
+        if got != right:
+            wrong.append(f"{search}: {what}: {got!r}, not {right!r}")
+
+    panel.tick_only(search.ticked)
+    panel.search_for(search.words)
+    matches, reports = panel.matches(), panel.reports()
+    check("the matches on each page", [row.page for row in matches],
+          [page for page, count in enumerate(search.marks, start=1) for _match in range(count)])
+    if search.labels is not None:
+        check("the labels", tuple(filter(None, map(label_of, matches))), search.labels)
+    if isinstance(search.reports, int):
+        check("how many reports", len(reports), search.reports)
+    elif search.reports is not None:
+        check("the reports", [(row.page, *row.says) for row in reports],
+              [(right.page, right.kind, expected.ADVICE[right.kind]) for right in search.reports])
+        for row, right in zip(reports, search.reports, strict=False):
+            if right.text not in row.text:
+                check("the text of a report", row.text, right.text)
+        check("the pages with an outline", {shape.page for shape in panel.outlines()},
+              {right.page for right in search.reports if right.placed})
+    if reports:
+        check("the heading of the reports", f"{len(reports)} place" in panel.says(), True)
+    check("what is not included", panel.not_included(), (search.left_out, search.names))
+    return wrong
+
+
+@pytest.mark.parametrize(("name", "search"), by_case(expected.CASES))
+def test_what_a_search_finds(user: User, copy_pdf: CopyPdf, name: str, search: Search) -> None:
+    path = copy_pdf(search.pdf)
+    window = user.open(path)
+    panel = window.panel
+    panel.open()
+    wrong = differences(panel, search)
+    assert not wrong, "\n" + "\n".join(wrong)
+    if not search.marks:
+        assert not panel.can_click("Mark for Redaction"), "there is nothing to mark"
+    if not search.marks and not search.reports:
+        assert "does not hold" in panel.says(), "KlarPDF says that the file does not hold the words"
+    if name == "REDACT-10":
+        assert "and 34 others" in panel.says()
+        panel.click("Show All")
+        assert len(panel.not_included()[1]) == 44
+
+
+# ---- what is said before, and what is left after ----------------------------------------------------
+
+
+def warnings_in(said: Shown) -> list[Warned]:
+    """The rows of the question's table. The words that each names are one text."""
+    found = []
+    for page, what, where in said.rows:
+        marks = re.search(r" \((\d+) marks\)$", where)
+        pages: list[int] = []
+        for first, last in re.findall(r"(\d+)(?:\u2013(\d+))?", page):
+            pages += range(int(first), int(last or first) + 1)
+        found.append(Warned(what.partition(". ")[0], (where,), tuple(pages), int(marks[1]) if marks else 1))
+    return found
+
+
+def wrong_warnings(said: Shown, removal: Removal) -> list[str]:
+    """How the question differs from what KlarPDF should say."""
+    got = warnings_in(said)
+    wrong = []
+    if removal.inside is not None:
+        inside = tuple(name for one in got if one.kind == INSIDE for name in one.names)
+        if inside != removal.inside:
+            wrong.append(f"inside a longer word: {inside}, not {removal.inside}")
+    if removal.warns is None:
+        return wrong
+    left = [one for one in got if one.kind != INSIDE]
+    for right in removal.warns:
+        same = [one for one in left if (one.kind, one.pages, one.marks) == (right.kind, right.pages, right.marks)
+                and all(name in one.names[0] for name in right.names)]
+        if same:
+            left.remove(same[0])
+        else:
+            wrong.append(f"the question does not say {right}")
+    return wrong + [f"the question also says {one}" for one in left]
+
+
+def shapes_of(window: Window) -> dict[int, list[Shape]]:
+    """The marks on the pages, by page."""
+    marks: dict[int, list[Shape]] = {}
+    for mark in window.marks():
+        marks.setdefault(mark.page, []).append(mark.corners)
+    return marks
+
+
+def mark_all(window: Window, *words: str) -> None:
+    """Search for each of the words, and mark all the matches."""
+    for one in words:
+        window.panel.search_for(one)
+        window.panel.click("Mark for Redaction")
+
+
+def marks_in(said: Shown) -> int:
+    """How many marks the question speaks of."""
+    count = re.search(r"\b(\d+) marks?\b", said.text)
+    assert count is not None, f"the question does not say how many marks there are: {said.text!r}"
+    return int(count[1])
+
+
+def redact(user: User, path: Path, removal: Removal) -> tuple[Window, Path, list[str]]:
+    """Mark, save under a new name, and say how what KlarPDF says and does differs from the case."""
+    window = user.open(path)
+    mark_all(window, *removal.finds)
+    for page, box in removal.regions:
+        window.draw_region(page, box)
+    marks, out = shapes_of(window), path.with_name("redacted.pdf")
+    before = fingerprint(path)
+    said = window.save_as(out)
+    assert fingerprint(path) == before, "the file from before changed"
+    wrong = wrong_warnings(said, removal)
+    panel = window.panel
+    if panel.marks_applied() != marks_in(said):
+        wrong.append(f"the message says {panel.marks_applied()} marks, and the question {marks_in(said)}")
+    if removal.left_whole is not None and len(panel.shapes_left_whole()) != removal.left_whole:
+        wrong.append(f"{len(panel.shapes_left_whole())} shapes were left whole, not {removal.left_whole}")
+    wrong += wrong_in(removal, path, out, marks)
+    for search in removal.again:
+        wrong += differences(panel, search)
+    return window, out, wrong
+
+
+@pytest.mark.parametrize(("name", "removal"), by_case(expected.REMOVALS))
+def test_what_the_marks_remove(user: User, copy_pdf: CopyPdf, name: str, removal: Removal) -> None:
+    path = copy_pdf(removal.pdf)
+    window, out, wrong = redact(user, path, removal)
+    first = removal is expected.REMOVALS[name][0]
+    if name == "REDACT-13":
+        wrong += fields_that_cannot_be_typed_in(window, "address", expect="claimant")
+    elif name == "REDACT-19":
+        pages = (1, 2, 3, 4) if first else (2,)
+        for page in pages:
+            picture_change(path, out, page)
+    elif name in ("REDACT-18", "REDACT-21") and removal.regions:
+        page, box = removal.regions[0]
+        changed = picture_change(path, out, page)
+        assert changed in fitz.Rect(box) + (-1, -1, 1, 1), f"the picture changed at {changed}"
+    if name == "REDACT-20" and not first:
+        assert drawings_stored(out) == 2, "the header, and the drawing it is in, are there once each"
+    if name == "REDACT-21":
+        with fitz.open(out) as doc:
+            assert doc.xref_get_key(doc[1].xref, "Thumb")[0] == "null", "the small picture of page 2 is still there"
+        assert b"Exif" not in every_part(out)
+    if name == "REDACT-23":
+        gone = (b"PAGEWORD", b"LINKWORD", b"VIDEOWORD", b"EARLIERWORD", b"UNUSEDWORD")
+        assert not [word for word in gone if word in every_part(out) + out.read_bytes()]
+        with fitz.open(out) as doc:
+            assert not doc[0].get_links() and not list(doc[1].annots())
+    if name == "REDACT-28":
+        assert not {b"edda.varn", b"edda.varn".hex().encode()} & {
+            word for word in (b"edda.varn", b"edda.varn".hex().encode()) if word in every_part(out).lower()}
+        with fitz.open(out) as doc:
+            assert doc.get_sigflags() == -1, "the file still says that it is signed"
+    if name == "REDACT-30":
+        assert set(colours_of(out, 1, "Ask Mr Holm")) == {0xFFFF00}
+        assert set(colours_of(out, 1, "the advice of a lawyer")) == {0xFFFFFF}
+        with fitz.open(out) as doc:
+            assert doc[0].get_text().count("WITHHELD") == 32
+    assert not wrong, "\n" + "\n".join(wrong)
+
+
+def fields_that_cannot_be_typed_in(window: Window, other: str, *, expect: str) -> list[str]:
+    """Whether a field is ordinary text now, while the ``other`` can still be filled in."""
+    with fitz.open(window.path) as doc:
+        names = {field.field_name for page in doc.pages() for field in page.widgets()}
+    return [text for text, bad in ((f"{expect} is still a field", expect in names),
+                                   (f"{other} is not a field any more", other not in names)) if bad]
+
+
+# ---- what the reader changed and did not save -------------------------------------------------------
+
+
+def middle(box: Iterable[float]) -> tuple[float, float]:
+    x0, y0, x1, y1 = box
+    return (x0 + x1) / 2, (y0 + y1) / 2
+
+
+def select(window: Window, page: int, words: str) -> None:
+    """Drag over words that stand on one line of a page, which has them once."""
+    at = line_at(window.path, page, words)
+    window.drag_on_page(page, (at.x0 + 1, middle(at)[1]), (at.x1 - 1, middle(at)[1]))
+
+
+def crop(window: Window, page: int, box: tuple[float, float, float, float]) -> None:
+    window.go_to_page(page)
+    window.choose("Tools ▸ Crop Pages")
+    window.user.watch.answer("This Page")
+    window.drag_on_page(page, box[:2], box[2:])
+
+
+@pytest.mark.case("REDACT-12")
+def test_what_is_changed_and_not_saved(user: User, copy_pdf: CopyPdf) -> None:
+    window = user.open(copy_pdf("long-report.pdf"))
+    panel = window.panel
+    crop(window, 4, (20, 420, 590, 770))
+    outside = expected.Report("Outside the page", "heron", 4, placed=False)
+    five = tuple(int(page in (17, 21, 28)) + 2 * int(page == 9) for page in range(1, 31))
+    panel.open()
+    wrong = differences(panel, Search("cropped", "heron", five, None, (outside,)))
+
+    panel.close()
+    user.watch.fill_in("Document Properties", "OK", **{"Title:": ("The heron survey",)})
+    window.choose("File ▸ Properties…")
+    window.go_to_page(2)
+    window.choose("Tools ▸ Note")
+    select(window, 2, "Page 2")
+    window.type("Count the heron again")
+    window.click_on_page(2, 300, 700)
+    wrong += differences(panel, Search("changed", "heron", five, None, (
+        expected.Report("Comment", "Count the heron again", 2), outside,
+        expected.Report("Document properties", "The heron survey", placed=False))))
+
+    panel.close()
+    while window.can_choose("Edit ▸ Undo"):
+        window.choose("Edit ▸ Undo")
+    six = tuple(count + int(page == 4) for page, count in enumerate(five, start=1))
+    wrong += differences(panel, Search("undone", "heron", six, None))
+
+    window = user.open(copy_pdf("form-fields.pdf"))
+    with fitz.open(window.path) as doc:
+        [field] = [f for f in doc[0].widgets() if "OVERFLOWWORD" in (f.field_value or "") and f.rect.height < 40]
+        place = middle(field.rect)
+    window.click_on_page(1, *place)
+    window.press("Ctrl+A")
+    window.type("Ask the harbour office in Lower Meridian about the pelican")
+    window.press("Return")
+    wrong += differences(window.panel, Search("a field", "pelican", reports=(
+        expected.Report("Form data", "pelican", 1),)))
+    assert not wrong, "\n" + "\n".join(wrong)
+
+
+# ---- the panel --------------------------------------------------------------------------------------
+
+
+class NewWindows(QObject):
+    """Notes each window that opens, also one that is there for a moment only."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.opened: list[str] = []
+        QApplication.instance().installEventFilter(self)
+
+    def eventFilter(self, thing: QObject, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.Show and isinstance(thing, QWidget) and thing.isWindow():
+            self.opened.append(type(thing).__name__)
+        return False
+
+    def stop(self) -> list[str]:
+        QApplication.instance().removeEventFilter(self)
+        return self.opened
+
+
+def says(rows: Sequence[Listed], word: str) -> list[Listed]:
+    return [row for row in rows if any(said.startswith(word) for said in row.says)]
+
+
+@pytest.mark.case("REDACT-31")
+def test_the_panel_the_marks_and_undo(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
+    window = user.open(copy_pdf("settlement.pdf"))
+    panel = window.panel
+    opened = NewWindows()
+    try:
+        panel.open()
+        panel.search_for("Harkness")
+    finally:
+        assert not opened.stop(), "no other window opens"
+    matches = panel.matches()
+    assert [row.ticked for row in matches] == [True] * 12
+    assert only(says(matches, INSIDE), "matches inside a longer word").says == ("Inside a longer word: Harknesses",)
+    assert "24 places that will not be redacted" in panel.says()
+
+    panel.click_row(REPORTS, "Abara & Finch Solicitors, for Imogen Harkness")
+    assert window.page_shown() == 2
+    assert [shape for shape in panel.outlines(2) if shape.on_screen], "the outline on page 2 is on screen"
+
+    panel.tick("Harknesses")
+    panel.click("Mark for Redaction")
+    assert len(window.marks()) == 11
+    assert [row.ticked for row in panel.matches() if not row.marked] == [False]
+
+    window.go_to_page(1)
+    heading = line_at(window.path, 1, "HARKNESS v MERIDIAN HARBOUR TRUST")
+    window.right_click_on_page(1, heading.x0 + 10, middle(heading)[1], "Remove redaction")
+    assert len(window.marks()) == 10
+    assert [row.text for row in panel.matches() if not row.marked][0].startswith("HARKNESS v MERIDIAN")
+    for step, count in (("Undo", 11), ("Undo", 0), ("Redo", 11)):
+        window.choose(f"Edit ▸ {step}")
+        assert len(window.marks()) == count, f"after {step}"
+
+    panel.search_for("Harkness")
+    assert len(panel.matches()) == 12
+    assert sum(row.marked for row in panel.matches()) == 11
+    assert [row.page for row in panel.matches() if label_of(row) == COVERED] == [2]
+    panel.close()
+    assert not panel_shapes(window) and len(window.marks()) == 11
+
+    window.save_as(tmp_path / "redacted.pdf")
+    assert panel.marks_applied() == 11
+    left = panel.left()["Harkness"]
+    assert "1 match" in left.said and "24 places" in left.said
+    assert "Harknesses will speak" in left.rows[0].text and len(left.rows) == 25
+    panel.click_row("Still in the file", "Harknesses will speak")
+    assert window.page_shown() == 1
+
+
+def panel_shapes(window: Window) -> list[object]:
+    """The highlights and the outlines of Find and Redact on the pages."""
+    return [*window.panel.highlights(), *window.panel.outlines()]
+
+
+@pytest.mark.case("REDACT-32")
+def test_a_region_over_a_report_and_a_change(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
+    window = user.open(copy_pdf("settlement.pdf"))
+    panel = window.panel
+    panel.search_for("44179902")
+    assert not panel.matches() and not panel.can_click("Mark for Redaction")
+    assert only(panel.reports(), "reports").says[0] == "Second check"
+    panel.click_row(REPORTS, "44179902")
+    outline = only(panel.outlines(3), "outlines on page 3")
+    assert window.page_shown() == 3 and outline.on_screen
+
+    ys = [y for _x, y in outline.corners]
+    window.draw_region(3, (outline.left() - 2, min(ys) - 2, outline.right() + 2, max(ys) + 2))
+    assert only(panel.reports(), "reports").marked
+    panel.search_for("Harkness")
+    assert (len(panel.matches()), len(panel.reports())) == (12, 24)
+
+    window.go_to_page(1)
+    noted = line_at(window.path, 1, "the dates given there")
+    window.right_click_on_page(1, noted.x0 + 10, middle(noted)[1], "Delete Highlight by J. Abara")
+    assert "changed" in panel.says()
+    assert not panel_shapes(window)
+    panel.press_enter()
+    window.step_done()
+    assert (len(panel.matches()), len(panel.reports())) == (12, 23)
+
+    window.save_as(tmp_path / "redacted.pdf")
+    assert panel.marks_applied() == 1
+    left = panel.left()
+    assert list(left) == ["44179902"] and "nothing" in left["44179902"].said
+
+
+@pytest.mark.case("REDACT-33")
+def test_several_words_and_one_save(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
+    window = user.open(copy_pdf("settlement.pdf"))
+    panel = window.panel
+    panel.tick_only((WHOLE_WORDS,))
+    panel.search_for("Harkness")
+    assert (len(panel.matches()), len(panel.reports()), panel.not_included()) == (11, 24, (1, ("Harknesses",)))
+    panel.click("Mark for Redaction")
+    mark_all(window, "5520-1187-0346")
+    panel.search_for("Tobias Harkness")
+    assert (len(panel.matches()), len(panel.reports())) == (0, 5)
+    panel.search_for("Trust")
+    assert len(panel.matches()) == 10
+
+    assert marks_in(window.save_as(tmp_path / "redacted.pdf")) == 12
+    left = panel.left()
+    assert list(left) == ["Harkness", "5520-1187-0346", "Tobias Harkness"]
+    assert left["Harkness"].options.lower() == "whole words"
+    assert "24 places" in left["Harkness"].said and "1 more is not included: Harknesses" in left["Harkness"].said
+    assert "nothing" in left["5520-1187-0346"].said
+    assert "5 places" in left["Tobias Harkness"].said
+
+
+# ---- marks from selected text ------------------------------------------------------------------------
+
+
+def page_reads(path: Path, page: int) -> str:
+    """The text of a page, without spaces."""
+    with fitz.open(path) as doc:
+        return plain(doc[page - 1].get_text())
+
+
+def redact_selection(window: Window, page: int, place: tuple[float, float]) -> None:
+    window.right_click_on_page(page, *place, "Redact Selection")
+
+
+@pytest.mark.case("REDACT-34")
+def test_marks_made_by_selecting_text(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
+    [first, *_others] = expected.REMOVALS["REDACT-14"]
+    window = user.open(copy_pdf("annual-report.pdf"))
+    window.go_to_page(3)
+    name = line_at(window.path, 3, "J\u00fcrgen Strau\u00df")
+    select(window, 3, "J\u00fcrgen Strau\u00df")
+    redact_selection(window, 3, middle(name))
+    marks, before = shapes_of(window), window.path
+    assert not wrong_warnings(window.save_as(tmp_path / "a.pdf"), first)
+    assert not wrong_in(first, before, window.path, marks)
+
+    [sample, *_others] = expected.REMOVALS["REDACT-15"]
+    window = user.open(copy_pdf("phrases.pdf"))
+    window.go_to_page(3)
+    place = letter_of(window.path, 3, "SAMPLE", 2)
+    window.double_click_on_page(3, *place)
+    redact_selection(window, 3, place)
+    marks, before = shapes_of(window), window.path
+    assert not wrong_warnings(window.save_as(tmp_path / "b.pdf"), sample)
+    assert not wrong_in(sample, before, window.path, marks)
+
+    window = user.open(copy_pdf("phrases.pdf", as_name="again.pdf"))
+    window.go_to_page(3)
+    place = letter_of(window.path, 3, "4417-9902-5531", 2, which=1)
+    window.double_click_on_page(3, *place)
+    redact_selection(window, 3, place)
+    said = window.save_as(tmp_path / "c.pdf")
+    assert [(one.kind, one.names) for one in warnings_in(said)] == [(COVERS, ("SAMPLE",))]
+    text = page_reads(window.path, 3)
+    assert text.count("JohnSmith,account4417-9902-5531") == 2 and text.count("JohnSmith,account") == 3
+    assert "SAMPLE" not in text
+
+    window = user.open(copy_pdf("settlement.pdf"))
+    start, end = line_at(window.path, 1, "This agreement"), line_at(window.path, 1, "on 2 May 2025.")
+    window.choose("Tools ▸ Redact")
+    window.drag_on_page(1, (start.x0 + 1, middle(start)[1]), (end.x1 - 1, middle(end)[1]))
+    assert len(window.marks(1)) == 3, "a bar on each line, with no gap in it"
+    assert marks_in(window.save_as(tmp_path / "d.pdf")) == 1
+    text = page_reads(window.path, 1)
+    assert "agreementismade" not in text and "HARKNESSvMERIDIANHARBOURTRUST" in text and "TheTrustwillpay" in text
+
+    window = user.open(copy_pdf("lease.pdf"))
+    start = line_at(window.path, 1, "For the landlord:")
+    window.choose("Tools ▸ Redact")
+    window.drag_on_page(1, (start.x0 + 1, middle(start)[1]), signature_end(window.path))
+    window.save_as(tmp_path / "e.pdf")
+    text = page_reads(window.path, 1)
+    assert "landlord" not in text and "24March2026" in text
+    assert not differences(window.panel, Search("lease.pdf", "John Smith"))
+
+    window = user.open(copy_pdf("settlement.pdf", as_name="form.pdf"))
+    window.go_to_page(3)
+    label = line_at(window.path, 3, "Full name")
+    window.choose("Tools ▸ Redact")
+    window.drag_on_page(3, (label.x0 + 1, middle(label)[1]), (300, middle(label)[1]))
+    assert only(window.marks(3), "marks on page 3").covers == "Fullname"
+    assert not warnings_in(window.save_as(tmp_path / "f.pdf"))
+    with fitz.open(window.path) as doc:
+        assert {f.field_name: f.field_value for f in doc[2].widgets()}["claimant"] == "Imogen Harkness"
+
+
+def letter_of(path: Path, page: int, word: str, number: int, which: int = 0) -> tuple[float, float]:
+    """The middle of a letter of a word, counting from 0. ``which`` is the place of the word among those like it."""
+    with fitz.open(path) as doc:
+        chars = [c for block in doc[page - 1].get_text("rawdict")["blocks"] for line in block.get("lines", [])
+                 for span in line["spans"] for c in span["chars"]]
+    text = "".join(c["c"] for c in chars)
+    at = [m.start() for m in re.finditer(re.escape(word), text)][which]
+    return middle(chars[at + number]["bbox"])
+
+
+def signature_end(path: Path) -> tuple[float, float]:
+    """A place at the right end of the signature in the lease."""
+    with fitz.open(path) as doc:
+        page = doc[0]
+        label = page.search_for("For the landlord:")[0]
+        boxes = [fitz.Rect(shape["rect"]) for shape in page.get_drawings()]
+    near = [box for box in boxes if box.y0 < label.y1 and box.y1 > label.y0 and box.x0 >= label.x1]
+    return max(box.x1 for box in near) - 2, middle(label)[1]
+
+
+# ---- marks and pages ---------------------------------------------------------------------------------
+
+
+@pytest.mark.case("REDACT-35")
+def test_marks_go_with_their_pages(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
+    window = user.open(copy_pdf("long-report.pdf"))
+    mark_all(window, "heron")
+    window.panel.close()
+    assert [mark.page for mark in window.marks()] == [4, 9, 9, 17, 21, 28]
+    crop(window, 4, (20, 420, 590, 770))
+    assert not window.marks(4)
+    window.choose("View ▸ Sidebar")
+    window.click_page(17)
+    window.choose("Edit ▸ Rotate Right")
+    window.click_page(28)
+    window.choose("Edit ▸ Delete Pages")
+    window.click_page(9)
+    window.choose("Edit ▸ Duplicate Pages")
+    window.click_page(22)
+    window.drag_selected_pages(window, above=1)
+
+    assert marks_in(window.save_as(tmp_path / "redacted.pdf")) == 7
+    assert "nothing" in window.panel.left()["heron"].said
+    with fitz.open(window.path) as doc:
+        assert len(doc) == 30 and doc[18].rotation == 90
+        text = [plain(page.get_text()) for page in doc.pages()]
+        assert not [n for n, on_page in enumerate(text, start=1) if "heron" in on_page]
+        shapes = {page.number + 1: black_shapes(page) for page in doc.pages()}
+    assert {page: count for page, count in shapes.items() if count} == {1: 1, 10: 2, 11: 2, 19: 1}
+    window.go_to_page(5)
+    window.choose("Tools ▸ Remove Crop")
+    window.press("Ctrl+A")
+    assert "Astoodontheslipway." in plain(window.copied())
+
+
+def black_shapes(page: fitz.Page) -> int:
+    """How many black shapes show on a page."""
+    return sum(shape["fill"] == (0, 0, 0) and shape["rect"].intersects(page.cropbox) and shape["rect"].width > 5
+               for shape in page.get_drawings())
+
+
+@pytest.mark.case("REDACT-36")
+def test_a_marked_page_in_another_window(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
+    path = copy_pdf("settlement.pdf")
+    before = fingerprint(path)
+    source = user.open(path)
+    mark_all(source, "Harkness")
+    source.panel.close()
+    target = user.open(copy_pdf("six-pages.pdf"))
+    for window in (source, target):
+        window.choose("View ▸ Sidebar")
+    source.click_page(2)
+    source.drag_selected_pages(target, below=2)
+    assert target.page_count_shown() == "of 7"
+
+    assert marks_in(target.save_as(tmp_path / "joined.pdf")) == 4
+    text = page_reads(target.path, 3)
+    assert "Harkness" not in text and text.count("Imogen") == 2 and "PaymentstoMsaremadebybanktransfer" in text
+    assert not target.can_choose("Edit ▸ Undo")
+    assert len(source.marks()) == 12
+    source.choose("Edit ▸ Undo")
+    assert not source.marks() and fingerprint(path) == before
+
+
+# ---- saving, closing and exporting -------------------------------------------------------------------
+
+
+@pytest.mark.case("REDACT-37")
+def test_cancel_close_and_replace_the_file(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("settlement.pdf")
+    before = fingerprint(path)
+    window = user.open(path)
+    mark_all(window, "Harkness")
+    said = user.watch.read(QUESTION, "Cancel")
+    window.save()
+    assert "settlement.pdf" in said.text and "replace" in said.text.lower()
+    assert fingerprint(path) == before and len(window.marks()) == 12
+
+    user.watch.answer("Save")
+    user.watch.read(QUESTION, "Cancel")
+    window.choose("File ▸ Close")
+    assert window.qt.isVisible() and fingerprint(path) == before and len(window.marks()) == 12
+
+    user.watch.read(QUESTION, "Apply and Save")
+    window.save()
+    assert fingerprint(path) != before and not window.marks()
+    window.go_to_page(1)
+    window.press("Ctrl+A")
+    copied = plain(window.copied())
+    assert "vMERIDIANHARBOURTRUST" in copied and "harkness" not in copied.lower()
+    assert not window.can_choose("Edit ▸ Undo") and not window.can_choose("File ▸ Revert to Saved")
+    window.choose("File ▸ Close")
+    assert not window.qt.isVisible()
+
+    window = user.open(path)
+    assert not differences(window.panel, Search("settlement.pdf", "Harkness", reports=24))
+
+
+@pytest.mark.case("REDACT-38")
+def test_marks_over_what_you_added_yourself(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
+    window = user.open(copy_pdf("long-report.pdf"))
+    window.go_to_page(4)
+    seen = line_at(window.path, 4, "heron stood")
+    window.choose("Tools ▸ Highlight")
+    select(window, 4, "heron stood")
+    window.right_click_on_page(4, seen.x1 - 5, middle(seen)[1], "Add Note…")
+    window.type("Ask Ms Holt about this")
+    window.click_on_page(4, 300, 700)
+    window.choose("Tools ▸ Add Text Box")
+    window.click_on_page(4, 330, 38)
+    window.type("Seen by Ms Holt on Friday")
+    window.click_on_page(4, 300, 700)
+    user.watch.fill_in("Add Stamp or Watermark", "OK", Preset=("Draft",), Apply_to=("Pages…", "2"))
+    window.choose("Tools ▸ Stamp / Watermark…")
+
+    mark_all(window, "heron")
+    window.draw_region(4, end_of_the_text_box(330, 38, "Seen by Ms Holt ", "on Friday"))
+    said = window.save_as(tmp_path / "redacted.pdf")
+    assert marks_in(said) == 7
+    rows = [(one.kind, one.pages) for one in warnings_in(said) if one.kind != INSIDE]
+    assert (FLATTENED, (4,)) in rows and (WITH_ITS_NOTE, (4,)) in rows
+    assert "stamp" in (said.text + "".join(map("".join, said.rows))).lower()
+
+    text = page_reads(window.path, 4)
+    assert "Astoodontheslipway." in text and "SeenbyMsHolt" in text and "Friday" not in text
+    with fitz.open(window.path) as doc:
+        assert not list(doc[3].annots()) and "DRAFT" in doc[1].get_text()
+    assert not differences(window.panel, Search("long-report.pdf", "Holt", (0, 0, 0, 1)))
+
+
+def end_of_the_text_box(left: float, top: float, before: str, words: str) -> tuple[float, float, float, float]:
+    """A box round the last words of a text box of one line, in the app's own size of letters. No taller than they."""
+    size = 11.0
+    start = left + fitz.get_text_length(before, "helv", size)
+    return start, top - 1, start + fitz.get_text_length(words, "helv", size) + 8, top + 19
+
+
+@pytest.mark.case("REDACT-39")
+def test_exports_while_marks_wait(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
+    path = copy_pdf("settlement.pdf")
+    before = fingerprint(path)
+    window = user.open(path)
+    mark_all(window, "Harkness")
+    window.panel.close()
+    window.choose("View ▸ Sidebar")
+
+    def export(item: str, *, first: Callable[[], None] = lambda: None, then: Callable[[], None] = lambda: None
+               ) -> tuple[Path, Shown]:
+        out = tmp_path / f"{item.partition(' ')[0].lower()}.pdf"
+        first()
+        user.watch.save_to(out)
+        said = user.watch.read(QUESTION, "Apply and Save")
+        user.watch.read("Redactions applied", "Close")
+        then()
+        window.choose(f"File ▸ Export ▸ {item}")
+        assert len(window.marks()) == 12 and fingerprint(path) == before
+        return out, said
+
+    window.click_page(2)
+    window.click_page(3, ctrl=True)
+    out, said = export("Selected Pages as PDF…")
+    assert marks_in(said) == 5 and {one.kind for one in warnings_in(said)} == {FLATTENED, ANSWERS}
+    copy = user.open(out)
+    assert copy.page_count_shown() == "of 2"
+    assert not differences(copy.panel, Search(out.name, "Harkness", reports=13))
+
+    out, said = export("Reduced Size PDF…", first=lambda: user.watch.read("Reduce File Size", "OK"),
+                       then=lambda: user.watch.answer("OK"))
+    assert marks_in(said) == 12 and {one.kind for one in warnings_in(said)} == {INSIDE, FLATTENED, ANSWERS}
+    assert not differences(user.open(out).panel, Search(out.name, "Harkness", reports=24))
+
+    out, said = export("Flattened PDF…")
+    assert marks_in(said) == 12
+    assert not differences(user.open(out).panel, Search(out.name, "Harkness", reports=None))
+
+    window.click_page(1)
+    picture = tmp_path / "page.png"
+    user.watch.read("Export Image", "OK")
+    user.watch.save_to(picture)
+    window.choose("File ▸ Export ▸ Image…")
+    shapes = [mark.corners for mark in window.marks(1)]
+    assert len(shapes) == 5
+    drawn = fitz.Pixmap(str(picture))
+    with fitz.open(path) as doc:
+        scale = drawn.width / doc[0].rect.width
+    for shape in shapes:
+        x, y = middle((*shape[0], *shape[2]))
+        assert set(drawn.pixel(int(x * scale), int(y * scale))[:3]) == {0}, "a black shape for each mark"
+    window.choose("Edit ▸ Undo")
+    assert not window.marks()
+
+
+@pytest.mark.case("REDACT-40")
+def test_a_file_with_a_password(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("settlement.pdf")
+    window = user.open(path)
+    user.watch.fill_in("Password Protection", "OK", tick=("Add a password",), untick=("Allow copying text and images",),
+                       **{"New password:": ("harbour-27",), "Confirm:": ("harbour-27",)})
+    window.choose("File ▸ Password Protection…")
+    window.save()
+    window.choose("File ▸ Close")
+
+    user.watch.type_in("Password", "harbour-27", "OK")
+    window = user.open(path)
+    assert not differences(window.panel, expected.CASES["REDACT-11"][0])
+    mark_all(window, "Harkness")
+    user.watch.read(QUESTION, "Apply and Save")
+    window.save()
+    window.choose("File ▸ Close")
+    with fitz.open(path) as doc:
+        assert doc.needs_pass and doc.authenticate("harbour-27")
+        assert not doc.permissions & fitz.PDF_PERM_COPY and doc.permissions & fitz.PDF_PERM_PRINT
+
+    user.watch.type_in("Password", "harbour-27", "OK")
+    window = user.open(path)
+    assert not differences(window.panel, Search("settlement.pdf", "Harkness", reports=24))
+
+
+# ---- other files -------------------------------------------------------------------------------------
+
+
+@pytest.mark.case("REDACT-41")
+def test_a_page_with_no_text(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
+    window = user.open(copy_pdf("scanned-letter.pdf"))
+    panel = window.panel
+    panel.open()
+    assert re.search(r"[Pp]age 3 is a picture", panel.says()) and "Tools ▸ Redact" in panel.says()
+    panel.search_for("Penhaligon")
+    assert [row.page for row in panel.matches()] == [1, 2, 4]
+    panel.click("Mark for Redaction")
+    window.save_as(tmp_path / "redacted.pdf")
+    assert "nothing" in panel.left()["Penhaligon"].said
+    assert re.search(r"[Pp]age 3 is a picture", panel.says())
+
+
+@pytest.mark.case("REDACT-42")
+def test_marks_that_another_program_made(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
+    def marks_in_file(path: Path) -> int:
+        with fitz.open(path) as doc:
+            return sum(mark.type[1] == "Redact" for page in doc.pages() for mark in page.annots())
+
+    path = copy_pdf("released.pdf")
+    window = user.open(path)
+    window.choose("Tools ▸ Note")
+    select(window, 1, "Dear Mr Holm")
+    window.type("Read this")
+    window.click_on_page(1, 300, 760)
+    window.save()   # a question would fail the case here
+    assert marks_in_file(path) == 9 and "417" in page_reads(path, 1)
+
+    window = user.open(copy_pdf("released.pdf", as_name="fresh.pdf"))
+    window.right_click_on_page(1, 186, 237, "Delete Redaction Mark")
+    mark_all(window, "Holm")
+    said = window.save_as(tmp_path / "redacted.pdf")
+    before = only([one for one in warnings_in(said) if one.kind == expected.BEFORE], "the marks from before")
+    assert "8" in before.names[0]
+    text = page_reads(window.path, 1)
+    assert "417" in text and "Varn" not in text and "DearMrHolm" not in text
+    assert marks_in_file(window.path) == 0
+
+
+@pytest.mark.case("REDACT-43")
+def test_thousands_of_marks(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
+    window = user.open(copy_pdf("long-report.pdf"))
+    panel = window.panel
+    panel.start_search("the")
+    assert panel.is_searching()
+    assert not any(panel.can_click(name) for name in ("Mark for Redaction", "Select All", "Select None"))
+    panel.wait_until_searched()
+    window.step_done()
+    assert len(panel._rows(MATCHES)) == 4164
+    panel.click("Mark for Redaction")
+    window.choose("Edit ▸ Undo")
+    assert not window.marks(1)
+    window.choose("Edit ▸ Redo")
+    said = window.save_as(tmp_path / "redacted.pdf")
+    assert marks_in(said) == 4164
+    inside = only([one for one in warnings_in(said) if one.kind == INSIDE], "longer words")
+    assert inside.names[0].startswith("weather") and inside.marks == 147
+    text = "".join(page_reads(window.path, page) for page in range(1, 31))
+    assert "the" not in text.lower() and "wear" in text

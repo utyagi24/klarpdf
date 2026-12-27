@@ -155,6 +155,10 @@ def test_rotate_a_page_then_drag_it_with_another(user: User, copy_pdf: Callable[
   which cannot happen in a window nobody sees. So `drag_selected_pages` lets the app start its own
   drag, and then delivers the drop where the test says. It gives back what the screen showed while
   the pages were held: the picture under the pointer, and the Pages tab as drawn.
+* **The window that asks where to save a file** is Qt's own in a test, and not the system's, which a test cannot type
+  in. `user.watch.save_to(path)` types the name.
+* **A redacted file** is read with [`redacted_file.py`](redacted_file.py): each mark is black, and the rest of the page
+  looks as it did.
 * **Other PDF programs.** A case can have a saved file read by Poppler and by pypdf, which share no
   PDF code with KlarPDF, through the `other_programs` fixture and
   [`other_readers.py`](other_readers.py). It is a case of its own, PAGES-09, not a step in every

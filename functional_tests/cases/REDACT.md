@@ -506,6 +506,7 @@ photograph, smaller.
 1. Draw a region over the number on page 2 (165, 318, 240, 342). KlarPDF says this before anything is removed:
    * The picture's description will be replaced: "The trawler Corvina, LM 417, beside the fish quay".
    * The picture is also on page 3, where no mark covers it.
+   * The file is signed by Edda Varn, and the signature will be removed (REDACT-28).
 2. Apply it. On page 2, the number is gone and the rest of the photograph is as it was. Page 3 still shows the number.
    Search for "LM 417". You should see no marks and no reports, because the description is now "Picture, partly
    redacted".
