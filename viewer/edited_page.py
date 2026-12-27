@@ -53,13 +53,23 @@ def edited_page(view: PdfView, index: int, *, with_redactions: bool = True) -> P
 
 def shapes_marked(view: PdfView, index: int) -> Iterator[Quad]:
     """What the marks for redaction on page ``index`` cover: those the reader made, and those the file holds."""
-    ref = view._vdoc.ordered[index]
-    for edit in ref.annotations:
+    for edit in view._vdoc.ordered[index].annotations:
         if isinstance(edit, Redaction):
             yield from edit.shapes
-    for part in _in_the_file(view._vdoc.page_of(ref), ref.annotations):
-        if part.annot is not None and fitz.mupdf.pdf_annot_type(part.annot) == PDF_ANNOT_REDACT:
-            yield from (shape for _box, shape in part.shapes())
+    for _id, shapes in marks_in_file(view, index):
+        yield from shapes
+
+
+def marks_in_file(view: PdfView, index: int) -> Iterator[tuple[str, tuple[Quad, ...]]]:
+    """The marks for redaction that the file holds on page ``index``, less those the reader deleted: the lasting ID of
+    each, and what it covers."""
+    ref = view._vdoc.ordered[index]
+    page = view._vdoc.page_of(ref)
+    marks = [part for part in _in_the_file(page, ref.annotations)
+             if part.annot is not None and fitz.mupdf.pdf_annot_type(part.annot) == PDF_ANNOT_REDACT]
+    ids = page_mark_ids(page) if marks else {}
+    for part in marks:
+        yield ids[part.xref], tuple(shape for _box, shape in part.shapes())
 
 
 def _in_the_file(page: fitz.Page, edits: tuple[PageEdit, ...]) -> Iterator[Part]:

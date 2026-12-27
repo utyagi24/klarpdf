@@ -190,6 +190,10 @@ class Marking:
         return [mark._replace(also_covers=() if mark.is_area else self._other_words(mark, own),
                               words_gone=bool(mark.own) and not self._inks.any_here(mark.own)) for mark in marks]
 
+    def words_under(self, mark: Mark) -> str:
+        """The words that show under ``mark``, such as an area or a mark of another program."""
+        return " ".join(self._other_words(mark, frozenset()))
+
     def _other_words(self, mark: Mark, own: frozenset[LetterId]) -> tuple[str, ...]:
         """The words that show under ``mark`` and lose a letter there, line by line. Not its own word, nor one whose
         letters are all in ``own``, those that the marks are for."""

@@ -98,14 +98,22 @@ class Report(NamedTuple):
         return ADVICE[self.kind]
 
 
+class LeftOut(NamedTuple):
+    """A place that only the options leave out."""
+
+    #: The words it holds: ``ZX4471old`` for a search for ``ZX4471``.
+    words: tuple[str, ...]
+    #: The mark it can get, or why it can get none.
+    found: Mark | Report
+
+
 class Finds(NamedTuple):
     """What a search found on a page, or in the whole file."""
 
     #: The matches that get a mark, in reading order.
     marks: list[Mark]
     reports: list[Report]
-    #: For each place that only the options leave out, the words it holds: ``ZX4471old`` for a search for ``ZX4471``.
-    left_out: list[tuple[str, ...]]
+    left_out: list[LeftOut]
 
 
 class _Match(NamedTuple):
@@ -156,9 +164,12 @@ class RedactionSearch:
                          self._second[source])
         if page.second_text is None:
             self.not_checked.append(number)
-        matches, reports, left_out = self._sorted_out(lambda search: [*page.places(search)])
+        found, left_out = self._sorted_out(lambda search: [*page.places(search)])
         others = [letter for edit in ref.annotations if isinstance(edit, Redaction) for letter in edit.own]
-        return Finds(page.marks(matches, others), reports, left_out)
+        marks, more = (page.marks(places, others) for places in (found, left_out))
+        return Finds([marks[place.key] for place in found if place.key in marks], _reports(found),
+                     [LeftOut(place.words, place.gets if isinstance(place.gets, Report) else more[place.key])
+                      for place in left_out])
 
     def in_file(self) -> Finds:
         """What the file holds that belongs to no page. Ask for this last."""
@@ -183,8 +194,9 @@ class RedactionSearch:
                 for text in several:
                     yield from _held(search, kind, (text,), (kind, " ".join(text.split())))
 
-        _none, reports, left_out = self._sorted_out(lambda search: [*places(search)])
-        return Finds([], reports, left_out)
+        found, left_out = self._sorted_out(lambda search: [*places(search)])
+        return Finds([], _reports(found),
+                     [LeftOut(place.words, place.gets) for place in left_out if isinstance(place.gets, Report)])
 
     def _texts_of(self, source: str) -> FileTexts:
         if source not in self._files:
@@ -198,18 +210,13 @@ class RedactionSearch:
             self._tags[source] = [tag for tag in tags if any(map(self._wide.within, tag.texts))]
         return self._tags[source]
 
-    def _sorted_out(self, places: Callable[[Search], list[_Place]],
-                    ) -> tuple[list[_Match], list[Report], list[tuple[str, ...]]]:
-        """The matches to mark, the reports and the words left out, among the places a search finds. Each place counts
-        once in all the document."""
+    def _sorted_out(self, places: Callable[[Search], list[_Place]]) -> tuple[list[_Place], list[_Place]]:
+        """The places a search finds, and those that only its options leave out. Each place counts once in all the
+        document."""
         found = _new(places(self._search), self._found)
-        left_out: list[tuple[str, ...]] = []
-        if self._wide is not self._search:
-            left_out = [place.words for place in _new(places(self._wide), self._found_wide)
-                        if place.key not in self._found]
-        gets = [place.gets for place in found]
-        reports = [one for one in gets if isinstance(one, Report)]
-        return [one for one in gets if not isinstance(one, Report)], reports, left_out
+        if self._wide is self._search:
+            return found, []
+        return found, [place for place in _new(places(self._wide), self._found_wide) if place.key not in self._found]
 
 
 def _new(places: Iterable[_Place], known: set[Hashable]) -> list[_Place]:
@@ -220,6 +227,10 @@ def _new(places: Iterable[_Place], known: set[Hashable]) -> list[_Place]:
             known.add(place.key)
             new.append(place)
     return new
+
+
+def _reports(places: Iterable[_Place]) -> list[Report]:
+    return [place.gets for place in places if isinstance(place.gets, Report)]
 
 
 class _PageLook:
@@ -262,10 +273,13 @@ class _PageLook:
                 boxes = [(rect.x0, rect.y0, rect.x1, rect.y1) for rect in rects]
                 yield place._replace(gets=self._with_shapes(place.gets, [(box, box_outline(box)) for box in boxes]))
 
-    def marks(self, matches: list[_Match], others: list[LetterId]) -> list[Mark]:
-        """The marks for ``matches``. ``others`` are the letters that the marks already on the page are for."""
+    def marks(self, places: list[_Place], others: list[LetterId]) -> dict[Hashable, Mark]:
+        """The marks for those of ``places`` that can get one, by what each is known by. ``others`` are the letters that
+        the marks already on the page are for."""
         marking = Marking(self._read)
-        return marking.flagged([marking.mark(part, found) for part, found in matches], others)
+        matches = {place.key: place.gets for place in places if isinstance(place.gets, _Match)}
+        marks = marking.flagged([marking.mark(part, found) for part, found in matches.values()], others)
+        return dict(zip(matches, marks, strict=True))
 
     def _with_shapes(self, report: Any, shapes: Iterable[tuple[Box, Quad]]) -> Report:
         """``report`` with those of ``shapes`` that a viewer shows."""

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, TypedDict, TypeVar, cast
@@ -61,6 +62,7 @@ from edit_commands import (
     MovePagesCommand,
     NudgeCommand,
     RemoveAnnotationCommand,
+    RemoveMarksCommand,
     ReplaceAnnotationCommand,
     ResetCropCommand,
     RotatePagesCommand,
@@ -71,9 +73,11 @@ from edit_commands import (
 )
 from klarpdf.model.content_marks import ImageStamp, is_content_mark
 from klarpdf.model.edit_engine import PyMuPDFEngine
+from klarpdf.model.foreign_annots import ForeignDeletion
 from klarpdf.model.form_fields import FIELD_KINDS, kind_label
 from klarpdf.model.page_edits import (
     Highlight,
+    Redaction,
     Strikeout,
     TextBox,
     TextMarkup,
@@ -121,6 +125,7 @@ from viewer.markup_style import (
 )
 from viewer.page_widget import PageWidget
 from viewer.pdf_view import PdfView
+from viewer.redact_marks import Made
 from viewer.redacting import busy, marks_in, marks_on_selection, redacted_file, write_redacted
 from viewer.search import FindBar, SearchController, SearchResultsPanel
 from viewer.text_selection import TextSelection
@@ -137,6 +142,7 @@ if TYPE_CHECKING:  # imported where they are built, so a document that needs nei
     from organize.annotations_panel import AnnotationsPanel
     from organize.outline_panel import OutlinePanel
     from ui.mark_dialog import MarkDialog
+    from viewer.redact_finds import Place
     from viewer.redacting import Done
 
 #: Whatever an export's writer returns; `_export_pdf` hands it back beside the path.
@@ -338,7 +344,9 @@ class MainWindow(QMainWindow):
         self.pages_dock.setTitleBarWidget(_no_title_bar)
         self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.pages_dock)
         self.redact_panel = RedactPanel(self.view, self)
-        self.redact_panel.markRequested.connect(self._mark_matches)
+        self.redact_panel.marksWanted.connect(self._add_marks)
+        self.redact_panel.marksRefused.connect(self._remove_marks)
+        self.redact_panel.saveWanted.connect(self._apply_and_save_as)
         self.view.to_redact = self.redact_panel.finds
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.redact_panel)
         # Which optional tabs the reader has asked for (M79.1) — the sidebar button's ▾ menu writes
@@ -1928,12 +1936,22 @@ class MainWindow(QMainWindow):
             self.find_bar.hide_bar()
         self.redact_panel.open()
 
-    def _mark_matches(self) -> None:
-        """Mark for Redaction: a mark on each match that is ticked, as one step to undo."""
-        marks = self.redact_panel.finds.edits()
+    def _add_marks(self, marks: dict[int, list[Redaction]]) -> None:
+        """Put these marks for redaction on the pages, as one step to undo."""
         count = sum(map(len, marks.values()))
         with busy():
             self.undo_stack.push(AddMarksCommand(self.vdoc, marks, f"Redact {count} match{'' if count == 1 else 'es'}"))
+
+    def _remove_marks(self, places: list[Place]) -> None:
+        """Take these marks for redaction off the pages, as one step to undo."""
+        marks: dict[int, list[Redaction | ForeignDeletion]] = defaultdict(list)
+        for place in places:
+            assert place.page is not None and isinstance(place.found, Made)
+            mark = place.found.mark
+            marks[place.page].append(mark if isinstance(mark, Redaction) else ForeignDeletion(mark, "Redaction Mark"))
+        with busy():
+            self.undo_stack.push(RemoveMarksCommand(
+                self.vdoc, marks, f"Remove {len(places)} redaction{'' if len(places) == 1 else 's'}"))
 
     # Armed tools whose lit button lives on the markup bar (M71) — every one-shot except CROP
     # (menu-only since M48; its state shows as the drag band) and FIELD (dialog-then-drag, menu-
@@ -2496,8 +2514,6 @@ class MainWindow(QMainWindow):
         is applied to the materialised copy, so undo restores the annotation exactly and every other
         annotation on the page still passes through untouched.
         """
-        from klarpdf.model.foreign_annots import ForeignDeletion
-
         self._note_edit_on(page_index)
         self.undo_stack.push(
             AddAnnotationCommand(self.vdoc, page_index,
@@ -3016,14 +3032,24 @@ class MainWindow(QMainWindow):
         return False
 
     def save_as(self) -> bool:
+        return self._save_under(self.vdoc.path or "")
+
+    def _apply_and_save_as(self) -> None:
+        """Apply and Save As… in Find and Redact. The reader asks for the marks to be applied, so those of another
+        program are too, also when there are no others."""
+        name = os.path.splitext(self.vdoc.path)[0] if self.vdoc.path else "Untitled"
+        self._save_under(f"{name}-redacted.pdf", redact=True)
+
+    def _save_under(self, suggested: str, *, redact: bool = False) -> bool:
+        """Ask for a name, and save the document there."""
         if self._form_filler is not None:
             self._form_filler.commit_pending()
-        path, _ = QFileDialog.getSaveFileName(self, "Save PDF As", self.vdoc.path or "", "PDF files (*.pdf)")
+        path, _ = QFileDialog.getSaveFileName(self, "Save PDF As", suggested, "PDF files (*.pdf)")
         if not path:
             return False
         if not path.lower().endswith(".pdf"):
             path += ".pdf"
-        if not self._write_to(path):
+        if not self._write_to(path, redact=redact):
             return False
         old = self.path
         self.vdoc.path = self.path = path
@@ -3033,7 +3059,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"{os.path.basename(path)} — KlarPDF[*]")
         return True
 
-    def _write_to(self, target_path: str) -> bool:
+    def _write_to(self, target_path: str, *, redact: bool = False) -> bool:
         """Materialize to a temp file in the same directory, then atomically os.replace it in.
 
         A save that applies **any** redaction is a *point of no return*: the redaction is destructive
@@ -3045,9 +3071,11 @@ class MainWindow(QMainWindow):
 
         An R4 **content mark** (stamp / signature / watermark, M61) commits on the same path for a
         different reason: it bakes into the page content stream and leaves nothing author-tagged to
-        read back, so a model copy surviving the save would bake a *second* mark on the next one."""
+        read back, so a model copy surviving the save would bake a *second* mark on the next one.
+
+        ``redact``: apply the marks for redaction that the file holds, also when the reader made none."""
         self._applied = None
-        redacting, stamping = self.vdoc.has_redactions(), self.vdoc.has_content_marks()
+        redacting, stamping = redact or self.vdoc.has_redactions(), self.vdoc.has_content_marks()
         if stamping and not redacting and not self._confirm_stamps():
             return False
         directory = os.path.dirname(os.path.abspath(target_path)) or "."
@@ -3308,7 +3336,7 @@ class MainWindow(QMainWindow):
         # The text may differ on the same pages, so the search runs again (#553), once: in
         # _on_doc_changed, when clearing the history runs it, or below when the history was empty.
         self._search.file_reloaded()
-        self.redact_panel.finds.file_reloaded()
+        self.redact_panel.file_reloaded()
         self.undo_stack.clear()        # empties history; an empty stack is clean → title * clears
         # After a reload-in-place, memory matches disk by definition — resync the watcher here, in
         # the one shared place. Revert previously skipped this: reverting while the file had also
@@ -3503,7 +3531,7 @@ class MainWindow(QMainWindow):
                     event.ignore()
                     return
                 if self._applied is not None:   # its message is in the panel, which closes with the window
-                    self.redact_panel.message.clear()
+                    self.redact_panel.clear()
                     self._say_applied(self._applied, self.path)
             elif choice == QMessageBox.StandardButton.Cancel:
                 event.ignore()
@@ -3518,7 +3546,6 @@ class MainWindow(QMainWindow):
         # Stop a search that is still reading pages. Closing hides the window without destroying
         # it, so its search went on to the last page (TC-056 P2).
         self._search.clear()
-        self.redact_panel.finds.clear()
-        self.redact_panel.message.clear()
+        self.redact_panel.clear()
         self._app.forget_window(self.path)
         super().closeEvent(event)

@@ -10,6 +10,7 @@ import os
 import tempfile
 from collections import defaultdict
 from contextlib import contextmanager
+from dataclasses import replace
 from typing import TYPE_CHECKING, NamedTuple
 
 from PySide6.QtCore import Qt
@@ -51,14 +52,16 @@ def marks_on_selection(view: PdfView, selection: TextSelection) -> dict[int, Red
     marks = {}
     for page, selected in words.items():
         read = ReadPage(edited_page(view, page, with_redactions=False), view._vdoc.ordered[page].crop_override)
-        marks[page] = as_edit(Marking(read).selected(selected))
+        marks[page] = replace(as_edit(Marking(read).selected(selected)),
+                              snippet=" ".join(word.text for word in selected))
     return marks
 
 
 def as_edit(mark: Mark, search: Searched | None = None) -> Redaction:
     """``mark`` as an edit of its page, which the app keeps until the document is saved. ``search`` found it."""
     return Redaction(tuple(union((x, y, x, y) for x, y in outline) for outline in mark.outlines),
-                     outlines=mark.outlines, own=mark.own, search=search, inside=mark.inside)
+                     outlines=mark.outlines, own=mark.own, search=search, inside=mark.inside,
+                     snippet=mark.found.snippet if mark.found else "", label=mark.found.label if mark.found else None)
 
 
 # ---- applying the marks -------------------------------------------------------------------------------

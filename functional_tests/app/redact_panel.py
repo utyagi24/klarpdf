@@ -1,7 +1,7 @@
 """What a person does with the Find and Redact panel, for the app's functional tests (M216).
 
 A test types in the box, ticks the options and the matches, clicks the buttons by the names on them, and reads what
-the panel then shows: the matches, the reports, what the options leave out, and the message after saving. The top of
+the panel then shows in its three sections: the matches, the marks, and what stays in the file. The top of
 ``cases/REDACT.md`` says what is in the panel. A list is found by the name that a screen reader says for it.
 """
 
@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QPoint, Qt
@@ -20,19 +21,27 @@ from PySide6.QtWidgets import (
     QDockWidget,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
+    QToolButton,
+    QTreeWidget,
+    QTreeWidgetItem,
 )
 
 from functional_tests.app.highlights import ORANGE, PURPLE, YELLOW, Highlight, highlights
 
 if TYPE_CHECKING:
-    from functional_tests.app.window import Window
+    from functional_tests.app.window import Shown, Window
 
-#: The names of the three lists.
+#: The title of the question that a save with marks asks.
+QUESTION = "Apply redactions?"
+#: The names of the three lists. The last two are also the names of their sections.
 MATCHES = "Matches"
-REPORTS = "Places that will not be redacted"
-LEFT = "Still in the file"
+MARKS = "Marks"
+STAYS = "Stays in the file"
+#: The groups that a search can have in the last list.
+NO_MARK = "matches with no mark"
+LEFT_OUT = "left out by the options"
+NOT_POSSIBLE = "no mark possible"
+NOTHING = "nothing is left"
 
 #: What the panel says while it reads the pages, before the marks and after a save.
 _BUSY = ("Searching", "Looking for the words again")
@@ -41,12 +50,17 @@ _BUSY = ("Searching", "Looking for the words again")
 _TIME_LIMIT_S = 200
 
 _ROW = re.compile(r"^(?:p\. (?P<page>\d+)|File)  (?P<text>[^\n]*)(?:\n +(?P<more>.*))?$", re.DOTALL)
-_HEADING = re.compile(r"^\u201c(?P<words>.*)\u201d(?P<options>, [^:]*)?: (?P<said>.*)$", re.DOTALL)
+_SECTION = re.compile(r"^(?P<name>.*) \((?P<count>\d+)\)$")
+#: The heading of a group in "Stays in the file": the words with the options, and on the next line what the group has.
+_HEADING = re.compile(r"^\u201c(?P<words>.*)\u201d(?P<options>, .*)?\n(?P<said>.*?)(?: \((?P<count>\d+)\))?$",
+                      re.DOTALL)
+#: Where the arrow of a group is, or the tick box of a match.
+_LEFT_END = 8
 
 
 @dataclass(frozen=True)
 class Listed:
-    """One row of a list: a match, a report, or a place in the message."""
+    """One row of a list: a match, a mark, or a place that stays in the file."""
 
     #: The page, counting from 1, or None for the whole file.
     page: int | None
@@ -55,22 +69,22 @@ class Listed:
     says: tuple[str, ...]
     #: Whether it has a tick. None for a row with no tick box.
     ticked: bool | None
-
-    @property
-    def marked(self) -> bool:
-        return "Marked" in self.says
+    #: What is on the button at the end of the row, such as "Mark". Empty when it has none.
+    button: str
 
 
 @dataclass
 class Left:
-    """What the message after saving says about one search."""
+    """What "Stays in the file" has for one search."""
 
     words: str
     #: The options that were ticked, such as "whole words".
     options: str
-    #: The rest of its heading.
-    said: str
-    rows: list[Listed] = field(default_factory=list)
+    #: Its groups, by what their headings say.
+    groups: dict[str, list[Listed]] = field(default_factory=dict)
+
+    def counts(self) -> dict[str, int]:
+        return {said: len(rows) for said, rows in self.groups.items()}
 
 
 class RedactPanel:
@@ -128,21 +142,36 @@ class RedactPanel:
         """Press Enter in the box."""
         QTest.keyClick(self._box, Qt.Key.Key_Return)
 
-    def _button(self, name: str) -> QAbstractButton:
+    def words_in_the_box(self) -> str:
+        return self._box.text()
+
+    def _buttons(self, name: str) -> list[QAbstractButton]:
+        """The button of this name. One that is not needed need not show."""
         found = [b for b in self.qt.findChildren(QAbstractButton)
                  if b.isVisible() and name in (b.text().replace("&", ""), b.accessibleName())]
-        assert len(found) == 1, f"the panel has {len(found)} buttons named {name}"
-        return found[0]
+        assert len(found) <= 1, f"the panel has {len(found)} buttons named {name}"
+        return found
 
     def click(self, name: str) -> None:
         """Click a button, such as "Mark for Redaction" or "Select None"."""
-        button = self._button(name)
-        assert button.isEnabled(), f"{name} cannot be clicked"
-        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        assert self.can_click(name), f"{name} cannot be clicked"
+        QTest.mouseClick(self._buttons(name)[0], Qt.MouseButton.LeftButton)
         self.window.step_done()
 
+    def apply_and_save_as(self, suggested: Path) -> Shown:
+        """Click Apply and Save As…, leave the name that KlarPDF suggests, which should be this one, and choose Apply
+        and Save. Gives what the question said."""
+        watch = self.window.user.watch
+        watch.save_to(None)
+        said = watch.read(QUESTION, "Apply and Save")
+        self.click("Apply and Save As…")
+        assert suggested.exists(), f"{suggested.name} was not saved"
+        self.window.path = suggested
+        self.wait_until_searched()
+        return said
+
     def can_click(self, name: str) -> bool:
-        return self._button(name).isEnabled()
+        return any(button.isEnabled() for button in self._buttons(name))
 
     def tick_only(self, options: tuple[str, ...]) -> None:
         """Tick these options and no others."""
@@ -176,22 +205,65 @@ class RedactPanel:
         """All that the panel says beside its lists and buttons."""
         return "\n".join(self._labels())
 
-    def _lists(self, name: str) -> list[QListWidget]:
-        """The list of this name, or nothing. A list with nothing in it need not show."""
-        found = [li for li in self.qt.findChildren(QListWidget) if li.isVisible() and li.accessibleName() == name]
-        assert len(found) <= 1, f"the panel shows {len(found)} lists named {name}"
-        return found
+    def sections(self) -> dict[str, int]:
+        """The numbers in the headings of Marks and of "Stays in the file"."""
+        headings = [_SECTION.match(b.text()) for b in self.qt.findChildren(QToolButton) if b.isVisible()]
+        return {found["name"]: int(found["count"]) for found in headings if found is not None}
 
-    def _rows(self, name: str) -> list[QListWidgetItem]:
-        return [rows.item(n) for rows in self._lists(name) for n in range(rows.count())]
+    def space_above(self) -> int:
+        """How much room is empty between the title of the panel and its first section, in pixels."""
+        tops = [b.mapTo(self.qt, QPoint(0, 0)).y() for b in self.qt.findChildren(QToolButton) if b.isVisible()]
+        return min(tops) - self.qt.widget().y()
+
+    def shows(self, name: str) -> bool:
+        """Whether the list shows. One with nothing in it does not."""
+        return self._list(name) is not None
+
+    def _list(self, name: str) -> QTreeWidget | None:
+        found = [li for li in self.qt.findChildren(QTreeWidget) if li.isVisible() and li.accessibleName() == name]
+        assert len(found) <= 1, f"the panel shows {len(found)} lists named {name}"
+        return found[0] if found else None
+
+    def _groups(self, name: str) -> list[tuple[QTreeWidgetItem, list[QTreeWidgetItem]]]:
+        """The headings of a list, each with its rows. The matches have no heading, so each of them is one."""
+        rows = self._list(name)
+        tops = [rows.topLevelItem(n) for n in range(rows.topLevelItemCount())] if rows is not None else []
+        return [(top, [top.child(n) for n in range(top.childCount())]) for top in tops]
+
+    def _rows(self, name: str) -> list[QTreeWidgetItem]:
+        groups = self._groups(name)
+        return [top for top, _rows in groups] if name == MATCHES else [row for _top, rows in groups for row in rows]
 
     def matches(self) -> list[Listed]:
-        """The matches, from the top."""
+        """The matches in the list of the search: those that are not under a mark."""
         return [_listed(item) for item in self._rows(MATCHES)]
 
-    def reports(self) -> list[Listed]:
-        """The places that will not be redacted, from the top."""
-        return [_listed(item) for item in self._rows(REPORTS)]
+    def marks(self) -> dict[str, list[Listed]]:
+        """The marks, by the heading of their group, without the number in it."""
+        groups = {}
+        for heading, rows in self._groups(MARKS):
+            found = _SECTION.match(heading.text(0))
+            assert found is not None and int(found["count"]) == len(rows), f"a heading reads {heading.text(0)!r}"
+            groups[found["name"]] = [_listed(row) for row in rows]
+        return groups
+
+    def stays(self) -> dict[str, Left]:
+        """What stays in the file of what was searched for, by the words."""
+        searches: dict[str, Left] = {}
+        for heading, rows in self._groups(STAYS):
+            found = _HEADING.match(heading.text(0))
+            if found is None:
+                continue   # the shapes that were left whole
+            words, options = found["words"], (found["options"] or "").removeprefix(", ")
+            left = searches.setdefault(words, Left(words, options))
+            assert int(found["count"] or 0) == len(rows), f"a heading reads {heading.text(0)!r}"
+            left.groups[found["said"]] = [_listed(row) for row in rows]
+        return searches
+
+    def reports(self, words: str) -> list[Listed]:
+        """The places where no mark is possible, for a search."""
+        left = self.stays().get(words)
+        return left.groups.get(NOT_POSSIBLE, []) if left is not None else []
 
     def not_included(self) -> tuple[int, tuple[str, ...]]:
         """How many places the panel says the options leave out, and the words it names."""
@@ -201,57 +273,58 @@ class RedactPanel:
         return int(said[1]), tuple(re.sub(r" and \d+ others?$", "", said[2]).split(", "))
 
     def marks_applied(self) -> int:
-        """How many marks the message after saving says were applied."""
+        """How many marks the panel says were applied, after saving."""
         said = re.search(r"^(\d+) marks? (?:was|were) applied", self.says(), re.MULTILINE)
         assert said is not None, f"the panel does not say how many marks were applied: {self.says()!r}"
         return int(said[1])
 
     def shapes_left_whole(self) -> list[Listed]:
-        """The drawn shapes that the message after saving says were left whole."""
-        rows = iter(self._rows(LEFT))
-        shapes = []
-        for heading in rows:
-            if "left whole" in heading.text():
-                for row in rows:
-                    if _ROW.match(row.text()) is None:
-                        break
-                    shapes.append(_listed(row))
-        return shapes
+        """The drawn shapes that the panel says were left whole, after saving."""
+        return [_listed(row) for top, rows in self._groups(STAYS) if "left whole" in top.text(0) for row in rows]
 
-    def left(self) -> dict[str, Left]:
-        """What the message after saving says about each search, by its words."""
-        searches: dict[str, Left] = {}
-        last: Left | None = None
-        for item in self._rows(LEFT):
-            heading = _HEADING.match(item.text())
-            if heading is not None:
-                last = Left(heading["words"], (heading["options"] or "").removeprefix(", "), heading["said"])
-                searches[last.words] = last
-            elif last is not None:
-                last.rows.append(_listed(item))
-        return searches
+    # ---- working with the rows ---------------------------------------------------------------
+
+    def is_grey(self, name: str) -> bool:
+        """Whether the rows of a list are grey, and cannot be clicked."""
+        enabled = {bool(row.flags() & Qt.ItemFlag.ItemIsEnabled) for row in self._rows(name)}
+        assert len(enabled) == 1, f"some rows of {name} are grey, and some are not"
+        return not enabled.pop()
+
+    def _item(self, name: str, text: str) -> QTreeWidgetItem:
+        """The row that holds ``text``, or the heading that begins with it."""
+        found = [item for item in self._rows(name) if text in item.text(0)]
+        found += [top for top, _rows in self._groups(name) if name != MATCHES and top.text(0).startswith(text)]
+        assert len(found) == 1, f"{len(found)} rows of {name} hold {text!r}"
+        return found[0]
 
     def click_row(self, name: str, text: str) -> None:
-        """Click the row of a list that holds ``text``."""
-        rows = [item for item in self._rows(name) if text in item.text()]
-        assert len(rows) == 1, f"{len(rows)} rows of {name} hold {text!r}"
-        self._click_item(self._lists(name)[0], rows[0])
-        self.window.step_done()
+        """Click the row of a list that holds ``text``, or the heading of a group."""
+        self._click(name, text, 0)
+
+    def click_button(self, name: str, text: str) -> None:
+        """Click the button at the end of a row, or of the heading of a group: the \u00d7 or Mark."""
+        assert self._item(name, text).text(1), f"{text!r} has no button"
+        self._click(name, text, 1)
 
     def tick(self, text: str) -> None:
         """Click the tick box of the match whose row holds ``text``."""
-        rows = [item for item in self._rows(MATCHES) if text in item.text()]
-        assert len(rows) == 1, f"{len(rows)} matches hold {text!r}"
-        assert _listed(rows[0]).ticked is not None, f"{text!r} has no tick box"
-        self._click_item(self._lists(MATCHES)[0], rows[0], on_the_box=True)
+        assert _listed(self._item(MATCHES, text)).ticked is not None, f"{text!r} has no tick box"
+        self._click(MATCHES, text, 0, on_the_box=True)
+
+    def _click(self, name: str, text: str, column: int, *, on_the_box: bool = False) -> None:
+        rows, item = self._list(name), self._item(name, text)
+        assert rows is not None
+        rows.scrollToItem(item)
+        place = rows.visualRect(rows.indexFromItem(item, column))
+        spot = QPoint(place.left() + _LEFT_END, place.center().y()) if on_the_box else place.center()
+        QTest.mouseClick(rows.viewport(), Qt.MouseButton.LeftButton, pos=spot)
         self.window.step_done()
 
-    @staticmethod
-    def _click_item(rows: QListWidget, item: QListWidgetItem, *, on_the_box: bool = False) -> None:
-        rows.scrollToItem(item)
-        place = rows.visualItemRect(item)
-        spot = QPoint(place.left() + 10, place.center().y()) if on_the_box else place.center()
-        QTest.mouseClick(rows.viewport(), Qt.MouseButton.LeftButton, pos=spot)
+    def press_in(self, name: str, *keys: Qt.Key) -> None:
+        """Press keys in a list."""
+        for key in keys:
+            QTest.keyClick(self._list(name), key)
+            self.window.step_done()
 
     # ---- what the pages show -----------------------------------------------------------------
 
@@ -264,10 +337,10 @@ class RedactPanel:
         return highlights(self.window, (PURPLE,), page, lines=True)
 
 
-def _listed(item: QListWidgetItem) -> Listed:
-    row = _ROW.match(item.text())
-    assert row is not None, f"a row reads {item.text()!r}"
+def _listed(item: QTreeWidgetItem) -> Listed:
+    row = _ROW.match(item.text(0))
+    assert row is not None, f"a row reads {item.text(0)!r}"
     says = tuple(re.split(r"[;.] ", row["more"])) if row["more"] else ()
-    box = item.data(Qt.ItemDataRole.CheckStateRole)
+    box = item.data(0, Qt.ItemDataRole.CheckStateRole)
     ticked = None if box is None else Qt.CheckState(box) == Qt.CheckState.Checked
-    return Listed(int(row["page"]) if row["page"] else None, row["text"], says, ticked)
+    return Listed(int(row["page"]) if row["page"] else None, row["text"], says, ticked, item.text(1))

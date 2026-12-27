@@ -1,128 +1,420 @@
-"""What the Find and Redact panel shares with its message after a save: the list of places, and small parts (M216.5)."""
+"""What the Find and Redact panel, the question before a save and the window after an export share: the list of places,
+the sections, and small parts (M216.5, M216.9)."""
 
 from __future__ import annotations
 
+from collections.abc import Hashable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QKeyEvent, QResizeEvent
+from PySide6.QtCore import QEvent, QModelIndex, QPersistentModelIndex, QSize, Qt, Signal
+from PySide6.QtGui import QFont, QKeyEvent, QPainter, QResizeEvent
 from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QApplication,
     QFrame,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
-    QListWidget,
-    QListWidgetItem,
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QSplitter,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionButton,
+    QStyleOptionViewItem,
+    QToolButton,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
     QWidget,
 )
 
 from klarpdf.model.redaction_marks import Mark
 from viewer.redact_finds import LeftWhole
+from viewer.redact_marks import Made
 from viewer.search import LABEL_SENTENCES
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Iterable, Sequence
 
-    from viewer.redact_finds import Place
+    from klarpdf.model.page_edits import Searched
+    from viewer.redact_finds import Found, Place
+    from viewer.redacting import Done
 
 #: How many of the words that the options leave out are named at first.
 NAMED = 10
 ENTER = (Qt.Key.Key_Return, Qt.Key.Key_Enter)
-PLACE = Qt.ItemDataRole.UserRole
-_SHOWN = Qt.ItemDataRole.UserRole + 1   # whether the row shows its place as marked, and as ticked
+#: What the button at the end of a row does.
+MARK, REMOVE = "Mark", "\u00d7"
+#: The longest text of a row, in letters. An area can cover a whole page.
+_LONGEST = 300
 
 
-class PlaceList(QListWidget):
-    """A list of places in the document. A click on a row goes to its place, and so does Enter. The arrow keys only move
-    along the rows (M204)."""
+# ---- the lists of places ------------------------------------------------------------------------------
 
-    def __init__(self, name: str) -> None:
+
+@dataclass
+class Group:
+    """Some rows of a list, under a heading. The heading and each row can have a button at the end."""
+
+    #: What it is known by, as long as the list shows it.
+    key: Hashable
+    heading: str
+    places: Sequence[Place] = ()
+    button: str = ""
+    #: The document has changed since. The rows are grey.
+    outdated: bool = False
+
+    def with_button(self) -> list[Place]:
+        """The places that the button is for. A report can get no mark."""
+        return [place for place in self.places if self.button == REMOVE or isinstance(place.found, Mark)]
+
+
+class _Row(QTreeWidgetItem):
+    """The heading of a group, or one of its places."""
+
+    def __init__(self, places: list[Place], *, is_heading: bool = False) -> None:
+        super().__init__()
+        self.places = places
+        self.is_heading = is_heading
+        self._shown: tuple[object, ...] = ()
+
+    def show(self, text: str, tip: str, button: str, *, ticked: bool | None, outdated: bool) -> None:
+        shown = (text, tip, button, ticked, outdated)
+        if shown == self._shown:
+            return
+        self._shown = shown
+        self.setText(0, text)
+        self.setToolTip(0, tip)
+        self.setText(1, button)
+        self.setData(1, Qt.ItemDataRole.AccessibleTextRole, "Remove the mark" if button == REMOVE else button)
+        flags = Qt.ItemFlag.ItemIsSelectable
+        if not outdated:
+            flags |= Qt.ItemFlag.ItemIsEnabled
+        if ticked is not None:
+            flags |= Qt.ItemFlag.ItemIsUserCheckable
+            self.setCheckState(0, Qt.CheckState.Checked if ticked else Qt.CheckState.Unchecked)
+        self.setFlags(flags)
+
+
+class PlaceTree(QTreeWidget):
+    """A list of places in the document, in groups. A click on a row goes to its place, and so does Enter. The arrow
+    keys only move along the rows (M204). A click on the heading of a group folds it. The button at the end of a row
+    has a key too: Delete to take a mark away, and Space to make one."""
+
+    placeClicked = Signal(object)
+    #: The button of a row, or that of a group: the places that it is for.
+    buttonClicked = Signal(list)
+    #: The reader ticked a row, or took the tick off.
+    ticked = Signal()
+
+    def __init__(self, name: str, *, with_ticks: bool = False) -> None:
+        """``with_ticks``: each row has a tick box, and there is one group, with no heading."""
         super().__init__()
         self.setAccessibleName(name)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)   # a long row ends in "…"
-        self.setMinimumHeight(60)
+        self._with_ticks = with_ticks
+        self._headings: dict[Hashable, _Row] = {}
+        self._rows: dict[Hashable, list[_Row]] = {}
+        self.setColumnCount(2)
+        self.setHeaderHidden(True)
+        self.setRootIsDecorated(not with_ticks)
+        self.setIndentation(0 if with_ticks else 14)
+        self.setAllColumnsShowFocus(True)
+        self.setExpandsOnDoubleClick(False)   # each of its two clicks folds the group or opens it
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)   # a long row ends in "\u2026"
+        self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.setMinimumHeight(70)
+        self.setItemDelegateForColumn(1, _Buttons(self))
+        header = self.header()
+        header.setStretchLastSection(False)
+        header.setMinimumSectionSize(0)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
+        self.itemClicked.connect(self._on_click)
+        self.itemChanged.connect(self._on_change)
 
-    def add_heading(self, text: str) -> None:
-        """Add a row that names what comes under it. It can take several lines."""
-        self.setWordWrap(True)
-        item = QListWidgetItem(text, self)
-        item.setFlags(Qt.ItemFlag.ItemIsEnabled)
-        font = item.font()
-        font.setBold(True)
-        item.setFont(font)
+    # ---- what it shows ------------------------------------------------------------------
 
-    def add_row(self, where: str, text: str) -> None:
-        item = QListWidgetItem(self)
-        self._fill(item, where, text, "", [])
-        item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+    def show_groups(self, groups: Sequence[Group]) -> None:
+        """Show these. A place that was there keeps its row, and a group that was folded stays folded.
 
-    def add_place(self, place: Place) -> None:
-        """Add a row for a place that can only be looked at."""
-        item = QListWidgetItem(self)
-        item.setData(PLACE, place)
-        self._describe(item, place, can_tick=False)
-
-    def show_places(self, places: Sequence[Place]) -> None:
-        """Show these. They are those shown before with more after them, or others altogether."""
-        before = self.blockSignals(True)   # only what the reader ticks is a change
-        if self.count() > len(places) or self.count() and self.item(0).data(PLACE) is not places[0]:
-            self.clear()
-        for row, place in enumerate(places):
-            state = (place.marked, place.ticked)
-            if row < self.count():
-                item = self.item(row)
-                if item.data(_SHOWN) == state:
-                    continue
-            else:
-                item = QListWidgetItem(self)
-                item.setData(PLACE, place)
-            item.setData(_SHOWN, state)
-            self._describe(item, place, can_tick=isinstance(place.found, Mark) and not place.marked)
+        Each row says how high it is, or Qt works out the text of every row to know: 1 s for 4,164 rows."""
+        before = self.blockSignals(True)   # only what the reader does is a change
+        wide = max((self.fontMetrics().horizontalAdvance(group.button) for group in groups if group.button), default=0)
+        self.header().resizeSection(1, wide and wide + 18)
+        wanted = {group.key for group in groups}
+        for key in [key for key in self._rows if key not in wanted]:
+            del self._rows[key]
+            if key in self._headings:
+                self.takeTopLevelItem(self.indexOfTopLevelItem(self._headings.pop(key)))
+        for number, group in enumerate(groups):
+            self._show_group(number, group)
         self.blockSignals(before)
 
-    def _describe(self, item: QListWidgetItem, place: Place, *, can_tick: bool) -> None:
-        text, says, tip = said_of(place)
-        self._fill(item, "File" if place.page is None else f"p. {place.page + 1}", text, says, tip)
-        item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
-                      | (Qt.ItemFlag.ItemIsUserCheckable if can_tick else Qt.ItemFlag.NoItemFlags))
-        ticked = Qt.CheckState.Checked if place.ticked else Qt.CheckState.Unchecked
-        item.setData(Qt.ItemDataRole.CheckStateRole, ticked if can_tick else None)
+    def _show_group(self, number: int, group: Group) -> None:
+        parent = self.invisibleRootItem()
+        if not self._with_ticks:
+            heading = self._headings.get(group.key)
+            if heading is None:
+                heading = self._headings[group.key] = _Row([], is_heading=True)
+                heading.setFont(0, in_bold(self.font()))
+                self.insertTopLevelItem(number, heading)
+                heading.setExpanded(True)
+            heading.places = group.with_button() if group.button else []
+            heading.show(group.heading, group.heading, group.button if heading.places else "", ticked=None,
+                         outdated=group.outdated)
+            heading.setSizeHint(0, QSize(0, len(group.heading.splitlines()) * self.fontMetrics().lineSpacing() + 6))
+            parent = heading
+        rows = self._rows.setdefault(group.key, [])
+        same = next((n for n, (row, place) in enumerate(zip(rows, group.places, strict=False))
+                     if row.places[0] is not place), min(len(rows), len(group.places)))
+        # One row went, as after a click on its button. Or else all that follow are others.
+        ends = same + 1 if [row.places[0] for row in rows[same + 1:]] == list(group.places[same:]) else len(rows)
+        for row in rows[same:ends]:
+            parent.removeChild(row)
+        del rows[same:ends]
+        new = [_Row([place]) for place in group.places[len(rows):]]
+        rows += new
+        with_button = set(map(id, group.with_button())) if group.button else set()
+        high = self.fontMetrics().lineSpacing()
+        for row, place in zip(rows, group.places, strict=True):
+            text, says, tip = said_of(place)
+            where = "File" if place.page is None else f"p. {place.page + 1}"
+            lines = [f"{where}  {on_one_line(text)}", *([f"        {says}"] if says else [])]
+            row.show("\n".join(lines), "\n".join(tip), group.button if id(place) in with_button else "",
+                     ticked=place.ticked if self._with_ticks else None, outdated=group.outdated)
+            row.setSizeHint(0, QSize(0, len(lines) * high + 6))
+        parent.addChildren(new)
 
-    def _fill(self, item: QListWidgetItem, where: str, text: str, says: str, tip: Sequence[str]) -> None:
-        lines = [f"{where}  {on_one_line(text)}", *([f"        {says}"] if says else [])]
-        item.setText("\n".join(lines))
-        item.setToolTip("\n".join([on_one_line(text), *tip]))
-        # Said here, or Qt works out the text of every row to know how high it is: 1 s for 4,164 rows.
-        item.setSizeHint(QSize(0, len(lines) * self.fontMetrics().lineSpacing() + 6))
+    def height_of_all(self) -> int:
+        """How high the list is with all its rows on screen."""
+        rows = list(self._headings.values())
+        for key, of_group in self._rows.items():
+            if self._with_ticks or self._headings[key].isExpanded():
+                rows += of_group
+        return max(self.minimumHeight(), sum(row.sizeHint(0).height() for row in rows) + 2 * self.frameWidth())
+
+    # ---- what the reader does with it ----------------------------------------------------------
+
+    def _on_click(self, item: QTreeWidgetItem, column: int) -> None:
+        assert isinstance(item, _Row)
+        if column == 1 and item.text(1):
+            self.buttonClicked.emit(item.places)
+        elif item.is_heading:
+            item.setExpanded(not item.isExpanded())
+        else:
+            self.placeClicked.emit(item.places[0])
+
+    def _on_change(self, item: QTreeWidgetItem, _column: int) -> None:
+        assert isinstance(item, _Row)
+        item.places[0].ticked = item.checkState(0) == Qt.CheckState.Checked
+        self.ticked.emit()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        item = self.currentItem()
-        if event.key() in ENTER and item is not None:
-            self.itemClicked.emit(item)
-            event.accept()
-            return
+        item, key = self.currentItem(), event.key()
+        button = {Qt.Key.Key_Delete: REMOVE, Qt.Key.Key_Space: MARK}.get(Qt.Key(key))
+        if isinstance(item, _Row) and item.flags() & Qt.ItemFlag.ItemIsEnabled:
+            if key in ENTER or button and item.text(1) == button:
+                self._on_click(item, 0 if key in ENTER else 1)
+                event.accept()
+                return
         super().keyPressEvent(event)
 
 
+class _Buttons(QStyledItemDelegate):
+    """Draws the button at the end of a row. A button of its own for each of thousands of rows takes seconds."""
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem,
+              index: QModelIndex | QPersistentModelIndex) -> None:
+        name = index.data()
+        if not name:
+            return
+        button = QStyleOptionButton()
+        button.text = name
+        button.rect = option.rect.adjusted(1, 1, -1, 1 - max(0, option.rect.height() - option.fontMetrics.height() - 6))
+        button.state = QStyle.StateFlag.State_Raised
+        if index.flags() & Qt.ItemFlag.ItemIsEnabled:
+            button.state |= QStyle.StateFlag.State_Enabled
+        if option.state & QStyle.StateFlag.State_MouseOver:
+            button.state |= QStyle.StateFlag.State_MouseOver
+        button.palette, button.fontMetrics = option.palette, option.fontMetrics
+        style = option.widget.style() if option.widget is not None else QApplication.style()
+        style.drawControl(QStyle.ControlElement.CE_PushButton, button, painter, option.widget)
+
+
 def said_of(place: Place) -> tuple[str, str, list[str]]:
-    """The words of a match or a report with those around them, what its second line says, and what its tip adds."""
+    """The words of a place with those around them, what its second line says, and what its tip says."""
     found = place.found
     if isinstance(found, LeftWhole):
         return "A drawn shape", "", ["It crosses the edge of a mark, and all of it still shows."]
-    if not isinstance(found, Mark):
-        says = f"{found.kind}. {'Marked' if place.marked else found.advice}"
-        return found.text, says, [says]
-    assert found.found is not None
-    label = found.found.label
+    if isinstance(found, Made):
+        text = "\u2026" if found.text is None else on_one_line(found.text)[:_LONGEST] or "No words under it"
+        label, inside, also, gone = found.label, found.inside, found.also_covers, found.words_gone
+    elif isinstance(found, Mark):
+        assert found.found is not None
+        text, label, inside, also, gone = found.found.snippet, found.found.label, found.inside, found.also_covers, False
+    else:
+        says = f"{found.kind}. {found.advice}"
+        return found.text, says, [on_one_line(found.text), says]
     says = "; ".join(filter(None, (
-        "Marked" if place.marked else "",
         label or "",
-        f"Inside a longer word: {found.inside}" if found.inside else "",
-        f"Also covers {' / '.join(found.also_covers)}" if found.also_covers else "")))
-    return found.found.snippet, says, [*([says] if says else []),
-                                                     *([LABEL_SENTENCES[label]] if label else [])]
+        "Its words are gone" if gone else f"Inside a longer word: {inside}" if inside else "",
+        f"Also covers {' / '.join(also)}" if also else "")))
+    return text, says, [on_one_line(text), *([says] if says else []), *([LABEL_SENTENCES[label]] if label else [])]
+
+
+def name_of(asked: Searched) -> str:
+    """The words of a search, and its options."""
+    options = "".join(name for ticked, name in ((asked.match_case, ", match case"),
+                                                (asked.whole_words, ", whole words")) if ticked)
+    return f"\u201c{asked.words}\u201d{options}"
+
+
+def groups_of_marks(groups: dict[Searched | str, list[Place]]) -> list[Group]:
+    """The marks in the document, by what they are from."""
+    return [Group(key, f"{key if isinstance(key, str) else name_of(key)} ({len(places)})", places, REMOVE)
+            for key, places in groups.items()]
+
+
+def groups_of_what_stays(asked: Searched, found: Found, *, is_last: bool = False, was_saved: bool = False
+                         ) -> list[Group]:
+    """What no mark will remove of the words that somebody searched for. ``is_last``: its matches are in the list of
+    the search. ``was_saved``: it was made again after a save, and says so when nothing is left."""
+    name = name_of(asked)
+    kinds = (("matches with no mark", [] if is_last else found.matches, MARK),
+             ("left out by the options", found.left_out, MARK), ("no mark possible", found.reports, ""))
+    groups = []
+    for kind, places, button in kinds:
+        there = [place for place in places if not place.marked]
+        if there:
+            groups.append(Group((asked, kind), f"{name}\n{kind} ({len(there)})", there, button, found.outdated))
+    if was_saved and found.done and not groups:
+        groups.append(Group((asked, "nothing"), f"{name}\nnothing is left", outdated=found.outdated))
+    return groups
+
+
+def shapes_left_whole(after_save: Found) -> list[Group]:
+    many = len(after_save.reports)
+    if not many:
+        return []
+    return [Group("left whole", f"{count(many, 'drawn shape')} {'was' if many == 1 else 'were'} left whole, because "
+                                f"{'it crosses' if many == 1 else 'they cross'} the edge of a mark",
+                  after_save.reports, outdated=after_save.outdated)]
+
+
+def said_of_marks(done: Done) -> str:
+    """How many marks were applied."""
+    before = f"{count(done.in_file, 'mark')} that {_were(done.in_file)} there before" if done.in_file else ""
+    if not done.marks:
+        return f"{before} {_were(done.in_file)} applied."
+    return f"{count(done.marks, 'mark')} {_were(done.marks)} applied{', and ' + before if before else ''}."
+
+
+def _were(many: int) -> str:
+    return "was" if many == 1 else "were"
+
+
+#: What the check after applying the marks says, when it finds nothing.
+CHECKED = "KlarPDF checked the new file. Nothing that was under the marks is left on its pages."
+
+
+# ---- the sections of the panel ------------------------------------------------------------------------
+
+
+class Section(QWidget):
+    """A part of the panel with a heading. A click on the heading folds the part, and another one opens it. Its list
+    takes the space that is left, and does not show when it has no rows."""
+
+    #: It was folded or opened.
+    folded = Signal()
+
+    def __init__(self, name: str, places: PlaceTree) -> None:
+        super().__init__()
+        self.places = places
+        self.heading = QToolButton()
+        self.heading.setText(name)
+        self.heading.setAutoRaise(True)
+        self.heading.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.heading.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.heading.setFont(in_bold(self.heading.font()))
+        self.heading.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.heading.setArrowType(Qt.ArrowType.DownArrow)
+        self._body = QWidget()
+        self.column = QVBoxLayout(self._body)
+        self.column.setContentsMargins(6, 0, 6, 4)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(2)
+        outer.addWidget(self.heading)
+        outer.addWidget(self._body, 1)
+        self.heading.clicked.connect(self._fold)
+
+    def _fold(self) -> None:
+        folds = not self._body.isHidden()
+        self._body.setHidden(folds)
+        self.heading.setArrowType(Qt.ArrowType.RightArrow if folds else Qt.ArrowType.DownArrow)
+        self.folded.emit()
+
+    def heights(self) -> tuple[int, int]:
+        """The least height for all that is in it, with a few rows of its list, and the height for all rows."""
+        low = self.heading.sizeHint().height()
+        if self._body.isHidden():
+            return low, low
+        self.column.activate()
+        width = self.width()
+        low += 2 + (self.column.minimumHeightForWidth(width) if self.column.hasHeightForWidth()
+                    else self.column.minimumSize().height())
+        return low, low if self.places.isHidden() else low + self.places.height_of_all() - self.places.minimumHeight()
+
+
+class Sections(QSplitter):
+    """The parts of the panel, one below the other. A list gets as much room as it has rows, and lists that are longer
+    than that share the rest. The reader can drag the line between two parts. It then stays there until a list comes or
+    goes."""
+
+    def __init__(self, parts: Sequence[Section]) -> None:
+        super().__init__(Qt.Orientation.Vertical)
+        self._parts = parts
+        self._lists: list[bool] = []   # which parts showed a list, when the room was last shared
+        self._dragged = False
+        self.setChildrenCollapsible(False)   # a click on its heading folds a part
+        for part in parts:
+            self.addWidget(part)
+            part.folded.connect(self.share)
+        self.splitterMoved.connect(self._on_drag)
+
+    def _on_drag(self) -> None:
+        self._dragged = True
+
+    def share(self) -> None:
+        """Share the height. Call this when what a part shows has changed."""
+        heights = [part.heights() for part in self._parts]
+        lists = [low < high for low, high in heights]
+        if lists != self._lists:
+            self._lists, self._dragged = lists, False
+        for part, (low, high) in zip(self._parts, heights, strict=True):
+            part.setMinimumHeight(low)
+            part.setMaximumHeight(high)
+        if self._dragged:
+            return
+        sizes = [low for low, _high in heights]
+        left = self.height() - self.handleWidth() * (len(sizes) - 1) - sum(sizes)
+        growing = [n for n, (low, high) in enumerate(heights) if high > low]
+        while growing and left > 0:   # the list that needs the least is served first
+            n = min(growing, key=lambda n: heights[n][1] - heights[n][0])
+            more = min(heights[n][1] - heights[n][0], left // len(growing))
+            sizes[n] += more
+            left -= more
+            growing.remove(n)
+        self.setSizes(sizes)
+
+    def event(self, event: QEvent) -> bool:
+        done = super().event(event)
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
+            self.share()   # text takes other lines at another width, and then a part has another height
+        return done
 
 
 class LongText(QScrollArea):
@@ -203,14 +495,18 @@ def ranges(numbers: Iterable[int]) -> list[str]:
     return [str(run[0]) if len(run) == 1 else f"{run[0]}–{run[-1]}" for run in runs]
 
 
+def in_bold(font: QFont) -> QFont:
+    font.setBold(True)
+    return font
+
+
 def wrapped_text(*, bold: bool = False) -> QLabel:
     label = QLabel()
     label.setWordWrap(True)
     label.setTextFormat(Qt.TextFormat.PlainText)   # it can hold words from the file
     label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
-    font = label.font()
-    font.setBold(bold)
-    label.setFont(font)
+    if bold:
+        label.setFont(in_bold(label.font()))
     return label
 
 

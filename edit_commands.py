@@ -20,6 +20,8 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtGui import QUndoCommand
 
+from klarpdf.model.foreign_annots import ForeignDeletion
+from klarpdf.model.page_edits import Redaction
 from klarpdf.model.virtual_document import PageRef, VirtualDocument
 
 if TYPE_CHECKING:  # named in annotations only
@@ -233,6 +235,22 @@ class AddMarksCommand(_SnapshotCommand):
     def _apply(self) -> None:
         for index, marks in self._marks.items():
             self._vdoc.set_annotations(index, (*self._vdoc.ordered[index].annotations, *marks))
+
+
+class RemoveMarksCommand(_SnapshotCommand):
+    """Take several marks for redaction away from several pages in one step (M216.9). A mark of another program is in
+    the file, so an edit of its page says that it goes."""
+
+    def __init__(self, vdoc: VirtualDocument, marks: Mapping[int, Sequence[Redaction | ForeignDeletion]],
+                 text: str) -> None:
+        super().__init__(vdoc, text)
+        self._marks = marks
+
+    def _apply(self) -> None:
+        for index, marks in self._marks.items():
+            gone = {id(mark) for mark in marks if isinstance(mark, Redaction)}
+            left = [edit for edit in self._vdoc.ordered[index].annotations if id(edit) not in gone]
+            self._vdoc.set_annotations(index, (*left, *(mark for mark in marks if isinstance(mark, ForeignDeletion))))
 
 
 class RemoveAnnotationCommand(_SnapshotCommand):
