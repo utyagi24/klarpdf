@@ -438,6 +438,10 @@ class Redaction:
     #: The search it is from, and the longer word that the match is only a part of.
     search: Searched | None = None
     inside: str | None = None
+    #: The words it is for with those around them, and the label of the match, such as "Covered text". For the list of
+    #: marks (M216.9). An area has none.
+    snippet: str = ""
+    label: Label | None = None
 
     @property
     def shapes(self) -> tuple[Quad, ...]:
@@ -483,6 +487,7 @@ AdditiveMark = TextMarkup | InkStroke | Line | Shape | TextBox
 
 if TYPE_CHECKING:  # named in annotations only: these modules import this one
     from klarpdf.model.content_marks import ImageStamp, Stamp
+    from klarpdf.model.find_text import Label
     from klarpdf.model.foreign_annots import ForeignDeletion, ForeignMove, ForeignRename
     from klarpdf.model.form_fields import NewField
     from klarpdf.model.page_letters import LetterId

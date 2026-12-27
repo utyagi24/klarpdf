@@ -58,7 +58,7 @@ from PySide6.QtWidgets import (
 
 from functional_tests.app.find_bar import FindBar
 from functional_tests.app.highlights import BLACK, BLUE, Highlight, highlights
-from functional_tests.app.redact_panel import RedactPanel
+from functional_tests.app.redact_panel import QUESTION, RedactPanel
 from functional_tests.letters import opened
 
 if TYPE_CHECKING:
@@ -73,8 +73,6 @@ HELD_MS = 30
 
 _LABEL = re.compile(r"\bPage (\d+)\b")
 
-#: The title of the question that a save with marks asks.
-QUESTION = "Apply redactions?"
 
 #: The blue the Pages tab draws a drag's count badge and its drop line in.
 _ACCENT = QColor(0, 120, 215)
@@ -114,15 +112,17 @@ class _Answer:
 
 @dataclass(frozen=True)
 class _FileName:
-    """The window that asks where to save a file: type a name, and click Save."""
+    """The window that asks where to save a file: type a name, and click Save. With no path, leave the name that it
+    suggests."""
 
-    path: Path
+    path: Path | None
 
     def give(self, dialog: QWidget) -> bool:
         if not isinstance(dialog, QFileDialog):
             return False
         box = dialog.findChild(QLineEdit, "fileNameEdit")
-        box.setText(str(self.path))
+        if self.path is not None:
+            box.setText(str(self.path))
         [save] = [b for b in dialog.findChildren(QPushButton) if b.text().replace("&", "") == "Save"]
         QTest.mouseClick(save, Qt.MouseButton.LeftButton)
         return True
@@ -241,8 +241,8 @@ class DialogWatch:
         """Expect the next step to open the window named ``title``, with one box, and type ``text`` in it."""
         self._answers.append(_OneBox(title, text, button))
 
-    def save_to(self, path: Path) -> None:
-        """Expect the next step to ask where to save a file, and give ``path``."""
+    def save_to(self, path: Path | None) -> None:
+        """Expect the next step to ask where to save a file, and give ``path``, or leave the name that it suggests."""
         self._answers.append(_FileName(path))
 
     def read(self, title: str, button: str) -> Shown:

@@ -39,7 +39,7 @@ def look(vdoc, words, *, page=None, **options):
     pages = [search.on_page(n, page(n) if page else None) for n in range(len(vdoc.ordered))]
     finds = [*pages, search.in_file()]
     return [one.marks for one in pages], [r for one in finds for r in one.reports], [
-        words for one in finds for words in one.left_out]
+        left.words for one in finds for left in one.left_out]
 
 
 def told(reports):

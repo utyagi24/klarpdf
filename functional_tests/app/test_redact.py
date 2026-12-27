@@ -8,14 +8,26 @@ from pathlib import Path
 
 import pymupdf as fitz
 import pytest
-from PySide6.QtCore import QEvent, QObject
+from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import QApplication, QWidget
 
 from functional_tests import redact_expected as expected
 from functional_tests.app.form import Form
 from functional_tests.app.highlights import Highlight
-from functional_tests.app.redact_panel import MATCHES, REPORTS, Listed, RedactPanel
-from functional_tests.app.window import QUESTION, Shown, User, Window
+from functional_tests.app.redact_panel import (
+    LEFT_OUT,
+    MARKS,
+    MATCHES,
+    NO_MARK,
+    NOT_POSSIBLE,
+    NOTHING,
+    QUESTION,
+    STAYS,
+    Left,
+    Listed,
+    RedactPanel,
+)
+from functional_tests.app.window import Shown, User, Window
 from functional_tests.conftest import fingerprint, only
 from functional_tests.find_expected import COVERED, WHOLE_WORDS
 from functional_tests.letters import PASSWORD, Shape, line_at, plain
@@ -34,7 +46,7 @@ from functional_tests.redacted_file import colours_of, drawings_stored, every_pa
 from functional_tests.saved_file import page_reads
 
 CopyPdf = Callable[..., Path]
-FLAGS = ("Marked", INSIDE, COVERS)
+FLAGS = (INSIDE, COVERS)
 
 
 def by_case(cases: dict[str, tuple[Search, ...]] | dict[str, tuple[Removal, ...]]) -> list[object]:
@@ -61,7 +73,7 @@ def differences(panel: RedactPanel, search: Search) -> list[str]:
 
     panel.tick_only(search.ticked)
     panel.search_for(search.words)
-    matches, reports = panel.matches(), panel.reports()
+    matches, reports = panel.matches(), panel.reports(search.words)
     if len(search.marks) == 1:
         check("the matches", len(matches), search.marks[0])
     else:
@@ -77,10 +89,10 @@ def differences(panel: RedactPanel, search: Search) -> list[str]:
         for row, right in zip(reports, search.reports, strict=False):
             if right.text not in row.text:
                 check("the text of a report", row.text, right.text)
-        check("the pages with an outline", {shape.page for shape in panel.outlines()},
-              {right.page for right in search.reports if right.placed})
-    if reports:
-        check("the heading of the reports", f"{len(reports)} place" in panel.says(), True)
+        outlined, right_pages = ({shape.page for shape in panel.outlines()},
+                                 {right.page for right in search.reports if right.placed})
+        others = {row.page for words in panel.stays() if words != search.words for row in panel.reports(words)}
+        check("the pages with an outline", (outlined - right_pages <= others, right_pages - outlined), (True, set()))
     check("what is not included", panel.not_included(), (search.left_out, search.names))
     return wrong
 
@@ -324,6 +336,9 @@ class NewWindows(QObject):
         return self.opened
 
 
+HARKNESS, ACCOUNT = "\u201cHarkness\u201d", "5520-1187-0346"
+
+
 def says(rows: Sequence[Listed], word: str) -> list[Listed]:
     return [row for row in rows if any(said.startswith(word) for said in row.says)]
 
@@ -341,39 +356,36 @@ def test_the_panel_the_marks_and_undo(user: User, copy_pdf: CopyPdf, tmp_path: P
     matches = panel.matches()
     assert [row.ticked for row in matches] == [True] * 12
     assert only(says(matches, INSIDE), "matches inside a longer word").says == ("Inside a longer word: Harknesses",)
-    assert "24 places that will not be redacted" in panel.says()
+    assert panel.sections() == {MARKS: 0, STAYS: 24} and panel.stays()["Harkness"].counts() == {NOT_POSSIBLE: 24}
 
-    panel.click_row(REPORTS, "Finch Solicitors, for Imogen Harkness")
+    panel.click_row(STAYS, "Finch Solicitors, for Imogen Harkness")
     assert window.page_shown() == 2
     assert [shape for shape in panel.outlines(2) if shape.on_screen], "the outline on page 2 is on screen"
 
     panel.tick("Harknesses")
     panel.click("Mark for Redaction")
-    assert waiting(window) == 11
-    assert [row.ticked for row in panel.matches() if not row.marked] == [False]
+    assert waiting(window) == 11 == panel.sections()[MARKS]
+    assert {name: len(rows) for name, rows in panel.marks().items()} == {HARKNESS: 11}
+    assert "12 matches, 11 of them under a mark" in panel.says()
+    assert [("Harknesses" in row.text, row.ticked) for row in panel.matches()] == [(True, False)]
+    assert len(panel.highlights()) == 1
 
     window.go_to_page(1)
     heading = line_at(window.path, 1, "HARKNESS v MERIDIAN HARBOUR TRUST")
     window.right_click_on_page(1, heading.x0 + 10, middle(heading)[1], "Remove redaction")
-    assert waiting(window) == 10
-    assert [row.text for row in panel.matches() if not row.marked][0].startswith("HARKNESS v MERIDIAN")
+    assert waiting(window) == 10 == panel.sections()[MARKS]
+    assert panel.matches()[0].text.startswith("HARKNESS v MERIDIAN") and len(panel.matches()) == 2
     for step, count in (("Undo", 11), ("Undo", 0), ("Redo", 11)):
-        window.choose(f"Edit ▸ {step}")
-        assert waiting(window) == count, f"after {step}"
-
-    panel.search_for("Harkness")
-    assert len(panel.matches()) == 12
-    assert sum(row.marked for row in panel.matches()) == 11
-    assert [row.page for row in panel.matches() if label_of(row) == COVERED] == [2]
+        window.choose(f"Edit \u25b8 {step}")
+        assert (waiting(window), panel.sections()[MARKS], len(panel.matches())) == (count, count, 12 - count), step
+    assert [(row.page, *row.says) for row in panel.marks()[HARKNESS] if COVERED in row.says] == [(2, COVERED)]
     panel.close()
     assert not panel_shapes(window) and waiting(window) == 11
 
     window.save_as(tmp_path / "redacted.pdf")
-    assert panel.marks_applied() == 11
-    left = panel.left()["Harkness"]
-    assert "1 match" in left.said and "24 places" in left.said
-    assert "Harknesses will speak" in left.rows[0].text and len(left.rows) == 25
-    panel.click_row("Still in the file", "Harknesses will speak")
+    assert panel.marks_applied() == 11 and panel.sections()[MARKS] == 0 and not panel.shows(MARKS)
+    assert panel.stays()["Harkness"].counts() == {NO_MARK: 1, NOT_POSSIBLE: 24}
+    panel.click_row(STAYS, "Harknesses will speak")
     assert window.page_shown() == 1
 
 
@@ -388,30 +400,30 @@ def test_a_region_over_a_report_and_a_change(user: User, copy_pdf: CopyPdf, tmp_
     panel = window.panel
     panel.search_for("44179902")
     assert not panel.matches() and not panel.can_click("Mark for Redaction")
-    assert only(panel.reports(), "reports").says[0] == "Second check"
-    panel.click_row(REPORTS, "44179902")
+    assert only(panel.reports("44179902"), "reports").says[0] == "Second check"
+    panel.click_row(STAYS, "44179902")
     outline = only(panel.outlines(3), "outlines on page 3")
     assert window.page_shown() == 3 and outline.on_screen
 
     ys = [y for _x, y in outline.corners]
     window.draw_region(3, (outline.left() - 2, min(ys) - 2, outline.right() + 2, max(ys) + 2))
-    assert only(panel.reports(), "reports").marked
+    assert panel.sections() == {MARKS: 1, STAYS: 0} and [*panel.marks()] == ["Areas"]
     panel.search_for("Harkness")
-    assert (len(panel.matches()), len(panel.reports())) == (12, 24)
+    assert (len(panel.matches()), len(panel.reports("Harkness"))) == (12, 24)
 
     window.go_to_page(1)
     noted = line_at(window.path, 1, "the dates given there")
     window.right_click_on_page(1, noted.x0 + 10, middle(noted)[1], "Delete Highlight by J. Abara")
-    assert "changed" in panel.says()
-    assert not panel_shapes(window)
-    panel.press_enter()
-    window.step_done()
-    assert (len(panel.matches()), len(panel.reports())) == (12, 23)
+    assert "changed" in panel.says() and not panel_shapes(window)
+    assert panel.is_grey(MATCHES) and panel.is_grey(STAYS) and not panel.is_grey(MARKS)
+    assert not any(panel.can_click(name) for name in ("Mark for Redaction", "Select All", "Select None"))
+    panel.click("Look Again")
+    assert "changed" not in panel.says()
+    assert (len(panel.matches()), len(panel.reports("Harkness")), panel.sections()[MARKS]) == (12, 23, 1)
 
     window.save_as(tmp_path / "redacted.pdf")
     assert panel.marks_applied() == 1
-    left = panel.left()
-    assert list(left) == ["44179902"] and "nothing" in left["44179902"].said
+    assert panel.stays() == {"44179902": Left("44179902", "", {NOTHING: []})}
 
 
 @pytest.mark.case("REDACT-33")
@@ -420,21 +432,92 @@ def test_several_words_and_one_save(user: User, copy_pdf: CopyPdf, tmp_path: Pat
     panel = window.panel
     panel.tick_only((WHOLE_WORDS,))
     panel.search_for("Harkness")
-    assert (len(panel.matches()), len(panel.reports()), panel.not_included()) == (11, 24, (1, ("Harknesses",)))
+    assert (len(panel.matches()), len(panel.reports("Harkness"))) == (11, 24)
+    assert panel.not_included() == (1, ("Harknesses",))
     panel.click("Mark for Redaction")
-    mark_all(window, "5520-1187-0346")
+    mark_all(window, ACCOUNT)
+    assert {name: len(rows) for name, rows in panel.marks().items()} == {
+        f"{HARKNESS}, whole words": 11, f"\u201c{ACCOUNT}\u201d, whole words": 1}
+    of_harkness = {LEFT_OUT: 1, NOT_POSSIBLE: 24}
+    assert {words: left.counts() for words, left in panel.stays().items()} == {"Harkness": of_harkness}
+    assert {said: {row.button for row in rows} for said, rows in panel.stays()["Harkness"].groups.items()} == {
+        LEFT_OUT: {"Mark"}, NOT_POSSIBLE: {""}}
     panel.search_for("Tobias Harkness")
-    assert (len(panel.matches()), len(panel.reports())) == (0, 5)
+    assert not panel.matches()
+    both = {"Harkness": of_harkness, "Tobias Harkness": {NOT_POSSIBLE: 5}}
+    assert {words: left.counts() for words, left in panel.stays().items()} == both
     panel.search_for("Trust")
     assert len(panel.matches()) == 10
+    panel.search_for(ACCOUNT)
+    assert "1 match, under a mark already" in panel.says()
+    assert {words: left.counts() for words, left in panel.stays().items()} == both
 
     assert marks_in(window.save_as(tmp_path / "redacted.pdf")) == 12
-    left = panel.left()
-    assert list(left) == ["Harkness", "5520-1187-0346", "Tobias Harkness"]
-    assert left["Harkness"].options.lower() == "whole words"
-    assert "24 places" in left["Harkness"].said and "1 more is not included: Harknesses" in left["Harkness"].said
-    assert "nothing" in left["5520-1187-0346"].said
-    assert "5 places" in left["Tobias Harkness"].said
+    left = panel.stays()
+    assert {words: one.counts() for words, one in left.items()} == {**both, ACCOUNT: {NOTHING: 0}}
+    assert left["Harkness"].options == "whole words" and "Harknesses" in left["Harkness"].groups[LEFT_OUT][0].text
+
+
+@pytest.mark.case("REDACT-44")
+def test_marks_taken_away_in_the_panel(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
+    path = copy_pdf("settlement.pdf")
+    before = fingerprint(path)
+    window = user.open(path)
+    panel = window.panel
+    panel.tick_only((WHOLE_WORDS,))
+    mark_all(window, "Harkness", ACCOUNT)
+    assert panel.sections()[MARKS] == 12
+    crate, whole = "Harkness was carrying a crate", ", whole words"
+
+    panel.click_row(MARKS, crate)
+    assert window.page_shown() == 4
+    window.go_to_page(1)
+    panel.press_in(MARKS, Qt.Key.Key_Down)
+    assert window.page_shown() == 1, "the arrow keys only move along the rows"
+    panel.press_in(MARKS, Qt.Key.Key_Return)
+    assert window.page_shown() == 4
+
+    panel.click_button(MARKS, crate)
+    assert len(window.marks(4)) == 1 and panel.sections()[MARKS] == 11
+    assert [row.text for row in panel.stays()["Harkness"].groups[NO_MARK]] == [f"{crate} \u2026"]
+    panel.click_button(STAYS, crate)
+    panel.click_button(STAYS, "Harknesses will speak")
+    assert waiting(window) == 13
+    assert {name: len(rows) for name, rows in panel.marks().items()} == {
+        f"{HARKNESS}{whole}": 12, f"\u201c{ACCOUNT}\u201d{whole}": 1}
+    assert [row.text for row in panel.marks()[f"{HARKNESS}{whole}"] if row.page == 4] == [
+        f"{crate} \u2026", "Imogen Harkness"]
+    assert panel.stays()["Harkness"].counts() == {NOT_POSSIBLE: 24}
+
+    panel.click_button(MARKS, f"\u201c{ACCOUNT}\u201d")
+    assert [*panel.marks()] == [f"{HARKNESS}{whole}"] and len(panel.matches()) == 1
+    window.choose("Edit \u25b8 Undo")
+    assert panel.sections()[MARKS] == 13 and not panel.matches()
+    panel.click_row(MARKS, "\u2026 the claimant: I. Harkness")
+    panel.press_in(MARKS, Qt.Key.Key_Delete)
+    assert panel.sections()[MARKS] == 12 and len(panel.matches()) == 1
+    window.choose("Edit \u25b8 Undo")
+
+    as_it_was = panel.marks(), panel.stays(), panel.says()
+    panel.press_in(MARKS, Qt.Key.Key_Escape)
+    assert not panel.is_open() and not panel_shapes(window)
+    panel.open()
+    assert (panel.marks(), panel.stays(), panel.says()) == as_it_was and panel.words_in_the_box() == ACCOUNT
+
+    panel.close()
+    window.go_to_page(1)
+    window.choose("Tools \u25b8 Highlight")
+    select(window, 1, "The Trust admits no fault.")
+    panel.open()
+    assert panel.is_grey(STAYS) and not panel.is_grey(MARKS) and "changed" in panel.says()
+    assert panel.sections()[MARKS] == 13
+    panel.press_enter()
+    window.step_done()
+    assert not panel.is_grey(STAYS) and panel.stays()["Harkness"].counts() == {NOT_POSSIBLE: 24}
+
+    out = path.with_name("settlement-redacted.pdf")
+    assert marks_in(panel.apply_and_save_as(out)) == 13
+    assert fingerprint(path) == before and "Harkness" not in page_reads(out, 1)
 
 
 # ---- marks from selected text ------------------------------------------------------------------------
@@ -482,6 +565,8 @@ def test_marks_made_by_selecting_text(user: User, copy_pdf: CopyPdf, tmp_path: P
     window.choose("Tools ▸ Redact")
     window.drag_on_page(1, (start.x0 + 1, middle(start)[1]), (end.x1 - 1, middle(end)[1]))
     assert len(window.marks(1)) == 3, "a bar on each line, with no gap in it"
+    window.panel.open()
+    assert only(window.panel.marks()["Selected text"], "marks").text.startswith("This agreement is made")
     assert marks_in(window.save_as(tmp_path / "d.pdf")) == 1
     text = page_reads(window.path, 1)
     assert "agreementismade" not in text and "HARKNESSvMERIDIANHARBOURTRUST" in text and "TheTrustwillpay" in text
@@ -546,9 +631,11 @@ def test_marks_go_with_their_pages(user: User, copy_pdf: CopyPdf, tmp_path: Path
     window.choose("Edit ▸ Duplicate Pages")
     window.click_page(22)
     window.drag_selected_pages(window, above=1)
+    window.panel.open()
+    assert [row.page for row in window.panel.marks()["\u201cheron\u201d"]] == [1, 5, 10, 10, 11, 11, 19]
 
     assert marks_in(window.save_as(tmp_path / "redacted.pdf")) == 7
-    assert "nothing" in window.panel.left()["heron"].said
+    assert window.panel.stays()["heron"].counts() == {NOTHING: 0}
     with fitz.open(window.path) as doc:
         assert len(doc) == 30 and doc[18].rotation == 90
         text = [plain(page.get_text()) for page in doc.pages()]
@@ -581,6 +668,8 @@ def test_a_marked_page_in_another_window(user: User, copy_pdf: CopyPdf, tmp_path
     source.click_page(2)
     source.drag_selected_pages(target, below=2)
     assert target.page_count_shown() == "of 7"
+    target.panel.open()
+    assert {name: len(rows) for name, rows in target.panel.marks().items()} == {HARKNESS: 4}
 
     assert marks_in(target.save_as(tmp_path / "joined.pdf")) == 4
     text = page_reads(target.path, 3)
@@ -759,7 +848,7 @@ def test_a_page_with_no_text(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> N
     assert [row.page for row in panel.matches()] == [1, 2, 4]
     panel.click("Mark for Redaction")
     window.save_as(tmp_path / "redacted.pdf")
-    assert "nothing" in panel.left()["Penhaligon"].said
+    assert panel.stays()["Penhaligon"].counts() == {NOTHING: 0}
     assert re.search(r"[Pp]age 3 is a picture", panel.says())
 
 
@@ -779,14 +868,28 @@ def test_marks_that_another_program_made(user: User, copy_pdf: CopyPdf, tmp_path
     assert marks_in_file(path) == 9 and "417" in page_reads(path, 1)
 
     window = user.open(copy_pdf("released.pdf", as_name="fresh.pdf"))
-    window.right_click_on_page(1, 186, 237, "Delete Redaction Mark")
+    panel = window.panel
+    panel.open()
+    assert {name: len(rows) for name, rows in panel.marks().items()} == {expected.BEFORE: 9}
+    panel.click_button(MARKS, "417")
+    assert panel.sections()[MARKS] == 8 and window.can_choose("Edit ▸ Undo")
     mark_all(window, "Holm")
+    assert [*panel.marks()] == ["\u201cHolm\u201d", expected.BEFORE]
     said = window.save_as(tmp_path / "redacted.pdf")
     before = only([one for one in warnings_in(said) if one.kind == expected.BEFORE], "the marks from before")
     assert "8" in before.names[0]
     text = page_reads(window.path, 1)
     assert "417" in text and "Varn" not in text and "DearMrHolm" not in text
     assert marks_in_file(window.path) == 0
+
+    path = copy_pdf("released.pdf", as_name="third.pdf")
+    window = user.open(path)
+    window.panel.open()
+    out = path.with_name("third-redacted.pdf")
+    said = window.panel.apply_and_save_as(out)
+    before = only([one for one in warnings_in(said) if one.kind == expected.BEFORE], "the marks from before")
+    assert "9 marks that were there before were applied." in window.panel.says()
+    assert "9" in before.names[0] and "417" not in page_reads(out, 1) and marks_in_file(out) == 0
 
 
 @pytest.mark.case("REDACT-43")
@@ -803,6 +906,9 @@ def test_thousands_of_marks(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> No
     window.choose("Edit ▸ Undo")
     assert not window.marks(1)
     window.choose("Edit ▸ Redo")
+    panel.click_button(MARKS, "\u201cthe\u201d (4164)")
+    assert not window.marks(1) and panel.sections()[MARKS] == 0
+    window.choose("Edit ▸ Undo")
     said = window.save_as(tmp_path / "redacted.pdf")
     assert marks_in(said) == 4164
     inside = only([one for one in warnings_in(said) if one.kind == INSIDE], "longer words")
@@ -870,6 +976,7 @@ def test_what_is_under_a_mark_cannot_be_moved(user: User, copy_pdf: CopyPdf, tmp
     window.click_on_page(1, *text_box)
     window.press("Delete")
     assert waiting(window) == 15
+    assert [row.text for row in panel.marks()[HARKNESS] if GONE in row.says] == ["Seen by Ms Harkness"]
     said = window.save_as(tmp_path / "redacted.pdf")
     assert [(one.names, one.pages) for one in warnings_in(said) if one.kind == GONE] == [(("Harkness",), (1,))]
     panel.search_for("Harkness")

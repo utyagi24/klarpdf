@@ -706,7 +706,7 @@ program made and did not apply. Each shows as a red outline.
 4. Search for "Varn", for "Quay" and for "Brandt". You should see no marks and no reports.
 5. Search for "Holm". You should see 1 mark, on "Ask Mr Holm", and no reports.
 
-## REDACT-31: The panel, the marks and undo (app, not built yet)
+## REDACT-31: The panel, the marks and undo (app)
 
 Scope table: `visible-text`, `clipped-text`
 
@@ -730,7 +730,7 @@ Scope table: `visible-text`, `clipped-text`
    that 11 marks were applied. "Stays in the file" has two groups for "Harkness": 1 match with no mark, and 24 places
    where no mark is possible. Click the match. The page goes to "Neither the Trust nor the Harknesses will speak".
 
-## REDACT-32: A region over a report, and a change to the document (app, not built yet)
+## REDACT-32: A region over a report, and a change to the document (app)
 
 Scope table: `visible-text`, `highlight-marks`
 
@@ -747,7 +747,7 @@ Scope table: `visible-text`, `highlight-marks`
 5. Save under a new name. The panel says that 1 mark was applied, and that nothing is left of "44179902". It does not
    name "Harkness", because you left all its matches alone.
 
-## REDACT-33: Several words, and one save (app, not built yet)
+## REDACT-33: Several words, and one save (app)
 
 Scope table: `visible-text`, `covered-content`
 
@@ -786,7 +786,7 @@ over the text. Save each under a new name.
 | `lease.pdf` | From "For the landlord:" to the end of the signature | Both are gone. "24 March 2026" is still there. Search for "John Smith". You should see no marks and no reports |
 | `settlement.pdf`, page 3 | From "Full name" into the field beside it | The mark is only on "Full name". The field still shows "Imogen Harkness", and you can type in it |
 
-## REDACT-35: Marks go with their pages (app, not built yet)
+## REDACT-35: Marks go with their pages (app)
 
 Scope table: `visible-text`, `outside-visible-area`
 
@@ -806,7 +806,7 @@ Scope table: `visible-text`, `outside-visible-area`
    Each is where "heron" was, and the words beside it are whole.
 6. In the Pages tab, click page 5, and choose Tools ▸ Remove Crop. The upper half shows again. It reads "A ▇ stood on the slipway."
 
-## REDACT-36: A marked page in another window (app, not built yet)
+## REDACT-36: A marked page in another window (app)
 
 Scope table: `visible-text`
 
@@ -878,7 +878,7 @@ Scope table: `visible-text`
    still shows no tick at "Allow copying text and images". Search for "Harkness". You should see no matches and 24
    reports.
 
-## REDACT-41: A page with no text to search (app, not built yet)
+## REDACT-41: A page with no text to search (app)
 
 Scope table: `ocr-text`, `images`
 
@@ -888,7 +888,7 @@ Scope table: `ocr-text`, `images`
 3. The panel then says that nothing is left of "Penhaligon". It also says that page 3 is a picture with no
    text, so you have to look at it yourself. Page 3 still shows "Thomas Penhaligon".
 
-## REDACT-42: Marks that another program made (app, not built yet)
+## REDACT-42: Marks that another program made (app)
 
 Scope table: `unapplied-redactions`
 
@@ -902,7 +902,7 @@ Scope table: `unapplied-redactions`
 4. In another fresh copy, make no mark. In the panel, click Apply and Save As…, and save under a new name. The question
    says that the file held 9 marks before. All 9 are applied, because you asked for it here.
 
-## REDACT-43: Thousands of marks (app, not built yet)
+## REDACT-43: Thousands of marks (app)
 
 Scope table: `visible-text`
 
@@ -914,7 +914,7 @@ Scope table: `visible-text`
    weather. While it applies the marks, KlarPDF shows that it is busy.
 4. No "the" is left on any page. "weather" reads "wea▇r".
 
-## REDACT-44: Marks taken away in the panel, and the panel opened again (app, not built yet)
+## REDACT-44: Marks taken away in the panel, and the panel opened again (app)
 
 Scope table: `visible-text`
 

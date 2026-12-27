@@ -11,10 +11,11 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
 
 from klarpdf.model.redaction_warnings import MEANS
-from ui.redact_parts import PlaceList, count, ranges, wrapped_text
+from ui.redact_parts import count, in_bold, on_one_line, ranges, wrapped_text
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Sequence
@@ -31,7 +32,8 @@ class RedactionQuestion(QDialog):
         self.setWindowTitle("Apply redactions?")
         name, there = os.path.basename(path), os.path.exists(path)
         first = wrapped_text(bold=True)
-        first.setText(f"KlarPDF will apply {count(marks, 'mark')}, and {'replace' if there else 'write'} {name}.")
+        applies = count(marks, "mark") if marks else "the marks that were there before"
+        first.setText(f"KlarPDF will apply {applies}, and {'replace' if there else 'write'} {name}.")
         more = wrapped_text()
         more.setText(" ".join(filter(None, (
             "Everything under a mark goes for good: text, pictures, drawings, comments, and what a form field holds.",
@@ -56,14 +58,20 @@ class RedactionQuestion(QDialog):
         self.resize(620, 420 if said else self.sizeHint().height())
 
 
-def _listed(said: Sequence[Warned]) -> PlaceList:
-    listed = PlaceList("What happens")
+def _listed(said: Sequence[Warned]) -> QListWidget:
+    listed = QListWidget()
+    listed.setAccessibleName("What happens")
+    listed.setWordWrap(True)
     before = None
     for one in said:
         if one.kind != before:
-            listed.add_heading(f"{one.kind}. {MEANS[one.kind]}")
+            heading = QListWidgetItem(f"{one.kind}. {MEANS[one.kind]}", listed)
+            heading.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            heading.setFont(in_bold(heading.font()))
             before = one.kind
         if one.about:
             where = f"p{'' if len(one.pages) == 1 else 'p'}. {', '.join(ranges(one.pages))}" if one.pages else "File"
-            listed.add_row(where, one.about + (f" ({one.marks} marks)" if one.marks > 1 else ""))
+            marks = f" ({one.marks} marks)" if one.marks > 1 else ""
+            row = QListWidgetItem(f"{where}  {on_one_line(one.about)}{marks}", listed)
+            row.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
     return listed

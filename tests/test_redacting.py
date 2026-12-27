@@ -11,13 +11,15 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QLabel, QListW
 
 from app import PdfApp
 from klarpdf.model import redacted_copy
-from klarpdf.model.page_edits import Highlight, Redaction, TextBox
+from klarpdf.model.page_edits import Highlight, Redaction, Searched, TextBox
 from klarpdf.model.redacted_copy import as_saved
 from klarpdf.model.redaction_checks import Fault
 from store.settings import Settings
+from ui.redaction_message import AfterExport
 from ui.redaction_question import RedactionQuestion
 from ui.reduce_dialog import ReduceSizeDialog
 from viewer import search
+from viewer.redacting import Done
 
 #: Over the text box below.
 MARK = (60, 190, 330, 250)
@@ -71,6 +73,12 @@ def says(widget):
     return [label.text() for label in widget.findChildren(QLabel) if label.text()]
 
 
+def groups(places):
+    """The headings of a list, each with its rows."""
+    tops = [places.topLevelItem(row) for row in range(places.topLevelItemCount())]
+    return {top.text(0): [top.child(row).text(0) for row in range(top.childCount())] for top in tops}
+
+
 def test_an_export_of_a_page_with_marks(win, out, agree):
     """The mark covers something that only the app holds, and the window keeps both. The question has the page's number
     in the window. The message has to open the new file, which has the password."""
@@ -81,6 +89,12 @@ def test_an_export_of_a_page_with_marks(win, out, agree):
     question, message = agree
     assert "p. 2  text box \u201cSECRET\u201d" in rows(question)
     assert "1 mark was applied." in says(message)
+
+    win._say_applied(Done(1, 0, ((0, MARK),), (Searched("SECRET"), Searched("Page"))), str(out))
+    shape = "1 drawn shape was left whole, because it crosses the edge of a mark"
+    assert groups(agree[-1]._stays) == {shape: ["p. 1  A drawn shape"], "\u201cSECRET\u201d\nnothing is left": [],
+                                        "\u201cPage\u201d\nmatches with no mark (1)": ["p. 1  Page 2"]}
+    assert not any(row.text(1) for rows in agree[-1]._stays._rows.values() for row in rows)
 
 
 @pytest.mark.parametrize("write", ["save_as", "_export_flattened_pdf"])
@@ -100,34 +114,28 @@ def test_nothing_is_written(win, out, write, stopped_by, monkeypatch):
 # ---- the message ------------------------------------------------------------------------------------------
 
 
-@pytest.fixture
-def saved(win, out):
-    """The window after a save. "Page" was searched for, and the match on page 1 has no mark."""
-    win.redact_panel.words.setText("Page")
-    win.redact_panel._search_button.click()
-    win.redact_panel._matches.item(0).setCheckState(Qt.CheckState.Unchecked)
-    win.redact_panel._mark_button.click()
-    assert win.save_as()
-    return win
-
-
-def test_what_ends_the_message(saved):
+def test_what_ends_the_message(win, out):
     """It is about the file that was saved. A mark changes nothing in it, and any other edit does."""
-    panel = saved.redact_panel
-    assert rows(panel.message) == ["“Page”: 1 match with no mark.", "p. 1  Page 1"]
-    panel.message._left.itemClicked.emit(panel.message._left.item(1))
-    [item] = panel.finds._items[panel.finds._pointed[0]]
-    assert item.scene() is saved.view.scene() and saved.view.current_page == 0
-    saved._add_annotation(0, Redaction((MARK,)))
-    assert panel.message.about is not None
-    saved._add_annotation(0, Highlight((MARK,)))
-    assert panel.message.about is None and "changed" in panel._found.text()
-    assert not panel.finds._items
-
-
-def test_another_search_takes_the_place_of_the_message(saved):
-    saved.redact_panel._search_button.click()
-    assert saved.redact_panel.message.about is None and len(saved.redact_panel.finds.matches) == 1
+    panel = win.redact_panel
+    panel.words.setText("Page")
+    panel._search_button.click()
+    panel._none_button.click()
+    assert win.save_as()
+    panel.show_done(Done(1, 2, ((0, MARK),), (Searched("Page"),)), show=True)
+    applied = "1 mark was applied, and 2 marks that were there before."
+    still = {"1 drawn shape was left whole, because it crosses the edge of a mark": ["p. 1  A drawn shape"],
+             "\u201cPage\u201d\nmatches with no mark (2)": ["p. 1  Page 1", "p. 2  Page 2"]}
+    assert applied in says(panel) and groups(panel._stays) == still
+    panel._stays.placeClicked.emit(panel.finds.after_save.reports[0])
+    assert panel.finds._items[panel.finds.after_save.reports[0]][0].scene() is win.view.scene()
+    win._add_annotation(0, Redaction((MARK,)))
+    assert "Marks (1)" == panel._marks_part.heading.text() and not panel._applied.isVisibleTo(panel)
+    assert groups(panel._stays) == still
+    win.undo_stack.undo()
+    assert panel._applied.isVisibleTo(panel) and groups(panel._stays) == still
+    win._add_annotation(1, Highlight((MARK,)))
+    assert not panel._applied.isVisibleTo(panel) and not panel.finds._items
+    assert all(not row.flags() & Qt.ItemFlag.ItemIsEnabled for row in panel._stays._rows["left whole"])
 
 
 def test_a_save_that_closes_the_window_has_its_message_in_a_window(win, out, agree, monkeypatch):
@@ -143,24 +151,26 @@ def test_in_full_screen_the_message_waits(win, out):
     win._enter_chromeless(slideshow=False)
     assert win.save_as() and not win.redact_panel.isVisibleTo(win)
     win._exit_chromeless()
-    assert win.redact_panel.isVisibleTo(win) and win.redact_panel.message.about is not None
+    assert win.redact_panel.isVisibleTo(win) and "1 mark was applied." in says(win.redact_panel)
 
 
-def test_a_search_in_the_new_file_that_fails_says_so(win, out, monkeypatch):
-    """Or the reader would take what is missing in the message for gone."""
+def test_a_search_in_an_exported_file_that_fails_says_so(win, out, agree, monkeypatch):
+    """Or the reader would take what is missing in the window for gone. That the panel says so is in
+    ``test_redact_panel.py``."""
     win.redact_panel.words.setText("Page")
     win.redact_panel._search_button.click()
     win.redact_panel._mark_button.click()
     monkeypatch.setattr(search, "SEARCH_IN_STEPS", True)
-    assert win.save_as()
-    said = win.redact_panel.message
-    said._steps.stop()
+    monkeypatch.setattr(AfterExport, "exec", lambda one: agree.append(one) or 0)
+    win._export_flattened_pdf()
+    _question, after = agree
+    assert "Looking for the words again\u2026" in says(after)
     monkeypatch.setattr("klarpdf.model.reports.RedactionSearch.on_page", lambda *_: 1 / 0)
-    assert "Looking for the words again…" in says(said)
     with pytest.raises(ZeroDivisionError):
-        said._step()
-    said._step()
-    assert any(text.startswith("KlarPDF could not look for all the words again.") for text in says(said))
+        after._step()
+    after._step()
+    assert any(text.startswith("KlarPDF could not look for all the words again.") for text in says(after))
+    after.reject()
 
 
 # ---- the marks in the window ------------------------------------------------------------------------------

@@ -1,15 +1,16 @@
-"""The Find and Redact panel, on the right side of the window (M216.4).
+"""The Find and Redact panel, on the right side of the window (M216.4, M216.9).
 
-It looks for words in the document, lists the matches, and puts a mark for redaction on those that are ticked. Under
-the matches it lists the places that hold the words and can get no mark, with what to do about each. Nothing is removed
-here: saving applies the marks. What is found, and what lies under a mark, is the work of
-:class:`~viewer.redact_finds.RedactFinds`. ``functional_tests/cases/REDACT.md`` says all that the panel shows.
+It has three sections, and each place in the document is in one of them only. **Search** looks for words, and lists the
+matches that the reader has not decided on yet. **Marks** lists the marks for redaction in the document, and takes them
+away. **Stays in the file** lists what no mark will remove, with what to do about it. Nothing is removed here: saving
+applies the marks. What is found is the work of :class:`~viewer.redact_finds.RedactFinds`, and the marks are those of
+:class:`~viewer.redact_marks.MarksInDocument`. ``functional_tests/cases/REDACT.md`` says all that the panel shows.
 
 **It is a part of the window** (the owner, 2026-12-26). It never covers the page, and it cannot be taken out. So the
 reader can scroll, draw a region or undo a step while it is open.
 
 **It searches when asked, not with every letter** (M205.1, #558): Enter in the box or on an option, or the button.
-Typing other words empties the lists. So they always show what the words in the box find.
+Typing other words empties the list of matches. So it always has what the words in the box find.
 
 **Nothing can be marked before every page is read** (M205.3): a redaction must cover all the matches that the reader
 asked for. The same goes for ticking all or none, or matches found after it would have the wrong tick (TC-056 P1).
@@ -20,37 +21,43 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QCloseEvent, QKeyEvent
+from PySide6.QtGui import QCloseEvent, QHideEvent, QKeyEvent, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractButton,
     QCheckBox,
     QDockWidget,
     QLineEdit,
-    QListWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
 from klarpdf.model.page_edits import Searched
 from ui.redact_parts import (
+    CHECKED,
     ENTER,
-    PLACE,
+    Group,
     LongText,
-    PlaceList,
+    PlaceTree,
+    Section,
+    Sections,
     count,
+    groups_of_marks,
+    groups_of_what_stays,
     not_checked,
     not_included,
     pages_named,
     push_button,
     row_of,
+    said_of_marks,
+    shapes_left_whole,
     wrapped_text,
 )
-from ui.redaction_message import RedactionMessage
-from viewer.redact_finds import RedactFinds
+from viewer.redact_finds import RedactFinds, edits_for
+from viewer.redact_marks import MarksInDocument
 
 if TYPE_CHECKING:  # named in annotations only
-    from klarpdf.model.virtual_document import State
     from viewer.pdf_view import PdfView
+    from viewer.redact_finds import Found
     from viewer.redacting import Done
 
 #: What the panel says before there is a search.
@@ -60,8 +67,12 @@ _ABOUT = ("KlarPDF looks for the words in all of the file, also where they do no
 
 
 class RedactPanel(QDockWidget):
-    #: Mark for Redaction was clicked. :attr:`finds` has the marks to add.
-    markRequested = Signal()
+    #: The reader wants these marks: a dict of edits by page.
+    marksWanted = Signal(object)
+    #: The reader wants these marks gone: a list of places in :attr:`marks`.
+    marksRefused = Signal(list)
+    #: Apply and Save As… was clicked.
+    saveWanted = Signal()
 
     def __init__(self, view: PdfView, parent: QWidget) -> None:
         super().__init__("Find and Redact", parent)
@@ -69,10 +80,21 @@ class RedactPanel(QDockWidget):
         self.setAllowedAreas(Qt.DockWidgetArea.RightDockWidgetArea)
         self._view = view
         self.finds = RedactFinds(view)
-        self.finds.on_change = self._show_finds
+        self.finds.on_change = self._show_all
+        self.marks = MarksInDocument(view)
+        self.marks.on_change = self._show_all
+        self._done: Done | None = None   # what the last save did, if it applied marks
         self._all_names = False   # the words left out are named in full
         self._pictures: list[int] = []   # the pages that are only a picture, counted from 0
         self._is_picture: dict[tuple[str, int, bool], bool] = {}   # by file, page, and shown whole or not
+
+        self._changed = wrapped_text(bold=True)
+        self._again_button = push_button("Look Again", "Make each search again")
+        self._changed_row = QWidget()
+        changed = row_of(self._changed, self._again_button)
+        changed.setContentsMargins(6, 4, 6, 4)
+        changed.setStretch(0, 1)   # the text has all the room beside the button
+        self._changed_row.setLayout(changed)
 
         self.words = QLineEdit()
         self.words.setPlaceholderText("Words to redact")
@@ -81,38 +103,49 @@ class RedactPanel(QDockWidget):
         self._whole_words = QCheckBox("Whole words")
         self._about = wrapped_text()
         self._about.setText(_ABOUT)
-        #: What the last save did, and what is still in the file. Another search takes its place.
-        self.message = RedactionMessage()
-        self._saved: State | None = None   # the document that the message is about
         self._found = wrapped_text(bold=True)
-        self._matches = PlaceList("Matches")
-        self._all_button = push_button("Select All")
-        self._none_button = push_button("Select None")
         self._left_out = LongText()
         self._names_button = push_button("Show All", "Name all the words that the options leave out")
-        self._not_marked = wrapped_text(bold=True)
-        self._reports = PlaceList("Places that will not be redacted")
-        self._notes = LongText()
+        self._matches = PlaceTree("Matches", with_ticks=True)
+        self._all_button = push_button("Select All")
+        self._none_button = push_button("Select None")
         self._mark_button = push_button("Mark for Redaction", "Put a mark on each match that is ticked.\n"
-                                    "Saving then removes what is under the marks. Until then, you can undo it")
+                                        "Saving then removes what is under the marks. Until then, you can undo it")
+        self._notes = LongText()
+        self._applied = wrapped_text(bold=True)
+        self._checked = wrapped_text()
+        self._checked.setText(CHECKED)
+        self._marks = PlaceTree("Marks")
+        self._save_button = push_button("Apply and Save As…", "Save the document under a new name, without what is "
+                                        "under the marks")
+        self._looking = wrapped_text()
+        self._stays = PlaceTree("Stays in the file")
 
-        body = _Body()
-        column = QVBoxLayout(body)
+        self._search_part = Section("Search", self._matches)
+        self._marks_part = Section("Marks", self._marks)
+        self._stays_part = Section("Stays in the file", self._stays)
+        column = self._search_part.column
         column.addLayout(row_of(self.words, self._search_button))
         column.addLayout(row_of(self._match_case, self._whole_words, None))
-        column.addWidget(self._about)
-        column.addWidget(self.message, 5)
-        column.addWidget(self._found)
-        column.addWidget(self._matches, 3)
-        column.addLayout(row_of(self._all_button, self._none_button, None))
-        column.addWidget(self._left_out)
+        for thing in (self._about, self._found, self._left_out):
+            column.addWidget(thing)
         column.addLayout(row_of(self._names_button, None))
-        column.addWidget(self._not_marked)
-        column.addWidget(self._reports, 2)
+        column.addWidget(self._matches, 1)
+        column.addLayout(row_of(self._all_button, self._none_button, None, self._mark_button))
         column.addWidget(self._notes)
-        column.addLayout(row_of(None, self._mark_button))
-        self._space = QWidget()   # in place of the lists, when there are none
-        column.addWidget(self._space, 1)
+        self._marks_part.column.addWidget(self._applied)
+        self._marks_part.column.addWidget(self._checked)
+        self._marks_part.column.addWidget(self._marks, 1)
+        self._marks_part.column.addLayout(row_of(None, self._save_button))
+        self._stays_part.column.addWidget(self._looking)
+        self._stays_part.column.addWidget(self._stays, 1)
+        self._parts = Sections([self._search_part, self._marks_part, self._stays_part])
+        body = _Body()
+        outer = QVBoxLayout(body)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addWidget(self._changed_row)
+        outer.addWidget(self._parts, 1)
         self.setWidget(body)
         for button in self.findChildren(QAbstractButton, "qt_dockwidget_closebutton"):
             button.setAccessibleName("Close")
@@ -120,58 +153,78 @@ class RedactPanel(QDockWidget):
         self.words.textChanged.connect(self._on_words_changed)
         self.words.returnPressed.connect(self._search)
         self._search_button.clicked.connect(self._search)
+        self._again_button.clicked.connect(self._look_again)
         for option in (self._match_case, self._whole_words):
             option.toggled.connect(self._on_option_changed)
-        self._matches.itemChanged.connect(self._on_tick)
-        for places in (self._matches, self._reports):
-            places.itemClicked.connect(self._go_to)
+        self._matches.ticked.connect(self._allow_marking)
+        for places in (self._matches, self._marks, self._stays):
+            places.placeClicked.connect(self.finds.go_to)
         self._all_button.clicked.connect(lambda: self._tick_all(True))
         self._none_button.clicked.connect(lambda: self._tick_all(False))
         self._names_button.clicked.connect(self._name_all)
-        self._mark_button.clicked.connect(self.markRequested)
-        self.message.placeClicked.connect(self.finds.point_at)
-        self._show_finds()
+        self._mark_button.clicked.connect(lambda: self.marksWanted.emit(edits_for(self.finds.to_mark())))
+        self._stays.buttonClicked.connect(lambda places: self.marksWanted.emit(edits_for(places)))
+        self._marks.buttonClicked.connect(self.marksRefused)
+        self._save_button.clicked.connect(self.saveWanted)
+        self._show_all()
         self.hide()
 
     # ---- opening and closing ------------------------------------------------------------------
 
     def open(self) -> None:
-        """Show the panel, ready to type other words."""
+        """Show the panel, ready to type other words. Its lists are as they were when it was closed."""
         self.show()
-        self._look_for_pictures()
-        self._show_finds()
         self.words.setFocus()
         self.words.selectAll()
 
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if not event.spontaneous():   # not when the window comes back to the screen
+            self.finds.show(True)
+            self._catch_up()
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        super().hideEvent(event)
+        if not event.spontaneous():
+            self.finds.show(False)
+
     def closeEvent(self, event: QCloseEvent) -> None:
-        """What was found goes, and its shapes on the pages too. The marks stay, and so do the words in the box."""
-        self.finds.clear()
-        self.message.clear()
-        self._show_finds()
         super().closeEvent(event)
         self._view.setFocus()
+
+    def clear(self) -> None:
+        """The window closes."""
+        self.finds.clear()
+        self.marks.forget()
+
+    def _catch_up(self) -> None:
+        """Bring all of the panel up to date with the document."""
+        self._look_for_pictures()
+        self.marks.refresh()
+        self._show_all()
 
     def document_changed(self) -> None:
         """Call this after every change to the document, and after Undo."""
         self.finds.document_changed()
-        if self.message.about is not None and self._view._vdoc.without_redactions().snapshot() != self._saved:
-            self.message.clear()
-            self.finds.clear()
-            self.finds.outdated = True
         if self.isVisible():
-            self._look_for_pictures()
-            self._show_finds()
+            self._catch_up()
+
+    def file_reloaded(self) -> None:
+        """The file was read again. Nothing that is known about its pages is still so."""
+        self.finds.file_reloaded()
+        self.marks.forget()
+        self._is_picture = {}
+        if self.isVisible():
+            self._catch_up()
 
     def show_done(self, done: Done, *, show: bool) -> None:
-        """Show what a save did. The document in the window is the new file. ``show``: open the panel now."""
-        self.finds.clear()
-        vdoc = self._view._vdoc
-        self._saved = vdoc.without_redactions().snapshot()
-        self.message.show_done(done, vdoc)
-        self._look_for_pictures()
-        self._show_finds()
+        """Say what a save did. The document in the window is the new file. ``show``: open the panel now."""
+        self._done = done
+        self.finds.show_saved(done.searches, done.left_whole)
         if show:
             self.show()
+        if self.isVisible():
+            self._catch_up()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """The keys that nothing in the panel took."""
@@ -190,77 +243,82 @@ class RedactPanel(QDockWidget):
         if not self.words.text().split():   # spaces alone find nothing (#537)
             return
         self._all_names = False
-        self.message.clear()
         self.finds.search(Searched(self.words.text().strip(), self._match_case.isChecked(),
                                    self._whole_words.isChecked()))
-        self._show_finds()
+        self._show_all()
+
+    def _look_again(self) -> None:
+        self.words.setFocus()   # the button goes
+        self.finds.look_again()
+        self._show_all()
 
     def _on_words_changed(self) -> None:
-        self.finds.clear()
-        self.message.clear()
-        self._show_finds()
+        self.finds.leave()
+        self._show_all()
 
     def _on_option_changed(self) -> None:
         """An option changes what is found, so what is shown is looked for again."""
-        if self.finds.searched:
+        if self.finds.last is not None:
             self._search()
 
     # ---- what it shows ------------------------------------------------------------------
 
-    def _show_finds(self) -> None:
-        """Bring all of the panel up to date."""
+    def _show_all(self) -> None:
+        """Bring the three sections up to date."""
+        self._show_change()
+        self._show_search()
+        self._show_marks()
+        self._show_what_stays()
+        self._parts.share()
+
+    def _show_change(self) -> None:
         finds = self.finds
-        for thing in (self._matches, self._all_button, self._none_button):
-            thing.setVisible(bool(finds.matches) or finds.is_running())
-        self._reports.setVisible(bool(finds.reports))
-        self._mark_button.setVisible(finds.searched)
-        after_save = self.message.about is not None
-        self._about.setVisible(not finds.searched and not finds.outdated and not after_save)
-        self._space.setVisible(not (finds.matches or finds.reports or finds.is_running() or after_save))
-        done = finds.searched and not finds.is_running()
-        self._matches.show_places(finds.matches)
-        self._reports.show_places(finds.reports)
-        self._found.setText(self._about_matches())
-        self._not_marked.setText(self._about_reports())
-        said, others = not_included(finds.left_out, all_names=self._all_names)
+        self._changed_row.setVisible(finds.is_outdated() and not finds.is_running())
+        self._changed.setText("KlarPDF could not read all of the document. There can be more than what is listed here."
+                              if finds.failed else
+                              "The document has changed, so KlarPDF has to look for the words again.")
+
+    def _show_search(self) -> None:
+        finds = self.finds
+        found = finds.of(finds.last)
+        self._about.setVisible(not finds.shown() and finds.after_save is None)
+        matches = [match for match in found.matches if not match.marked] if found is not None else []
+        self._matches.show_groups([Group("matches", "", matches, outdated=found is not None and found.outdated)])
+        self._found.setText(self._about_matches(found))
+        self._found.setVisible(bool(self._found.text()))
+        said, others = not_included([place.left_out for place in found.left_out if not place.marked]
+                                    if found is not None else [], all_names=self._all_names)
         self._left_out.setText(said)
         self._names_button.setVisible(bool(others))
         self._notes.setText("\n\n".join(filter(None, self._about_pages())))
-        for heading in (self._found, self._not_marked):
-            heading.setVisible(bool(heading.text()))
         self._search_button.setEnabled(bool(self.words.text().split()))
+        for thing in (self._matches, self._all_button, self._none_button):
+            thing.setVisible(bool(matches))
         for button in (self._all_button, self._none_button):
-            button.setEnabled(done and any(not match.marked for match in finds.matches))
+            button.setEnabled(found is not None and found.done and not found.outdated)
+        self._mark_button.setVisible(found is not None)
         self._allow_marking()
 
     def _allow_marking(self) -> None:
-        self._mark_button.setEnabled(self.finds.searched and not self.finds.is_running() and any(
-            match.ticked and not match.marked for match in self.finds.matches))
+        found = self.finds.of(self.finds.last)
+        self._mark_button.setEnabled(found is not None and found.done and not found.outdated
+                                     and bool(self.finds.to_mark()))
 
-    def _about_matches(self) -> str:
-        finds = self.finds
-        many = len(finds.matches)
-        if finds.outdated:
-            return "The document has changed. Search again to see what it holds now."
-        if not finds.searched:
-            return "Press Enter or click Search." if self.words.text().split() and self.message.about is None else ""
-        if finds.is_running():
-            return f"Searching… {count(many, 'match')} so far"
+    def _about_matches(self, found: Found | None) -> str:
+        if found is None:
+            return "Press Enter or click Search." if self.words.text().split() else ""
+        many = len(found.matches)
+        if not found.done:
+            return "" if found.outdated else f"Searching… {count(many, 'match')} so far"
         if many:
-            marked = sum(match.marked for match in finds.matches)
-            return count(many, "match") + (f", {marked} marked" if marked else "")
-        if finds.reports:
+            marked = sum(match.marked for match in found.matches)
+            under = ("" if not marked else f", {marked} of them under a mark" if marked < many else
+                     ", under a mark already" if many == 1 else ", all of them under a mark")
+            return count(many, "match") + under
+        if found.reports:
             return "No matches"
         options = "With these options, the" if self._match_case.isChecked() or self._whole_words.isChecked() else "The"
         return f"{options} file does not hold “{self.words.text().strip()}”."
-
-    def _about_reports(self) -> str:
-        """How many places will still hold the words, and how many only until the marks are applied."""
-        marked = sum(report.marked for report in self.finds.reports)
-        left = len(self.finds.reports) - marked
-        return ", and ".join(filter(None, (
-            f"{count(left, 'place')} that will not be redacted" if left else "",
-            f"{count(marked, 'place')} marked" if marked else "")))
 
     def _about_pages(self) -> list[str]:
         """What the reader has to look at themselves."""
@@ -269,8 +327,36 @@ class RedactPanel(QDockWidget):
             are = "is a picture" if len(self._pictures) == 1 else "are pictures"
             said.append(f"{pages_named(self._pictures).capitalize()} {are}, with no text in the file. KlarPDF cannot "
                         "find words there. To remove something, choose Tools ▸ Redact, and drag over it.")
-        said.append(not_checked(self.finds.not_checked))
+        there = filter(None, map(self.finds.of, self.finds.shown()))
+        said.append(not_checked(sorted({page for found in there for page in found.not_checked})))
         return said
+
+    def _show_marks(self) -> None:
+        places, after_save = self.marks.places, self.finds.after_save
+        self._marks_part.heading.setText(f"Marks ({len(places)})")
+        self._marks.show_groups(groups_of_marks(self.marks.groups()))
+        for thing in (self._marks, self._save_button):
+            thing.setVisible(bool(places))
+        just_saved = self._done is not None and after_save is not None and not after_save.outdated and not places
+        if just_saved and self._done is not None:
+            self._applied.setText(said_of_marks(self._done))
+        for text in (self._applied, self._checked):
+            text.setVisible(just_saved)
+
+    def _show_what_stays(self) -> None:
+        finds = self.finds
+        groups = shapes_left_whole(finds.after_save) if finds.after_save is not None else []
+        for asked in finds.shown():
+            found = finds.of(asked)
+            if found is not None:
+                groups += groups_of_what_stays(asked, found, is_last=asked == finds.last,
+                                               was_saved=asked in finds.saved)
+        last = finds.of(finds.last)
+        self._looking.setVisible(finds.is_running() and (last is None or last.done))
+        self._looking.setText("Looking for the words again…")
+        self._stays_part.heading.setText(f"Stays in the file ({sum(len(group.places) for group in groups)})")
+        self._stays.show_groups(groups)
+        self._stays.setVisible(bool(groups))
 
     def _look_for_pictures(self) -> None:
         """Find the pages that have a picture and no text in the file: a scan that no program has read. No search can
@@ -287,22 +373,16 @@ class RedactPanel(QDockWidget):
 
     # ---- what the reader does with it ----------------------------------------------------------
 
-    def _go_to(self, item: QListWidgetItem) -> None:
-        self.finds.go_to(item.data(PLACE))
-
-    def _on_tick(self, item: QListWidgetItem) -> None:
-        item.data(PLACE).ticked = item.checkState() == Qt.CheckState.Checked
-        self._allow_marking()
-
     def _tick_all(self, ticked: bool) -> None:
-        for match in self.finds.matches:
-            if not match.marked:   # a marked match has no tick box
+        found = self.finds.of(self.finds.last)
+        for match in found.matches if found is not None else []:
+            if not match.marked:   # a match under a mark is not in the list
                 match.ticked = ticked
-        self._show_finds()
+        self._show_search()
 
     def _name_all(self) -> None:
         self._all_names = True
-        self._show_finds()
+        self._show_all()
 
 
 class _Body(QWidget):
