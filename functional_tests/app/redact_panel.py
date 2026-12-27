@@ -210,11 +210,10 @@ class RedactPanel:
         headings = [_SECTION.match(b.text()) for b in self.qt.findChildren(QToolButton) if b.isVisible()]
         return {found["name"]: int(found["count"]) for found in headings if found is not None}
 
-    def fold(self, section: str) -> None:
-        """Click the heading of a section."""
-        [heading] = [b for b in self.qt.findChildren(QToolButton) if b.text().partition(" (")[0] == section]
-        QTest.mouseClick(heading, Qt.MouseButton.LeftButton)
-        self.window.step_done()
+    def space_above(self) -> int:
+        """How much room is empty between the title of the panel and its first section, in pixels."""
+        tops = [b.mapTo(self.qt, QPoint(0, 0)).y() for b in self.qt.findChildren(QToolButton) if b.isVisible()]
+        return min(tops) - self.qt.widget().y()
 
     def shows(self, name: str) -> bool:
         """Whether the list shows. One with nothing in it does not."""

@@ -350,6 +350,7 @@ def test_the_panel_the_marks_and_undo(user: User, copy_pdf: CopyPdf, tmp_path: P
     opened = NewWindows()
     try:
         panel.open()
+        assert panel.sections() == {MARKS: 0, STAYS: 0} and panel.space_above() < 10
         panel.search_for("Harkness")
     finally:
         assert not opened.stop(), "no other window opens"

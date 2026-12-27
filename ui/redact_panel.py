@@ -146,6 +146,7 @@ class RedactPanel(QDockWidget):
         outer.setSpacing(0)
         outer.addWidget(self._changed_row)
         outer.addWidget(self._parts, 1)
+        outer.addStretch()   # below the sections, when they do not need all the height
         self.setWidget(body)
         for button in self.findChildren(QAbstractButton, "qt_dockwidget_closebutton"):
             button.setAccessibleName("Close")

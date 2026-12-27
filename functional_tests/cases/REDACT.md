@@ -711,7 +711,8 @@ program made and did not apply. Each shows as a red outline.
 Scope table: `visible-text`, `clipped-text`
 
 1. Open `settlement.pdf`, and choose Tools ▸ Find and Redact…. The panel opens on the right, with the sections Search,
-   Marks (0) and Stays in the file (0). No other window shows, not even for a moment.
+   Marks (0) and Stays in the file (0). They begin at the top of the panel, and the space that is left is below them. No
+   other window shows, not even for a moment.
 2. Search for "Harkness". You should see 12 matches, each with a tick. The row of "Harknesses" also says "Inside a longer
    word: Harknesses". "Stays in the file" has 24 places where no mark is possible.
 3. In "Stays in the file", click "… Finch Solicitors, for Imogen Harkness". The page goes to the table on page 2. An
