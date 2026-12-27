@@ -155,9 +155,9 @@ comes first: it sets up functional tests for every milestone. M181 comes after M
 M180 name the old redaction tools, and each is updated when it is built. Design: one file for each
 milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
 
-- **M216** · In progress · **Find and Redact in the app** — built in M216.1 to M216.6: a panel beside the page, marks
-  that the reader can take away, and what KlarPDF says before and after it applies them. Still to do: a lock on what is
-  under a mark (M216.8), and three sections in the panel (M216.9). *App.* [`M216.md`](docs/milestones/M216.md).
+- **M216** · In progress · **Find and Redact in the app** — built in M216.1 to M216.8: a panel beside the page, marks
+  that the reader can take away, what KlarPDF says before and after it applies them, and a lock on what is under a
+  mark. Still to do: three sections in the panel (M216.9). *App.* [`M216.md`](docs/milestones/M216.md).
 - **M217** · Not started · **The bridge's redaction tools** — `mark_text`, `mark_regions` and
   `apply_redactions` in place of `redact_text` and `redact_regions`, and a way to read where each
   picture is. *Bridge.* [`M217.md`](docs/milestones/M217.md).

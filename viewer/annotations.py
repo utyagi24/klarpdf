@@ -419,6 +419,7 @@ class AnnotationOverlay:
         self._move_marks: list[Mark] = []   # the marks moved; empty while a foreign annotation is dragged
         self._move_items: list[tuple[Box, QGraphicsRectItem]] = []   # [(start bounds, ghost), …]
         self._move_delta: Point = (0.0, 0.0)
+        self._move_refused: str | None = None   # why it does not move, when a mark for redaction is on it (M216.8)
         # Live marquee (M59.6 Objects mode): a rubber-band rect, its page, anchor, and whether Ctrl
         # extends the current group.
         self._marquee_item: QGraphicsRectItem | None = None
@@ -551,6 +552,7 @@ class AnnotationOverlay:
     def repaint(self) -> None:
         """Redraw every page's annotations from the model (also after zoom / scene rebuild)."""
         self._clear_items()
+        self._view.lock.message.hide()
         self._content_pages = set()
         # A structural change / scene rebuild orphans the selection (its items died with the
         # scene, and the marks themselves may be gone) — selection never survives a repaint.
@@ -1035,6 +1037,7 @@ class AnnotationOverlay:
             return False
         page_index, mark = hit
         self._foreign_move = (page_index, mark)
+        self._move_refused = self._view.lock.why_fixed(page_index, (mark,))
         self._move_page = page_index
         self._move_anchor_local = self._view.local_point_on_page(page_index, scene_pt)
         self._move_delta = (0.0, 0.0)
@@ -1179,6 +1182,8 @@ class AnnotationOverlay:
         if hit is None:
             return False
         page_index, box = hit
+        if self._view.lock.refuses(page_index, (box,)):
+            return True
         self._editing = (page_index, box)
         self._open_editor(page_index, box.rect, text=box.text,
                           style=TextBoxStyle.from_textbox(box), auto_width=box.auto_width)
@@ -1621,12 +1626,15 @@ class AnnotationOverlay:
         box is degenerate when axis-aligned, and you re-aim a line by its ends); a lone **text box**
         gets a single **right-edge** handle (M78.3: drag it to set the wrap width, left side pinned;
         height auto-fits, so a top/corner handle would fight the font-driven sizing); everything
-        else, including any group, gets the eight-handle box around the selection's bounds."""
+        else, including any group, gets the eight-handle box around the selection's bounds. What a mark
+        for redaction touches cannot change its size, so it gets none (M216.8)."""
         self._handles.hide()
         if not self._selection:
             return
         page_index = self._selection[0][0]
         marks = [mark for _p, mark in self._selection]
+        if self._view.lock.why_fixed(page_index, marks) is not None:
+            return
         if len(marks) == 1:
             if isinstance(marks[0], Line):
                 self._handles.show_points(page_index, {"p0": marks[0].start, "p1": marks[0].end})
@@ -1741,7 +1749,7 @@ class AnnotationOverlay:
                 continue
             if new is not None and new != mark:
                 pairs.append((mark, new))
-        if not pairs:
+        if not pairs or self._view.lock.refuses(page_index, [mark for mark, _new in pairs]):
             return False
         if len(pairs) == 1:
             self._replace(page_index, pairs[0][0], pairs[0][1],
@@ -1764,6 +1772,7 @@ class AnnotationOverlay:
             move_marks = [m for _p, m in self._selection]      # drag the whole group
         else:
             move_marks = [mark]
+        self._move_refused = self._view.lock.why_fixed(page_index, move_marks)
         self._move_page = page_index
         self._move_grabbed = mark
         # Grab point in the page's own (unrotated) coords, so the delta is in the same frame as the
@@ -1786,6 +1795,10 @@ class AnnotationOverlay:
     def update_move(self, scene_pt: QPointF) -> None:
         anchor = self._move_anchor_local
         if not self._move_items or anchor is None:
+            return
+        if self._move_refused is not None:   # the drag stays a click, which selects
+            moving = [self._foreign_move[1]] if self._foreign_move is not None else self._move_marks
+            self._view.lock.tell(self._move_refused, self._move_page, moving)
             return
         local = self._view.local_point_on_page(self._move_page, scene_pt)
         dx = local.x() - anchor.x()
@@ -1839,11 +1852,13 @@ class AnnotationOverlay:
         """Move the whole object selection by ``(dx, dy)`` page points (arrow keys: 1 pt, Shift =
         10 pt), clamped to the page — a group shifts as one, keeping its arrangement. The undo step
         is *mergeable*: a held key's auto-repeat coalesces into one step (``auto_repeat=True``), each
-        discrete tap is its own. Returns True if it moved."""
+        discrete tap is its own. Returns True if it moved, or if the reader was told why it cannot (M216.8)."""
         if not self._selection:
             return False
         page_index = self._selection[0][0]
         marks = [m for _p, m in self._selection]
+        if self._view.lock.refuses(page_index, marks):
+            return True
         # A step that would leave the group flush stays put.
         dx, dy = self._kept_on_page(page_index, self.selection_bounds(), dx, dy)
         if dx == 0 and dy == 0:

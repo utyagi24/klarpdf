@@ -12,6 +12,7 @@ from PySide6.QtCore import QEvent, QObject
 from PySide6.QtWidgets import QApplication, QWidget
 
 from functional_tests import redact_expected as expected
+from functional_tests.app.form import Form
 from functional_tests.app.highlights import Highlight
 from functional_tests.app.redact_panel import MATCHES, REPORTS, Listed, RedactPanel
 from functional_tests.app.window import QUESTION, Shown, User, Window
@@ -22,6 +23,7 @@ from functional_tests.redact_expected import (
     ANSWERS,
     COVERS,
     FLATTENED,
+    GONE,
     INSIDE,
     WITH_ITS_NOTE,
     Removal,
@@ -808,3 +810,76 @@ def test_thousands_of_marks(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> No
     with fitz.open(window.path) as doc:
         text = "".join(page.get_text() for page in doc.pages())
     assert "the" not in text.lower() and "wear" in plain(text)
+
+
+@pytest.mark.case("REDACT-45")
+def test_what_is_under_a_mark_cannot_be_moved(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
+    window = user.open(copy_pdf("settlement.pdf"))
+    panel = window.panel
+    text_box, stamp, corner, theirs, empty = (405, 58), (130, 735), (64, 706), (410, 705), (40, 400)
+    window.choose("View ▸ Fit Page")
+    window.add_text_box(1, (400, 50), ["Seen by Ms Harkness"], then_click=empty)
+    window.add_stamp(1, "Draft", (130, 740))
+    panel.search_for("Harkness")
+    assert len(panel.matches()) == 13
+    panel.click("Mark for Redaction")
+    window.draw_region(1, (148, 706, 193, 765))
+    window.draw_region(1, (461.5, 696, 480, 714))
+    before = window.picture_of(1)
+
+    def refused(what: str) -> None:
+        """KlarPDF says why, until the next click, and the page looks as it did."""
+        assert window.short_message() == (f"This {what} has a redaction mark on it. "
+                                          "Remove the mark to move or change it.")
+        window.click_on_page(1, *empty)
+        assert window.short_message() == "" and window.picture_of(1) == before
+
+    window.drag_on_page(1, text_box, (300, 400))
+    refused("text box")
+    window.click_on_page(1, *text_box)
+    window.press("Right")
+    refused("text box")
+    window.double_click_on_page(1, *text_box)
+    window.type("X")
+    refused("text box")
+    window.drag_on_page(1, stamp, (250, 500))
+    refused("stamp")
+    window.click_on_page(1, *stamp)
+    window.drag_on_page(1, corner, (120, 730))
+    refused("stamp")
+    window.drag_on_page(1, theirs, (300, 500))
+    refused("text box")
+    window.go_to_page(3)
+    form = Form(window)
+    form.click("claimant")
+    assert form.nothing_open()
+    assert window.short_message() == "This form field has a redaction mark on it. Remove the mark to change it."
+    window.type("X")
+    assert form.shows("claimant") == "Imogen Harkness"
+
+    window.go_to_page(1)
+    around = fitz.Rect(50, 690, 210, 785)
+    before = window.picture_of(1, around)
+    window.right_click_on_page(1, 170, 735, "Remove redaction")
+    window.drag_on_page(1, stamp, (200, 600))
+    assert not window.short_message() and window.picture_of(1, around) != before
+    window.choose("Edit ▸ Undo")
+    window.choose("Edit ▸ Undo")
+    assert window.picture_of(1, around) == before
+
+    window.click_on_page(1, *text_box)
+    window.press("Delete")
+    assert waiting(window) == 15
+    said = window.save_as(tmp_path / "redacted.pdf")
+    assert [(one.names, one.pages) for one in warnings_in(said) if one.kind == GONE] == [(("Harkness",), (1,))]
+    panel.search_for("Harkness")
+    assert not panel.matches()
+    text = page_reads(window.path, 1)
+    assert "Copyforthe" in text and "Copyforthefile" not in text and "DRA" in text and "DRAF" not in text
+
+    window = user.open(copy_pdf("form-fields.pdf"))
+    window.draw_region(2, (320, 92, 532, 124))
+    window.go_to_page(1)
+    form = Form(window)
+    form.click("client")
+    assert form.nothing_open() and "on page 2, has a redaction mark" in window.short_message()

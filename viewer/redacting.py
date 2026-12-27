@@ -111,7 +111,8 @@ def _flags(view: PdfView, pages: Sequence[int]) -> Iterator[Flags]:
         # A region that the reader drew has no outlines of its own.
         marks = [Mark(edit.shapes, own=edit.own, is_area=not edit.outlines) for edit in edits]
         for edit, mark in zip(edits, Marking(read).flagged(marks), strict=True):
-            yield Flags(number, edit.inside, mark.also_covers)
+            made_for = edit.search.words if edit.search is not None else ""
+            yield Flags(number, edit.inside, mark.also_covers, made_for if mark.words_gone else None)
 
 
 @contextmanager

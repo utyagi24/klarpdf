@@ -78,6 +78,9 @@ def test_what_a_mark_covers_changes_with_the_other_marks():
     parts = marks_on(read, "4417-99")[1]
     for others in ([], parts):
         assert marking.flagged([sample, *others])[0].also_covers[0] == "4417-9902-5531"
+    # A part of what it is for is gone. It still covers the rest.
+    (partly,) = marking.flagged([sample._replace(own=sample.own | {("x", (0.0, 0.0), 0)})])
+    assert not partly.words_gone
 
 
 @pytest.mark.parametrize(("content", "query"), [

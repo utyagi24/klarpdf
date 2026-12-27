@@ -51,6 +51,8 @@ class Mark(NamedTuple):
     own: frozenset[LetterId] = frozenset()
     #: The other words that show under it and lose a letter no mark is for, a phrase for each line.
     also_covers: tuple[str, ...] = ()
+    #: None of the letters it is for is on the page any more, such as those of a text box that was deleted.
+    words_gone: bool = False
     #: The reader chose the area itself, and so sees what is in it.
     is_area: bool = False
 
@@ -90,6 +92,10 @@ class Inks:
         wanted = frozenset(letters)
         return wanted.union(one for ch, at, n in wanted - self._ids for one in self._alike.get((ch, n), ())
                             if math.dist(one[1], at) < SAME_PLACE)
+
+    def any_here(self, letters: Iterable[LetterId]) -> bool:
+        """Is any of the ``letters`` of an earlier reading still on the page?"""
+        return not self.here(letters).isdisjoint(self._ids)
 
     @cached_property
     def _ids(self) -> frozenset[LetterId]:
@@ -177,10 +183,12 @@ class Marking:
         return _outline(min(x0, left), max(x1, right), min(y0, top), max(y1, bottom), along)
 
     def flagged(self, marks: Sequence[Mark], others: Iterable[LetterId] = ()) -> list[Mark]:
-        """``marks``, each with the other words it covers. ``others`` are the letters that other marks on the page are
-        for. Ask again when a mark was removed: what it was for is then other text."""
+        """``marks``, each with the other words it covers, and whether the words it is for are gone. ``others`` are the
+        letters that other marks on the page are for. Ask again when a mark was removed: what it was for is then other
+        text."""
         own = self._inks.here(chain(others, *(mark.own for mark in marks)))
-        return [mark._replace(also_covers=() if mark.is_area else self._other_words(mark, own)) for mark in marks]
+        return [mark._replace(also_covers=() if mark.is_area else self._other_words(mark, own),
+                              words_gone=bool(mark.own) and not self._inks.any_here(mark.own)) for mark in marks]
 
     def _other_words(self, mark: Mark, own: frozenset[LetterId]) -> tuple[str, ...]:
         """The words that show under ``mark`` and lose a letter there, line by line. Not its own word, nor one whose

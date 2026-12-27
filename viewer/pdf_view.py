@@ -62,6 +62,7 @@ from klarpdf.model.tuples import Box, Point
 from klarpdf.model.virtual_document import VirtualDocument
 from viewer.pieces import TILE, Sizer, Tiles
 from viewer.pixmap_cache import pixmap_cache
+from viewer.redaction_lock import RedactionLock
 from viewer.resize_handles import cursor_for
 from viewer.tools import ArmedTool, InteractionMode
 
@@ -371,6 +372,8 @@ class PdfView(QGraphicsView):
         self.form: FormFiller | None = None
         self.annotations: AnnotationOverlay | None = None
         self.links: LinkNavigator | None = None  # internal-link navigation (M33), set by MainWindow
+        #: What a mark for redaction touches cannot be moved or changed (M216.8).
+        self.lock = RedactionLock(self)
         # The sticky Highlight colour, as an (r,g,b) tuple, kept in sync by MainWindow (M76.2) so
         # an armed Highlight previews the *chosen* colour under the drag — not a fixed yellow that
         # only "converts" to the real colour on release (owner report). None → the default yellow.
@@ -821,6 +824,7 @@ class PdfView(QGraphicsView):
         for overlay in (self.form, self.annotations):
             if overlay is not None:
                 overlay.reposition_editor()
+        self.lock.message.reposition()
 
     # ---- overlay geometry helpers (used by selection + search) ------------------
 
@@ -1031,6 +1035,7 @@ class PdfView(QGraphicsView):
         # The next move with no button held puts the pointer's place back (M175).
         self._hover_pos = None
         self._pressed_note = None
+        self.lock.message.hide()
         # Slideshow (M78): a left click advances one slide — the projector gesture — and nothing
         # else in the view (selection, forms, links) is reachable until Esc exits.
         if self.slideshow and event.button() == Qt.MouseButton.LeftButton:
