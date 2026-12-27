@@ -4,9 +4,10 @@ Taking words and areas out of a file for good. In the app, this is Tools ▸ Fin
 saving. In the bridge, it is `mark_text`, `mark_regions` and `apply_redactions`.
 
 REDACT-01 to REDACT-12 are for M214: the words that a search finds in the file and cannot mark. REDACT-13 to REDACT-30
-are for M215: what each mark covers, and what goes when the marks are applied. REDACT-31 to REDACT-45 are for M216: the
-app's windows, and marks together with the app's other features. [M216](../../docs/milestones/M216.md) builds this for
-the app, and [M217](../../docs/milestones/M217.md) for the bridge. M217 adds cases for the tools.
+are for M215: what each mark covers, and what goes when the marks are applied. REDACT-31 to REDACT-46 are for M216: the
+app's windows, and marks together with the app's other features. REDACT-47 to REDACT-58 are for M217: the bridge's
+tools. [M216](../../docs/milestones/M216.md) builds this for the app, and [M217](../../docs/milestones/M217.md) for the
+bridge.
 
 **A mark.** Find and Redact puts a mark on each match that has a place on the page. Saving, or `apply_redactions`,
 then removes what is under the marks.
@@ -175,6 +176,54 @@ After an export, all this shows in a window of its own, because the panel is abo
   KlarPDF looked for the words there."
 * The check of the new file finds something, such as a letter under a mark. Then nothing is saved. KlarPDF says what it
   found and on which page. Your file is as it was, and the marks are still on the pages.
+
+### What the bridge shows
+
+**Marking and removing are two steps.** `mark_text` takes words, and `mark_regions` takes areas. Each writes its marks
+into a copy of the file, the **marked copy**. Nothing is removed yet. In the marked copy, each mark is a red outline,
+and every word can still be read. `apply_redactions` then removes what is under the marks, and the marked copy becomes
+the redacted file. So there are two files at the end: the one you gave, as it was, and the redacted one.
+
+**Which file a call writes.** This is the same for the three tools:
+
+| The file given as `path` | With `out` | With no `out` |
+| --- | --- | --- |
+| A marked copy | Writes a new file. The marked copy stays as it was | Changes the marked copy itself |
+| Any other file | Writes a new file | Refused |
+
+"Any other file" can be the original, a file that only another program has marked, or a file whose marks are applied.
+KlarPDF knows a marked copy by a sign that it leaves on its own marks. Applying the marks takes the sign away.
+
+**The reply of `mark_text`** says that nothing is removed yet. For each text you asked for, it has these:
+
+* **The marks.** Each has an ID that stays the same, its page, its place, and the words with those around them. It also
+  has the match's label, and what KlarPDF says about that mark. A match that is under a mark already gets no second one.
+  The reply says how many of these there are.
+* **The reports**, each with its kind, its page, its place and the advice. A report that lies wholly under a mark is not
+  there, because it goes.
+* **What the options leave out**: how many, all the words they are in, and their pages.
+
+Then it has these for the marked copy as a whole: how many marks it holds, how many of them were there before, and all
+that KlarPDF says before anything is removed. That is about every mark in the copy, and not only about the new ones.
+
+When there is nothing to mark, no file is written. The reply says so, and still lists the reports.
+
+**The reply of `mark_regions`** has each region's mark, with its ID and the words that show under it. Then it has the
+same for the marked copy as a whole. One region is one mark. A region is a page and a box. It can also be what another
+tool gave, just as it is: a match, a report, a comment, a form field, a link or a picture.
+
+**The reply of `apply_redactions`** has how many marks it applied, the shapes it left whole, and what it flattened or
+removed. It says that KlarPDF and PDFium both checked the new file. `reject` takes the IDs of the marks that you do not
+want. These are taken out of the file, and what is under them stays. The reply names each one, with its words.
+
+**`get_pictures`** gives each picture's page and its exact place. A region removes a picture only when it covers all of
+it. Otherwise, the rest of the picture stays.
+
+**When something goes wrong.** No test PDF makes these two happen, so unit tests check them:
+
+* PDFium cannot read a page. The reply then names the page, and says that only KlarPDF looked for the words there.
+* The check of the new file finds something, such as a letter under a mark. Then `apply_redactions` fails, and says what
+  it found and on which page. No new file is written. The marked copy is as it was, with its marks.
 
 ### After every case
 
@@ -989,3 +1038,187 @@ Scope table: `visible-text`, `earlier-versions`
 7. Search for "5520-1187-0346", and mark the 1 match. Choose File ▸ Close, and then Save. In the question, choose Apply
    and Save As…, and type a new name. A message says that 1 mark was applied. Close it, and the window closes too. The
    new file is there, and settlement-redacted.pdf is as it was after step 6.
+
+## REDACT-47: Mark, leave two matches alone, apply, and look again (bridge, not built yet)
+
+Scope table: `visible-text`, `field-filled`
+
+1. Call `mark_text` on `settlement.pdf` with "Harkness", and `out` as `marked.pdf`. The reply has 12 marks and 24
+   reports. One mark is inside a longer word: Harknesses. The form field "claimant" will be flattened. The reply says
+   that nothing is removed yet, and that `apply_redactions` is the next step.
+2. Look at page 1 of `marked.pdf` with `render_page`. Five places have a red outline, and you can read the words in
+   each.
+3. Call `apply_redactions` on `marked.pdf`. In `reject`, give the ID of the mark in "Harknesses", and the ID of the one
+   on page 3. The reply says that 10 marks were applied. It names the 2 that were not, with their words. It does not say
+   that a field was flattened.
+4. Look at the folder. It has two files: `settlement.pdf`, unchanged, and `marked.pdf`.
+5. In `marked.pdf`, page 1 reads "Neither the Trust nor the Harknesses will speak". Page 3 still shows "Imogen Harkness"
+   beside "Full name", and you can type in that field. The other 10 places are black. No red outline is left.
+6. Call `mark_text` on `marked.pdf` with "Harkness" again, and a new `out`. The reply has 2 marks, the two that you left
+   alone, and the same 24 reports.
+
+## REDACT-48: Words and areas in one marked copy (bridge, not built yet)
+
+Scope table: `visible-text`
+
+1. Call `mark_text` on `settlement.pdf` with "Harkness" and "44179902", and `out` as `marked.pdf`. "Harkness" has 12
+   marks. "44179902" has no mark, and 1 report: Second check, on page 3.
+2. Call `mark_regions` on `marked.pdf`, with no `out`. As the region, give that report just as it is. The reply has 1
+   mark, and "4 4 1 7 9 9 0 2" as the words under it. The marked copy now holds 13 marks. No other file is written.
+3. Call `mark_text` on `marked.pdf` with "5520-1187-0346", and no `out`. The copy now holds 14 marks. The first 13 still
+   have the same IDs. The reply still says that the form field "claimant" will be flattened.
+4. Call `mark_text` on `marked.pdf` with "Harkness" and "44179902", and no `out`. It adds no mark. It says that the 12
+   matches of "Harkness" are under a mark already. "44179902" has no report now.
+5. Call `apply_redactions` on `marked.pdf`. The reply says that 14 marks were applied. Then search for the three texts
+   again. There are no marks, and the 24 reports of "Harkness".
+
+## REDACT-49: Which file a call may write (bridge, not built yet)
+
+First call `mark_text` on `settlement.pdf` with "Harkness", and `out` as `marked.pdf`. Then make these calls, in this
+order:
+
+| The call | What happens |
+| --- | --- |
+| `mark_text` or `mark_regions` on `settlement.pdf`, with no `out` | Refused. It asks for an `out` |
+| `mark_text` on `settlement.pdf`, with `settlement.pdf` as `out` | Refused, also with `overwrite`. It never replaces the file it is given |
+| `mark_text` on `settlement.pdf` with "Trust", and `marked.pdf` as `out` | Refused. That file is a marked copy. To add to it, give it as `path`, with no `out` |
+| `apply_redactions` on `settlement.pdf` | Refused. The file has no marks |
+| `apply_redactions` on `released.pdf`, with no `out` | Refused. Another program made its marks, so the file is not a copy of KlarPDF's. It asks for an `out` |
+| `mark_text` on `marked.pdf` with "Trust", and `second.pdf` as `out` | `second.pdf` has the marks for both words. `marked.pdf` still has only its 12 |
+| `apply_redactions` on `second.pdf`, with `third.pdf` as `out` | `third.pdf` is redacted. `second.pdf` still has its marks |
+| `apply_redactions` on `marked.pdf`, with no `out` | `marked.pdf` is redacted |
+| `mark_text` on `marked.pdf` with "Trust", and no `out` | Refused. Its marks are applied, so it is an ordinary file now. It asks for an `out` |
+
+After each refused call, no file is new and no file has changed.
+
+## REDACT-50: Leave one of another program's marks alone (bridge, not built yet)
+
+Scope table: `unapplied-redactions`
+
+1. Call `get_annotations` on `released.pdf`. It lists the 9 redaction marks of another program, each with an ID.
+2. Call `mark_text` with "Holm", and `out` as `marked.pdf`. The reply has 1 mark and 1 report. It says that the copy
+   holds 10 marks, and that 9 of them were there before.
+3. Call `apply_redactions` on `marked.pdf`. In `reject`, give the ID that step 1 has for the mark on "417". The reply
+   says that 9 marks were applied, and names "417" as the one that was not.
+4. You can read "417" after "licence", and it has no red outline. The other places are redacted, as in REDACT-30.
+5. Call `apply_redactions` on `released.pdf` itself, with a new `out`. All 9 marks are applied. `released.pdf` is
+   unchanged.
+
+## REDACT-51: Calls that cannot be right (bridge, not built yet)
+
+Scope table: `outside-visible-area`
+
+Each of these is refused, and the message says what is wrong. No file is new, and no file has changed. For the last
+three, first mark "Harkness" in a copy of `settlement.pdf`.
+
+| The call | The message says |
+| --- | --- |
+| `mark_text` with no text, with an empty text, or with only spaces | Which text is empty |
+| `mark_text` on page 9 of `settlement.pdf` | The file has 4 pages |
+| `mark_regions` with three regions, of which the second is on page 9 | The second region is wrong, and the file has 4 pages. The other two are not marked either |
+| `mark_regions` with a box whose right edge is left of its left edge, or with a box of no width | The box is empty |
+| `mark_regions` with a box of three numbers | A box has four numbers |
+| `mark_regions` on page 3 of `page-content.pdf`, with the box 620, 100, 780, 200 | The box is outside the page. Text can be there, and Sanitize removes it |
+| `apply_redactions`, with an ID in `reject` that no mark has | Which ID it is |
+| `apply_redactions`, with the IDs of all 12 marks in `reject` | Nothing would be redacted |
+| `flatten` on the marked copy | The file has redaction marks that are not applied. `apply_redactions` applies them |
+
+## REDACT-52: Thousands of marks (bridge, not built yet)
+
+Scope table: `visible-text`
+
+1. Call `mark_text` on `long-report.pdf` with "the". The reply says that there are 4,164 marks. It lists only the first
+   ones, and says how to read the others. It says once that 147 marks are inside a longer word: weather.
+2. Read the marks of page 19 with `get_annotations`. There are 150. Call `apply_redactions`, and give the ID of the
+   first of them in `reject`. The reply says that 4,163 marks were applied.
+3. Search for "the" again. You should see 1 mark, on page 19. "weather" reads "wea▇r" on every page.
+
+## REDACT-53: A whole picture (bridge, not built yet)
+
+Scope table: `images`, `alt-text`
+
+1. Call `get_pictures` on each file. It gives these pictures:
+
+   | File | Pictures |
+   | --- | --- |
+   | `survey.pdf` | One on page 2 and one on page 3. It says that they are the same picture |
+   | `annual-report.pdf` | Four, all on page 2 |
+   | `settlement.pdf` | Two, both on page 4: the photograph and the signature |
+   | `scanned-letter.pdf` | One on each of the 4 pages. Each covers the whole page |
+
+2. Call `mark_regions` on `survey.pdf`. As the region, give the entry of page 2 just as it is. The reply says that page
+   3 shows the same picture with no mark on it, and that the file is signed.
+3. Apply it. A black shape is where the photograph was on page 2, and no strip of the photograph shows at its edges.
+   `get_pictures` gives only the picture on page 3, which looks as it did.
+4. In a fresh copy, mark both entries, and apply them. `get_pictures` gives no picture. The file holds no part of the
+   photograph any more: not its version for printing, not what the camera wrote into it, and not its description.
+5. Mark the entry of page 4 of `scanned-letter.pdf`, which the file stores turned a quarter turn. Apply it. Page 4 is
+   black, and nothing of the letter shows there. The other three pages look as they did.
+
+## REDACT-54: The marked copy is changed before the marks are applied (bridge, not built yet)
+
+Scope table: `visible-text`, `field-filled`
+
+1. Call `mark_text` on `long-report.pdf` with "heron", and `out` as `marked.pdf`. The reply has 6 marks: 1 on page 4, 2
+   on page 9, and 1 on each of pages 17, 21 and 28.
+2. Call `organize_pages` on `marked.pdf`, with the pages 21, 1-9, 9-20, 22-27 and 29-30. So page 21 comes first, page 9
+   is there twice, and page 28 is gone. In the new file, turn page 19 to the right with `rotate`.
+3. Call `apply_redactions` on the turned file, with no `out`. It is still a marked copy. The reply says that 7 marks
+   were applied: 1 on page 1, 1 on page 5, 2 on page 10, 2 on page 11, and 1 on page 19. Search for "heron". Nothing is
+   left.
+4. Call `mark_text` on `settlement.pdf` with "Harkness". Call `fill_form` on the marked copy, with "Imogen Alexandra
+   Harkness" for the field "claimant". It is refused: the field has a redaction mark on it, and the longer name would
+   not be under the mark. Choose "The solicitor" for "payee" instead. That works, and the 12 marks are still there.
+
+## REDACT-55: A file with a password (bridge, not built yet)
+
+Scope table: `visible-text`
+
+Use a copy of `settlement.pdf` that is protected as in step 1 of REDACT-40.
+
+1. Call `mark_text` with "Harkness" and no password. It is refused. Call it with "harbour-27". The reply has 12 marks.
+   Search for "44179902" in the same way. There is 1 report, Second check: PDFium can read the locked file too.
+2. The marked copy asks for a password too. Call `apply_redactions` on it with no password. It is refused, and the
+   marked copy is as it was. Call it with "harbour-27".
+3. The redacted file opens only with a password. Copying text is still not allowed. Search for "Harkness". There are no
+   marks and 24 reports.
+
+## REDACT-56: Several texts, on one page only (bridge, not built yet)
+
+Scope table: `visible-text`
+
+1. Call `mark_text` on `settlement.pdf` with "Harkness", "5520-1187-0346" and "Rosalind", on page 2 only. The reply says
+   that it looked only at page 2 for marks. It has these:
+
+   | Text | Marks | Reports |
+   | --- | ---: | --- |
+   | Harkness | 4 | 8: the one of page 2, and the 7 of the whole file |
+   | 5520-1187-0346 | 1 | none |
+   | Rosalind | 0 | none. The reply says that it was not found |
+
+2. Apply the marks. Search page 2 for "Harkness" and for the number again. There are no marks. Pages 1, 3 and 4 look as
+   they did, and still show the name.
+
+## REDACT-57: What other tools give, used as a region (bridge, not built yet)
+
+Scope table: `comments`, `highlight-marks`, `links`, `field-filled`
+
+Each line takes a fresh copy of the file. Give `mark_regions` the page and the place that the other tool gave, just as
+they are. Then apply the mark.
+
+| File | Where the region comes from | What is gone |
+| --- | --- | --- |
+| `annotations.pdf` | `get_annotations`: the sticky note "Ask Priya about the NOTEWORD figure." | The note, and Sam's reply to it, "The REPLYWORD figure is right." The reply of `mark_regions` names both |
+| `annotations.pdf` | `search`: "REMARKWORD", which is found in the note of a highlight | The highlight, its note, and the word under it, "MARKEDWORD" |
+| `settlement.pdf` | `get_form_fields`: "witness" | The field, and the names that it lets you choose from. "Priya Nair" is nowhere in the file |
+| `whole-file.pdf` | `get_links`: the link "click here" | The words, and the address that the link goes to |
+| `phrases.pdf` | `search`: "SAMPLE", the slanted word | The slanted word. The black shape tilts with it. It is a little wider than the letters, so the three lines read "John Smith, account 441▇", "John Smith, ▇" and "Joh▇-5531" |
+
+## REDACT-58: A line that is printed twice (bridge, not built yet)
+
+Scope table: `visible-text`
+
+1. Call `mark_text` on `overlaps.pdf` with "My PASSPORT is lost". It is on page 4, printed twice to look bold. The reply
+   has 1 mark.
+2. Apply it. Neither copy of the line is left. The small line above it, "The whole line, and then the line again", is
+   whole, and so are the lines with PHONE and WALLET.

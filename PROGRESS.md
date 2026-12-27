@@ -155,9 +155,10 @@ comes first: it sets up functional tests for every milestone. M181 comes after M
 M180 name the old redaction tools, and each is updated when it is built. Design: one file for each
 milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
 
-- **M217** · Not started · **The bridge's redaction tools** — `mark_text`, `mark_regions` and
+- **M217** · In progress · **The bridge's redaction tools** — `mark_text`, `mark_regions` and
   `apply_redactions` in place of `redact_text` and `redact_regions`, and a way to read where each
-  picture is. *Bridge.* [`M217.md`](docs/milestones/M217.md).
+  picture is. In five parts. M217.1 is the test cases, then their code. *Bridge.*
+  [`M217.md`](docs/milestones/M217.md).
 - **M218** · Not started · **Flatten, as the table says**. *Core, app and bridge.*
   [`M218.md`](docs/milestones/M218.md).
 - **M219** · Not started · **Sanitize** — a new command that looks first, then removes the kinds of
