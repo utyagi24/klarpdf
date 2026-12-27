@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 
 import pymupdf as fitz
 
+from klarpdf.model.crops import from_file, is_cropped, show_whole
 from klarpdf.model.destinations import RAW_TAIL_KEY, read_outline_destinations, xyz_tail
 from klarpdf.model.pdf_lock import (
     limits_change_in_place,
@@ -156,10 +157,12 @@ class PageRef:
     unrotated content coordinates (the frame word boxes / annotations live in — the source
     CropBox frame, top-left origin), or ``None`` to inherit the source page's own CropBox. Like
     the rotation override it rides the PageRef (follows reorder / copy, snapshots for undo) and
-    is applied at materialize via ``set_cropbox`` — the crop *hides* the rest of the page, it
-    does not remove content (Redact does that). A reset ("show the full MediaBox") is an
-    explicit override too, which may extend beyond the frame origin (negative coords) when the
-    source arrived pre-cropped.
+    is applied at materialize — the crop *hides* the rest of the page, it does not remove content
+    (Redact does that).
+
+    ``uncropped`` (M228) shows the page whole although its file crops it: Remove Crop on a page that
+    arrived cropped. The page is then read from a copy of the file without that crop
+    (:meth:`VirtualDocument.page_of`), and its content coordinates start at the corner of the paper.
     """
 
     source_id: str
@@ -167,6 +170,7 @@ class PageRef:
     rotation_override: int | None = None
     annotations: tuple[PageEdit, ...] = ()
     crop_override: Box | None = None
+    uncropped: bool = False
 
     def with_rotation(self, angle: int | None) -> PageRef:
         if angle is not None:
@@ -192,6 +196,8 @@ class VirtualDocument:
 
     def __init__(self) -> None:
         self.sources: dict[str, fitz.Document] = {}
+        # A copy of a source, for its pages that are shown whole though the file crops them (M228).
+        self._whole: dict[str, fitz.Document] = {}
         self.ordered: list[PageRef] = []
         self.path: str | None = None
         # AcroForm field values the user has entered (field name -> value), applied to the output
@@ -256,7 +262,7 @@ class VirtualDocument:
         # Cache: the IDs of the marks other programs left on each source page (M112), keyed by
         # (source id, page index). Read-only sources never change, so neither does this; cleared
         # with the cache above. See :meth:`_foreign_ids`.
-        self._source_foreign_ids: dict[tuple[str, int], tuple[str, ...]] = {}
+        self._source_foreign_ids: dict[tuple[str, int, bool], tuple[str, ...]] = {}
         # The exact bytes each PDF source's file held on disk when it was opened (M116), and the
         # KlarPDF marks each of its pages arrived carrying. Both are what an **appending** save
         # needs and neither can be recovered later: `tobytes()` re-serialises rather than handing
@@ -465,6 +471,17 @@ class VirtualDocument:
             filetype="pdf",
         )
 
+    def page_of(self, ref: PageRef) -> fitz.Page:
+        """The page that ``ref`` shows, in the file it came from. The reader's marks on it are measured on this page, so
+        read every place from here, and not from :attr:`sources` (M228)."""
+        if not ref.uncropped:
+            return self.sources[ref.source_id][ref.source_page_index]
+        if ref.source_id not in self._whole:
+            self._whole[ref.source_id] = self.fresh_source(ref.source_id)
+        page = self._whole[ref.source_id][ref.source_page_index]
+        show_whole(page)
+        return page
+
     def page_set_unchanged(self) -> bool:
         """Is the output exactly the origin's pages, all of them, in their original order?
 
@@ -544,7 +561,7 @@ class VirtualDocument:
         if arrived_with is None or len(arrived_with) != len(self.ordered):
             return False
         for ref, arrived in zip(self.ordered, arrived_with, strict=True):
-            if ref.rotation_override is not None or ref.crop_override is not None:
+            if ref.rotation_override is not None or ref.crop_override is not None or ref.uncropped:
                 return False
             if not all(is_additive_mark(mark) for mark in ref.annotations):
                 return False
@@ -881,7 +898,7 @@ class VirtualDocument:
         if tail is None or not 0 <= page0 < len(self.ordered):
             return None
         ref = self.ordered[page0]
-        page = self.sources[ref.source_id][ref.source_page_index]
+        page = self.page_of(ref)
         return content_point(page, Destination(page0, tail))[1]
 
     def subset(self, indices: Iterable[int]) -> VirtualDocument:
@@ -896,6 +913,7 @@ class VirtualDocument:
         """
         sub = VirtualDocument()
         sub.sources = self.sources
+        sub._whole = self._whole
         sub.ordered = [self.ordered[i] for i in sorted(set(indices))]
         sub.origin_source_id = self.origin_source_id
         sub._origin_toc = self._origin_toc
@@ -942,7 +960,7 @@ class VirtualDocument:
             h = ref.crop_override[3] - ref.crop_override[1]
         else:
             _x0, _y0, w, h = self.page_base_rect(index)
-        native = self.sources[ref.source_id][ref.source_page_index].rotation
+        native = self.page_of(ref).rotation
         rotation = native if ref.rotation_override is None else ref.rotation_override
         return (h, w) if rotation % 180 else (w, h)
 
@@ -1013,7 +1031,7 @@ class VirtualDocument:
         """
         for i in indices:
             ref = self.ordered[i]
-            native = self.sources[ref.source_id][ref.source_page_index].rotation
+            native = self.page_of(ref).rotation
             current = native if ref.rotation_override is None else ref.rotation_override
             self.ordered[i] = ref.with_rotation((current + delta) % 360)
 
@@ -1021,9 +1039,9 @@ class VirtualDocument:
 
     def page_base_rect(self, index: int) -> Box:
         """The page's full visible frame ``(0, 0, w, h)`` in unrotated content coordinates — the
-        space word boxes, annotations, and ``crop_override`` live in (the source CropBox frame)."""
+        space word boxes, annotations, and ``crop_override`` live in (the page's CropBox frame)."""
         ref = self.ordered[index]
-        cropbox = self.sources[ref.source_id][ref.source_page_index].cropbox
+        cropbox = self.page_of(ref).cropbox
         return (0.0, 0.0, float(cropbox.width), float(cropbox.height))
 
     def set_crop(self, indices: Iterable[int], rect: Box | None) -> None:
@@ -1041,29 +1059,33 @@ class VirtualDocument:
             self.ordered[i] = self.ordered[i].with_crop(clamped)
 
     def reset_crop(self, indices: Iterable[int]) -> None:
-        """Restore each page to its **full MediaBox** — undoes our override *and* un-hides a crop
-        the source arrived with (the MediaBox expressed in content coordinates reaches beyond the
-        frame origin for a pre-cropped source, hence the possibly-negative rect)."""
+        """Show each page whole: undoes our override, *and* un-hides a crop the source arrived with."""
         for i in indices:
-            ref = self.ordered[i]
-            page = self.sources[ref.source_id][ref.source_page_index]
-            cx, cy = page.cropbox_position
-            mediabox = page.mediabox
-            if cx or cy or page.cropbox.width != mediabox.width or page.cropbox.height != mediabox.height:
-                full = (-cx, -cy, mediabox.width - cx, mediabox.height - cy)
-            else:
-                full = None  # source is already full-page — clearing the override is the reset
-            self.ordered[i] = self.ordered[i].with_crop(full)
+            self.ordered[i] = self._whole_page(self.ordered[i]).with_crop(None)
+
+    def _whole_page(self, ref: PageRef) -> PageRef:
+        """``ref`` without the crop its file gives the page, and with its marks still on the same words. They are
+        measured from the corner of what shows, and that corner moves (M228)."""
+        from klarpdf.model.mark_ids import page_mark_ids
+        from klarpdf.model.page_edits import moved_with_page
+
+        cropped = self.page_of(ref)
+        if not is_cropped(cropped):
+            return ref
+        whole = replace(ref, uncropped=True)
+        page = self.page_of(whole)
+        # Another program's mark with no name of its own is known by its place, among other things.
+        before, after = page_mark_ids(cropped), page_mark_ids(page)
+        renamed = {before[xref]: after[xref] for xref in before}
+        old, new = from_file(cropped), from_file(page)
+        return whole.with_annotations(moved_with_page(edit, new.e - old.e, new.f - old.f, renamed)
+                                      for edit in ref.annotations)
 
     def page_is_cropped(self, index: int) -> bool:
-        """Whether the page has an explicit crop override or a source CropBox smaller than its
-        MediaBox — i.e. whether Remove Crop has anything to act on. (A reset override counts;
-        resetting again is harmlessly idempotent.)"""
+        """Whether the page shows less than its paper, by the reader's crop or the source's own — i.e. whether
+        Remove Crop has anything to act on."""
         ref = self.ordered[index]
-        if ref.crop_override is not None:
-            return True
-        page = self.sources[ref.source_id][ref.source_page_index]
-        return tuple(page.cropbox) != tuple(page.mediabox)
+        return ref.crop_override is not None or is_cropped(self.page_of(ref))
 
     # ---- document metadata (M53; document-level, applied at materialise) --------
 
@@ -1201,7 +1223,7 @@ class VirtualDocument:
                     "to land, in points, as a number. Nothing was written."
                 )
             ref = self.ordered[page - 1]
-            target = self.sources[ref.source_id][ref.source_page_index]
+            target = self.page_of(ref)
             # Built here, where the page's own geometry is in hand, and carried to the save inside
             # the dict `set_toc` is handed (M150.1): `set_toc` writes a bookmark it understands and
             # `apply_outline_destinations` writes this over it.
@@ -1306,14 +1328,14 @@ class VirtualDocument:
         """The annotation descriptors on the page at ``index``."""
         return self.ordered[index].annotations
 
-    def _foreign_ids(self, source_id: str, page_index: int) -> tuple[str, ...]:
+    def _foreign_ids(self, ref: PageRef) -> tuple[str, ...]:
         """The IDs other programs' marks have on one source page, as the page arrived (M112)."""
-        key = (source_id, page_index)
+        key = (ref.source_id, ref.source_page_index, ref.uncropped)
         cached = self._source_foreign_ids.get(key)
         if cached is None:
             from klarpdf.model.foreign_annots import read_foreign_annotations
 
-            page = self.sources[source_id][page_index]   # kept in a variable: marks die with it
+            page = self.page_of(ref)   # kept in a variable: marks die with it
             cached = tuple(annot.id for annot in read_foreign_annotations(page))
             self._source_foreign_ids[key] = cached
         return cached
@@ -1327,8 +1349,7 @@ class VirtualDocument:
         ours = [i for m in ref.annotations if (i := mark_id(m)) is not None]
         deleted = {m.mark_id for m in ref.annotations if isinstance(m, ForeignDeletion)}
         renamed = {m.mark_id: m.new_id for m in ref.annotations if isinstance(m, ForeignRename)}
-        theirs = [renamed.get(i, i) for i in self._foreign_ids(ref.source_id, ref.source_page_index)
-                  if i not in deleted]
+        theirs = [renamed.get(i, i) for i in self._foreign_ids(ref) if i not in deleted]
         return ours + theirs
 
     def mark_ids(self) -> set[str]:
@@ -1361,7 +1382,7 @@ class VirtualDocument:
             deleted = {m.mark_id for m in annotations if isinstance(m, ForeignDeletion)}
             renamed = {m.mark_id: m.new_id for m in annotations if isinstance(m, ForeignRename)}
             fresh: dict[str, str] = {}
-            for arrived in self._foreign_ids(ref.source_id, ref.source_page_index):
+            for arrived in self._foreign_ids(ref):
                 if arrived in deleted:
                     continue
                 current = renamed.get(arrived, arrived)
@@ -1474,6 +1495,7 @@ class VirtualDocument:
         opened_with = None if origin is None else self._source_passwords.get(origin)
         known = iter(dict.fromkeys(p for p in (self.password, opened_with) if p is not None))
         self.sources = {}
+        self._whole = {}
         self._source_has_ours = {}  # new file's bytes → recompute whether our marks are baked in
         self._source_foreign_ids = {}
         self._source_passwords = {}
@@ -1542,9 +1564,10 @@ class VirtualDocument:
         return any(is_content_mark(a) for ref in self.ordered for a in ref.annotations)
 
     def close(self) -> None:
-        for doc in self.sources.values():
+        for doc in (*self.sources.values(), *self._whole.values()):
             doc.close()
         self.sources.clear()
+        self._whole.clear()
         # The captured source bytes are a *reference* to what each ``fitz.open(stream=…)`` already
         # held (M116), so they cost nothing while a document is open and everything after it is
         # closed: without this, closing a 75 MB PDF would free the MuPDF side and leave 75 MB of

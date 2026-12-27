@@ -70,8 +70,8 @@ _SIDEBAR_CHROME = 36  # scrollbar + frame + the 2*spacing margin, added around t
 _PAGES_MIME = "application/x-klarpdf-pages"
 
 #: What decides which page a row shows and how it is framed: ``(source_id, source_page_index,
-#: rotation_override, crop_override)`` (:meth:`ThumbnailPanel._page_layout_key`).
-_RowKey = tuple[str, int, int | None, Box | None]
+#: rotation_override, crop_override, uncropped)`` (:meth:`ThumbnailPanel._page_layout_key`).
+_RowKey = tuple[str, int, int | None, Box | None, bool]
 # One mouse-wheel detent, in eighths of a degree — Qt's fixed unit for `angleDelta`, not a tuning
 # knob. Deliberately a local copy of `viewer.pdf_view._WHEEL_NOTCH` rather than an import: it keeps
 # `organize/` from depending on `viewer/` for a platform invariant that cannot drift.
@@ -456,7 +456,7 @@ class ThumbnailPanel(QListWidget):
                 return QIcon(QPixmap.fromImage(img))
             except Exception:  # noqa: BLE001, S110 — fall through to a plain source render
                 pass
-        page = self._vdoc.sources[ref.source_id][ref.source_page_index]
+        page = self._vdoc.page_of(ref)
         # Size by the FINAL displayed width (after any rotation override), not the page's native
         # rotated width: the override is applied as a pixmap rotation below, so a page whose override
         # orientation differs from its baked-in /Rotate — e.g. a page saved rotated then rotated back
@@ -487,7 +487,7 @@ class ThumbnailPanel(QListWidget):
         it matches what :meth:`_thumbnail` renders **without** rasterising. Lets a placeholder reserve
         the right space so the layout doesn't shift when the real thumbnail arrives."""
         ref = self._vdoc.ordered[index]
-        page = self._vdoc.sources[ref.source_id][ref.source_page_index]
+        page = self._vdoc.page_of(ref)
         final_rot = page.rotation if ref.rotation_override is None else ref.rotation_override
         if ref.crop_override is not None:  # placeholder matches the cropped page's shape (M48)
             x0, y0, x1, y1 = ref.crop_override
@@ -530,7 +530,7 @@ class ThumbnailPanel(QListWidget):
         """What decides *which* page sits in each row and how it is framed — everything about a
         `PageRef` except its annotations. Two populates with the same key have the same pages in the
         same rows, so a rendered thumbnail still depicts its row's page."""
-        return [(ref.source_id, ref.source_page_index, ref.rotation_override, ref.crop_override)
+        return [(ref.source_id, ref.source_page_index, ref.rotation_override, ref.crop_override, ref.uncropped)
                 for ref in self._vdoc.ordered]
 
     def _carryable_icons(self) -> dict[int, QIcon]:

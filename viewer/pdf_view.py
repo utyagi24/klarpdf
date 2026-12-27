@@ -56,6 +56,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from klarpdf.model.crops import show_whole
 from klarpdf.model.form_fields import NewField
 from klarpdf.model.tuples import Box, Point
 from klarpdf.model.virtual_document import VirtualDocument
@@ -309,7 +310,8 @@ class PdfView(QGraphicsView):
         # rebuilt after each edit (reload clears them). Kept separate from the shared read-only
         # sources, and NOT built via insert_pdf — repeated insert_pdf from one source drops widgets
         # after the first call, so we use a fresh source copy and apply values / strip on it.
-        self._render_docs: dict[str, fitz.Document | None] = {}   # None: render the shared source
+        # By source, and whether its pages are shown whole though the file crops them. None: render the shared one.
+        self._render_docs: dict[tuple[str, bool], fitz.Document | None] = {}
         # Per-*ordered-page* render copies carrying that page's pending foreign-annotation
         # deletions (M66). Keyed by page index, not source id: the deletion rides the PageRef, so
         # two copies of one source page can differ. Value is (page, owning doc).
@@ -624,7 +626,7 @@ class PdfView(QGraphicsView):
         ref = self._vdoc.ordered[index]
         if ref.rotation_override is None:
             return 0
-        native = self._vdoc.sources[ref.source_id][ref.source_page_index].rotation
+        native = self._vdoc.page_of(ref).rotation
         return (ref.rotation_override - native) % 360
 
     def _unrotated_size(self, index: int) -> tuple[float, float]:
@@ -636,7 +638,7 @@ class PdfView(QGraphicsView):
         if ref.crop_override is not None:
             x0, y0, x1, y1 = ref.crop_override
             return x1 - x0, y1 - y0
-        cropbox = self._vdoc.sources[ref.source_id][ref.source_page_index].cropbox
+        cropbox = self._vdoc.page_of(ref).cropbox
         return cropbox.width, cropbox.height
 
     def _crop_origin(self, index: int) -> tuple[float, float]:
@@ -654,7 +656,7 @@ class PdfView(QGraphicsView):
         if ref.rotation_override is not None:
             base = ref.rotation_override
         else:
-            base = self._vdoc.sources[ref.source_id][ref.source_page_index].rotation
+            base = self._vdoc.page_of(ref).rotation
         return base % 360
 
     def _natural_size(self, index: int) -> tuple[float, float]:
@@ -2120,11 +2122,16 @@ class PdfView(QGraphicsView):
         and dropped by :meth:`reload` after every edit — so per-page renders are a dict lookup, not
         a re-scan. A cached ``None`` means "no copy needed; render the shared source".
         """
-        source_id = ref.source_id
-        if source_id not in self._render_docs:
-            self._render_docs[source_id] = self._build_render_doc(source_id)
-        doc = self._render_docs[source_id]
-        return None if doc is None else doc[ref.source_page_index]
+        key = ref.source_id, ref.uncropped
+        if key not in self._render_docs:
+            self._render_docs[key] = self._build_render_doc(ref.source_id)
+        doc = self._render_docs[key]
+        if doc is None:
+            return None
+        page = doc[ref.source_page_index]
+        if ref.uncropped:
+            show_whole(page)
+        return page
 
     def _deleted_foreign_page(self, index: int, ref: PageRef) -> fitz.Page | None:
         """A one-page render copy with this page's pending foreign deletions applied (M66), or
@@ -2144,7 +2151,7 @@ class PdfView(QGraphicsView):
         if index in self._foreign_docs:
             return self._foreign_docs[index][0]
         base = self._render_source_page(ref)
-        source = base if base is not None else self._vdoc.sources[ref.source_id][ref.source_page_index]
+        source = base if base is not None else self._vdoc.page_of(ref)
         doc = fitz.open()
         doc.insert_pdf(source.parent, from_page=source.number, to_page=source.number,
                        annots=True, widgets=True)
@@ -2198,9 +2205,8 @@ class PdfView(QGraphicsView):
         return (index, round(self.device_scale, 4),
                 self._page_extra(index) % 360)
 
-    def _render_target(self, index: int) -> tuple[fitz.Page, fitz.Rect | None, int] | None:
-        """What drawing page ``index`` means: ``(page, clip, total)``, or ``None`` when its crop
-        lies wholly outside what can be drawn.
+    def _render_target(self, index: int) -> tuple[fitz.Page, fitz.Rect | None, int]:
+        """What drawing page ``index`` means: ``(page, clip, total)``.
 
         ``page`` is the page object to draw: an edited copy when the page needs one (M14, M31,
         M66), else the shared source. ``clip`` is the displayed part in the page's rotated space,
@@ -2212,16 +2218,13 @@ class PdfView(QGraphicsView):
         # A pending foreign deletion needs the annotation gone from the *pixmap*, so it takes
         # precedence over the shared per-source copy (M66).
         render_page = self._deleted_foreign_page(index, ref) or self._render_source_page(ref)
-        page = render_page if render_page is not None else self._vdoc.sources[ref.source_id][ref.source_page_index]
+        page = render_page if render_page is not None else self._vdoc.page_of(ref)
         clip = None
         if ref.crop_override is not None:
-            visible = self._renderable_crop(index)
-            if visible is None:
-                return None  # the crop lies wholly outside the renderable area
             # get_pixmap's clip is in the page's *rotated* space — spin the content-frame rect.
             cropbox = page.cropbox
             clip = fitz.Rect(
-                self._box_to_display(cropbox.width, cropbox.height, page.rotation, visible)
+                self._box_to_display(cropbox.width, cropbox.height, page.rotation, ref.crop_override)
             )
         return page, clip, self._page_extra(index) % 360
 
@@ -2245,10 +2248,7 @@ class PdfView(QGraphicsView):
         if hit is not None:
             return hit
         try:
-            target = self._render_target(index)
-            if target is None:
-                return None
-            page, clip, total = target
+            page, clip, total = self._render_target(index)
             # A page drawn in pieces keeps its display list, and a whole drawing from it skips
             # reading the page again (M152.2).
             source = self._dlists.get(index, page)
@@ -2265,38 +2265,6 @@ class PdfView(QGraphicsView):
             return None
         self._cache.put(key, pixmap)
         return pixmap
-
-    def _renderable_crop(self, index: int) -> Box | None:
-        """The part of the page's crop override the renderer can actually produce — the override
-        intersected with the source CropBox frame — or ``None`` when nothing overlaps. Only a
-        Remove Crop on a pre-cropped source extends beyond the frame (the model clamps drags);
-        the uncovered border shows as blank page until a save re-bases the frame."""
-        crop = self._vdoc.ordered[index].crop_override
-        if crop is None:
-            return None
-        ref = self._vdoc.ordered[index]
-        cropbox = self._vdoc.sources[ref.source_id][ref.source_page_index].cropbox
-        visible = (max(crop[0], 0.0), max(crop[1], 0.0),
-                   min(crop[2], cropbox.width), min(crop[3], cropbox.height))
-        if visible[2] <= visible[0] or visible[3] <= visible[1]:
-            return None
-        return visible
-
-    def _pixmap_offset(self, index: int) -> QPointF:
-        """Where the rendered pixmap sits inside the page's display rect — ``(0, 0)`` except when
-        the crop override extends beyond the renderable area (see :meth:`_renderable_crop`): the
-        rendered part then lands inset in the grown frame."""
-        crop = self._vdoc.ordered[index].crop_override
-        if crop is None:
-            return QPointF(0, 0)
-        visible = self._renderable_crop(index)
-        if visible is None or visible == crop:
-            return QPointF(0, 0)
-        w, h = self._unrotated_size(index)
-        shifted = (visible[0] - crop[0], visible[1] - crop[1],
-                   visible[2] - crop[0], visible[3] - crop[1])
-        d = self._box_to_display(w, h, self._display_rotation(index), shifted)
-        return QPointF(d[0] * self.scene_scale, d[1] * self.scene_scale)
 
     def _visible_range(self) -> tuple[int, int]:
         """The pages intersecting the viewport — see :meth:`_pages_in`."""
@@ -2446,7 +2414,6 @@ class PdfView(QGraphicsView):
         finishes the page, so its pieces and any carried picture go (M152.2)."""
         item = self._pages[index]["pix"]
         item.setPixmap(pixmap)
-        item.setPos(self._pixmap_offset(index))  # inset only in the un-crop edge case
         item.setScale(1.0 if stretch is None else stretch)
         # Smooth only while stretched: a picture drawn for its own size maps pixel for pixel, and
         # filtering it would only cost time.
@@ -2580,12 +2547,9 @@ class PdfView(QGraphicsView):
             self._carry(index)
             self._drop_pieces(index)
         try:
-            target = self._render_target(index)
+            page, clip, total = self._render_target(index)
         except Exception:  # noqa: BLE001 — as _render_pixmap: a page that cannot be drawn stays blank
             return None
-        if target is None:
-            return None
-        page, clip, total = target
         if self._display_list(index, page) is None:
             return None
         rect = (clip if clip is not None else page.rect) * fitz.Matrix(self.device_scale, self.device_scale)
@@ -2616,16 +2580,13 @@ class PdfView(QGraphicsView):
         shown = scene_rect.intersected(QRectF(page["x"], page["y"], page["w"], page["h"]))
         if shown.isEmpty():
             return None
-        off = self._pixmap_offset(index)
-        x, y, d = page["x"] + off.x(), page["y"] + off.y(), self._dpr
+        x, y, d = page["x"], page["y"], self._dpr
         return ((shown.left() - x) * d, (shown.top() - y) * d,
                 (shown.right() - x) * d, (shown.bottom() - y) * d)
 
     def _local_point(self, index: int, point: QPointF) -> tuple[float, float]:
         page = self._pages[index]
-        off = self._pixmap_offset(index)
-        return ((point.x() - page["x"] - off.x()) * self._dpr,
-                (point.y() - page["y"] - off.y()) * self._dpr)
+        return (point.x() - page["x"]) * self._dpr, (point.y() - page["y"]) * self._dpr
 
     def _ahead_rect(self, view: QRectF) -> QRectF:
         """What is drawn ahead of a slow page: one window height above and below the window."""
@@ -2703,8 +2664,7 @@ class PdfView(QGraphicsView):
         wip.pixels += pixels
         self._draw_rate[index] = wip.seconds / wip.pixels
         item = QGraphicsPixmapItem(pixmap, self._pages[index]["bg"])
-        off = self._pixmap_offset(index)
-        item.setPos(off.x() + x0 / self._dpr, off.y() + y0 / self._dpr)
+        item.setPos(x0 / self._dpr, y0 / self._dpr)
         item.setZValue(2)                  # above both stand-ins
         wip.pieces.append((piece, item))
         wip.tiles.mark(piece)
@@ -2802,10 +2762,7 @@ class PdfView(QGraphicsView):
         pixmap = self._cache.get(key)
         if pixmap is None:
             try:
-                target = self._render_target(index)
-                if target is None:
-                    return None
-                page, clip, total = target
+                page, clip, total = self._render_target(index)
                 source = self._dlists.get(index, page)
                 pm = source.get_pixmap(matrix=fitz.Matrix(low, low), clip=clip, alpha=False)
                 img = QImage(pm.samples, pm.width, pm.height, pm.stride, QImage.Format.Format_RGB888)

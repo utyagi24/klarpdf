@@ -21,11 +21,12 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 import pymupdf as fitz
 
 from klarpdf.model.apply_marks import item_of, kind_of
+from klarpdf.model.crops import from_file
 from klarpdf.model.mark_words import PutIn
 from klarpdf.model.page_letters import box_outline, drawn_letters, drawn_text
 from klarpdf.model.page_parts import Part, parts_of
 from klarpdf.model.page_text import shown_area
-from klarpdf.model.redact_page import GO_WHOLE, from_file, links_under, painted
+from klarpdf.model.redact_page import GO_WHOLE, links_under, painted
 from klarpdf.model.redaction_marks import Outlines
 from klarpdf.model.second_reader import SecondReader
 

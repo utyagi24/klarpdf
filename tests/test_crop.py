@@ -1,23 +1,32 @@
 """Crop pages (PLAN.md §GUI feature roadmap, M48). Model + offscreen GUI.
 
 ``crop_override`` rides the PageRef like ``rotation_override`` (absolute rect in unrotated
-content coords, snapshots for undo, follows reorder/copy); materialise applies it via
-``set_cropbox``. Crop **hides** — the content stays in the file (Redact removes): the honesty
-assertion below un-crops a saved file and watches the text come back. The viewer displays the
-crop live (geometry, overlay mapping, clip render); Remove Crop restores the full MediaBox,
-including one the file arrived with.
+content coords, snapshots for undo, follows reorder/copy); materialise applies it last. Crop
+**hides** — the content stays in the file (Redact removes). The viewer displays the crop live
+(geometry, overlay mapping, clip render); Remove Crop shows the whole page, also when the file
+arrived cropped. That the text comes back, and that the marks stay on their words, is checked in
+the window: PAGES-17 and FIND-49.
 """
 
 from __future__ import annotations
+
+import os
 
 import pymupdf as fitz
 import pytest
 
 from app import PdfApp
-from edit_commands import CropPagesCommand
+from edit_commands import CropPagesCommand, ResetCropCommand
 from klarpdf.model.edit_engine import PyMuPDFEngine
+from klarpdf.model.find_text import ReadPage
+from klarpdf.model.foreign_annots import ForeignDeletion, ForeignMove, read_foreign_annotations
+from klarpdf.model.page_edits import Highlight
+from klarpdf.model.page_parts import PageParts
+from klarpdf.model.redaction_marks import Mark, Marking
+from klarpdf.model.reports import RedactionSearch
 from klarpdf.model.virtual_document import PageRef, VirtualDocument
 from store.settings import Settings
+from viewer.redacting import as_edit
 from viewer.tools import ArmedTool
 
 # Content pages are 400x600; the crop keeps the top-left area holding "KEEP" and hides "SECRET".
@@ -118,62 +127,72 @@ def test_materialise_applies_the_crop(vdoc, tmp_path):
         assert doc[1].rect.width == _PAGE_W  # uncropped page untouched
 
 
-def test_crop_hides_but_does_not_remove(vdoc, tmp_path):
-    """The honesty guarantee behind the UI copy: un-crop the *saved* file → the text comes back.
-    (Redact is the removal tool; its own tests assert the opposite — the text is gone.)"""
-    out = str(tmp_path / "out.pdf")
-    vdoc.set_crop([0], _CROP)
-    PyMuPDFEngine().materialize(vdoc, out)
-    with _reopen(out) as doc:
-        doc[0].set_cropbox(doc[0].mediabox)
-        assert "SECRET 0" in doc[0].get_text()
+@pytest.fixture
+def arrived(tmp_path):
+    """A page that its file crops at odd numbers. Another program left two comments on it, with no name of their own."""
+    doc = fitz.open(_build_pdf(tmp_path / "source.pdf", pages=2))
+    page = doc[0]
+    page.insert_text((60, 200), "KEEP below", fontsize=12)
+    page.insert_link({"kind": fitz.LINK_GOTO, "from": fitz.Rect(60, 220, 160, 240), "page": 1})
+    for word in ("KEEP 0", "below"):
+        annot = page.add_highlight_annot(page.search_for(word)[0])
+        doc.xref_set_key(annot.xref, "NM", "null")
+    page.set_cropbox(fitz.Rect(20.1, 30.3, 349.1, 300.9))
+    doc.save(tmp_path / "arrived.pdf")
+    vdoc = VirtualDocument.from_path(str(tmp_path / "arrived.pdf"))
+    yield vdoc
+    vdoc.close()
 
 
-def test_reset_crop_restores_the_full_page(vdoc, tmp_path):
-    out = str(tmp_path / "out.pdf")
-    vdoc.set_crop([0], _CROP)
-    vdoc.reset_crop([0])
-    PyMuPDFEngine().materialize(vdoc, out)
-    with _reopen(out) as doc:
-        assert (doc[0].rect.width, doc[0].rect.height) == (float(_PAGE_W), float(_PAGE_H))
-        assert "SECRET 0" in doc[0].get_text()
+def test_remove_crop_keeps_what_was_done_to_another_programs_comments(arrived, tmp_path):
+    """A comment with no name is known by its place, among other things, and Remove Crop changes how places are
+    measured."""
+    first, second = read_foreign_annotations(arrived.page_of(arrived.ordered[0]))
+    arrived.add_annotation(0, ForeignDeletion(first.id, first.label))
+    arrived.add_annotation(0, ForeignMove(second.id, 10, 0, second.label))
+    arrived.reset_crop([0])
+    PyMuPDFEngine().materialize(arrived, str(tmp_path / "out.pdf"))
+    with _reopen(tmp_path / "out.pdf") as doc:
+        page = doc[0]
+        [left] = page.annots()
+        assert tuple(left.rect) == pytest.approx(fitz.Rect(second.rect) + (30.1, 30.3, 30.1, 30.3), abs=0.01)
 
 
-def test_reset_uncrops_a_precropped_source(tmp_path):
-    """Remove Crop also un-hides a crop the file *arrived* with — reset reaches the MediaBox."""
-    path = _build_pdf(tmp_path / "pre.pdf", pages=1, precrop=(50, 50, 350, 300))
-    v = VirtualDocument.from_path(path)
-    try:
-        assert v.page_is_cropped(0) is True
-        assert "SECRET 0" not in v.sources[v.origin_source_id][0].get_text()
-        v.reset_crop([0])
-        assert v.ordered[0].crop_override == (-50.0, -50.0, 350.0, 550.0)  # MediaBox in content coords
-        out = str(tmp_path / "out.pdf")
-        PyMuPDFEngine().materialize(v, out)
-        with _reopen(out) as doc:
-            assert (doc[0].rect.width, doc[0].rect.height) == (float(_PAGE_W), float(_PAGE_H))
-            assert "SECRET 0" in doc[0].get_text()
-    finally:
-        v.close()
+def test_remove_crop_keeps_a_redaction_mark_on_its_own_letters(arrived):
+    """The mark knows its letters by their places. MuPDF gives them other last digits on the whole page, and the mark
+    must not seem to cover other words."""
+    words = ("KEEP 0", "below")
+    for word in words:
+        [found] = RedactionSearch(arrived, word).on_page(0).marks
+        arrived.add_annotation(0, as_edit(found))
+    arrived.reset_crop([0])
+    ref = arrived.ordered[0]
+    marks = [Mark(edit.shapes, own=edit.own) for edit in ref.annotations]
+    page = arrived.page_of(ref)
+    assert [[word for word in words if page.search_for(word)[0].intersects(edit.rects[0])]
+            for edit in ref.annotations] == [["KEEP 0"], ["below"]]
+    assert [mark.also_covers for mark in Marking(ReadPage(PageParts(page))).flagged(marks)] == [(), ()]
 
 
-def test_crop_survives_save_and_reopen_then_reset(vdoc, tmp_path):
-    """Save → reopen → the page still displays cropped (page_is_cropped via the source CropBox);
-    Remove Crop in the reopened doc restores the original full page."""
-    out = str(tmp_path / "out.pdf")
-    vdoc.set_crop([0], _CROP)
-    PyMuPDFEngine().materialize(vdoc, out)
-    v2 = VirtualDocument.from_path(out)
-    try:
-        assert v2.ordered[0].crop_override is None  # structured geometry, no override needed
-        assert v2.page_is_cropped(0) is True
-        v2.reset_crop([0])
-        out2 = str(tmp_path / "out2.pdf")
-        PyMuPDFEngine().materialize(v2, out2)
-        with _reopen(out2) as doc:
-            assert "SECRET 0" in doc[0].get_text()
-    finally:
-        v2.close()
+@pytest.mark.parametrize("change", [lambda v: v.set_crop([0], (10, 20, 200, 230)), lambda v: v.reset_crop([0])])
+def test_a_link_keeps_its_place_when_its_page_is_cropped_and_moved(arrived, tmp_path, change):
+    change(arrived)
+    arrived.move_pages([1], 0)
+    PyMuPDFEngine().materialize(arrived, str(tmp_path / "out.pdf"))
+    with _reopen(tmp_path / "out.pdf") as doc:
+        [link] = doc[1].get_links()
+        assert doc.xref_get_key(link["xref"], "Rect")[1] == "[60 360 160 380]"
+
+
+def test_a_page_shown_whole_is_read_from_the_file_saved_last(arrived, tmp_path):
+    """Applying redactions saves the file, and the window then reads that file. Nothing of the file before is used."""
+    arrived.reset_crop([0])
+    assert "SECRET" in arrived.page_of(arrived.ordered[0]).get_text()
+    saved = _build_pdf(tmp_path / "saved.pdf", pages=1, precrop=(50, 50, 350, 300))
+    os.replace(saved, tmp_path / "arrived.pdf")
+    arrived.reload_from_file(str(tmp_path / "arrived.pdf"))
+    arrived.reset_crop([0])
+    assert "below" not in arrived.page_of(arrived.ordered[0]).get_text()
 
 
 def test_crop_composes_with_rotation(vdoc, tmp_path):
@@ -271,6 +290,17 @@ def test_remove_crop_action(app, pdf):
     win._remove_crop()
     assert win.vdoc.ordered[0].crop_override is None
     assert win.undo_stack.undoText() == "Remove crop"
+
+
+def test_one_copy_of_a_page_is_drawn_whole_and_the_other_cropped(app, arrived, tmp_path):
+    """A page with our marks is drawn from a copy of the file without them. Both copies of the page have that file."""
+    arrived.add_annotation(0, Highlight(((60, 60, 90, 80),)))
+    PyMuPDFEngine().materialize(arrived, str(tmp_path / "ours.pdf"))
+    win = _win(app, str(tmp_path / "ours.pdf"))
+    win._duplicate_pages([0])
+    win.undo_stack.push(ResetCropCommand(win.vdoc, [1]))
+    whole, cropped = (win.view._render_source_page(win.vdoc.ordered[n]).rect.height for n in (1, 0))
+    assert (whole, round(cropped, 1)) == (600, 270.6)
 
 
 def test_cropped_page_thumbnail_uses_the_bake(app, pdf):

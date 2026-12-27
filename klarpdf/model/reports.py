@@ -137,7 +137,7 @@ class RedactionSearch:
         self._found_wide: set[Hashable] = set()
         self._files: dict[str, FileTexts] = {}
         self._tags: dict[str, list[Tag]] = {}
-        self._second: dict[str, SecondReader] = {}
+        self._second: dict[tuple[str, bool], SecondReader] = {}
         #: The pages that PDFium could not read, counted from 0. There, only KlarPDF looked for the words.
         self.not_checked: list[int] = []
 
@@ -147,12 +147,13 @@ class RedactionSearch:
 
         A mark that is on the page already is for some words. No new mark says that it covers those too."""
         ref = self._vdoc.ordered[number]
-        in_file = self._vdoc.sources[ref.source_id][ref.source_page_index]
+        in_file = self._vdoc.page_of(ref)
         read = ReadPage(parts or PageParts(in_file), ref.crop_override)
-        if ref.source_id not in self._second:
-            self._second[ref.source_id] = SecondReader(self._vdoc.sources[ref.source_id])
+        source = ref.source_id, ref.uncropped
+        if source not in self._second:
+            self._second[source] = SecondReader(in_file.parent)
         page = _PageLook(number, read, in_file, self._texts_of(ref.source_id), self._tags_of(ref.source_id),
-                         self._second[ref.source_id])
+                         self._second[source])
         if page.second_text is None:
             self.not_checked.append(number)
         matches, reports, left_out = self._sorted_out(lambda search: [*page.places(search)])

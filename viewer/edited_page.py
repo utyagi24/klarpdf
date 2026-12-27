@@ -38,7 +38,7 @@ def edited_page(view: PdfView, index: int, *, with_redactions: bool = True) -> P
     """Page ``index`` of ``view``, as the reader sees it, or as it is under the marks for redaction. A crop not saved
     yet is not in it."""
     ref = view._vdoc.ordered[index]
-    page = view._render_source_page(ref) or view._vdoc.sources[ref.source_id][ref.source_page_index]
+    page = view._render_source_page(ref) or view._vdoc.page_of(ref)
     under = tuple(edit for edit in ref.annotations if is_content_mark(edit) and edit.under)
     over = tuple(edit for edit in ref.annotations if edit not in under
                  and not isinstance(edit, (ForeignDeletion, ForeignMove, ForeignRename, Redaction)))

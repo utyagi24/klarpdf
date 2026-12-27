@@ -552,7 +552,7 @@ class MainWindow(QMainWindow):
                 return True
             key = (ref.source_id, ref.source_page_index)
             if key not in self._foreign_presence:
-                page = self.vdoc.sources[ref.source_id][ref.source_page_index]
+                page = self.vdoc.page_of(ref)
                 self._foreign_presence[key] = bool(read_foreign_annotations(page))
             if self._foreign_presence[key] and any(
                     is_listed_foreign(a) for a in self._overlay.foreign_annotations(page_index)):
@@ -1699,10 +1699,7 @@ class MainWindow(QMainWindow):
                 # rotation, crop) — what's on the page travels to the destination. A carried
                 # redaction is the safe default: otherwise a redacted page could be dragged out and
                 # saved un-redacted (a leak). Form-field fills are document-level and stay behind.
-                refs.append(
-                    PageRef(ref.source_id, ref.source_page_index, ref.rotation_override,
-                            ref.annotations, ref.crop_override)
-                )
+                refs.append(ref)
         if refs:
             self.undo_stack.push(InsertCommand(self.vdoc, before_index, refs, text="Drag pages in"))
             self._say_pages_lose_their_password(protected)
@@ -2532,7 +2529,7 @@ class MainWindow(QMainWindow):
         )
 
         ref = self.vdoc.ordered[page_index]
-        source = self.vdoc.sources[ref.source_id][ref.source_page_index]
+        source = self.vdoc.page_of(ref)
         annot = find_annotation(source, mark.id)
         if annot is None:
             return False
@@ -2677,9 +2674,7 @@ class MainWindow(QMainWindow):
             ref = self.vdoc.ordered[i]
             # Carry the page's per-page edits (rotation + annotations/redactions + crop) on the
             # clipboard so a paste into another document keeps what's on the page.
-            clipboard.append((ref.source_id, self.vdoc.sources[ref.source_id],
-                              ref.source_page_index, ref.rotation_override, ref.annotations,
-                              ref.crop_override, self.vdoc.source_needs_password(ref.source_id)))
+            clipboard.append((ref, self.vdoc.sources[ref.source_id], self.vdoc.source_needs_password(ref.source_id)))
         if clipboard:
             self._app.page_clipboard = clipboard
 
@@ -2697,11 +2692,11 @@ class MainWindow(QMainWindow):
         before = self._insertion_index() if before_index is None else before_index
         refs = []
         protected: list[str] = []
-        for source_id, doc, page_index, rotation, annots, crop, needs_password in payloads:
-            self.vdoc.register_source(source_id, doc)
-            refs.append(PageRef(source_id, page_index, rotation, annots, crop))
+        for ref, doc, needs_password in payloads:
+            self.vdoc.register_source(ref.source_id, doc)
+            refs.append(ref)
             if needs_password:
-                protected.append(source_id)
+                protected.append(ref.source_id)
         # A copied page's marks get new IDs; a cut page's keep theirs, as a move should (M112).
         refs = self.vdoc.pages_with_new_ids(refs)
         self.undo_stack.push(InsertCommand(self.vdoc, before, refs, text="Paste pages"))

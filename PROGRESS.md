@@ -98,6 +98,13 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-26 · M228 · Cropping a page, and removing the crop · Done
+
+After Remove Crop, the part of the page that came back was blank, and a search did not find its text (#656). A mark made
+on a page before it was cropped was saved in another place. Both are corrected.
+
+Done: [M228](docs/milestones/M228.md).
+
 ### 2026-12-25 · M227 · Filling in a form · Done
 
 A dropdown whose choices have codes opened with blank rows, and picking one erased the answer (#636). A dropdown closed

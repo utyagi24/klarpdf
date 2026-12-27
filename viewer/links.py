@@ -109,7 +109,7 @@ class LinkNavigator:
         vdoc = self._view._vdoc
         ref = vdoc.ordered[page_index]
         source = vdoc.sources[ref.source_id]
-        page = source[ref.source_page_index]
+        page = vdoc.page_of(ref)
         target_map = link_target_map(vdoc.ordered)
         if ref.source_id not in self._page_maps:
             self._page_maps[ref.source_id] = page_index_map(source)
@@ -148,7 +148,7 @@ class LinkNavigator:
                 # owner's rule is that a link changes how far down the document you are and
                 # nothing else (2026-09-20).
                 _left, top = content_point(
-                    vdoc.sources[dest_ref.source_id][dest_ref.source_page_index], target
+                    vdoc.page_of(dest_ref), target
                 )
             boxes.append((box, (dest, top)))
         self._links[page_index] = boxes

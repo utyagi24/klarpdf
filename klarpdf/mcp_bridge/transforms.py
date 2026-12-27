@@ -823,7 +823,7 @@ def _tops_outside_their_page(vdoc: VirtualDocument, prepared: list[_OutlineIn]) 
         if not 0 <= page0 < len(vdoc.ordered):
             continue
         ref = vdoc.ordered[page0]
-        height = vdoc.sources[ref.source_id][ref.source_page_index].rect.height
+        height = vdoc.page_of(ref).rect.height
         if -0.5 <= top <= height + 0.5:
             continue
         outside.append({"index": index, "title": entry["title"], "top": float(top),

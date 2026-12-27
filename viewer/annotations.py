@@ -938,7 +938,7 @@ class AnnotationOverlay:
 
         vdoc = self._view._vdoc
         ref = vdoc.ordered[page_index]
-        page = vdoc.sources[ref.source_id][ref.source_page_index]
+        page = vdoc.page_of(ref)
         deleted = {a.mark_id for a in ref.annotations if isinstance(a, ForeignDeletion)}
         moved = {a.mark_id: a for a in ref.annotations if isinstance(a, ForeignMove)}
         live = []

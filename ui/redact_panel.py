@@ -72,7 +72,7 @@ class RedactPanel(QDockWidget):
         self.finds.on_change = self._show_finds
         self._all_names = False   # the words left out are named in full
         self._pictures: list[int] = []   # the pages that are only a picture, counted from 0
-        self._is_picture: dict[tuple[str, int], bool] = {}   # by file and page
+        self._is_picture: dict[tuple[str, int, bool], bool] = {}   # by file, page, and shown whole or not
 
         self.words = QLineEdit()
         self.words.setPlaceholderText("Words to redact")
@@ -278,9 +278,9 @@ class RedactPanel(QDockWidget):
         vdoc = self._view._vdoc
         self._pictures = []
         for number, ref in enumerate(vdoc.ordered):
-            where = ref.source_id, ref.source_page_index
+            where = ref.source_id, ref.source_page_index, ref.uncropped
             if where not in self._is_picture:
-                page = vdoc.sources[ref.source_id][ref.source_page_index]
+                page = vdoc.page_of(ref)
                 self._is_picture[where] = bool(page.get_images()) and not page.get_text().strip()
             if self._is_picture[where]:
                 self._pictures.append(number)

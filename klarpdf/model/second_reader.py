@@ -23,6 +23,7 @@ import pymupdf as fitz
 import pypdfium2 as pdfium  # type: ignore[import-untyped]  # it has no type information
 import pypdfium2.raw as pdfium_c  # type: ignore[import-untyped]  # the same
 
+from klarpdf.model.crops import from_file
 from klarpdf.model.spelling import SOFT_HYPHEN
 
 if TYPE_CHECKING:  # named in annotations only
@@ -30,7 +31,6 @@ if TYPE_CHECKING:  # named in annotations only
 
     from klarpdf.model.tuples import Box
 
-_mupdf = fitz.mupdf
 #: What PDFium gives for the hyphen of a word that is split over two lines.
 _SPLIT_HERE = 2
 #: One that the same thread can take twice: Python can clean up a reader while this thread is reading a page.
@@ -68,7 +68,7 @@ class SecondReader:
         """The box around the ink of each of ``letters`` of that text, on the unturned page."""
         with self._page(number) as page:
             boxes = {i: page.get_charbox(i) for i in letters}
-        place = _from_file_to_page(self._doc[number])
+        place = from_file(self._doc[number])
         placed = {i: fitz.Rect(left, bottom, right, top) * place for i, (left, bottom, right, top) in boxes.items()}
         return {i: (box.x0, box.y0, box.x1, box.y1) for i, box in placed.items()}
 
@@ -94,10 +94,3 @@ def _character(code: int) -> str:
 def _close(file: pdfium.PdfDocument) -> None:
     with _ONE_AT_A_TIME:
         file.close()
-
-
-def _from_file_to_page(page: fitz.Page) -> fitz.Matrix:
-    """From a place as the file writes it, which is what PDFium gives, to one on the unturned page."""
-    turned = _mupdf.FzMatrix()
-    _mupdf.pdf_page_transform(_mupdf.pdf_page_from_fz_page(page.this), _mupdf.FzRect(), turned)
-    return fitz.Matrix(turned.a, turned.b, turned.c, turned.d, turned.e, turned.f) * page.derotation_matrix

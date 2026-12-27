@@ -116,6 +116,11 @@ class _Hit(NamedTuple):
     found: Found
 
 
+#: What decides what the reader can find on a page: the file it comes from, its page in that file, its crop, and whether
+#: it is shown whole though the file crops it.
+_PageKey = tuple[str, int, "Box | None", bool]
+
+
 class _Place(NamedTuple):
     """Where a hit is, so that it can be found again in another reading of the document: the file and the page it
     comes from, its boxes, and its place in a comment."""
@@ -173,7 +178,7 @@ class SearchController:
     def __init__(self, view: PdfView) -> None:
         self._view = view
         self._hits: list[_Hit] = []
-        self._pages: list[tuple[str, int, Box | None]] | None = []   # the pages it read (#553)
+        self._pages: list[_PageKey] | None = []   # the pages it read (#553)
         # The marks on each page it has read so far, and the answers in the form fields then (M213.3).
         self._marks: dict[int, tuple[PageEdit, ...]] = {}
         self._answers: dict[str, object] = {}
@@ -443,7 +448,7 @@ class SearchController:
     def _has_fields(self, page_index: int) -> bool:
         """Is there a form field on page ``page_index``, in the file or placed on it since?"""
         ref = self._view._vdoc.ordered[page_index]
-        page = self._view._vdoc.sources[ref.source_id][ref.source_page_index]
+        page = self._view._vdoc.page_of(ref)
         return page.first_widget is not None or any(isinstance(mark, NewField) for mark in ref.annotations)
 
     def _done(self) -> None:
@@ -468,7 +473,7 @@ class SearchController:
 
     def _place(self, hit: _Hit) -> _Place:
         assert self._pages is not None
-        source_id, source_page, _crop = self._pages[hit.page_index]
+        source_id, source_page, *_crop = self._pages[hit.page_index]
         comment = hit.found.comment
         return _Place(hit.page_index, source_id, source_page, tuple(_rounded(box) for box in hit.found.boxes),
                       (comment.mark_id, comment.start) if comment else None)
@@ -484,9 +489,9 @@ class SearchController:
                  and self._place(hit).same_place(was)]
         return min(found, key=lambda i: abs(self._hits[i].page_index - was.page_index), default=-1)
 
-    def _page_keys(self) -> list[tuple[str, int, Box | None]]:
+    def _page_keys(self) -> list[_PageKey]:
         """Each page as the file it comes from, its page in that file, and its crop."""
-        return [(ref.source_id, ref.source_page_index, ref.crop_override)
+        return [(ref.source_id, ref.source_page_index, ref.crop_override, ref.uncropped)
                 for ref in self._view._vdoc.ordered]
 
     def pages_changed(self) -> bool:

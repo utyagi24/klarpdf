@@ -20,10 +20,11 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from itertools import groupby
+from functools import cached_property
+from itertools import chain, groupby
 from typing import TYPE_CHECKING, NamedTuple
 
-from klarpdf.model.page_letters import box_outline, reach, union
+from klarpdf.model.page_letters import SAME_PLACE, box_outline, reach, union
 from klarpdf.model.spelling import is_word_char, written_out
 
 if TYPE_CHECKING:  # named in annotations only
@@ -82,6 +83,25 @@ class Inks:
     def id_of(self, part: Part, letter: int) -> LetterId:
         """What the letter is known by."""
         return self._read.of(part).letters.ids[letter]
+
+    def here(self, letters: Iterable[LetterId]) -> frozenset[LetterId]:
+        """``letters`` of an earlier reading, by what they are known by in this one. After Remove Crop, MuPDF works out
+        the places on the page anew, and the last digits of some differ (M228)."""
+        wanted = frozenset(letters)
+        return wanted.union(one for ch, at, n in wanted - self._ids for one in self._alike.get((ch, n), ())
+                            if math.dist(one[1], at) < SAME_PLACE)
+
+    @cached_property
+    def _ids(self) -> frozenset[LetterId]:
+        return frozenset(one for part in self._parts for one in self._read.of(part).letters.ids)
+
+    @cached_property
+    def _alike(self) -> dict[tuple[str, int], list[LetterId]]:
+        """The letters on the page, by which letter it is."""
+        alike = defaultdict(list)
+        for one in self._ids:
+            alike[one[0], one[2]].append(one)
+        return alike
 
     def near(self, outline: Quad) -> Iterator[tuple[Part, int, Quad]]:
         """Each print of a letter whose ink may be under ``outline``: its part, its number and its ink."""
@@ -159,13 +179,14 @@ class Marking:
     def flagged(self, marks: Sequence[Mark], others: Iterable[LetterId] = ()) -> list[Mark]:
         """``marks``, each with the other words it covers. ``others`` are the letters that other marks on the page are
         for. Ask again when a mark was removed: what it was for is then other text."""
-        own = frozenset(others).union(*(mark.own for mark in marks))
+        own = self._inks.here(chain(others, *(mark.own for mark in marks)))
         return [mark._replace(also_covers=() if mark.is_area else self._other_words(mark, own)) for mark in marks]
 
     def _other_words(self, mark: Mark, own: frozenset[LetterId]) -> tuple[str, ...]:
         """The words that show under ``mark`` and lose a letter there, line by line. Not its own word, nor one whose
         letters are all in ``own``, those that the marks are for."""
         phrases: dict[str, None] = {}
+        mine = self._inks.here(mark.own)
         under = {(part, i) for outline in mark.outlines for part, i in self._inks.under(outline)
                  if self._inks.id_of(part, i) not in own}
         for part in self._read.parts.parts:
@@ -173,7 +194,7 @@ class Marking:
             letters = read.letters
             words = {_word(letters, i) for one, i in under if one is part and read.shown.reason(i) is None}
             in_words = {word: {self._inks.id_of(part, i) for i in range(*word)} for word in sorted(words)}
-            others = [word for word, ids in in_words.items() if mark.own.isdisjoint(ids) and not ids <= own]
+            others = [word for word, ids in in_words.items() if mine.isdisjoint(ids) and not ids <= own]
             for _line, on_line in groupby(others, key=lambda word: letters.number_of_line(word[0])):
                 phrases[" ".join(_written(letters, *word) for word in on_line)] = None
         return tuple(phrases)

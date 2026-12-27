@@ -834,7 +834,7 @@ def _apply(
     for index0, boxes in per_page.items():
         page1 = index0 + 1
         ref = vdoc.ordered[index0]
-        page = vdoc.sources[ref.source_id][ref.source_page_index]
+        page = vdoc.page_of(ref)
 
         covered = _covered_tokens(page, boxes)
         poppler_covered = _covered_tokens(page, boxes, hidden=False)
@@ -1085,7 +1085,7 @@ def redact_text(
         in_tags: dict[str, int] = {}
         for index0 in scope:
             ref = vdoc.ordered[index0]
-            page = vdoc.sources[ref.source_id][ref.source_page_index]
+            page = vdoc.page_of(ref)
             # The matches already boxed on this page, across **all** queries. Two queries matching the same
             # run of text is the normal case for overlapping identifiers, and each should report its own
             # `matches`. But the text is one piece and gets boxed once.

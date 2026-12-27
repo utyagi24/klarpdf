@@ -23,7 +23,7 @@ All three are GUI-free and headless-testable.
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Iterable, Iterator, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias, TypeVar
 
@@ -138,7 +138,7 @@ def read_form_fields(vdoc: VirtualDocument) -> list[FormField]:
     fields: list[FormField] = []
     for page_index in range(vdoc.page_count):
         ref = vdoc.ordered[page_index]
-        page = vdoc.sources[ref.source_id][ref.source_page_index]
+        page = vdoc.page_of(ref)
         for mark in ref.annotations:
             if isinstance(mark, NewField) and mark.name:
                 choices = Choices(words=mark.options, codes=mark.options) if mark.kind == "dropdown" else None
@@ -557,6 +557,27 @@ def translate_mark(mark: _M, dx: float, dy: float) -> _M:
         return replace(mark, paths=tuple(tuple((x + dx, y + dy) for x, y in path)
                                          for path in mark.paths))
     raise TypeError(f"not a movable mark: {type(mark).__name__}")
+
+
+def moved_with_page(edit: PageEdit, dx: float, dy: float, renamed: Mapping[str, str]) -> PageEdit:
+    """``edit`` where it was on the page, after the corner that places are measured from moved (M228): the page is shown
+    without the crop its file gives it. ``renamed`` has the new IDs of the other programs' marks on the page."""
+    from klarpdf.model.foreign_annots import ForeignDeletion, ForeignMove, ForeignRename
+    from klarpdf.model.redact_page import moved
+
+    if isinstance(edit, (ForeignDeletion, ForeignMove, ForeignRename)):
+        return replace(edit, mark_id=renamed.get(edit.mark_id, edit.mark_id))
+    if isinstance(edit, Redaction):
+        return replace(edit, rects=_moved_boxes(edit.rects, dx, dy),
+                       outlines=tuple(moved(outline, fitz.Matrix(1, 0, 0, 1, dx, dy)) for outline in edit.outlines),
+                       own=frozenset((ch, (x + dx, y + dy), n) for ch, (x, y), n in edit.own))
+    if isinstance(edit, (Highlight, Underline, Strikeout)):
+        return replace(edit, rects=_moved_boxes(edit.rects, dx, dy))
+    return translate_mark(edit, dx, dy)
+
+
+def _moved_boxes(boxes: Iterable[Box], dx: float, dy: float) -> tuple[Box, ...]:
+    return tuple((x0 + dx, y0 + dy, x1 + dx, y1 + dy) for x0, y0, x1, y1 in boxes)
 
 
 # ---- the geometry chokepoint (M83.2) --------------------------------------------

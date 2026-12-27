@@ -139,7 +139,7 @@ def remap_internal_links(out_doc: fitz.Document, vdoc: VirtualDocument) -> None:
             if link.get("kind") in _INTERNAL_KINDS:
                 out_page.delete_link(link)
         source = vdoc.sources[ref.source_id]
-        source_page = source[ref.source_page_index]
+        source_page = vdoc.page_of(ref)
         source_links = source_page.get_links()
         if ref.source_id not in source_dest_maps:
             source_dest_maps[ref.source_id] = page_index_map(source)

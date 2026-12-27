@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pymupdf as fitz
 
+from functional_tests.letters import box, letters_under, plain
+
 _LABEL = re.compile(r"\bPage (\d+)\b")
 
 
@@ -71,6 +73,24 @@ def bookmark_pages(path: Path) -> dict[str, int]:
     page apart, which show the same label."""
     with fitz.open(path) as doc:
         return {title: number for _level, title, number, *_rest in doc.get_toc(simple=False)}
+
+
+def page_reads(path: Path, page: int) -> str:
+    """The text of a page, without spaces."""
+    with fitz.open(path) as doc:
+        return plain(doc[page - 1].get_text())
+
+
+def marks_on_paper(path: Path, page: int) -> dict[str, tuple[int, int]]:
+    """The highlights and text boxes on a page, by the words that each is on or has, without spaces. Each is with its
+    top left corner, in points from the corner of the paper, whatever part of it shows."""
+    with fitz.open(path) as doc:
+        sheet = doc[page - 1]
+        sheet.set_rotation(0)
+        x, y = sheet.cropbox_position
+        marks = [(annot.info["content"] if annot.type[0] == fitz.PDF_ANNOT_FREE_TEXT
+                  else letters_under(path, page, [box(*annot.rect)]), annot.rect) for annot in sheet.annots()]
+        return {words: (round(rect.x0 + x), round(rect.y0 + y)) for words, rect in marks}
 
 
 def highlight_notes(path: Path) -> list[str]:

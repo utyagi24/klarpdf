@@ -11,7 +11,8 @@ import pytest
 from functional_tests import other_readers
 from functional_tests.app.window import User
 from functional_tests.conftest import fingerprint
-from functional_tests.saved_file import bookmarks, bookmarks_astray, labels, shapes, turns
+from functional_tests.letters import line_at, plain
+from functional_tests.saved_file import bookmarks, bookmarks_astray, labels, marks_on_paper, page_reads, shapes, turns
 
 if TYPE_CHECKING:
     from functional_tests.other_readers import Reading
@@ -190,3 +191,53 @@ def test_go_to_a_page_that_is_short(user: User, copy_pdf: Callable[..., Path]) -
     window.crop(4, (20, 420, 590, 770))
     window.go_to_page(2)
     window.go_to_page(4)   # it checks what the page box shows
+
+
+@pytest.mark.case("PAGES-17")
+def test_marks_stay_on_their_words_when_a_page_is_cropped(user: User, copy_pdf: Callable[..., Path]) -> None:
+    path = copy_pdf("long-report.pdf")
+    charts, heron = "The harbourmaster compared the older charts", "A heron stood on the slipway."
+    lower, upper = line_at(path, 4, charts), line_at(path, 4, heron)
+    window = user.open(path)
+
+    window.go_to_page(4)
+    window.highlight(4, lower)
+    window.choose("Tools ▸ Add Text Box")
+    window.click_on_page(4, 28, 700)
+    window.type("Check")
+    window.click_on_page(4, 560, 740)   # away from the box, which ends typing in it
+    window.save()
+    marks = marks_on_paper(path, 4)
+    assert set(marks) == {plain(charts), "Check"}
+
+    window.crop(4, (20, 420, 590, 770))
+    window.save()
+    window.choose("File ▸ Close")
+    window = user.open(path)
+    assert marks_on_paper(path, 4) == marks, "after the crop"
+
+    window.choose("View ▸ Sidebar")
+    window.click_page(4)
+    window.choose("Tools ▸ Remove Crop")
+    window.go_to_page(4)
+    there = upper - (20, 420, 20, 420)   # the file measures from the corner of the crop
+    assert window.has_ink(4, there), "the upper half shows"
+    window.highlight(4, there)
+    window.save()
+    three = marks_on_paper(path, 4)
+    assert three == marks | {plain(heron): three[plain(heron)]}, "after Remove Crop"
+    assert plain(heron) in page_reads(path, 4)
+    window.click_page(4)
+    window.choose("Edit ▸ Rotate Right")
+    window.crop(4, (20, 20, 600, 400))
+    window.save()
+    assert [label for label in ("Page4", plain(heron), plain(charts)) if label in page_reads(path, 4)] == [
+        "Page4", plain(heron)]
+    assert marks_on_paper(path, 4) == three, "after the second crop"
+
+    window.click_page(4)
+    window.choose("Tools ▸ Remove Crop")
+    assert window.shape_on_page(4) == "wide", "the page is still on its side"
+    window.save()
+    assert marks_on_paper(path, 4) == three, "with no crop"
+    assert plain(charts) in page_reads(path, 4)

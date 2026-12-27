@@ -407,7 +407,13 @@ class Window:
             page = doc[ref.source_page_index]
             if ref.rotation_override is not None:
                 page.set_rotation(ref.rotation_override)
-            yield Sheet(page, self.qt.view.page_scene_rect(position - 1))
+            in_file = page.cropbox_position
+            if ref.uncropped:
+                page.set_cropbox(page.mediabox)
+            if ref.crop_override is not None:
+                corner = page.cropbox_position
+                page.set_cropbox(fitz.Rect(ref.crop_override) + (corner.x, corner.y, corner.x, corner.y))
+            yield Sheet(page, self.qt.view.page_scene_rect(position - 1), page.cropbox_position - in_file)
 
     def page_at(self, place: QPointF) -> int | None:
         """The position of the page that is at a place in the main view, or None in a gap."""
@@ -430,6 +436,20 @@ class Window:
         with self.sheet(position) as sheet:
             corners = [view.mapFromScene(sheet.to_scene(p.x, p.y)) for p in (area.tl, area.br)]
         return all(view.viewport().rect().contains(c) for c in corners)
+
+    def has_ink(self, position: int, area: fitz.Rect) -> bool:
+        """Whether something dark is drawn in an area of a page, all of which is on screen."""
+        assert self.shows(position, area), f"{area} on page {position} is not on screen"
+        ends = [self._on_screen(position, *corner) for corner in (area.tl, area.br)]
+        picture = self.qt.view.viewport().grab(QRect(*ends).normalized()).toImage()
+        return any(picture.pixelColor(x, y).lightness() < 100
+                   for x in range(picture.width()) for y in range(picture.height()))
+
+    def highlight(self, position: int, line: fitz.Rect) -> None:
+        """Drag over the words in ``line``, right-click them, and choose Highlight Selection."""
+        middle = (line.y0 + line.y1) / 2
+        self.drag_on_page(position, (line.x0 + 1, middle), (line.x1 - 1, middle))
+        self.right_click_on_page(position, line.x0 + 5, middle, "Highlight Selection")
 
     def click_on_page(self, position: int, x: float, y: float) -> None:
         """Click a place on a page."""
@@ -644,31 +664,34 @@ class Window:
 class Sheet:
     """A page in the main view. It turns a place on screen into a place on the page, and back.
 
-    The place on the page is in points on the unturned page, as PyMuPDF gives the place of text. The
-    turn is worked out here with PyMuPDF, and not with the app's own code, so a case can check where
-    the app draws.
+    The place on the page is in points on the unturned page of the file, as PyMuPDF gives the place of
+    text. The turn is worked out here with PyMuPDF, and not with the app's own code, so a case can
+    check where the app draws.
     """
 
-    def __init__(self, page: fitz.Page, on_screen: QRectF) -> None:
+    def __init__(self, page: fitz.Page, on_screen: QRectF, corner: fitz.Point) -> None:
         #: The page's number in the file, counting from 1.
         self.number = page.number + 1
         self._page = page
+        #: The top left corner of what shows, on the page as the file has it. The reader can have cropped it since.
+        self._corner = corner
         self._left, self._top = on_screen.left(), on_screen.top()
         self._scale = on_screen.width() / page.rect.width
 
     def words(self) -> list[tuple[Any, ...]]:
         """The words of the page, each with its box first."""
-        return self._page.get_text("words")
+        x, y = self._corner
+        return [(x0 + x, y0 + y, x1 + x, y1 + y, *more) for x0, y0, x1, y1, *more in self._page.get_text("words")]
 
     def to_points(self, place: QPointF) -> tuple[float, float]:
         """A place in the main view, as a place on the unturned page."""
         shown = fitz.Point((place.x() - self._left) / self._scale, (place.y() - self._top) / self._scale)
-        point = shown * self._page.derotation_matrix
+        point = shown * self._page.derotation_matrix + self._corner
         return point.x, point.y
 
     def to_scene(self, x: float, y: float) -> QPointF:
         """A place on the unturned page, as a place in the main view."""
-        shown = fitz.Point(x, y) * self._page.rotation_matrix
+        shown = (fitz.Point(x, y) - self._corner) * self._page.rotation_matrix
         return QPointF(self._left + shown.x * self._scale, self._top + shown.y * self._scale)
 
 

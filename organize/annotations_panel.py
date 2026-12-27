@@ -188,7 +188,7 @@ class AnnotationsPanel(QListWidget):
         text = self._page_text.get(page_index)
         if text is None:
             ref = self._vdoc.ordered[page_index]
-            page = self._vdoc.sources[ref.source_id][ref.source_page_index]
+            page = self._vdoc.page_of(ref)
             text = self._page_text[page_index] = PageText(page)
         return text
 

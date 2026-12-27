@@ -24,14 +24,13 @@ from store.settings import Settings
 if TYPE_CHECKING:  # named in annotations only
     import pymupdf as fitz
 
-    from klarpdf.model.page_edits import Mark, PageEdit
-    from klarpdf.model.tuples import Box
+    from klarpdf.model.page_edits import Mark
+    from klarpdf.model.virtual_document import PageRef
     from main_window import MainWindow
 
-    #: One copied page: ``(source_id, source document, source_page_index, rotation_override,
-    #: annotations, crop_override, needs_password)``, the page and its own edits, and whether its
-    #: file needs a password to open (M202; see :attr:`PdfApp.page_clipboard`).
-    PageClip = tuple[str, fitz.Document, int, int | None, tuple[PageEdit, ...], Box | None, bool]
+    #: One copied page: the page with its own edits, its source document, and whether its file needs a
+    #: password to open (M202; see :attr:`PdfApp.page_clipboard`).
+    PageClip = tuple[PageRef, fitz.Document, bool]
 
 _HANDOFF_TIMEOUT_MS = 400
 
@@ -130,8 +129,7 @@ class PdfApp(QApplication):
         self.settings = Settings()
         self._windows: dict[str, MainWindow] = {}
         # Page clipboard for cross-window cut/copy/paste (PLAN.md): each entry is
-        # (source_id, source fitz.Document, source_page_index, rotation_override, annotations,
-        # crop_override, needs_password) — the page plus its per-page edits, and whether its file
+        # the PageRef with its per-page edits, its source fitz.Document, and whether its file
         # needs a password (M202). Holding the source doc lets the paste target register it and
         # splice the PageRef losslessly.
         self.page_clipboard: list[PageClip] = []

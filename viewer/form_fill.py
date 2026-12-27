@@ -156,7 +156,7 @@ class FormFiller:
         self._place(editor, field)
         editor.setFocus()
         ref = self._view._vdoc.ordered[field.page_index]
-        page = self._view._render_source_page(ref) or self._view._vdoc.sources[ref.source_id][ref.source_page_index]
+        page = self._view._render_source_page(ref) or self._view._vdoc.page_of(ref)
         _, press = self._view.page_and_local_at(scene_pt)
         found = press and row_drawn_at(page, field.name, field.rect, choices, fitz.Point(press.x(), press.y()))
         top, row = found or (choices.top, None)

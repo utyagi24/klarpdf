@@ -99,7 +99,7 @@ class TextSelection:
             ref = self._view._vdoc.ordered[page_index]
             # Only what the page itself prints, so it makes no difference that a mark or a form field was
             # moved or changed since the file was read.
-            cached = page_words(self._view._vdoc.sources[ref.source_id][ref.source_page_index])
+            cached = page_words(self._view._vdoc.page_of(ref))
             self._words[page_index] = cached
         return cached
 

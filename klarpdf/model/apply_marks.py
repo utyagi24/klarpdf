@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 import pymupdf as fitz
 
+from klarpdf.model.crops import from_file
 from klarpdf.model.flatten import draw_into, fields_of, forget_fields, take_off
 from klarpdf.model.mark_words import Looks, colour_of, own_drawing
 from klarpdf.model.page_parts import parts_of
@@ -36,7 +37,7 @@ from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_TEXT,
     PDF_ANNOT_UNDERLINE,
 )
-from klarpdf.model.redact_page import BLACK, GO_WHOLE, WHITE, Applying, Area, from_file, moved
+from klarpdf.model.redact_page import BLACK, GO_WHOLE, WHITE, Applying, Area, moved
 from klarpdf.model.redaction_marks import overlap
 from klarpdf.model.shared_drawings import place_of
 

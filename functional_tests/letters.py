@@ -103,13 +103,15 @@ def _letters(path: Path, _changed: int, page: int) -> list[tuple[str, float, flo
     a file saved again is read again."""
     with opened(path) as doc:
         sheet = doc[page - 1]
+        shown = sheet.cropbox_position
         sheet.set_cropbox(sheet.mediabox)  # or the letters outside the part shown are left out
+        left, top = shown - sheet.cropbox_position  # a place is measured from the corner of the part shown
         blocks = sheet.get_text("rawdict", flags=fitz.TEXT_IGNORE_ACTUALTEXT)["blocks"]
     letters = []
     for char in (c for b in blocks for line in b.get("lines", []) for s in line["spans"] for c in s["chars"]):
         if letter := plain(char["c"]):
             x0, y0, x1, y1 = char["bbox"]
-            letters.append((letter, (x0 + x1) / 2, (y0 + y1) / 2))
+            letters.append((letter, (x0 + x1) / 2 - left, (y0 + y1) / 2 - top))
     return letters
 
 
