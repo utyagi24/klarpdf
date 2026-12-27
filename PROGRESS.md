@@ -161,7 +161,8 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
 
 - **M217** · In progress · **The bridge's redaction tools** — `mark_text`, `mark_regions` and
   `apply_redactions` in place of `redact_text` and `redact_regions`, and a way to read where each
-  picture is. In five parts. M217.1, the test cases and their code, is done. *Bridge.*
+  picture is. In five parts. M217.1, the test cases and their code, is done, and so is
+  M217.2, marks in a file. *Bridge.*
   [`M217.md`](docs/milestones/M217.md).
 - **M218** · Not started · **Flatten, as the table says**. *Core, app and bridge.*
   [`M218.md`](docs/milestones/M218.md).

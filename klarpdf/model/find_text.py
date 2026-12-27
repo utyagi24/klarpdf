@@ -50,6 +50,7 @@ from klarpdf.model.page_letters import PageLetters, box_outline
 from klarpdf.model.page_parts import PageParts
 from klarpdf.model.page_reading import SPACE, in_lines, tag_entry
 from klarpdf.model.page_text import shown_area
+from klarpdf.model.redaction_marks import overlap
 from klarpdf.model.set_apart import gaps_in_words, runs_on
 from klarpdf.model.spelling import (
     LETTER_GAP,
@@ -178,6 +179,19 @@ class _ReadPart:
         """Its letters as text to search, and that once more with the words its tags hold in their place."""
         return [_Spelling.of_page(self.letters),
                 *(_Spelling.of_page(self.letters, tags) for tags in _apart(self.tags.in_place))]
+
+    def words_around(self, letters: set[int], *, in_tag: bool) -> str | None:
+        """The words that a match of these ``letters`` lies in, as :attr:`Found.words` has them. ``in_tag``: it is a
+        match in the words of a tag."""
+        for spelling in self.spellings[1:] if in_tag else self.spellings[:1]:
+            at = sorted({n for i in letters for n in spelling.places.get(i, ())})
+            if at:
+                last = at[0]
+                for n in at:   # the page can print the match again to look bold. The first print is enough
+                    if all(letters.issuperset(spelling.letters_of(k, k + 1)) for k in range(last + 1, n)):
+                        last = n
+                return spelling.words(at[0], last + 1)
+        return None
 
 
 class ReadPage:
@@ -472,6 +486,15 @@ class _Spelling:
                 found.update(self.tags[tag_entry(source)].letters)
         return sorted(found)
 
+    @cached_property
+    def places(self) -> dict[int, list[int]]:
+        """The characters that came from each letter."""
+        places: dict[int, list[int]] = {}
+        for n in range(len(self.at)):
+            for letter in self.letters_of(n, n + 1):
+                places.setdefault(letter, []).append(n)
+        return places
+
     def tags_in(self, start: int, end: int) -> list[TagWords]:
         """The tags whose words the characters ``start`` to ``end`` hold."""
         return [self.tags[n] for n in sorted({tag_entry(source) for source in self.at[start:end] if source < _NOWHERE})]
@@ -626,9 +649,9 @@ def in_place(by_part: Iterable[tuple[Part, list[Found]]], beside: list[Found], p
 
 
 def touches(shapes: Iterable[tuple[Box, Quad]], area: Box) -> bool:
-    """Does any of ``shapes`` touch ``area``? A mark can have a box with no size, at the page's very corner."""
-    return any(box[0] <= area[2] and area[0] <= box[2] and box[1] <= area[3] and area[1] <= box[3]
-               for box, _outline in shapes)
+    """Does any of ``shapes`` lie over ``area``? One that starts where the area ends does not: nothing of it shows. A
+    mark can have a box with no size, at the page's very corner, and that counts."""
+    return any(overlap(outline, box_outline(area)) for _box, outline in shapes)
 
 
 def _apart(tags: tuple[TagWords, ...]) -> list[tuple[TagWords, ...]]:

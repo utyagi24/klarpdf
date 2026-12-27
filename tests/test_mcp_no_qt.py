@@ -229,10 +229,10 @@ def test_nothing_of_the_apps_own_code_reaches_the_server_path(child_result):
     )
 
 
-#: Core modules built before the tool that uses them: what Find and Redact reports (M214), for ``mark_text`` (M217). The
-#: test below fails when the bridge loads one, so that this list goes.
+#: Core modules built before the tools that use them: what Find and Redact reports (M214), and marks in a file (M217.2).
+#: The test below fails when the bridge loads one, so that this list goes.
 _WAITING_FOR_M217 = [f"klarpdf.model.{name}" for name in (
-    "field_texts", "file_texts", "picture_details", "redaction_warnings", "reports")]
+    "field_texts", "file_texts", "marks_in_file", "picture_details", "redaction_warnings", "reports")]
 
 
 def test_the_bridge_loads_everything_in_the_core_directories(child_result):
