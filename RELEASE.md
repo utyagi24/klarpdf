@@ -240,7 +240,8 @@ one. If it is newer than the pin in `requirements-core.in`, bump it as §1 says,
 > `pdftotext` cross-check" and had drifted: there are **four** Poppler-gated tests now, not one, plus
 > three platform-conditional ones. A releaser with the wrong baseline cannot tell a normal run from a
 > broken environment, which is the only reason the number is written down at all. The seven are —
-> **4** gated on `pdftotext` (`test_mcp_redaction.py` ×2, `test_redaction.py`, `test_search_redact.py`),
+> **4** gated on `pdftotext` (`test_mcp_redaction.py` ×2, `test_redaction.py`, and `test_search_redact.py`, which is gone
+> since M216.4),
 > **2** POSIX symlink-semantics tests, and **1** off-Windows mutex no-op. All seven **run in Linux CI**
 > (which installs `poppler-utils`), and `test.yml` fails the build if anything skips there for a
 > reason not on its allowlist. Conversely `tests/test_app_mutex.py`'s two Windows-kernel
@@ -361,6 +362,10 @@ gh run list --workflow=audit.yml --limit 3      # main must be green before you 
      SHA256SUMS the way a user does* step means no draft was made. Every release up to v0.21.0
      shipped the file with Windows line endings, which `sha256sum -c` on coreutils 8.x and macOS's
      `shasum -c` reject for every file (#446).
+   - The job **installs the app and uses it once** (M216.6), with `packaging/app/check_build.py`. The script runs the app
+     from the installed files only, searches a test PDF, and saves it with the matches removed. So a red *Install the app,
+     and use it once* step means that the build left something out, and no draft was made. It does not start
+     `klarpdf.exe` itself, and it shows no window: step 5 is still yours.
    - The `.mcpb` is **not bit-reproducible** — measured 2026-08-28, two consecutive builds of
      identical content hash differently, because the zip records timestamps. Same caveat as
      PyInstaller's output below: the hash in `SHA256SUMS` is computed in the same run that built the

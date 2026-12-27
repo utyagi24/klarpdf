@@ -53,6 +53,16 @@ jobs:
         shell: pwsh
         run: ./packaging/app/build.ps1 -Python python -Version '${{ steps.ver.outputs.version }}'
 
+      # M216.6 — use the app once, from where its installer puts it. The tests run the app from its
+      # source, so they cannot see that the build left something out, such as PDFium.
+      - name: Install the app, and use it once
+        shell: pwsh
+        run: |
+          $setup = Start-Process dist/klarpdf-setup-x64.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Setup ended with code $($setup.ExitCode)" }
+          ./build/venv/Scripts/python.exe packaging/app/check_build.py "$env:LOCALAPPDATA/Programs/KlarPDF"
+          if ($LASTEXITCODE -ne 0) { throw "The installed app does not work" }
+
       - name: Package vendored wheels
         shell: pwsh
         run: Compress-Archive -Path vendor/wheels/* -DestinationPath dist/vendor-wheels.zip -Force

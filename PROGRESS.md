@@ -145,25 +145,22 @@ comes first: it sets up functional tests for every milestone. M181 comes after M
 M180 name the old redaction tools, and each is updated when it is built. Design: one file for each
 milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
 
-- **M216** · In progress · **Find and Redact in the app, with marks** — marks the reader can remove,
-  the reports, the flags and warnings, and saving applies the marks. Done: M216.1, its cases and their tests,
-  M216.2, corrections to the core, M216.3, saving with the new code, M216.4, the panel, and M216.5, the
-  question before a save and the message after it. Left: M216.6, a check of the installed app. A release between M216 and M219
-  needs other words for the advice "Run Sanitize". *App.*
-  [`M216.md`](docs/milestones/M216.md).
 - **M217** · Not started · **The bridge's redaction tools** — `mark_text`, `mark_regions` and
   `apply_redactions` in place of `redact_text` and `redact_regions`, and a way to read where each
   picture is. *Bridge.* [`M217.md`](docs/milestones/M217.md).
 - **M218** · Not started · **Flatten, as the table says**. *Core, app and bridge.*
   [`M218.md`](docs/milestones/M218.md).
 - **M219** · Not started · **Sanitize** — a new command that looks first, then removes the kinds of
-  hidden data the reader leaves ticked, with a bridge tool too. *Core, app and bridge.*
+  hidden data the reader leaves ticked, with a bridge tool too. Find and Redact advises "Run Sanitize" since M216, so a
+  release before this one needs other words there. *Core, app and bridge.*
   [`M219.md`](docs/milestones/M219.md).
 
 Done: [M213](docs/milestones/M213.md), one search for Find and Find and Redact, in five parts, M213.1 to M213.5.
 [M214](docs/milestones/M214.md), the reports: the places that hold the words but get no mark, in four parts, M214.1 to
 M214.4. M216 and M217 show them. [M215](docs/milestones/M215.md), marks in the core: what each mark covers, and applying
-them safely, in seven parts, M215.1 to M215.7. M216 and M217 use them.
+them safely, in seven parts, M215.1 to M215.7. M216 and M217 use them. [M216](docs/milestones/M216.md), Find and Redact
+in the app: a panel beside the page, marks that the reader can take away, and what KlarPDF says before and after it
+applies them, in six parts, M216.1 to M216.6.
 
 ### 2026-12-19 · M212 · Functional tests in the development process · Done
 
