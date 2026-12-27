@@ -134,11 +134,14 @@ class Form:
 
     # ---- clicking ------------------------------------------------------------------------------
 
+    def middle_of(self, name: str) -> tuple[float, float]:
+        """The middle of a field, in points on its page."""
+        box = self._field(name).box
+        return (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2
+
     def click(self, name: str) -> None:
         """Click in the middle of a field."""
-        shown = self._field(name)
-        middle = (shown.box.tl + shown.box.br) / 2
-        self.window.click_on_page(shown.page, middle.x, middle.y)
+        self.window.click_on_page(self._field(name).page, *self.middle_of(name))
 
     def click_button(self, name: str, answer: str) -> None:
         """Click the radio button or the tick box of a field that has the word ``answer`` beside it."""

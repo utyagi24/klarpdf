@@ -15,6 +15,7 @@ import pymupdf as fitz
 import pytest
 
 from app import PdfApp
+from edit_commands import DeleteCommand
 from store.settings import Settings
 
 # The geometry that exposes it: 16:9 pages in a viewport taller than ~1.125x its width.
@@ -135,6 +136,31 @@ def test_two_page_view_marks_the_left_page_of_the_spread(win, qapp):
     view.goto_page(2)
     qapp.processEvents()
     assert view.current_page == 2
+
+
+@pytest.mark.parametrize("taken_there_by", ["a match", "a link", "a page before it deleted"])
+def test_a_short_page_the_reader_is_taken_to_is_current(qapp, tmp_path, taken_there_by):
+    """More of the next page is on screen than of the short one (M228, #655). The functional case PAGES-16 goes there
+    with the page box, and with a crop."""
+    doc = fitz.open()
+    for height in (792, 792, 200, 792, 792):
+        doc.new_page(width=612, height=height)
+    doc.save(tmp_path / "short.pdf")
+    qapp.settings = Settings(tmp_path / "vs.json")
+    win = qapp.open_document(str(tmp_path / "short.pdf"))
+    win.resize(900, 900)
+    win.show()
+    qapp.processEvents()
+    if taken_there_by == "a match":
+        win.view.ensure_box_visible(2, (100, 50, 200, 70))
+    elif taken_there_by == "a link":
+        win.view.goto_destination(2, 60.0)
+    else:
+        win.view.goto_page(2)
+        win.undo_stack.push(DeleteCommand(win.vdoc, [0]))
+    assert win.view.current_page == (1 if "deleted" in taken_there_by else 2)
+    win.undo_stack.setClean()
+    win.close()
 
 
 # ---- M85.2: current row and a single-row selection stay in step --------------

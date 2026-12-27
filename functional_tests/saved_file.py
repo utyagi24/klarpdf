@@ -93,6 +93,12 @@ def marks_on_paper(path: Path, page: int) -> dict[str, tuple[int, int]]:
         return {words: (round(rect.x0 + x), round(rect.y0 + y)) for words, rect in marks}
 
 
+def marks_of(path: Path, page: int) -> list[str]:
+    """The kind of each mark on a page, such as "Square" for a rectangle."""
+    with fitz.open(path) as doc:
+        return [annot.type[1] for annot in doc[page - 1].annots()]
+
+
 def highlight_notes(path: Path) -> list[str]:
     """The note of each highlight, page by page."""
     with fitz.open(path) as doc:

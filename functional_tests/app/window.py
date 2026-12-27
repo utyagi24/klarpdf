@@ -540,14 +540,20 @@ class Window:
         """The blue shapes over the pages: the selected text, one for each line or drawing it is on."""
         return highlights(self, (BLUE,))
 
-    def drag_on_page(self, position: int, start: tuple[float, float], end: tuple[float, float]) -> None:
-        """Press on one place on a page, move to another, and let go."""
-        viewport, none = self.qt.view.viewport(), Qt.KeyboardModifier.NoModifier
+    def drag_on_page(self, position: int, start: tuple[float, float], end: tuple[float, float], *,
+                     after_click: bool = False) -> None:
+        """Press on one place on a page, move to another, and let go. What is open over the page there gets the drag,
+        such as a field. ``after_click`` is for a quick click at the same place just before."""
+        viewport, left, none = self.qt.view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
         first, last = self._on_screen(position, *start), self._on_screen(position, *end)
-        QTest.mousePress(viewport, Qt.MouseButton.LeftButton, none, first)
-        QTest.mouseMove(viewport, (first + last) / 2)
-        QTest.mouseMove(viewport, last)
-        QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, none, last)
+        if after_click:
+            QTest.mouseClick(viewport, left, none, first)
+        there = viewport.childAt(first) or viewport
+        first, last = there.mapFrom(viewport, first), there.mapFrom(viewport, last)
+        (QTest.mouseDClick if after_click else QTest.mousePress)(there, left, none, first)
+        QTest.mouseMove(there, (first + last) / 2)
+        QTest.mouseMove(there, last)
+        QTest.mouseRelease(there, left, none, last)
         self.step_done()
 
     def _note(self) -> QPlainTextEdit | None:
@@ -588,6 +594,13 @@ class Window:
         modifier = Qt.KeyboardModifier.ControlModifier if ctrl else Qt.KeyboardModifier.NoModifier
         QTest.mouseClick(self.qt.thumbs.viewport(), Qt.MouseButton.LeftButton, modifier, self._row_centre(position))
         self.step_done()
+
+    def page_marked(self) -> int:
+        """The page marked in the Pages tab. Only one is."""
+        thumbs = self.qt.thumbs
+        marked = {thumbs.currentRow() + 1} | {row.row() + 1 for row in thumbs.selectedIndexes()}
+        assert len(marked) == 1, f"the Pages tab marks pages {sorted(marked)}"
+        return marked.pop()
 
     def drag_selected_pages(self, onto: Window, *, below: int | None = None, above: int | None = None) -> Held:
         """Drag the pages chosen in the Pages tab, and drop them in ``onto``'s Pages tab, just below

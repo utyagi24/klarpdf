@@ -244,12 +244,13 @@ Each one should give an error that says what is wrong, and write no file in the 
 Then call it with ["-3"]. `split` still reads that as page 1 to page 3, so it writes one file with those three
 pages.
 
-## PAGES-16: Go to a page that is short (app, known defect #655)
+## PAGES-16: Stay on a page that is short (app)
 
-Open `long-report.pdf`, and go to page 4. Choose Tools ▸ Crop Pages, drag over the lower half, and choose This Page. Go
-to page 2, and then to page 4. Page 4 is at the top of the window, and the page box in the toolbar shows 4.
-
-Today it shows 5, because more of page 5 is on screen.
+1. Open `long-report.pdf`, choose View ▸ Sidebar, and go to page 4. Choose Tools ▸ Crop Pages, drag over the lower half,
+   and choose This Page. Page 4 is at the top of the window, and more of page 5 is on screen than of page 4. The page
+   box in the toolbar still shows 4, and page 4 is the one marked in the Pages tab.
+2. Go to page 2, and then to page 4. The page box shows 4 again.
+3. Choose Edit ▸ Undo. The whole page 4 shows, and the page box shows 4.
 
 ## PAGES-17: Marks stay on their words when you crop a page, and when you remove the crop (app)
 
@@ -257,10 +258,34 @@ Today it shows 5, because more of page 5 is on screen.
    Choose Tools ▸ Add Text Box, click in the left margin a little above the foot of the page, and type "Check".
 2. Choose Tools ▸ Crop Pages, drag over the lower half, and choose This Page. The highlight is on the same words, and the
    text box is where it was. Save, close the file, and open it again. Both are still there.
-3. Choose View ▸ Sidebar. In the Pages tab, click page 4, and choose Tools ▸ Remove Crop. The whole page shows, and both
-   are where they were. In the upper half, highlight "A heron stood on the slipway." Save. The saved page is whole, and
-   has both highlights.
+3. Choose View ▸ Sidebar. In the Pages tab, click page 4, and choose Tools ▸ Remove Crop. Choose View ▸ Fit Page to see
+   all of it. The whole page shows, and both are where they were. In the upper half, highlight "A heron stood on the
+   slipway." Save. The saved page is whole, and has both highlights.
 4. Choose Edit ▸ Rotate Right. Choose Tools ▸ Crop Pages, drag over the half with the heading "Page 4", and choose This
    Page. Save. Page 4 shows only that half, on its side. "A heron stood on the slipway." is highlighted.
 5. Choose Tools ▸ Remove Crop again. The whole page shows, still on its side. Save. Both highlights are on their words, and
    the text box is in the margin.
+
+## PAGES-18: Start to crop on a word (app)
+
+A quick click comes just before each drag, at the same place. A worn mouse button does this too: it lets go for an
+instant just after you press it.
+
+1. Open `long-report.pdf`, and go to page 4. Choose Tools ▸ Crop Pages. Click on "heron" in "A heron stood on the
+   slipway.", press there again at once, and drag to the right and down, over a quarter of the page. The area you drag
+   over is marked, and no word is selected. Choose This Page. The page shows only that area.
+2. Choose Edit ▸ Undo. Choose Tools ▸ Rectangle. Click and drag in the same way, from the same word. Save. The page has
+   one rectangle.
+3. Choose Tools ▸ Redact. Click and drag in the same way, but start in the margin. One black area covers what you
+   dragged over.
+
+## PAGES-19: Start to crop on what you are typing (app)
+
+1. Open `long-report.pdf`, and go to page 4. Choose Tools ▸ Add Text Box, click in the left margin, and type "Check". Do
+   not click anywhere else. Choose Tools ▸ Crop Pages, start on the word you typed, and drag to the right and down.
+   Choose This Page. The page shows only that area. Save. The saved page has the text box, with "Check".
+2. Open `berth-form.pdf`. In the field "Boat", type "Meridian Dawn". Do not press Enter. Choose Tools ▸ Crop Pages,
+   start on that field, and drag to the right and down. Choose This Page. The page shows only that area. Choose
+   Edit ▸ Undo. The field shows "Meridian Dawn".
+3. In the list "Service wanted", click "Water". Crop from that list in the same way. The page shows only that area.
+   Choose Edit ▸ Undo. "Water" is still marked.

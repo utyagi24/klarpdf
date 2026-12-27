@@ -2093,20 +2093,22 @@ class AnnotationOverlay:
         if self._redact_band is not None and self._redact_anchor is not None:
             self._redact_band.setRect(QRectF(self._redact_anchor, scene_pt).normalized())
 
-    def finish_redaction(self) -> None:
+    def finish_redaction(self) -> bool:
         """Commit the rubber-band as a single-rect :class:`Redaction` (undoable). A too-small drag
-        is dropped."""
+        is dropped, and gives ``False``."""
         if self._redact_band is None:
-            return
+            return False
         band, self._redact_band = self._redact_band, None
         scene_rect = band.rect().normalized()
         self._view.scene().removeItem(band)
         self._redact_anchor = None
         if scene_rect.width() < _MIN_REDACT or scene_rect.height() < _MIN_REDACT:
-            return  # stray click / accidental nudge — nothing marked
+            return False  # stray click / accidental nudge — nothing marked
         box = self._view.local_box_from_scene_rect(self._redact_page, scene_rect)
-        if box[2] - box[0] >= 1.0 and box[3] - box[1] >= 1.0:
-            self._on_add(self._redact_page, Redaction((box,)))
+        if box[2] - box[0] < 1.0 or box[3] - box[1] < 1.0:
+            return False
+        self._on_add(self._redact_page, Redaction((box,)))
+        return True
 
     # ---- draw tools (M58): pen path capture + line/arrow/rect/ellipse gestures --
 
@@ -2294,12 +2296,12 @@ class AnnotationOverlay:
         return replace(pending, rect=(min(anchor[0], end[0]), min(anchor[1], end[1]),
                                       max(anchor[0], end[0]), max(anchor[1], end[1])))
 
-    def finish_draw(self) -> None:
+    def finish_draw(self) -> bool:
         """Commit the gesture as its descriptor (undoable). A drag smaller than ``_MIN_DRAW`` in
         both axes is dropped as a stray click — unless the mark carries its own size, in which case
-        the click *is* the gesture (see :meth:`_placement_rect`)."""
+        the click *is* the gesture (see :meth:`_placed_mark`). Gives ``False`` when it drew nothing."""
         if self._draw_item is None:
-            return
+            return False
         item, self._draw_item = self._draw_item, None
         self._view.scene().removeItem(item)
         arrow, self._draw_arrow_item = self._draw_arrow_item, None
@@ -2310,27 +2312,27 @@ class AnnotationOverlay:
         self._draw_tool = self._draw_anchor = self._draw_end = None
         self._draw_points = []
         if tool is None or anchor is None or end is None:  # set together with the item, in begin_draw
-            return
+            return False
         # Stamp the sticky colour · width (+ shape fill) onto the committed mark (M59.5).
         style = self._markup_style
         if tool is ArmedTool.PEN:
             xs = [p[0] for p in points]
             ys = [p[1] for p in points]
             if len(points) < 2 or (max(xs) - min(xs) < _MIN_DRAW and max(ys) - min(ys) < _MIN_DRAW):
-                return
+                return False
             self._on_add(page_index, InkStroke((tuple(points),), color=style.color,
                                                width=style.width, opacity=style.opacity,
                                                dashed=style.dashed))
-            return
+            return True
         dx, dy = abs(end[0] - anchor[0]), abs(end[1] - anchor[1])
         if tool.places_content or tool.places_field:
             pending = (self.pending_content_mark if tool.places_content
                        else self.pending_field)
             if pending is None:
-                return
+                return False
             placed = self._placed_mark(page_index, pending, anchor, end)
             if placed is None:
-                return
+                return False
             self._on_add(page_index, placed)
             if tool.places_content:
                 self.pending_content_mark = None
@@ -2343,9 +2345,9 @@ class AnnotationOverlay:
             # had just drawn it looked like the field could not be selected at all. **After**
             # `_on_add`, not before: the add reloads the view, which clears any selection.
             self.select_objects(page_index, [placed])
-            return
+            return True
         if dx < _MIN_DRAW and dy < _MIN_DRAW:
-            return
+            return False
         if tool is ArmedTool.LINE:
             # Ends are style (M74): the sticky picker choice stamps onto the committed line the
             # same way colour and width do — including both-ended, which no tool could draw before.
@@ -2360,6 +2362,7 @@ class AnnotationOverlay:
             self._on_add(page_index, Shape(kind, rect, color=style.shape_border(),
                                            width=style.width, fill_color=style.fill_color,
                                            opacity=style.opacity, dashed=style.dashed))
+        return True
 
     def cancel_draw(self) -> None:
         """Drop an in-progress gesture without committing (Esc / disarm mid-drag)."""

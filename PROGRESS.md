@@ -101,7 +101,9 @@ everything not yet done:
 ### 2026-12-26 · M228 · Cropping a page, and removing the crop · Done
 
 After Remove Crop, the part of the page that came back was blank, and a search did not find its text (#656). A mark made
-on a page before it was cropped was saved in another place. Both are corrected.
+on a page before it was cropped was saved in another place. After a crop, the page box showed the next page's number (#655).
+A quick click turned Crop Pages off (#663). A crop could not start on a text box or a field open for typing (#664). All five
+are corrected.
 
 Done: [M228](docs/milestones/M228.md).
 
@@ -855,6 +857,10 @@ raising a question again.
 - **Should tabs be a setting?** (the owner, 2026-12-26: "Not yet. I will deal with it when we work on M186"). The owner
   would like tabs to be optional. The plan for tabs ([M186](docs/milestones/M186.md)) shows a row of tabs in every window,
   even with one file (its decision 5). Decide when M186 starts.
+- **Should Fit Page and Fit Width fit the page again after it is cropped or turned?** (M228, 2026-12-26). They fit the page
+  when chosen, and when the window changes size. After a crop, the page stays as large as it was. After the window is
+  resized, the cropped page fills it, and Undo then gives a page larger than the window, though Fit Page is still chosen.
+  Fitting it at once would show the whole page every time, but every crop would then change the zoom.
 - **Rules for numbers, dates and patterns in a form's text fields** (the owner, 2026-12-25: "lets leave it as an open
   question for now"). A PDF has no field type for a number or a date. The rule is a script in the field that calls one of
   Adobe's ready-made functions, such as `AFNumber_Keystroke`. There are seven kinds: number, percentage, date, time, special

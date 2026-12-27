@@ -482,9 +482,9 @@ class PdfView(QGraphicsView):
         # starts from exactly that point. See :meth:`_kept_anchor`.
         self._sent_axes: frozenset[str] = frozenset()
         self._sent_anchor: tuple[tuple[int, float, float], str] | None = None
-        # The ``_sent`` record of the last placement a fit made (M197). While the view is still
-        # there, the current page stays the one the fit sized. See :meth:`_keep_fitted_page`.
-        self._fit_placed: dict[str, tuple[float, int, bool]] | None = None
+        # The ``_sent`` record of the last placement that says which page is current (M197, M228).
+        # While the view is still there, that page stays current. See :meth:`_keep_page`.
+        self._kept_for: dict[str, tuple[float, int, bool]] | None = None
         self._zoom_timer = QTimer(self)
         self._zoom_timer.setSingleShot(True)
         self._zoom_timer.timeout.connect(self._flush_wheel_zoom)
@@ -998,12 +998,15 @@ class PdfView(QGraphicsView):
         off_to_the_side = rect.left() < visible.left() or rect.right() > visible.right()
         if settled and not off_to_the_side:
             return
-        # A hit near either end of the document lands as close to centred as the document allows,
-        # and the view remembers the rest (M151), so the page marked current is the hit's page.
+        # A hit near either end of the document lands as close to centred as the document allows.
+        # The page marked current is the hit's page (M151), also when that page is short (M228).
         centre = self._centre()
-        with self._hold_render():
-            self._scroll_to(rect.center().x() - centre.x() if off_to_the_side else None,
-                            rect.center().y() - centre.y() if not settled else None, page_index)
+        x = rect.center().x() - centre.x() if off_to_the_side else None
+        if settled:
+            with self._hold_render():
+                self._scroll_to(x, None, page_index)
+        else:
+            self._take_to(page_index, rect.center().y() - centre.y(), x)
 
     # ---- mouse → text selection -------------------------------------------------
 
@@ -1225,7 +1228,11 @@ class PdfView(QGraphicsView):
             self._deliberate_step(1)
             event.accept()
             return
-        if event.button() == Qt.MouseButton.LeftButton and self._armed is None:
+        # With a tool on, a quick second press is a press like any other: its drag may follow (#663).
+        if event.button() == Qt.MouseButton.LeftButton and self._armed is not None:
+            self.mousePressEvent(event)
+            return
+        if event.button() == Qt.MouseButton.LeftButton:
             scene_pt = self.mapToScene(event.position().toPoint())
             # Double-click a field you created → type into it. The press moves it (see
             # `_grabs_before_form`), so this is how its value is reached — the same drag-to-move /
@@ -1310,24 +1317,27 @@ class PdfView(QGraphicsView):
             self.noteGlyphClicked.emit(*note)
 
     def _finish_press(self, event: QMouseEvent) -> None:
+        # A one-shot tool turns off when its drag has done something. A click, or a drag too short
+        # to be one, does nothing and leaves the tool on (M228, #663): a worn mouse button lets go
+        # for an instant just after a press, and the drag that follows needs the tool.
         if self.cropping:
-            self.finish_crop_drag()
-            if self._armed is ArmedTool.CROP:
-                self.disarm()  # one-shot: revert to SELECT after the drag commits
+            if self.finish_crop_drag() and self._armed is ArmedTool.CROP:
+                self.disarm()
             event.accept()
             return
         if self.annotations is not None and self.annotations.redacting:
-            self.annotations.finish_redaction()
-            if self._armed is ArmedTool.REDACT_REGION:
-                self.disarm()  # one-shot: revert to SELECT after the drag commits
+            if self.annotations.finish_redaction():
+                if self._armed is ArmedTool.REDACT_REGION:
+                    self.disarm()
+            else:
+                self._back_to_one_redact_tool()
             event.accept()
             return
         if self.annotations is not None and self.annotations.drawing:
-            self.annotations.finish_draw()
-            # One-shot draw tools revert to SELECT after the gesture commits; Pen is sticky
-            # (M73) — stroke after stroke on one arm, exited via Esc / the lit button / arming
-            # another tool.
-            if self._armed is not None and self._armed.draws and not self._armed.sticky:
+            # Pen is sticky (M73) — stroke after stroke on one arm, exited via Esc / the lit
+            # button / arming another tool.
+            if (self.annotations.finish_draw() and self._armed is not None and self._armed.draws
+                    and not self._armed.sticky):
                 self.disarm()
             event.accept()
             return
@@ -1363,13 +1373,18 @@ class PdfView(QGraphicsView):
                     self.applyTextTool.emit(self._armed)
                     if self._armed is not None and not self._armed.sticky:
                         self.disarm()
-                elif self._redact_combined:
-                    self._armed = ArmedTool.REDACT
-                    self._redact_combined = False
-                    self.armedChanged.emit(ArmedTool.REDACT)
+                else:
+                    self._back_to_one_redact_tool()
             event.accept()
             return
         super().mouseReleaseEvent(event)
+
+    def _back_to_one_redact_tool(self) -> None:
+        """After a click that marked nothing, let the next press choose the gesture again (M72)."""
+        if self._redact_combined:
+            self._armed = ArmedTool.REDACT
+            self._redact_combined = False
+            self.armedChanged.emit(ArmedTool.REDACT)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         # Slideshow (M78): whole-slide steps instead of smooth scrolling — arrows / Space /
@@ -3058,19 +3073,24 @@ class PdfView(QGraphicsView):
         goes to the page it was sent to rather than the earlier one. Anywhere else the earlier
         page still wins, exactly as above.
 
+        **The page the reader was taken to is current until they scroll** (M228, #655). It is at
+        the top of the window, but it can be short, as a cropped page is. More of the next page
+        is then on screen, and the page box showed that page's number.
+
         **A fit does not change the current page; only the reader does** (M197, #507). Fit Width
         and Fit Page size the current page. If the view a fit leaves made another page current,
         the next resize would fit that page instead. On a document whose pages change shape, the
         two fits can each make the other page current. Each fit also showed or hid the
         horizontal scrollbar, which resized the window and started the next fit, so the window
-        stopped responding. So while the view is where a fit put it, the current page stays the
-        one the fit sized. The first scroll by the reader ends that, and the rule above applies
-        again.
+        stopped responding.
+
+        So while the view is where :meth:`_keep_page` marked it, the current page stays as it is.
+        The first scroll by the reader ends that, and the rule above applies again.
         """
         actual = self.mapToScene(self.viewport().rect()).boundingRect()
         view_rect = actual.translated(self._intended_origin() - actual.topLeft())
-        if self._fit_placed is self._sent and "y" in self._sent:
-            return      # the view is where a fit put it, and the reader has not scrolled since
+        if self._kept_for is self._sent and "y" in self._sent:
+            return      # the reader has not scrolled since they were taken here
         first, last = self._pages_in(view_rect)
         short = any(stopped for _want, _value, stopped in self._sent.values())
         sent = self._sent_page if short else None
@@ -3165,7 +3185,14 @@ class PdfView(QGraphicsView):
 
     def arm(self, tool: ArmedTool) -> None:
         """Arm a one-shot insert tool (Add Text Box / Redact Region). Forces SELECT as the base
-        mode, shows a crosshair, and announces the change so the toolbar can light the button."""
+        mode, shows a crosshair, and announces the change so the toolbar can light the button.
+
+        What is open for typing over the page takes what was typed and closes, as it does when the
+        reader clicks elsewhere on the page (M228, #664). A drag that started on it never reached
+        the tool. The keyboard goes to the page, so Esc turns the tool off."""
+        typing_in = self.window().focusWidget()
+        if typing_in is not None and self.viewport().isAncestorOf(typing_in):
+            self.setFocus()
         self.set_mode(InteractionMode.SELECT)  # NB: set_mode disarms first; we set _armed after
         self._armed = tool
         self._redact_combined = False  # an explicit arm is never the resolved combined slot
@@ -3253,12 +3280,12 @@ class PdfView(QGraphicsView):
         if self._crop_item is not None and self._crop_anchor is not None:
             self._crop_item.setRect(QRectF(self._crop_anchor, scene_pt).normalized())
 
-    def finish_crop_drag(self) -> None:
+    def finish_crop_drag(self) -> bool:
         """End the drag: drop the band and emit ``cropDragged`` with the kept area in content
         coords (clamped to the page by ``local_box_from_scene_rect``). A sub-8-point drag is
-        discarded as accidental — an 8pt-tall page is not a plausible crop."""
+        discarded as accidental — an 8pt-tall page is not a plausible crop — and gives ``False``."""
         if self._crop_item is None or self._crop_page is None:   # set together, in begin_crop_drag
-            return
+            return False
         page_index, rect = self._crop_page, self._crop_item.rect()
         if self._crop_item.scene() is self.scene():
             self.scene().removeItem(self._crop_item)
@@ -3266,8 +3293,10 @@ class PdfView(QGraphicsView):
         self._crop_anchor = None
         self._crop_page = None
         box = self.local_box_from_scene_rect(page_index, rect)
-        if box[2] - box[0] >= 8 and box[3] - box[1] >= 8:
-            self.cropDragged.emit(page_index, box)
+        if box[2] - box[0] < 8 or box[3] - box[1] < 8:
+            return False
+        self.cropDragged.emit(page_index, box)
+        return True
 
     def _anchor_at(self, view_pos: QPoint | None = None) -> tuple[int, float, float] | None:
         """The content point under viewport point ``view_pos`` as ``(page_index, fx, fy)``, where
@@ -3508,8 +3537,6 @@ class PdfView(QGraphicsView):
                     self._restore_anchor(held, anchor_pos)
                 else:
                     self.goto_page(page_anchor)
-                    if fit is not None:
-                        self._keep_fitted_page()
         self.zoomChanged.emit(self._zoom)
 
     def zoom_in(self) -> None:
@@ -3640,17 +3667,24 @@ class PdfView(QGraphicsView):
                       keep_page=top is None)
         if top is not None:
             self._put_on_top_line(top)
-            self._keep_fitted_page()
+            self._keep_page()
         self._center_horizontally()
 
-    def _keep_fitted_page(self) -> None:
-        """Mark the placement just made as a fit's, so the current page stays the page the fit
-        sized until the reader scrolls (M197, #507). See :meth:`_update_current`.
+    def _keep_page(self) -> None:
+        """Keep the current page as it is until the reader scrolls. See :meth:`_update_current`.
 
         Call it right after the placement and before the render that ends the hold. Any later
         placement, or a rebuild, replaces ``_sent`` with a new record, and that ends the mark.
         """
-        self._fit_placed = self._sent
+        self._kept_for = self._sent
+
+    def _take_to(self, index: int, y: float, x: float | None = None) -> None:
+        """Take the reader to page ``index``, with scene point ``(x, y)`` at the window's top-left
+        corner. It is the current page until they scroll (M228, #655)."""
+        with self._hold_render():
+            self.set_current_page(index)
+            self._scroll_to(x, y, index)
+            self._keep_page()
 
     def _center_horizontally(self) -> None:
         """Centre the viewport on the scene's horizontal midline. Pages are laid out centred in the
@@ -3681,8 +3715,6 @@ class PdfView(QGraphicsView):
             if self._fit_mode is not None:
                 self._reapply_fit()  # rebuilds again only if the re-fitted zoom differs
             self.goto_page(anchor)
-            if self._fit_mode is not None:
-                self._keep_fitted_page()
         self._slide_row = self._row_of(self._current)
 
     # ---- slideshow (M78) --------------------------------------------------------
@@ -3725,12 +3757,8 @@ class PdfView(QGraphicsView):
             return      # already there (a burst running into either end) — no scroll, no render
         first = rows[target][0]
         self.goto_page(first)
-        # goto_page re-derives "current" from the viewport centre, which near the end of the
-        # document (where the scroll clamps) or on a short page can name a different page than the
-        # one just projected. The projected row is the truth here — otherwise the next step
-        # counts from a page the reader isn't looking at. Assigned *after* the scroll, whose
-        # _on_scroll resync would otherwise overwrite it.
-        self.set_current_page(first)
+        # Near the end of the document the view may not move at all, and then nothing else says
+        # which row is projected.
         self._slide_row = target
 
     def _deliberate_step(self, delta: int) -> None:
@@ -3852,8 +3880,7 @@ class PdfView(QGraphicsView):
                 if found:
                     index = min(found, key=lambda i: abs(i - was_on))
                     p = self._pages[index]
-                    self._scroll_to(None, p["y"] + down * p["h"], index)
-                    self._render_visible()
+                    self._take_to(index, p["y"] + down * p["h"])
                     return
         self.goto_page(self._current)
 
@@ -3878,9 +3905,7 @@ class PdfView(QGraphicsView):
         # counter, Ctrl+G, an internal link — so this is the one place that has to park a coasting
         # wheel for all of them (M91.4).
         self._park_coasting_wheel()
-        p = self._pages[index]
-        self._scroll_to(None, int(p["y"]) - _PAGE_GAP, index)
-        self._render_visible()
+        self._take_to(index, int(self._pages[index]["y"]) - _PAGE_GAP)
 
     def goto_destination(self, index: int, top: float | None) -> None:
         """Go to page ``index`` and land on the spot its bookmark or link points at (M150, #362).
@@ -3945,8 +3970,7 @@ class PdfView(QGraphicsView):
         top = min(max(top, oy), oy + height)
         transform = self.page_transform(index)
         scene_y = min(transform.map(QPointF(x, top)).y() for x in (ox, ox + width))
-        self._scroll_to(None, int(scene_y) - _PAGE_GAP, index)
-        self._render_visible()
+        self._take_to(index, int(scene_y) - _PAGE_GAP)
 
     # ---- persistence ------------------------------------------------------------
 
@@ -3999,7 +4023,6 @@ class PdfView(QGraphicsView):
             self._center_horizontally()               # `self._current`: the hold happens to keep the
                                                       # field intact here, but the restore must not
                                                       # depend on a render optimisation (see above).
-            self._keep_fitted_page()                  # the fit sized this page; it stays current (M197)
         # **Announce the restored page** (M91.4). ``_current`` was assigned directly above, because
         # the fit has to be sized against that page's row before a scene exists to derive it from —
         # so by the time ``goto_page`` scrolls there, :meth:`_update_current` finds the page it

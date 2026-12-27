@@ -6,13 +6,24 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pymupdf as fitz
 import pytest
 
 from functional_tests import other_readers
+from functional_tests.app.form import Form
 from functional_tests.app.window import User
 from functional_tests.conftest import fingerprint
 from functional_tests.letters import line_at, plain
-from functional_tests.saved_file import bookmarks, bookmarks_astray, labels, marks_on_paper, page_reads, shapes, turns
+from functional_tests.saved_file import (
+    bookmarks,
+    bookmarks_astray,
+    labels,
+    marks_of,
+    marks_on_paper,
+    page_reads,
+    shapes,
+    turns,
+)
 
 if TYPE_CHECKING:
     from functional_tests.other_readers import Reading
@@ -186,11 +197,15 @@ def test_other_programs_read_the_file_after_many_page_edits(
 
 
 @pytest.mark.case("PAGES-16")
-def test_go_to_a_page_that_is_short(user: User, copy_pdf: Callable[..., Path]) -> None:
+def test_stay_on_a_page_that_is_short(user: User, copy_pdf: Callable[..., Path]) -> None:
     window = user.open(copy_pdf("long-report.pdf"))
+    window.choose("View ▸ Sidebar")
     window.crop(4, (20, 420, 590, 770))
+    assert (window.page_shown(), window.page_marked()) == (4, 4), "after the crop"
     window.go_to_page(2)
     window.go_to_page(4)   # it checks what the page box shows
+    window.choose("Edit ▸ Undo")
+    assert (window.page_shown(), window.page_marked()) == (4, 4), "after Undo"
 
 
 @pytest.mark.case("PAGES-17")
@@ -219,7 +234,7 @@ def test_marks_stay_on_their_words_when_a_page_is_cropped(user: User, copy_pdf: 
     window.choose("View ▸ Sidebar")
     window.click_page(4)
     window.choose("Tools ▸ Remove Crop")
-    window.go_to_page(4)
+    window.choose("View ▸ Fit Page")
     there = upper - (20, 420, 20, 420)   # the file measures from the corner of the crop
     assert window.has_ink(4, there), "the upper half shows"
     window.highlight(4, there)
@@ -241,3 +256,59 @@ def test_marks_stay_on_their_words_when_a_page_is_cropped(user: User, copy_pdf: 
     window.save()
     assert marks_on_paper(path, 4) == three, "with no crop"
     assert plain(charts) in page_reads(path, 4)
+
+
+@pytest.mark.case("PAGES-18")
+def test_start_to_crop_on_a_word(user: User, copy_pdf: Callable[..., Path]) -> None:
+    path = copy_pdf("long-report.pdf")
+    line = line_at(path, 4, "A heron stood on the slipway.")
+    word, end = (line.x0 + 20, (line.y0 + line.y1) / 2), (580, line.y0 + 200)
+    window = user.open(path)
+    window.go_to_page(4)
+
+    window.choose("Tools ▸ Crop Pages")
+    window.user.watch.answer("This Page")
+    window.drag_on_page(4, word, end, after_click=True)
+    assert window.shape_on_page(4) == "wide", "only the area is left"
+    window.choose("Edit ▸ Undo")
+
+    window.choose("Tools ▸ Rectangle")
+    window.drag_on_page(4, word, end, after_click=True)
+    window.save()
+    assert marks_of(path, 4) == ["Square"]
+
+    window.choose("Tools ▸ Redact")
+    window.drag_on_page(4, (20, 420), (300, 600), after_click=True)
+    [black] = window.marks(4)
+    assert black.around(fitz.Rect(20, 420, 300, 600))
+
+
+@pytest.mark.case("PAGES-19")
+def test_start_to_crop_on_what_is_being_typed(user: User, copy_pdf: Callable[..., Path]) -> None:
+    path = copy_pdf("long-report.pdf")
+    window = user.open(path)
+
+    def crop_from(position: int, start: tuple[float, float]) -> None:
+        window.choose("Tools ▸ Crop Pages")
+        window.user.watch.answer("This Page")
+        window.drag_on_page(position, start, (580, start[1] + 120))
+        assert window.shape_on_page(position) == "wide", "only the area is left"
+
+    window.go_to_page(4)
+    window.choose("Tools ▸ Add Text Box")
+    window.click_on_page(4, 28, 300)
+    window.type("Check")
+    crop_from(4, (35, 305))
+    window.save()
+    assert set(marks_on_paper(path, 4)) == {"Check"}
+
+    window = user.open(copy_pdf("berth-form.pdf"))
+    form = Form(window)
+    form.replace("boat", "Meridian Dawn")
+    crop_from(1, form.middle_of("boat"))
+    window.choose("Edit ▸ Undo")
+    assert form.shows("boat") == "Meridian Dawn"
+    form.click_row("service", "Water")
+    crop_from(1, form.middle_of("service"))
+    window.choose("Edit ▸ Undo")
+    assert form.marked("service") == ["Water"]
