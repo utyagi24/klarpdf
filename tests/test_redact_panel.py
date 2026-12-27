@@ -352,7 +352,7 @@ def test_full_screen_hides_the_panel_and_brings_it_back(win, panel):
 def test_the_sections_share_the_height(qapp, tmp_path):
     """A short list has room for all its rows, and a long one has the rest. The words that the options leave out can be
     hundreds. They scroll, and the window does not grow (M216.4). A line that the reader dragged stays where it is
-    until a list comes or goes."""
+    until a list comes or goes. A heading is as wide as its words, or Windows 11 puts them in the middle (M216.10)."""
     with fitz.open() as doc:
         for page in range(6):
             doc.new_page().insert_textbox((50, 50, 550, 800), " ".join(["alpha"] + [
@@ -374,6 +374,8 @@ def test_the_sections_share_the_height(qapp, tmp_path):
         return places.verticalScrollBar().maximum() > 0
 
     assert window.height() == 800 and not scrolls(panel._matches) and scrolls(panel._stays)
+    headings = [part.heading for part in panel._parts._parts]
+    assert [heading.width() for heading in headings] == [heading.sizeHint().width() for heading in headings]
     panel._parts.moveSplitter(panel._parts.handle(1).pos().y() - 60, 1)
     qapp.processEvents()
     dragged = panel._parts.sizes()

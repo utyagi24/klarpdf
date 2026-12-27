@@ -67,6 +67,7 @@ from PySide6.QtWidgets import (
 from klarpdf.model.find_text import Search
 from klarpdf.model.form_fields import NewField
 from viewer.edited_page import edited_page
+from viewer.match_rows import SAID, MatchRows, Said
 from viewer.page_shapes import shape_item
 
 if TYPE_CHECKING:  # named in annotations only
@@ -697,6 +698,7 @@ class SearchResultsPanel(QListWidget):
         super().__init__(parent)
         self._view = view
         self._listed = 0   # how many of the controller's found_on() pages have rows
+        self.setItemDelegate(MatchRows(self))
         self.setUniformItemSizes(True)
         self.setMaximumHeight(180)  # a band under the find bar, never crowding out the page
         self.itemClicked.connect(self._on_item_clicked)
@@ -755,6 +757,7 @@ class SearchResultsPanel(QListWidget):
                 text += f"   [{label}]"
                 tip += f". {LABEL_SENTENCES[label]}"
             item = QListWidgetItem(text)
+            item.setData(SAID, Said(f"p. {page_index + 1}", snippet, label or ""))
             item.setToolTip(tip)
             self.insertItem(i, item)
 

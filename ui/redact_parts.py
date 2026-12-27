@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from klarpdf.model.redaction_marks import Mark
+from viewer.match_rows import SAID, MatchRows, Said
 from viewer.redact_finds import LeftWhole
 from viewer.redact_marks import Made
 from viewer.search import LABEL_SENTENCES
@@ -81,12 +82,15 @@ class _Row(QTreeWidgetItem):
         self.is_heading = is_heading
         self._shown: tuple[object, ...] = ()
 
-    def show(self, text: str, tip: str, button: str, *, ticked: bool | None, outdated: bool) -> None:
+    def show(self, text: str, tip: str, button: str, *, ticked: bool | None, outdated: bool,
+             said: Said | None = None) -> None:
+        """``text`` is what a screen reader says, and what shows of a heading. ``said`` is what shows of a place."""
         shown = (text, tip, button, ticked, outdated)
         if shown == self._shown:
             return
         self._shown = shown
         self.setText(0, text)
+        self.setData(0, SAID, said)
         self.setToolTip(0, tip)
         self.setText(1, button)
         self.setData(1, Qt.ItemDataRole.AccessibleTextRole, "Remove the mark" if button == REMOVE else button)
@@ -126,6 +130,7 @@ class PlaceTree(QTreeWidget):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)   # a long row ends in "\u2026"
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.setMinimumHeight(70)
+        self.setItemDelegateForColumn(0, MatchRows(self, second_line=True))
         self.setItemDelegateForColumn(1, _Buttons(self))
         header = self.header()
         header.setStretchLastSection(False)
@@ -180,11 +185,10 @@ class PlaceTree(QTreeWidget):
         with_button = set(map(id, group.with_button())) if group.button else set()
         high = self.fontMetrics().lineSpacing()
         for row, place in zip(rows, group.places, strict=True):
-            text, says, tip = said_of(place)
-            where = "File" if place.page is None else f"p. {place.page + 1}"
-            lines = [f"{where}  {on_one_line(text)}", *([f"        {says}"] if says else [])]
+            said, tip = said_of(place)
+            lines = [f"{said.where}  {said.words}", *filter(None, (said.about(),))]
             row.show("\n".join(lines), "\n".join(tip), group.button if id(place) in with_button else "",
-                     ticked=place.ticked if self._with_ticks else None, outdated=group.outdated)
+                     ticked=place.ticked if self._with_ticks else None, outdated=group.outdated, said=said)
             row.setSizeHint(0, QSize(0, len(lines) * high + 6))
         parent.addChildren(new)
 
@@ -244,11 +248,12 @@ class _Buttons(QStyledItemDelegate):
         style.drawControl(QStyle.ControlElement.CE_PushButton, button, painter, option.widget)
 
 
-def said_of(place: Place) -> tuple[str, str, list[str]]:
-    """The words of a place with those around them, what its second line says, and what its tip says."""
+def said_of(place: Place) -> tuple[Said, list[str]]:
+    """What the row of a place says, and what its tip says."""
     found = place.found
+    where = "File" if place.page is None else f"p. {place.page + 1}"
     if isinstance(found, LeftWhole):
-        return "A drawn shape", "", ["It crosses the edge of a mark, and all of it still shows."]
+        return Said(where, "A drawn shape"), ["It crosses the edge of a mark, and all of it still shows."]
     if isinstance(found, Made):
         text = "\u2026" if found.text is None else on_one_line(found.text)[:_LONGEST] or "No words under it"
         label, inside, also, gone = found.label, found.inside, found.also_covers, found.words_gone
@@ -256,13 +261,12 @@ def said_of(place: Place) -> tuple[str, str, list[str]]:
         assert found.found is not None
         text, label, inside, also, gone = found.found.snippet, found.found.label, found.inside, found.also_covers, False
     else:
-        says = f"{found.kind}. {found.advice}"
-        return found.text, says, [on_one_line(found.text), says]
-    says = "; ".join(filter(None, (
-        label or "",
+        said = Said(where, on_one_line(found.text), found.kind, found.advice)
+        return said, [said.words, said.about()]
+    said = Said(where, on_one_line(text), label or "", "; ".join(filter(None, (
         "Its words are gone" if gone else f"Inside a longer word: {inside}" if inside else "",
-        f"Also covers {' / '.join(also)}" if also else "")))
-    return text, says, [on_one_line(text), *([says] if says else []), *([LABEL_SENTENCES[label]] if label else [])]
+        f"Also covers {' / '.join(also)}" if also else ""))))
+    return said, [said.words, *filter(None, (said.about(),)), *([LABEL_SENTENCES[label]] if label else [])]
 
 
 def name_of(asked: Searched) -> str:
@@ -337,7 +341,7 @@ class Section(QWidget):
         self.heading.setText(name)
         self.heading.setAutoRaise(True)
         self.heading.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.heading.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.heading.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.heading.setFont(in_bold(self.heading.font()))
         self.heading.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.heading.setArrowType(Qt.ArrowType.DownArrow)
@@ -347,7 +351,8 @@ class Section(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(2)
-        outer.addWidget(self.heading)
+        # As wide as its words: Windows 11 puts them in the middle of a wider button.
+        outer.addWidget(self.heading, 0, Qt.AlignmentFlag.AlignLeft)
         outer.addWidget(self._body, 1)
         self.heading.clicked.connect(self._fold)
 

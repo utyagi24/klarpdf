@@ -314,6 +314,11 @@ class Window:
         self.find_bar.wait_until_searched()
         self.panel.wait_until_searched()
 
+    def make_narrow(self) -> None:
+        """Drag the edge of the window, to make it as narrow as it goes."""
+        self.qt.resize(1, self.qt.height())
+        self.step_done()
+
     # ---- menus and keys -------------------------------------------------------------------
 
     def _menu_item(self, path: str) -> QAction:

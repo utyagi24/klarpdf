@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from functional_tests.app.highlights import ORANGE, YELLOW, Highlight, highlights
+from functional_tests.app.tags import has_tag
 
 if TYPE_CHECKING:
     from functional_tests.app.window import Window
@@ -227,6 +228,12 @@ class FindBar:
             assert match is not None, f"row {n + 1} reads {panel.item(n).text()!r}"
             rows.append(Listed(int(match["page"]), match["text"], match["label"]))
         return rows
+
+    def tags(self) -> list[bool]:
+        """Whether each row of List All has a blue tag."""
+        panel = self.qt.results_panel
+        assert panel is not None and panel.isVisible(), "the list is not open: click List All"
+        return [has_tag(panel, panel.indexFromItem(panel.item(n))) for n in range(panel.count())]
 
     def chosen_row(self) -> int:
         """The row that is chosen, counting from 1."""
