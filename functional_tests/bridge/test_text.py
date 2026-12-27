@@ -96,3 +96,17 @@ def test_a_heading_drawn_in_pieces(agent: Agent, copy_pdf: CopyPdf) -> None:
 def test_highlighted_text_drawn_in_pieces(agent: Agent, copy_pdf: CopyPdf) -> None:
     marks = agent.call("get_annotations", path=str(copy_pdf("pieces.pdf")))["annotations"]
     assert [mark["snippet"] for mark in marks] == ["Pay the premium by Friday."]
+
+
+@pytest.mark.case("TEXT-11")
+def test_text_that_is_cut_off_or_outside_the_page(agent: Agent, copy_pdf: CopyPdf) -> None:
+    first, third = agent.call("extract_text", path=str(copy_pdf("page-content.pdf")), pages=[1, 3])["pages"]
+    assert [(one["text"], one["reason"], one["line"]) for one in third["hidden_text"]] == [
+        ("CUTWORD", "clipped", "CUTWORD"), ("SNIP", "clipped", "SNIPWORD"), ("super", "clipped", "supernatural"),
+        ("OUTSIDEWORD", "outside_visible_area", "OUTSIDEWORD"), ("WORD", "outside_visible_area", "EDGEWORD"),
+        ("63303", "outside_visible_area", "Account 220885-1063303")]
+    lines = third["text"].split("\n")
+    assert [words for words in ("WORD", "natural", "EDGE", "Account 220885-10") if words not in lines] == []
+    wrong = [words for words in ("CUT", "SNIP", "super", "OUTSIDEWORD", "63303") if words in third["text"]]
+    assert not wrong, third["text"]
+    assert "hidden_text" not in first and "WHITEWORD" in first["text"]

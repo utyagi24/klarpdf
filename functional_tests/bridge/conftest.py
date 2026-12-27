@@ -48,6 +48,7 @@ class Agent:
         self._ready: Future[ClientSession] = Future()
         self._stop = asyncio.Event()
         self._log = log
+        self._tools: dict[str, set[str]] | None = None
         self._done = asyncio.run_coroutine_threadsafe(self._connect(), self._loop)
         self._session = self._ready.result(timeout=CALL_TIME_LIMIT_S)
 
@@ -82,11 +83,17 @@ class Agent:
         assert not result.is_error, result.content
         return base64.b64decode(result.content[0].data)
 
+    def tools(self) -> dict[str, set[str]]:
+        """The names of the tools, as the bridge lists them to an agent, each with the names of its settings."""
+        if self._tools is None:   # the bridge has the same tools for as long as it runs
+            listed = asyncio.run_coroutine_threadsafe(self._session.list_tools(), self._loop)
+            self._tools = {t.name: set(t.input_schema["properties"])
+                           for t in listed.result(timeout=CALL_TIME_LIMIT_S).tools}
+        return self._tools
+
     def settings_of(self, tool: str) -> set[str]:
-        """The names of the settings ``tool`` takes, as the bridge lists them to an agent."""
-        listed = asyncio.run_coroutine_threadsafe(self._session.list_tools(), self._loop)
-        tools = {t.name: t for t in listed.result(timeout=CALL_TIME_LIMIT_S).tools}
-        return set(tools[tool].input_schema["properties"])
+        """The names of the settings ``tool`` takes."""
+        return self.tools()[tool]
 
     def close(self) -> None:
         self._loop.call_soon_threadsafe(self._stop.set)

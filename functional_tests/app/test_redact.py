@@ -42,7 +42,7 @@ from functional_tests.redact_expected import (
     Search,
     Warned,
 )
-from functional_tests.redacted_file import colours_of, drawings_stored, every_part, picture_change, wrong_in
+from functional_tests.redacted_file import check_the_rest, wrong_in
 from functional_tests.saved_file import page_reads
 
 CopyPdf = Callable[..., Path]
@@ -140,23 +140,7 @@ def warnings_in(said: Shown) -> list[Warned]:
 
 def wrong_warnings(said: Shown, removal: Removal) -> list[str]:
     """How the question differs from what KlarPDF should say."""
-    got = warnings_in(said)
-    wrong = []
-    if removal.inside is not None:
-        inside = tuple(name for one in got if one.kind == INSIDE for name in one.names)
-        if inside != removal.inside:
-            wrong.append(f"inside a longer word: {inside}, not {removal.inside}")
-    if removal.warns is None:
-        return wrong
-    left = [one for one in got if one.kind != INSIDE]
-    for right in removal.warns:
-        same = [one for one in left if (one.kind, one.pages, one.marks) == (right.kind, right.pages, right.marks)
-                and all(name in one.names[0] for name in right.names)]
-        if same:
-            left.remove(same[0])
-        else:
-            wrong.append(f"the question does not say {right}")
-    return wrong + [f"the question also says {one}" for one in left]
+    return expected.wrong_warnings(warnings_in(said), removal)
 
 
 def shapes_of(window: Window) -> dict[int, list[Shape]]:
@@ -216,48 +200,9 @@ def redact(user: User, path: Path, removal: Removal) -> tuple[Window, Path, list
 @pytest.mark.parametrize(("name", "removal"), by_case(expected.REMOVALS))
 def test_what_the_marks_remove(user: User, copy_pdf: CopyPdf, name: str, removal: Removal) -> None:
     path = copy_pdf(removal.pdf)
-    window, out, wrong = redact(user, path, removal)
-    first = removal is expected.REMOVALS[name][0]
-    if name == "REDACT-13":
-        wrong += fields_that_cannot_be_typed_in(window, "address", expect="claimant")
-    elif name == "REDACT-19":
-        pages = (1, 2, 3, 4) if first else (2,)
-        for page in pages:
-            picture_change(path, out, page)
-    elif name in ("REDACT-18", "REDACT-21") and removal.regions:
-        page, box = removal.regions[0]
-        changed = picture_change(path, out, page)
-        assert changed in fitz.Rect(box) + (-1, -1, 1, 1), f"the picture changed at {changed}"
-    if name == "REDACT-20" and not first:
-        assert drawings_stored(out) == 2, "the header, and the drawing it is in, are there once each"
-    if name == "REDACT-21":
-        with fitz.open(out) as doc:
-            assert doc.xref_get_key(doc[1].xref, "Thumb")[0] == "null", "the small picture of page 2 is still there"
-        assert b"Exif" not in every_part(out)
-    if name == "REDACT-23":
-        gone = (b"PAGEWORD", b"LINKWORD", b"VIDEOWORD", b"EARLIERWORD", b"UNUSEDWORD")
-        assert not [word for word in gone if word in every_part(out) + out.read_bytes()]
-        with fitz.open(out) as doc:
-            assert not doc[0].get_links() and not list(doc[1].annots())
-    if name == "REDACT-28":
-        assert not {b"edda.varn", b"edda.varn".hex().encode()} & {
-            word for word in (b"edda.varn", b"edda.varn".hex().encode()) if word in every_part(out).lower()}
-        with fitz.open(out) as doc:
-            assert doc.get_sigflags() == -1, "the file still says that it is signed"
-    if name == "REDACT-30":
-        assert set(colours_of(out, 1, "Ask Mr Holm")) == {0xFFFF00}
-        assert set(colours_of(out, 1, "the advice of a lawyer")) == {0xFFFFFF}
-        with fitz.open(out) as doc:
-            assert doc[0].get_text().count("WITHHELD") == 32
+    _window, out, wrong = redact(user, path, removal)
+    check_the_rest(name, removal, path, out)
     assert not wrong, "\n" + "\n".join(wrong)
-
-
-def fields_that_cannot_be_typed_in(window: Window, other: str, *, expect: str) -> list[str]:
-    """Whether a field is ordinary text now, while the ``other`` can still be filled in."""
-    with fitz.open(window.path) as doc:
-        names = {field.field_name for page in doc.pages() for field in page.widgets()}
-    return [text for text, bad in ((f"{expect} is still a field", expect in names),
-                                   (f"{other} is not a field any more", other not in names)) if bad]
 
 
 # ---- what the reader changed and did not save -------------------------------------------------------

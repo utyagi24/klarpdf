@@ -177,3 +177,22 @@ Page 2 of `pieces.pdf` has a highlight on "Pay the premium by Friday." Call `get
 highlight should be the whole line.
 
 Today it is "P".
+
+## TEXT-11: Text that is cut off or outside the page (bridge)
+
+Scope table: `clipped-text`, `outside-visible-area`, `extract-text-hidden`
+
+Look at page 3 of `page-content.pdf` with `render_page`, and call `extract_text` on that page. The text has only the
+letters that show, such as "Account 220885-10". The others are apart, in `hidden_text`, in the order of the page. Each
+has the reason, and the whole line that it is a part of:
+
+| Letters | Reason | Line |
+| --- | --- | --- |
+| CUTWORD | Cut off (`clipped`) | CUTWORD |
+| SNIP | Cut off | SNIPWORD |
+| super | Cut off | supernatural |
+| OUTSIDEWORD | Outside the page (`outside_visible_area`) | OUTSIDEWORD |
+| WORD | Outside the page | EDGEWORD |
+| 63303 | Outside the page | Account 220885-1063303 |
+
+On page 1, every letter lies on the page, also the ones that are white or very small. So page 1 has no `hidden_text`.
