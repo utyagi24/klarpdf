@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from functional_tests.app.highlights import ORANGE, PURPLE, YELLOW, Highlight, highlights
+from functional_tests.app.tags import has_tag
 
 if TYPE_CHECKING:
     from functional_tests.app.window import Shown, Window
@@ -49,7 +50,7 @@ _BUSY = ("Searching", "Looking for the words again")
 #: A search that takes longer than this has hung.
 _TIME_LIMIT_S = 200
 
-_ROW = re.compile(r"^(?:p\. (?P<page>\d+)|File)  (?P<text>[^\n]*)(?:\n +(?P<more>.*))?$", re.DOTALL)
+_ROW = re.compile(r"^(?:p\. (?P<page>\d+)|File)  (?P<text>[^\n]*)(?:\n(?P<more>.*))?$", re.DOTALL)
 _SECTION = re.compile(r"^(?P<name>.*) \((?P<count>\d+)\)$")
 #: The heading of a group in "Stays in the file": the words with the options, and on the next line what the group has.
 _HEADING = re.compile(r"^\u201c(?P<words>.*)\u201d(?P<options>, .*)?\n(?P<said>.*?)(?: \((?P<count>\d+)\))?$",
@@ -289,6 +290,12 @@ class RedactPanel:
         enabled = {bool(row.flags() & Qt.ItemFlag.ItemIsEnabled) for row in self._rows(name)}
         assert len(enabled) == 1, f"some rows of {name} are grey, and some are not"
         return not enabled.pop()
+
+    def tags(self, name: str) -> list[bool]:
+        """Whether each row of a list has a blue tag."""
+        rows = self._list(name)
+        assert rows is not None, f"{name} shows no list"
+        return [has_tag(rows, rows.indexFromItem(item, 0)) for item in self._rows(name)]
 
     def _item(self, name: str, text: str) -> QTreeWidgetItem:
         """The row that holds ``text``, or the heading that begins with it."""

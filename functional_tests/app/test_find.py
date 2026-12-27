@@ -477,6 +477,10 @@ def test_text_given_to_screen_readers(user: User, copy_pdf: CopyPdf) -> None:
     *_others, last = bar.highlights()
     if (bar.rows()[-1].label, last.page) != ("Screen-reader text", 4) or not same_place(last.corners, signature):
         wrong.append(f"Imogen Harkness: the last match is {last}, and the signature is {signature}")
+    bar.search_for("Harkness")
+    bar.window.make_narrow()
+    if (tags := bar.tags()) != [row.label is not None for row in bar.rows()] or not 0 < sum(tags) < len(tags):
+        wrong.append(f"Harkness: the rows with a tag are {tags}")
     assert not wrong, "\n" + "\n".join(wrong)
 
 

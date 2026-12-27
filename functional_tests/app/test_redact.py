@@ -358,6 +358,8 @@ def test_the_panel_the_marks_and_undo(user: User, copy_pdf: CopyPdf, tmp_path: P
     assert [row.ticked for row in matches] == [True] * 12
     assert only(says(matches, INSIDE), "matches inside a longer word").says == ("Inside a longer word: Harknesses",)
     assert panel.sections() == {MARKS: 0, STAYS: 24} and panel.stays()["Harkness"].counts() == {NOT_POSSIBLE: 24}
+    assert panel.tags(MATCHES) == [bool(row.says) and "Harknesses" not in row.text for row in matches]
+    assert panel.tags(STAYS) == [True] * 24
 
     panel.click_row(STAYS, "Finch Solicitors, for Imogen Harkness")
     assert window.page_shown() == 2
@@ -417,6 +419,7 @@ def test_a_region_over_a_report_and_a_change(user: User, copy_pdf: CopyPdf, tmp_
     window.right_click_on_page(1, noted.x0 + 10, middle(noted)[1], "Delete Highlight by J. Abara")
     assert "changed" in panel.says() and not panel_shapes(window)
     assert panel.is_grey(MATCHES) and panel.is_grey(STAYS) and not panel.is_grey(MARKS)
+    assert not any(panel.tags(STAYS))
     assert not any(panel.can_click(name) for name in ("Mark for Redaction", "Select All", "Select None"))
     panel.click("Look Again")
     assert "changed" not in panel.says()

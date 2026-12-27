@@ -14,8 +14,9 @@ bar, with one row for each match: its page, and the text around it.
 **Labels.** Some matches are not text a reader can see on the page. Each of those has a label that says
 what it is: "Hidden text", "Covered text", "Partly cut off", "Screen-reader text", "Comment",
 "Text box", "Stamp" or "Form field". In the app, the label is beside the count while that match is
-current, and at the end of its row in List All. In the bridge, it is the hit's `label`. A match with no
-label is ordinary text that shows on the page. The scope table,
+current, and at the end of its row in List All. There it is in a small blue tag, so that nobody takes it
+for text of the file. In the bridge, it is the hit's `label`. A match with no label is ordinary text that
+shows on the page. The scope table,
 [`docs/redaction-scope.md`](../../docs/redaction-scope.md), decides what is found and which label it
 gets.
 
@@ -374,6 +375,9 @@ signature has no letters, so its text is what screen readers get: "Signed: John 
 A signature can also be a scanned picture. Page 4 of `settlement.pdf` has one, and gives screen readers "Imogen
 Harkness" for it. Open the file, and search for "Imogen Harkness". The last match is on page 4, with the label
 Screen-reader text. The highlight covers the whole signature, and nothing else.
+
+Then search for "Harkness", and make the window as narrow as it goes. In List All, each row with a label still has all of
+its blue tag. The words before it are cut short with "…" where there is no room. The rows with no label have no tag.
 
 ## FIND-23: Comments, and the notes of highlights (app and bridge)
 

@@ -100,7 +100,8 @@ section only.**
      them under a mark". It also says how many the options leave out, and the words they are in.
    * The list has each match that is not under a mark. Each has a tick box, its page and the words around it. A second
      line gives the match's label, such as "Covered text", and what KlarPDF says about its mark, such as "Inside a
-     longer word: Harknesses". Each match in the list is highlighted on its page.
+     longer word: Harknesses". The label is in a small blue tag, in this list and in the two others, so that nobody takes
+     it for text of the file. Each match in the list is highlighted on its page.
    * **Mark for Redaction** puts a mark on each match that is ticked. The match then moves from this list to Marks.
 2. **Marks** has every mark in the document. Its heading has the number, such as "Marks (12)".
    * The marks are in groups: one for each search, such as "Harkness, whole words", then Selected text, then Areas for
@@ -714,7 +715,8 @@ Scope table: `visible-text`, `clipped-text`
    Marks (0) and Stays in the file (0). They begin at the top of the panel, and the space that is left is below them. No
    other window shows, not even for a moment.
 2. Search for "Harkness". You should see 12 matches, each with a tick. The row of "Harknesses" also says "Inside a longer
-   word: Harknesses". "Stays in the file" has 24 places where no mark is possible.
+   word: Harknesses". "Stays in the file" has 24 places where no mark is possible. The kind of each place is in a blue
+   tag. So are the labels of the matches, such as "Covered text". The rows with no label have no tag.
 3. In "Stays in the file", click "… Finch Solicitors, for Imogen Harkness". The page goes to the table on page 2. An
    outline shows where the words are cut off.
 4. Take the tick off "Harknesses", and click Mark for Redaction. There are 11 marks on the pages. The section Marks has
@@ -743,8 +745,9 @@ Scope table: `visible-text`, `highlight-marks`
    Areas.
 3. Search for "Harkness". You should see 12 matches and 24 reports. Mark none of them.
 4. On page 1, right-click the highlighted words, and delete the highlight. The rows of Search and of "Stays in the file"
-   turn grey, and their shapes go from the pages. The panel says that the document has changed. The mark on page 3 is
-   still in Marks. Click Look Again. You should see 12 matches and 23 reports: the note on that highlight is gone.
+   turn grey, and so do their tags. Their shapes go from the pages. The panel says that the document has changed. The
+   mark on page 3 is still in Marks. Click Look Again. You should see 12 matches and 23 reports: the note on that
+   highlight is gone.
 5. Save under a new name. The panel says that 1 mark was applied, and that nothing is left of "44179902". It does not
    name "Harkness", because you left all its matches alone.
 
