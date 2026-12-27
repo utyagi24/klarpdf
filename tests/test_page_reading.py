@@ -28,7 +28,8 @@ def test_a_page_without_replacement_text_has_mupdfs_words():
                      {"Q": "\u2009", "Z": "\xa0", "Y": "\u200b"})[0]
     mupdf = [word for word in page.get_text("words") if word[4] != "\u200b"]
     assert [word[4] for word in mupdf] == ["20\u2009min", "on", "3", "May,", "and", "after"]
-    assert page_words(page) == [(word[4], word[6], ((word[6], pytest.approx(word[:4])),)) for word in mupdf]
+    assert [word[:3] for word in page_words(page)] == [
+        (word[4], word[6], ((word[6], pytest.approx(word[:4])),)) for word in mupdf]
 
 
 @pytest.mark.parametrize(("sizes_apart", "turn", "reads"), [

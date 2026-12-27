@@ -146,8 +146,9 @@ M180 name the old redaction tools, and each is updated when it is built. Design:
 milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
 
 - **M216** · In progress · **Find and Redact in the app, with marks** — marks the reader can remove,
-  the reports, the flags and warnings, and saving applies the marks. For #567. M216.1, its cases and their tests, is done. A
-  release between M216 and M219 needs other words for the advice "Run Sanitize". *App.*
+  the reports, the flags and warnings, and saving applies the marks. For #567. M216.1, its cases and their tests, and
+  M216.2, corrections to the core, are done. A release between M216 and M219 needs other words for the advice "Run
+  Sanitize". *App.*
   [`M216.md`](docs/milestones/M216.md).
 - **M217** · Not started · **The bridge's redaction tools** — `mark_text`, `mark_regions` and
   `apply_redactions` in place of `redact_text` and `redact_regions`, and a way to read where each

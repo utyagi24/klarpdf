@@ -12,8 +12,10 @@ import pytest
 
 from functional_tests.redact_expected import MARKED
 from klarpdf.model.find_text import ReadPage, Search
+from klarpdf.model.page_letters import box_outline
 from klarpdf.model.page_parts import PageParts
-from klarpdf.model.redaction_marks import Inks, Marking, region
+from klarpdf.model.page_reading import page_words
+from klarpdf.model.redaction_marks import Inks, Marking, Outlines, overlap, region
 from klarpdf.model.reports import RedactionSearch
 from klarpdf.model.virtual_document import VirtualDocument
 from tests.built_pdf import written_down
@@ -64,11 +66,35 @@ def test_a_mark_covers_all_of_its_match(name, number, query):
         assert [letters[one] for one in mark.own - under if not letters[one].isspace()] == []
 
 
+@pytest.mark.parametrize(("name", "number", "query", "words"), [
+    ("annual-report.pdf", 3, "J\u00fcrgen Strau\u00df", ["J\u00fcrgen", "Strau\u00df"]),   # with a line close below it
+    ("phrases.pdf", 3, "SAMPLE", ["SAMPLE"]),       # at an angle, over other words
+    ("lease.pdf", 1, "John Smith", ["John Smith"]),   # a signature, which is a drawing
+])
+def test_selected_text_is_marked_like_a_match(name, number, query, words):
+    read, _open = page_of(name, number)
+    marking, (found, *_others) = marks_on(read, query)
+    selected = marking.selected([word for word in page_words(read.parts.page) if word.text in words][:len(words)])
+    assert selected.outlines == found.outlines
+    assert marking.flagged([selected])[0].also_covers == marking.flagged([found])[0].also_covers
+
+
 def test_a_mark_is_no_smaller_than_it_has_to_be():
     """Drawn in to the letters, it would say how tall they are. "Trust" has no letter that reaches below the line."""
     read, _open = page_of("annual-report.pdf", 2)
     (mark, *_others) = marks_on(read, "Trust")[1]
     assert mark.outlines == mark.found.outlines
+
+
+def test_no_mark_is_passed_over():
+    """Only the marks near a shape are compared with it. One is as tall as a file can ask for, and one is above the
+    page. A letter of no size stands a hundredth of a point beside the first."""
+    boxes = (100, 100, 200, 115), (100, 100, 200, 1e9), (100, -300, 200, -40)
+    marks = [*map(box_outline, boxes), ((100, 200), (150, 150), (110, 210), (160, 160))]   # and one that tilts
+    shapes = [box_outline(box) for box in ((99.995, 110, 99.995, 110), (120, 90, 130, 101), (150, -50, 160, 170),
+                                           (150, 5e8, 151, 5e8 + 9), (104, 205, 105, 206), (0, 0, 90, 90))]
+    assert [[*Outlines(marks).over(shape)] for shape in shapes] == [
+        [mark for mark in marks if overlap(shape, mark)] for shape in shapes]
 
 
 def test_what_a_mark_covers_changes_with_the_other_marks():

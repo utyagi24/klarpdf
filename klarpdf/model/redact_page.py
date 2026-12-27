@@ -30,7 +30,7 @@ from klarpdf.model.page_parts import Part, corners_in_order
 from klarpdf.model.picture_blanks import blanked
 from klarpdf.model.ready_page import ReadyPage
 from klarpdf.model.redact_tags import settle_tags
-from klarpdf.model.redaction_marks import TOUCHING, overlap
+from klarpdf.model.redaction_marks import TOUCHING, Outlines, overlap
 from klarpdf.model.shared_drawings import forget_undrawn, items_on_pages
 
 if TYPE_CHECKING:  # named in annotations only
@@ -102,10 +102,9 @@ class Applying:
         """Apply ``areas`` to ``page``. Gives the box of each shape that crosses an area's edge and is left whole."""
         if not areas:
             return []
-        left = self.cut(page, Under([area.outline for area in areas], page), areas)
-        _mupdf.pdf_dict_dels(self._object(page.xref), "Thumb")
         self._drop_annotations(page, areas)
-        return left
+        _mupdf.pdf_dict_dels(self._object(page.xref), "Thumb")
+        return self.cut(page, Under([area.outline for area in areas], page), areas)
 
     def cut(self, page: fitz.Page, under: Under, areas: Sequence[Area] = ()) -> list[Box]:
         """Take what is ``under`` the marks off ``page``, and paint ``areas``."""
@@ -167,6 +166,8 @@ class Applying:
         if not under.crossed:
             return []
         content.write(cut, instructions)
+        # PyMuPDF draws the comments too, and MuPDF can still have those in memory that are off the page already.
+        _mupdf.pdf_sync_open_pages(self._pdf)
         return [tuple(shape["rect"]) for shape in page.get_cdrawings()
                 if any(_crosses(shape, area.outline) for area in areas)]
 
@@ -220,7 +221,7 @@ class Applying:
         descriptions = settle_tags(self._doc, self._touched, copies_now, self.gone)
         self._give_own_pieces()
         for xref in self.gone:
-            _mupdf.pdf_delete_object(self._pdf, xref)
+            self._doc.update_object(xref, "<<>>")   # when it is deleted, MuPDF writes an error to the console at a save
         still: dict[int, set[int]] = {}
         if self._replaced or self._words_gone:
             still = forget_undrawn(self._doc, self._replaced)
@@ -246,6 +247,7 @@ class Under:
         self.to_file = from_file(page)
         self.to_file.invert()
         self.outlines = [moved(outline, self.to_file) for outline in outlines]
+        self._marks = Outlines(self.outlines)
         #: Whether a shape that is not left out touches a mark.
         self.crossed = False
         self._letters: dict[tuple[int, int], list[tuple[Point, str, bool]]] = defaultdict(list)
@@ -259,7 +261,7 @@ class Under:
             yield char, origin, self._any(moved(ink, self.to_file))
 
     def _any(self, shape: Quad) -> bool:
-        return any(overlap(shape, outline) for outline in self.outlines)
+        return self._marks.any_over(shape)
 
     def letter(self, chars: str, at: Point, box: Box) -> bool:
         """Is this letter under a mark? Its ink is what counts. For a letter in a tile of a pattern, which the page does
@@ -292,7 +294,7 @@ class Under:
             return False
         if is_line:
             shape = self._as_drawn(box)
-        if any(_inside(shape, outline) for outline in self.outlines):
+        if any(_inside(shape, outline) for outline in self._marks.near(shape)):
             return True
         self.crossed = True
         return False
@@ -320,12 +322,12 @@ class Under:
         """The marks on a picture that is ``placed`` so, on the picture's own square. ``None`` when one of them covers
         all of it."""
         shape = moved(_WHOLE_PICTURE, placed)
-        if any(_inside(shape, outline) for outline in self.outlines):
+        if any(_inside(shape, outline) for outline in self._marks.near(shape)):
             return None
         back = fitz.Matrix(placed)
         if back.invert():   # squeezed to a line, so nothing of it shows
             return []
-        return [moved(outline, back) for outline in self.outlines if overlap(shape, outline)]
+        return [moved(outline, back) for outline in self._marks.over(shape)]
 
 
 class OutOfView(Under):
@@ -462,10 +464,11 @@ def links_under(page: fitz.Page, areas: Sequence[Area]) -> Iterator[tuple[Any, i
     """The links and the videos on ``page`` that a mark touches: the page's list, and the place in it."""
     annotations = _mupdf.pdf_dict_gets(_mupdf.pdf_page_from_fz_page(page.this).obj(), "Annots")
     to_page = from_file(page)
+    marks = Outlines(area.outline for area in areas)
     for n in range(_mupdf.pdf_array_len(annotations)):
         one = _mupdf.pdf_array_get(annotations, n)
         if _mupdf.pdf_to_name(_mupdf.pdf_dict_gets(one, "Subtype")) in GO_WHOLE and any(
-                overlap(moved(place, to_page), area.outline) for place in _places(one) for area in areas):
+                marks.any_over(moved(place, to_page)) for place in _places(one)):
             yield annotations, n
 
 

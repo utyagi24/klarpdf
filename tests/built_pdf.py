@@ -79,10 +79,12 @@ def noted(doc):
 
 def saved_after(doc, apply, areas):
     """``doc`` as it is saved after ``apply`` has applied ``areas`` to it, and what ``apply`` says. No check of the
-    written file may find anything (M215.5)."""
+    written file may find anything (M215.5), and the save may not complain."""
     before = fitz.open("pdf", doc.tobytes())
     said = apply(doc, areas)
+    fitz.TOOLS.reset_mupdf_warnings()
     data = doc.tobytes(garbage=3, use_objstms=1)
+    assert "cannot find object" not in fitz.TOOLS.mupdf_warnings()   # it goes to the reader's console
     assert faults_in(data, None, before, all_marks(before, areas)[0], getattr(said, "removed", ())) == []
     return fitz.open("pdf", data), said
 

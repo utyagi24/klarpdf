@@ -260,8 +260,8 @@ def _mend(letters: PageLetters, covered: tuple[int, ...], words: str) -> None:
     pairs = [(i, ch) for i, ch in zip(drawn, meant, strict=True) if letters.chars[i] != ch]
     if all(same_letter(letters.chars[i], ch) for i, ch in pairs):
         for i, ch in pairs:
+            letters.mended.setdefault(i, letters.chars[i])
             letters.chars[i] = ch
-            letters.mended = True
 
 
 def _pieces(page: fitz.Page, part: Part | None = None) -> list[_Piece]:

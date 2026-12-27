@@ -17,8 +17,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pymupdf as fitz
+
 from klarpdf.model.apply_marks import all_marks, apply_marks
 from klarpdf.model.edit_engine import PyMuPDFEngine
+from klarpdf.model.redact_page import moved
 from klarpdf.model.redaction_checks import faults_in
 
 if TYPE_CHECKING:  # named in annotations only
@@ -26,6 +29,7 @@ if TYPE_CHECKING:  # named in annotations only
 
     from klarpdf.model.redact_page import Area
     from klarpdf.model.redaction_checks import Fault
+    from klarpdf.model.tuples import Box
     from klarpdf.model.virtual_document import VirtualDocument
 
 
@@ -40,14 +44,18 @@ class NotRedacted(Exception):
 
 class RedactedCopy:
     """A copy of ``vdoc``, as it is now, with ``marks`` applied: the areas on each page, counted from 0. The redaction
-    marks that the file holds are applied too."""
+    marks that the file holds are applied too.
+
+    The marks are placed as if there were no crop that is not saved yet, like every mark in the app. The copy has
+    that crop, and places on its pages are measured from the corner of what shows (M216.2)."""
 
     def __init__(self, vdoc: VirtualDocument, marks: Mapping[int, Sequence[Area]]) -> None:
         self._vdoc = vdoc
-        self._marks = marks
+        self._marks = {number: _on_the_crop(areas, vdoc.ordered[number].crop_override)
+                       for number, areas in marks.items()}
         self._doc = PyMuPDFEngine().render_output(vdoc)
         #: What the redaction does besides removing what is under the marks.
-        self.applied = apply_marks(self._doc, marks)
+        self.applied = apply_marks(self._doc, self._marks)
 
     def write(self, path: str) -> None:
         """Write the copy to ``path``. Raises :class:`NotRedacted` when a check finds something, and no file is left
@@ -69,3 +77,11 @@ class RedactedCopy:
 
     def close(self) -> None:
         self._doc.close()
+
+
+def _on_the_crop(areas: Sequence[Area], crop: Box | None) -> Sequence[Area]:
+    """``areas``, measured from the corner of ``crop``."""
+    if crop is None:
+        return areas
+    to_corner = fitz.Matrix(1, 0, 0, 1, -crop[0], -crop[1])
+    return [area._replace(outline=moved(area.outline, to_corner)) for area in areas]

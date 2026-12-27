@@ -19,6 +19,7 @@ that its match is inside a longer word. A word that goes whole under other marks
 from __future__ import annotations
 
 import math
+from collections import defaultdict
 from itertools import groupby
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -26,32 +27,31 @@ from klarpdf.model.page_letters import box_outline, reach, union
 from klarpdf.model.spelling import is_word_char, written_out
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Iterable, Iterator, Sequence
 
     from klarpdf.model.find_text import Found, ReadPage
-    from klarpdf.model.page_letters import PageLetters
+    from klarpdf.model.page_letters import LetterId, PageLetters
     from klarpdf.model.page_parts import Part
+    from klarpdf.model.page_reading import PageWord
     from klarpdf.model.tuples import Box, Point, Quad
 
 #: How far two shapes may overlap and still only touch, in points. The coordinates of a page have seven digits.
 TOUCHING = 0.01
 
-#: A letter of a page: the number of the text box, stamp or form field it is in, or 0 for the page itself, and its
-#: number there, as :class:`~klarpdf.model.page_letters.PageLetters` counts them.
-LetterId = tuple[int, int]
-
 
 class Mark(NamedTuple):
-    """One mark: a match, or an area the reader chose."""
+    """One mark: a match, text the reader selected, or an area they chose."""
 
     #: The shape on each line, on the unturned page.
     outlines: tuple[Quad, ...]
-    #: The match it is for. ``None`` for an area.
+    #: The match it is for.
     found: Found | None = None
-    #: The letters of that match.
+    #: The letters it is for. An area has none.
     own: frozenset[LetterId] = frozenset()
     #: The other words that show under it and lose a letter no mark is for, a phrase for each line.
     also_covers: tuple[str, ...] = ()
+    #: The reader chose the area itself, and so sees what is in it.
+    is_area: bool = False
 
     @property
     def inside(self) -> str | None:
@@ -63,7 +63,7 @@ class Mark(NamedTuple):
 
 def region(box: Box) -> Mark:
     """The mark for an area the reader chose, on the unturned page."""
-    return Mark((box_outline(box),))
+    return Mark((box_outline(box),), is_area=True)
 
 
 def bare_word(word: str) -> str:
@@ -78,11 +78,10 @@ class Inks:
     def __init__(self, read: ReadPage) -> None:
         self._read = read
         self._parts = read.parts.parts
-        self._number = {id(part): part.xref if part.annot else 0 for part in self._parts}
 
     def id_of(self, part: Part, letter: int) -> LetterId:
         """What the letter is known by."""
-        return self._number[id(part)], letter
+        return self._read.of(part).letters.ids[letter]
 
     def near(self, outline: Quad) -> Iterator[tuple[Part, int, Quad]]:
         """Each print of a letter whose ink may be under ``outline``: its part, its number and its ink."""
@@ -115,18 +114,31 @@ class Marking:
         for again in map(letters.runs, found.prints):
             if len(again) == len(runs):
                 runs = [run + more for run, more in zip(runs, again, strict=True)]
-        own = frozenset(self._inks.id_of(part, i) for one in (found.letters, *found.prints) for i in one)
-        outlines = [self._fitted(outline, letters.direction_of(run[0]), {self._inks.id_of(part, i) for i in run}, own)
+        own = frozenset(letters.ids[i] for one in (found.letters, *found.prints) for i in one)
+        outlines = [self._fitted(outline, letters, run, own)
                     for run, outline in zip(runs, found.outlines, strict=False)]
         # The rest are drawings that a tag's words stand for. The whole drawing goes.
         return Mark((*outlines, *found.outlines[len(runs):]), found, own)
 
-    def _fitted(self, line: Quad, direction: Point, run: set[LetterId], own: frozenset[LetterId]) -> Quad:
-        """``line``, the outline of the letters ``run`` on a line that runs in ``direction``, with each side drawn in
-        off the ink of the letters that are not the match's ``own``."""
-        along = _unit(direction)
+    def selected(self, words: Sequence[PageWord]) -> Mark:
+        """The mark for ``words``, which the reader selected in the page's own text (M216.2). It has one bar on each
+        line, with no gap that would show where a word ends. A drawing that a tag's words stand for goes whole."""
+        own = frozenset(letter for word in words for letter in word.letters)
+        outlines = []
+        for part in self._read.page_itself:
+            letters = self._read.of(part).letters
+            for run in letters.runs(i for i, one in enumerate(letters.ids) if one in own):
+                outlines += [self._fitted(outline, letters, run, own) for _box, outline in letters.shapes(run)]
+        drawings = {number: box for word in words for number, box in word.boxes if number < 0}
+        return Mark((*outlines, *map(box_outline, drawings.values())), own=own)
+
+    def _fitted(self, line: Quad, letters: PageLetters, run: Sequence[int], own: frozenset[LetterId]) -> Quad:
+        """``line``, the outline of ``run``, some of ``letters`` on one line, with each side drawn in off the ink of the
+        letters that are not the mark's ``own``."""
+        along = _unit(letters.direction_of(run[0]))
+        these = {letters.ids[i] for i in run}
         inks = [(self._inks.id_of(part, letter), ink) for part, letter, ink in self._inks.near(line)]
-        mine = [ink for one, ink in inks if one in run]
+        mine = [ink for one, ink in inks if one in these]
         (left, right), (top, bottom) = reach([point for ink in mine or [line] for point in ink], along)
         (x0, x1), (y0, y1) = reach([*line, *(point for ink in mine for point in ink)], along)
         core = _outline(left, right, top, bottom, along)
@@ -148,11 +160,11 @@ class Marking:
         """``marks``, all those on the page, each with the other words it covers. Ask again when one was removed: what
         it was for is then other text."""
         own = frozenset(letter for mark in marks for letter in mark.own)
-        return [mark._replace(also_covers=() if mark.found is None else self._other_words(mark, own)) for mark in marks]
+        return [mark._replace(also_covers=() if mark.is_area else self._other_words(mark, own)) for mark in marks]
 
     def _other_words(self, mark: Mark, own: frozenset[LetterId]) -> tuple[str, ...]:
         """The words that show under ``mark`` and lose a letter there, line by line. Not its own word, nor one whose
-        letters are all in ``own``, those of the marks' matches."""
+        letters are all in ``own``, those that the marks are for."""
         phrases: dict[str, None] = {}
         under = {(part, i) for outline in mark.outlines for part, i in self._inks.under(outline)
                  if self._inks.id_of(part, i) not in own}
@@ -228,6 +240,46 @@ def overlap(one: Quad, other: Quad) -> bool:
                 if high <= start + room or end <= low + room:
                     return False
     return True
+
+
+class Outlines:
+    """The outlines of the marks on a page, to ask which of them lie over a shape.
+
+    A page can have hundreds of marks and thousands of letters. So the outlines are kept in strips, by how far down the
+    page they are, and a shape is compared only with those whose upright box touches its own. That passes over no
+    outline that :func:`overlap` finds: the box is made larger by as much as it lets two shapes be apart.
+    """
+
+    #: How high a strip is, in points, and how many there are. What lies further down is in the last one, and what lies
+    #: above the page in the first. The answers do not depend on the numbers.
+    _HEIGHT, _STRIPS = 16.0, 1000
+
+    def __init__(self, outlines: Iterable[Quad]) -> None:
+        self.all = tuple(outlines)
+        self._boxes = [_box(outline) for outline in self.all]
+        self._strips: dict[int, list[int]] = defaultdict(list)
+        for n, box in enumerate(self._boxes):
+            for strip in self._strips_of(box):
+                self._strips[strip].append(n)
+
+    def _strips_of(self, box: Box) -> range:
+        first, last = (math.floor(min(max(y / self._HEIGHT, 0), self._STRIPS)) for y in (box[1], box[3]))
+        return range(first, last + 1)
+
+    def near(self, shape: Quad) -> Iterator[Quad]:
+        """The outlines whose boxes touch the box of ``shape``, in their order."""
+        x0, y0, x1, y1 = _box(shape)
+        around = (x0 - TOUCHING, y0 - TOUCHING, x1 + TOUCHING, y1 + TOUCHING)
+        which = {n for strip in self._strips_of(around) for n in self._strips.get(strip, ())}
+        return (self.all[n] for n in sorted(which) if _touch(self._boxes[n], around))
+
+    def over(self, shape: Quad) -> Iterator[Quad]:
+        """The outlines that lie over ``shape``."""
+        return (outline for outline in self.near(shape) if overlap(shape, outline))
+
+    def any_over(self, shape: Quad) -> bool:
+        """Does one of them lie over ``shape``?"""
+        return next(self.over(shape), None) is not None
 
 
 def _span(outline: Quad, way: Point) -> tuple[float, float]:
