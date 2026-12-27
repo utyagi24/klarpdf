@@ -9,6 +9,13 @@ app's windows, and marks together with the app's other features. REDACT-47 to RE
 tools. [M216](../../docs/milestones/M216.md) builds this for the app, and [M217](../../docs/milestones/M217.md) for the
 bridge.
 
+**"Search for"** means this in every case here:
+
+* In the app, choose Tools ▸ Find and Redact…, type the words and press Enter. It does not mean the find bar (Ctrl+F).
+* In the bridge, call `mark_text` with the words. It does not mean the tool `search`.
+
+Match case and Whole words are not ticked, unless a case says so.
+
 **A mark.** Find and Redact puts a mark on each match that has a place on the page. Saving, or `apply_redactions`,
 then removes what is under the marks.
 
@@ -235,9 +242,7 @@ it. Otherwise, the rest of the picture stays.
 * Search for the same words again in the new file. You should see no marks, and the same reports as before.
 
 The scope table, [`docs/redaction-scope.md`](../../docs/redaction-scope.md), decides what is marked and what is
-reported. [`pdfs/README.md`](../pdfs/README.md) says what each test PDF holds. Unless a case says otherwise, Match case
-and Whole words are not ticked. "Search for" means: in the app, choose Tools ▸ Find and Redact…, type the words and
-press Enter. In the bridge, call `mark_text` with the words.
+reported. [`pdfs/README.md`](../pdfs/README.md) says what each test PDF holds.
 
 ## REDACT-01: Text cut off, and text outside the page (app and bridge, not built yet in the bridge)
 
