@@ -13,11 +13,12 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 
 from app import PdfApp
-from klarpdf.model.page_edits import Redaction
+from klarpdf.model.page_edits import Redaction, Searched
 from klarpdf.model.second_reader import SecondReader
 from main_window import MainWindow
 from store.settings import Settings
 from viewer import search as search_mod
+from viewer.redacting import Done
 
 FUNCTIONAL_PDFS = Path(__file__).parent.parent / "functional_tests" / "pdfs"
 PAGES = 4
@@ -210,13 +211,17 @@ def test_what_stops_a_search(win, panel, path, monkeypatch, stop):
     assert ("changed" in panel._found.text()) == (stop in ("a change", "the file again"))
 
 
-def test_the_pages_the_second_check_could_not_read(panel, monkeypatch):
-    """No functional case has such a page. The note about it is the only one: an empty page is not a picture."""
+def test_the_pages_the_second_check_could_not_read(win, panel, monkeypatch):
+    """No functional case has such a page. The note about it is the only one: an empty page is not a picture. The
+    message after a save has it too."""
     text = SecondReader.text
     monkeypatch.setattr(SecondReader, "text", lambda self, page: None if page != 1 else text(self, page))
     panel.words.setText("alpha")
     panel._search_button.click()
-    assert panel._notes._label.text().startswith("The second check could not read pages 1 and 3\u20135. Only KlarPDF")
+    note = "The second check could not read pages 1 and 3\u20135. Only KlarPDF looked for the words there."
+    assert panel._notes._label.text() == note
+    panel.show_done(Done(1, 0, (), (Searched("alpha"),)), show=True)
+    assert panel.message._notes._label.text() == note
 
 
 # ---- the rest of the window -----------------------------------------------------------------------

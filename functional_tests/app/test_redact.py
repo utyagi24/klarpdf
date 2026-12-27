@@ -104,14 +104,22 @@ def test_what_a_search_finds(user: User, copy_pdf: CopyPdf, name: str, search: S
 
 
 def warnings_in(said: Shown) -> list[Warned]:
-    """The rows of the question's table. The words that each names are one text."""
-    found = []
-    for page, what, where in said.rows:
-        marks = re.search(r" \((\d+) marks\)$", where)
+    """The rows of the question's list. A heading names a kind, and each row under it has its pages and its words. A
+    heading can also stand alone."""
+    found: list[Warned] = []
+    kind, alone = "", False
+    for text in [*said.rows, ""]:
+        row = re.match(r"(?:pp?\. ([\d, \u2013]+)|File)  (.*)$", text)
+        if row is None:
+            found += [Warned(kind, ("",))] if alone else []
+            kind, alone = text.partition(". ")[0], True
+            continue
+        alone = False
+        marks = re.search(r" \((\d+) marks\)$", row[2])
         pages: list[int] = []
-        for first, last in re.findall(r"(\d+)(?:\u2013(\d+))?", page):
+        for first, last in re.findall(r"(\d+)(?:\u2013(\d+))?", row[1] or ""):
             pages += range(int(first), int(last or first) + 1)
-        found.append(Warned(what.partition(". ")[0], (where,), tuple(pages), int(marks[1]) if marks else 1))
+        found.append(Warned(kind, (row[2],), tuple(pages), int(marks[1]) if marks else 1))
     return found
 
 
@@ -646,7 +654,7 @@ def test_marks_over_what_you_added_yourself(user: User, copy_pdf: CopyPdf, tmp_p
     assert marks_in(said) == 7
     rows = [(one.kind, one.pages) for one in warnings_in(said) if one.kind != INSIDE]
     assert (FLATTENED, (4,)) in rows and (WITH_ITS_NOTE, (4,)) in rows
-    assert "stamp" in (said.text + "".join(map("".join, said.rows))).lower()
+    assert "stamps" in said.text
 
     text = page_reads(window.path, 4)
     assert "Astoodontheslipway." in text and "SeenbyMsHolt" in text and "Friday" not in text

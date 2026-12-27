@@ -80,8 +80,8 @@ class Applied(NamedTuple):
     reader_extensions: bool = False
     #: A field was flattened in a form that keeps a second copy of its answers, which stays (row ``xfa-data``).
     answers_kept: bool = False
-    #: The descriptions of pictures that "Picture, partly redacted" takes the place of.
-    descriptions: tuple[str, ...] = ()
+    #: The descriptions of pictures that "Picture, partly redacted" takes the place of, each with its pages.
+    descriptions: tuple[tuple[str, tuple[int, ...]], ...] = ()
     #: For each stored picture that a mark cuts, the pages where one does, and the others that still show all of it.
     pictures: tuple[tuple[tuple[int, ...], tuple[int, ...]], ...] = ()
     #: The shapes that cross the edge of a mark and are left whole: the page, and the box on it.

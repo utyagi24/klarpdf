@@ -20,37 +20,39 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QCloseEvent, QKeyEvent, QResizeEvent
+from PySide6.QtGui import QCloseEvent, QKeyEvent
 from PySide6.QtWidgets import (
     QAbstractButton,
     QCheckBox,
     QDockWidget,
-    QFrame,
-    QHBoxLayout,
-    QLabel,
     QLineEdit,
-    QListWidget,
     QListWidgetItem,
-    QPushButton,
-    QScrollArea,
-    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
-from klarpdf.model.redaction_marks import Mark
+from klarpdf.model.page_edits import Searched
+from ui.redact_parts import (
+    ENTER,
+    PLACE,
+    LongText,
+    PlaceList,
+    count,
+    not_checked,
+    not_included,
+    pages_named,
+    push_button,
+    row_of,
+    wrapped_text,
+)
+from ui.redaction_message import RedactionMessage
 from viewer.redact_finds import RedactFinds
-from viewer.search import LABEL_SENTENCES
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Iterable, Sequence
-
+    from klarpdf.model.virtual_document import State
     from viewer.pdf_view import PdfView
-    from viewer.redact_finds import Place
+    from viewer.redacting import Done
 
-#: How many of the words that the options leave out are named at first.
-_NAMED = 10
-_ENTER = (Qt.Key.Key_Return, Qt.Key.Key_Enter)
 #: What the panel says before there is a search.
 _ABOUT = ("KlarPDF looks for the words in all of the file, also where they do not show. You choose which matches to "
           "mark. Saving then removes everything under the marks for good. Until then, you can undo it.\n\n"
@@ -74,37 +76,41 @@ class RedactPanel(QDockWidget):
 
         self.words = QLineEdit()
         self.words.setPlaceholderText("Words to redact")
-        self._search_button = _button("Search", "Find every place that holds the words (Enter)")
+        self._search_button = push_button("Search", "Find every place that holds the words (Enter)")
         self._match_case = QCheckBox("Match case")
         self._whole_words = QCheckBox("Whole words")
-        self._about = _text()
+        self._about = wrapped_text()
         self._about.setText(_ABOUT)
-        self._found = _text(bold=True)
-        self._matches = _PlaceList("Matches")
-        self._all_button = _button("Select All")
-        self._none_button = _button("Select None")
-        self._left_out = _LongText()
-        self._names_button = _button("Show All", "Name all the words that the options leave out")
-        self._not_marked = _text(bold=True)
-        self._reports = _PlaceList("Places that will not be redacted")
-        self._notes = _LongText()
-        self._mark_button = _button("Mark for Redaction", "Put a mark on each match that is ticked.\n"
+        #: What the last save did, and what is still in the file. Another search takes its place.
+        self.message = RedactionMessage()
+        self._saved: State | None = None   # the document that the message is about
+        self._found = wrapped_text(bold=True)
+        self._matches = PlaceList("Matches")
+        self._all_button = push_button("Select All")
+        self._none_button = push_button("Select None")
+        self._left_out = LongText()
+        self._names_button = push_button("Show All", "Name all the words that the options leave out")
+        self._not_marked = wrapped_text(bold=True)
+        self._reports = PlaceList("Places that will not be redacted")
+        self._notes = LongText()
+        self._mark_button = push_button("Mark for Redaction", "Put a mark on each match that is ticked.\n"
                                     "Saving then removes what is under the marks. Until then, you can undo it")
 
         body = _Body()
         column = QVBoxLayout(body)
-        column.addLayout(_row(self.words, self._search_button))
-        column.addLayout(_row(self._match_case, self._whole_words, None))
+        column.addLayout(row_of(self.words, self._search_button))
+        column.addLayout(row_of(self._match_case, self._whole_words, None))
         column.addWidget(self._about)
+        column.addWidget(self.message, 5)
         column.addWidget(self._found)
         column.addWidget(self._matches, 3)
-        column.addLayout(_row(self._all_button, self._none_button, None))
+        column.addLayout(row_of(self._all_button, self._none_button, None))
         column.addWidget(self._left_out)
-        column.addLayout(_row(self._names_button, None))
+        column.addLayout(row_of(self._names_button, None))
         column.addWidget(self._not_marked)
         column.addWidget(self._reports, 2)
         column.addWidget(self._notes)
-        column.addLayout(_row(None, self._mark_button))
+        column.addLayout(row_of(None, self._mark_button))
         self._space = QWidget()   # in place of the lists, when there are none
         column.addWidget(self._space, 1)
         self.setWidget(body)
@@ -123,6 +129,7 @@ class RedactPanel(QDockWidget):
         self._none_button.clicked.connect(lambda: self._tick_all(False))
         self._names_button.clicked.connect(self._name_all)
         self._mark_button.clicked.connect(self.markRequested)
+        self.message.placeClicked.connect(self.finds.point_at)
         self._show_finds()
         self.hide()
 
@@ -139,6 +146,7 @@ class RedactPanel(QDockWidget):
     def closeEvent(self, event: QCloseEvent) -> None:
         """What was found goes, and its shapes on the pages too. The marks stay, and so do the words in the box."""
         self.finds.clear()
+        self.message.clear()
         self._show_finds()
         super().closeEvent(event)
         self._view.setFocus()
@@ -146,15 +154,30 @@ class RedactPanel(QDockWidget):
     def document_changed(self) -> None:
         """Call this after every change to the document, and after Undo."""
         self.finds.document_changed()
+        if self.message.about is not None and self._view._vdoc.without_redactions().snapshot() != self._saved:
+            self.message.clear()
+            self.finds.clear()
+            self.finds.outdated = True
         if self.isVisible():
             self._look_for_pictures()
             self._show_finds()
+
+    def show_done(self, done: Done, *, show: bool) -> None:
+        """Show what a save did. The document in the window is the new file. ``show``: open the panel now."""
+        self.finds.clear()
+        vdoc = self._view._vdoc
+        self._saved = vdoc.without_redactions().snapshot()
+        self.message.show_done(done, vdoc)
+        self._look_for_pictures()
+        self._show_finds()
+        if show:
+            self.show()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """The keys that nothing in the panel took."""
         if event.key() == Qt.Key.Key_Escape:
             self.close()
-        elif event.key() in _ENTER and self.focusWidget() in (self._match_case, self._whole_words):
+        elif event.key() in ENTER and self.focusWidget() in (self._match_case, self._whole_words):
             self._search()
         else:
             super().keyPressEvent(event)
@@ -167,12 +190,14 @@ class RedactPanel(QDockWidget):
         if not self.words.text().split():   # spaces alone find nothing (#537)
             return
         self._all_names = False
-        self.finds.search(self.words.text(), match_case=self._match_case.isChecked(),
-                          whole_words=self._whole_words.isChecked())
+        self.message.clear()
+        self.finds.search(Searched(self.words.text().strip(), self._match_case.isChecked(),
+                                   self._whole_words.isChecked()))
         self._show_finds()
 
     def _on_words_changed(self) -> None:
         self.finds.clear()
+        self.message.clear()
         self._show_finds()
 
     def _on_option_changed(self) -> None:
@@ -189,21 +214,18 @@ class RedactPanel(QDockWidget):
             thing.setVisible(bool(finds.matches) or finds.is_running())
         self._reports.setVisible(bool(finds.reports))
         self._mark_button.setVisible(finds.searched)
-        self._about.setVisible(not finds.searched and not finds.outdated)
-        self._space.setVisible(not (finds.matches or finds.reports or finds.is_running()))
+        after_save = self.message.about is not None
+        self._about.setVisible(not finds.searched and not finds.outdated and not after_save)
+        self._space.setVisible(not (finds.matches or finds.reports or finds.is_running() or after_save))
         done = finds.searched and not finds.is_running()
         self._matches.show_places(finds.matches)
         self._reports.show_places(finds.reports)
         self._found.setText(self._about_matches())
         self._not_marked.setText(self._about_reports())
-        names = list(dict.fromkeys(word for words in finds.left_out for word in words))
-        shown = names if self._all_names else names[:_NAMED]
-        others = len(names) - len(shown)
-        many = len(finds.left_out)
-        self._left_out.setText(f"{many} more {'is' if many == 1 else 'are'} not included: {', '.join(shown)}"
-                               + (f" and {_count(others, 'other')}" if others else "") + "." if many else "")
+        said, others = not_included(finds.left_out, all_names=self._all_names)
+        self._left_out.setText(said)
         self._names_button.setVisible(bool(others))
-        self._notes.setText("\n\n".join(self._about_pages()))
+        self._notes.setText("\n\n".join(filter(None, self._about_pages())))
         for heading in (self._found, self._not_marked):
             heading.setVisible(bool(heading.text()))
         self._search_button.setEnabled(bool(self.words.text().split()))
@@ -221,12 +243,12 @@ class RedactPanel(QDockWidget):
         if finds.outdated:
             return "The document has changed. Search again to see what it holds now."
         if not finds.searched:
-            return "Press Enter or click Search." if self.words.text().split() else ""
+            return "Press Enter or click Search." if self.words.text().split() and self.message.about is None else ""
         if finds.is_running():
-            return f"Searching… {_count(many, 'match')} so far"
+            return f"Searching… {count(many, 'match')} so far"
         if many:
             marked = sum(match.marked for match in finds.matches)
-            return _count(many, "match") + (f", {marked} marked" if marked else "")
+            return count(many, "match") + (f", {marked} marked" if marked else "")
         if finds.reports:
             return "No matches"
         options = "With these options, the" if self._match_case.isChecked() or self._whole_words.isChecked() else "The"
@@ -237,19 +259,17 @@ class RedactPanel(QDockWidget):
         marked = sum(report.marked for report in self.finds.reports)
         left = len(self.finds.reports) - marked
         return ", and ".join(filter(None, (
-            f"{_count(left, 'place')} that will not be redacted" if left else "",
-            f"{_count(marked, 'place')} marked" if marked else "")))
+            f"{count(left, 'place')} that will not be redacted" if left else "",
+            f"{count(marked, 'place')} marked" if marked else "")))
 
     def _about_pages(self) -> list[str]:
         """What the reader has to look at themselves."""
         said = []
         if self._pictures:
             are = "is a picture" if len(self._pictures) == 1 else "are pictures"
-            said.append(f"{_pages(self._pictures).capitalize()} {are}, with no text in the file. KlarPDF cannot find "
-                        "words there. To remove something, choose Tools ▸ Redact, and drag over it.")
-        if self.finds.not_checked:
-            said.append(f"The second check could not read {_pages(self.finds.not_checked)}. "
-                        "Only KlarPDF looked for the words there.")
+            said.append(f"{pages_named(self._pictures).capitalize()} {are}, with no text in the file. KlarPDF cannot "
+                        "find words there. To remove something, choose Tools ▸ Redact, and drag over it.")
+        said.append(not_checked(self.finds.not_checked))
         return said
 
     def _look_for_pictures(self) -> None:
@@ -268,10 +288,10 @@ class RedactPanel(QDockWidget):
     # ---- what the reader does with it ----------------------------------------------------------
 
     def _go_to(self, item: QListWidgetItem) -> None:
-        self.finds.go_to(item.data(_PLACE))
+        self.finds.go_to(item.data(PLACE))
 
     def _on_tick(self, item: QListWidgetItem) -> None:
-        item.data(_PLACE).ticked = item.checkState() == Qt.CheckState.Checked
+        item.data(PLACE).ticked = item.checkState() == Qt.CheckState.Checked
         self._allow_marking()
 
     def _tick_all(self, ticked: bool) -> None:
@@ -285,170 +305,8 @@ class RedactPanel(QDockWidget):
         self._show_finds()
 
 
-# ---- its lists ----------------------------------------------------------------------------------------
-
-_PLACE = Qt.ItemDataRole.UserRole
-_SHOWN = Qt.ItemDataRole.UserRole + 1   # whether the row shows its place as marked, and as ticked
-
-
-class _PlaceList(QListWidget):
-    """A list of matches or of reports. A click on a row goes to its place, and so does Enter. The arrow keys only move
-    along the rows (M204)."""
-
-    def __init__(self, name: str) -> None:
-        super().__init__()
-        self.setAccessibleName(name)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)   # a long row ends in "…"
-        self.setMinimumHeight(60)
-
-    def show_places(self, places: Sequence[Place]) -> None:
-        """Show these. They are those shown before with more after them, or others altogether."""
-        before = self.blockSignals(True)   # only what the reader ticks is a change
-        if self.count() > len(places) or self.count() and self.item(0).data(_PLACE) is not places[0]:
-            self.clear()
-        for row, place in enumerate(places):
-            state = (place.marked, place.ticked)
-            if row < self.count():
-                item = self.item(row)
-                if item.data(_SHOWN) == state:
-                    continue
-            else:
-                item = QListWidgetItem(self)
-                item.setData(_PLACE, place)
-            item.setData(_SHOWN, state)
-            self._describe(item, place)
-        self.blockSignals(before)
-
-    def _describe(self, item: QListWidgetItem, place: Place) -> None:
-        text, says, tip = _said_of(place)
-        where = "File" if place.page is None else f"p. {place.page + 1}"
-        lines = [f"{where}  {text}", *([f"        {says}"] if says else [])]
-        item.setText("\n".join(lines))
-        item.setToolTip("\n".join([text, *tip]))
-        # Said here, or Qt works out the text of every row to know how high it is: 1 s for 4,164 rows.
-        item.setSizeHint(QSize(0, len(lines) * self.fontMetrics().lineSpacing() + 6))
-        can_tick = isinstance(place.found, Mark) and not place.marked
-        item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
-                      | (Qt.ItemFlag.ItemIsUserCheckable if can_tick else Qt.ItemFlag.NoItemFlags))
-        ticked = Qt.CheckState.Checked if place.ticked else Qt.CheckState.Unchecked
-        item.setData(Qt.ItemDataRole.CheckStateRole, ticked if can_tick else None)
-
-    def keyPressEvent(self, event: QKeyEvent) -> None:
-        item = self.currentItem()
-        if event.key() in _ENTER and item is not None:
-            self.itemClicked.emit(item)
-            event.accept()
-            return
-        super().keyPressEvent(event)
-
-
-def _said_of(place: Place) -> tuple[str, str, list[str]]:
-    """The words of a match or a report with those around them, what its second line says, and what its tip adds."""
-    found = place.found
-    if not isinstance(found, Mark):
-        says = f"{found.kind}. {'Marked' if place.marked else found.advice}"
-        return _on_one_line(found.text), says, [says]
-    assert found.found is not None
-    label = found.found.label
-    says = "; ".join(filter(None, (
-        "Marked" if place.marked else "",
-        label or "",
-        f"Inside a longer word: {found.inside}" if found.inside else "",
-        f"Also covers {' / '.join(found.also_covers)}" if found.also_covers else "")))
-    return _on_one_line(found.found.snippet), says, [*([says] if says else []),
-                                                     *([LABEL_SENTENCES[label]] if label else [])]
-
-
-# ---- small things ----------------------------------------------------------------------------------------
-
-
 class _Body(QWidget):
     """What is in the panel. It asks for the same width whatever it shows, so the page beside it stays where it is."""
 
     def sizeHint(self) -> QSize:
         return QSize(340, 480)
-
-
-class _LongText(QScrollArea):
-    """Text that can be long, such as a hundred words. It scrolls then, and leaves room for the lists. With no text, it
-    does not show."""
-
-    _HIGHEST = 110
-
-    def __init__(self) -> None:
-        super().__init__()
-        self._label = _text()
-        self._label.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.setWidget(self._label)
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-
-    def setText(self, text: str) -> None:
-        self._label.setText(text)
-        self.setVisible(bool(text))
-        self._fit()
-
-    def resizeEvent(self, event: QResizeEvent) -> None:
-        super().resizeEvent(event)
-        self._fit()
-
-    def _fit(self) -> None:
-        """As high as the text, up to a limit. Above it, there is a scroll bar."""
-        if not self._label.text():
-            return
-        height = self._label.heightForWidth(self.contentsRect().width())
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn if height > self._HIGHEST
-                                        else Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setFixedHeight(min(height, self._HIGHEST))
-
-
-def _on_one_line(text: str) -> str:
-    return " ".join(text.split())
-
-
-def _count(many: int, thing: str) -> str:
-    """``1 match``, ``12 matches``."""
-    return f"{many} {thing}{'' if many == 1 else 'es' if thing.endswith('ch') else 's'}"
-
-
-def _pages(numbers: Iterable[int]) -> str:
-    """``page 3``, ``pages 3, 5\u20137 and 9``, for pages counted from 0."""
-    runs: list[list[int]] = []
-    for number in sorted(numbers):
-        if runs and number == runs[-1][-1] + 1:
-            runs[-1].append(number)
-        else:
-            runs.append([number])
-    said = [str(run[0] + 1) if len(run) == 1 else f"{run[0] + 1}\u2013{run[-1] + 1}" for run in runs]
-    listed = " and ".join(filter(None, (", ".join(said[:-1]), said[-1])))
-    return f"page{'s' if len(runs) > 1 or len(runs[0]) > 1 else ''} {listed}"
-
-
-def _text(*, bold: bool = False) -> QLabel:
-    label = QLabel()
-    label.setWordWrap(True)
-    label.setTextFormat(Qt.TextFormat.PlainText)   # it can hold words from the file
-    label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
-    font = label.font()
-    font.setBold(bold)
-    label.setFont(font)
-    return label
-
-
-def _button(name: str, tip: str = "") -> QPushButton:
-    button = QPushButton(name)
-    button.setAutoDefault(True)   # Enter clicks the button that has the focus
-    button.setToolTip(tip)
-    return button
-
-
-def _row(*things: QWidget | None) -> QHBoxLayout:
-    """``things`` side by side. ``None`` takes the space that is left."""
-    row = QHBoxLayout()
-    for thing in things:
-        if thing is None:
-            row.addStretch(1)
-        else:
-            row.addWidget(thing)
-    return row

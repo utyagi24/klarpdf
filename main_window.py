@@ -121,7 +121,7 @@ from viewer.markup_style import (
 )
 from viewer.page_widget import PageWidget
 from viewer.pdf_view import PdfView
-from viewer.redacting import busy, marks_on_selection, redacted_first, write_redacted
+from viewer.redacting import busy, marks_in, marks_on_selection, redacted_file, write_redacted
 from viewer.search import FindBar, SearchController, SearchResultsPanel
 from viewer.text_selection import TextSelection
 from viewer.tools import REDACT_TOOLS, ArmedTool, InteractionMode
@@ -132,10 +132,12 @@ if TYPE_CHECKING:  # imported where they are built, so a document that needs nei
     from klarpdf.model.content_marks import ContentMark
     from klarpdf.model.foreign_annots import ForeignAnnot
     from klarpdf.model.page_edits import Mark, PageEdit
+    from klarpdf.model.redaction_warnings import Warned
     from klarpdf.model.tuples import Box, Color, Point
     from organize.annotations_panel import AnnotationsPanel
     from organize.outline_panel import OutlinePanel
     from ui.mark_dialog import MarkDialog
+    from viewer.redacting import Done
 
 #: Whatever an export's writer returns; `_export_pdf` hands it back beside the path.
 _Written = TypeVar("_Written")
@@ -321,6 +323,7 @@ class MainWindow(QMainWindow):
         self._foreign_presence: dict[tuple[str, int], bool] = {}
         # Chrome remembered while a chrome-free reading mode is up (M78); None = ordinary window.
         self._chrome_state: _ChromeState | None = None
+        self._applied: Done | None = None   # what the last save did, if it applied marks for redaction
         self.pages_dock = QDockWidget("Sidebar", self)
         # Closable (hide/show via View ▸ Sidebar) but NOT floatable or movable — it must stay
         # docked, never tear off into a separate window the user can lose (the inherited M2 bug).
@@ -3049,30 +3052,60 @@ class MainWindow(QMainWindow):
         An R4 **content mark** (stamp / signature / watermark, M61) commits on the same path for a
         different reason: it bakes into the page content stream and leaves nothing author-tagged to
         read back, so a model copy surviving the save would bake a *second* mark on the next one."""
-        committing = self.vdoc.has_redactions() or self.vdoc.has_content_marks()
-        if committing and not self._confirm_commit():
+        self._applied = None
+        redacting, stamping = self.vdoc.has_redactions(), self.vdoc.has_content_marks()
+        if stamping and not redacting and not self._confirm_stamps():
             return False
         directory = os.path.dirname(os.path.abspath(target_path)) or "."
         fd, tmp = tempfile.mkstemp(suffix=".pdf", dir=directory)
         os.close(fd)
         try:
-            with busy():
-                if self.vdoc.has_redactions():
-                    write_redacted(self.vdoc, tmp)
-                else:
+            if redacting:
+                self._applied = self._apply_marks(self.vdoc, range(self.vdoc.page_count), tmp, target_path)
+                if self._applied is None:
+                    os.remove(tmp)
+                    return False
+            else:
+                with busy():
                     PyMuPDFEngine().materialize(self.vdoc, tmp)
-                atomic_replace(tmp, target_path)
+            atomic_replace(tmp, target_path)
         except Exception as exc:  # noqa: BLE001 — report any failure; the original file is left intact
             if os.path.exists(tmp):
                 os.remove(tmp)
+            self._applied = None
             self._say_failed("Save failed", exc)
             return False
         self.undo_stack.setClean()
-        if committing:
+        if redacting and self.find_bar.isVisible():
+            self.find_bar.hide_bar()   # the panel opens with its message
+        if redacting or stamping:
             # Drop the un-redacted bytes from memory + clear undo so nothing can be brought back
             # into a leak. Same reload-in-place path as Revert.
             self._reset_to_file(target_path)
+        if self._applied is not None:
+            self.redact_panel.show_done(self._applied, show=self._chrome_state is None)
+            if self._chrome_state is not None:   # in full screen, the panel waits
+                self._chrome_state["redact"] = True
         return True
+
+    def _apply_marks(self, vdoc: VirtualDocument, pages: Sequence[int], tmp: str, path: str, *, export: bool = False,
+                     ) -> Done | None:
+        """Ask the reader, and write ``vdoc`` to ``tmp`` with its marks applied. It has these ``pages`` of the document,
+        and will be at ``path``. ``None`` if the reader does not agree."""
+        from ui.redaction_question import RedactionQuestion
+
+        def agreed(said: list[Warned]) -> bool:
+            question = RedactionQuestion(self, marks_in(vdoc), said, path, export=export,
+                                         stamps=not export and vdoc.has_content_marks())
+            return question.exec() == QDialog.DialogCode.Accepted
+
+        return write_redacted(vdoc, tmp, self.view, pages, agreed)
+
+    def _say_applied(self, done: Done, path: str) -> None:
+        """Say what was done, and what is still in the file at ``path``, in a window of its own."""
+        from ui.redaction_message import AfterExport
+
+        AfterExport(self, done, path, self.vdoc.password).exec()
 
     def _say_failed(self, title: str, why: Exception) -> None:
         """Say that nothing was written, and why. A check of the redaction can be what stopped it."""
@@ -3104,7 +3137,7 @@ class MainWindow(QMainWindow):
         write's result)`` on success, else ``None`` — so a caller can report on the written file.
 
         ``pages`` are those to export, or all of them. ``write`` gets a document with only those, and with the marks
-        for redaction on them applied already (M216.3)."""
+        for redaction on them applied already (M216.3). The reader is asked before, as for a save (M216.5)."""
         if self._form_filler is not None:
             self._form_filler.commit_pending()  # flush an open inline field editor first
         default = self.vdoc.path or ""
@@ -3121,16 +3154,30 @@ class MainWindow(QMainWindow):
         directory = os.path.dirname(os.path.abspath(path)) or "."
         fd, tmp = tempfile.mkstemp(suffix=".pdf", dir=directory)
         os.close(fd)
-        vdoc = self.vdoc if pages is None else self.vdoc.subset(pages)
+        numbers = range(self.vdoc.page_count) if pages is None else [*pages]
+        vdoc = self.vdoc if pages is None else self.vdoc.subset(numbers)
+        done = None
         try:
-            with busy(), redacted_first(vdoc, directory) as clean:
-                result = write(clean, tmp)
+            if vdoc.has_redactions():
+                with redacted_file(vdoc, directory, lambda clean: self._apply_marks(vdoc, numbers, clean, path,
+                                                                                    export=True)) as made:
+                    if made is None:
+                        os.remove(tmp)
+                        return None
+                    clean, done = made
+                    with busy():
+                        result = write(clean, tmp)
+            else:
+                with busy():
+                    result = write(vdoc, tmp)
             atomic_replace(tmp, path)
         except Exception as exc:  # noqa: BLE001 — report any failure; an existing target is left intact
             if os.path.exists(tmp):
                 os.remove(tmp)
             self._say_failed("Export failed", exc)
             return None
+        if done is not None:
+            self._say_applied(done, path)
         return path, result
 
     def _export_flattened_pdf(self) -> None:
@@ -3243,31 +3290,16 @@ class MainWindow(QMainWindow):
                 self, "Export Image", f"Exported {len(written)} pages to image files."
             )
 
-    def _confirm_commit(self) -> bool:
-        """Confirm a save that is a point of no return, naming what is actually being committed.
-
-        Two kinds, and a save can carry both: a **redaction** destroys content, and a **content
-        mark** (stamp / signature / watermark) becomes part of the page. Either way the edit stops
-        being undoable at Save, which is the thing the user has to agree to — so the wording says
-        that plainly rather than hiding behind "are you sure?" (PLAN.md §Design budgets, honesty).
-        """
-        redacting, stamping = self.vdoc.has_redactions(), self.vdoc.has_content_marks()
-        if redacting and stamping:
-            title = "Apply redactions and stamps?"
-            body = ("Saving permanently removes the redacted content and bakes the stamps, "
-                    "signatures and watermarks into the pages. Neither can be undone afterwards.")
-        elif redacting:
-            title = "Apply redactions?"
-            body = "Saving permanently removes the redacted content and cannot be undone."
-        else:
-            title = "Bake stamps into the pages?"
-            body = ("Saving draws the stamps, signatures and watermarks into the page content. "
-                    "They can no longer be moved or removed afterwards.")
+    def _confirm_stamps(self) -> bool:
+        """Confirm a save that makes stamps, signatures and watermarks a part of their pages. After it they cannot be
+        undone, which is what the reader has to agree to. A save that also applies marks for redaction asks its own
+        question, which says this too (:mod:`ui.redaction_question`)."""
         return (
             QMessageBox.warning(
                 self,
-                title,
-                f"{body}\n\nContinue?",
+                "Bake stamps into the pages?",
+                "Saving draws the stamps, signatures and watermarks into the page content. They can no longer be moved "
+                "or removed afterwards.\n\nContinue?",
                 QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Cancel,
                 QMessageBox.StandardButton.Cancel,
             )
@@ -3476,6 +3508,9 @@ class MainWindow(QMainWindow):
                 if not self.save():
                     event.ignore()
                     return
+                if self._applied is not None:   # its message is in the panel, which closes with the window
+                    self.redact_panel.message.clear()
+                    self._say_applied(self._applied, self.path)
             elif choice == QMessageBox.StandardButton.Cancel:
                 event.ignore()
                 return
@@ -3490,5 +3525,6 @@ class MainWindow(QMainWindow):
         # it, so its search went on to the last page (TC-056 P2).
         self._search.clear()
         self.redact_panel.finds.clear()
+        self.redact_panel.message.clear()
         self._app.forget_window(self.path)
         super().closeEvent(event)

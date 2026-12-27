@@ -147,8 +147,8 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
 
 - **M216** · In progress · **Find and Redact in the app, with marks** — marks the reader can remove,
   the reports, the flags and warnings, and saving applies the marks. Done: M216.1, its cases and their tests,
-  M216.2, corrections to the core, M216.3, saving with the new code, and M216.4, the panel. Left: M216.5, the question
-  before a save and the message after it, and M216.6, a check of the installed app. A release between M216 and M219
+  M216.2, corrections to the core, M216.3, saving with the new code, M216.4, the panel, and M216.5, the
+  question before a save and the message after it. Left: M216.6, a check of the installed app. A release between M216 and M219
   needs other words for the advice "Run Sanitize". *App.*
   [`M216.md`](docs/milestones/M216.md).
 - **M217** · Not started · **The bridge's redaction tools** — `mark_text`, `mark_regions` and

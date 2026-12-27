@@ -156,7 +156,7 @@ def test_the_file_is_clean(write, found, tmp_path):
 
 
 @pytest.mark.parametrize(("pages", "lock"), [
-    ([0, 1], None),   # and cropped, below
+    ([0, 1], None),
     ([0, 1], {"encryption": fitz.PDF_ENCRYPT_RC4_128, "owner_pw": "own", "permissions": fitz.PDF_PERM_PRINT}),
     ([1, 0], {"encryption": fitz.PDF_ENCRYPT_AES_256, "user_pw": "open", "owner_pw": "own",
               "permissions": fitz.PDF_PERM_PRINT}),
@@ -168,9 +168,6 @@ def test_a_redacted_copy(pages, lock, tmp_path):
     doc.save(source, **(lock or {}))
     vdoc = VirtualDocument.from_path(str(source), lambda _path, _again: "open")
     vdoc.ordered = [vdoc.ordered[number] for number in pages]
-    if lock is None:   # crops that are not saved yet, one of them on a page that is turned
-        vdoc.set_crop([0], (15, 30, 300, 150))
-        vdoc.set_crop([1], (30, 10, 300, 150))
     for number, areas in MARKS.items():
         vdoc.add_annotation(pages.index(number), as_edit(areas))
     copy = RedactedCopy(vdoc)

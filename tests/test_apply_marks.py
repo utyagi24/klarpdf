@@ -1,23 +1,18 @@
 """Applying all the marks of a document, with the comments and form fields under them (M215.4,
 ``klarpdf/model/apply_marks.py`` and ``klarpdf/model/flatten.py``).
 
-``test_the_approved_cases`` has the cases of ``functional_tests/cases/REDACT.md`` that notice a mistake no built page
-here does. When M216 and M217 build the cases, they check this from the outside, and that test goes.
+The cases in ``functional_tests/cases/REDACT.md`` check this from the outside, on whole files.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, NamedTuple
 
 import pymupdf as fitz
-import pytest
 
 from klarpdf.model.apply_marks import Applied, apply_marks
 from klarpdf.model.page_letters import box_outline
 from klarpdf.model.redact_page import Area
-from klarpdf.model.reports import RedactionSearch
-from klarpdf.model.virtual_document import VirtualDocument
 from tests.built_pdf import File, everything, letters, noted, same, saved_after, unspaced
 
 PDFS = Path(__file__).parent.parent / "functional_tests" / "pdfs"
@@ -29,65 +24,6 @@ def applied(doc, marks):
              for number, places in marks.items()}
     _open = [*doc]   # MuPDF keeps an open page in memory, with the comments that were on it
     return saved_after(doc, apply_marks, areas)
-
-
-# ---- the approved cases ----------------------------------------------------------------------------
-
-
-class Case(NamedTuple):
-    name: str
-    pdf: str
-    words: tuple[str, ...] = ()
-    regions: tuple[tuple[int, tuple[float, float, float, float]], ...] = ()
-    #: What KlarPDF says, besides the number of shapes that are left whole.
-    said: dict[str, Any] = {}
-    left_whole: int = 0
-    #: What a page says afterwards, and what the file does not say any more.
-    says: tuple[tuple[int, str], ...] = ()
-    gone: tuple[str, ...] = ()
-
-
-CASES = [
-    Case("REDACT-18", "page-content.pdf", ("WORD",), ((4, (369.6, 163, 425, 189)), (4, (377.2, 200, 425, 218))),
-         left_whole=1, says=((1, "VISIBLE"), (1, "WHITE"), (1, "TINY"), (2, "PHOTO"), (4, "SCAN")),
-         gone=("ZERO", "NARROW", "VISIBLEWORD")),
-    Case("REDACT-23", "whole-file.pdf", ("PAGEWORD",), ((1, (360, 130, 391, 151)), (2, (320, 162, 350, 190))),
-         says=((1, "click "),), gone=("PAGEWORD", "LINKWORD", "VIDEOWORD")),
-    Case("REDACT-24, the matches", "annotations.pdf", ("WORD",), said={
-        "flattened": (("FreeText", "TYPEDWORD", (0,)), ("FreeText", "STALEWORD", (0,)), ("Stamp", "Approved", (0,)),
-                      ("Square", "", (0,))),
-        "removed": (("Highlight", "Check the REMARKWORD here.", (0,)), ("Underline", "ECHOWORD", (0,))),
-        "marks_in_file": 2}, says=((1, "TYPED"), (1, "SHOWN"), (1, "STAMP"), (1, "COVERED")),
-         gone=("REMARKWORD", "ECHOWORD", "STALEWORD", "OUTLINED", "FILLED", "TYPEDWORD")),
-    Case("REDACT-25, the claim form", "settlement.pdf", (), ((3, (228, 210, 452, 234)),),
-         {"flattened": (("Widget", "witness", (2,)),), "answers_kept": True}),
-    Case("REDACT-26", "lease.pdf", ("Once", "Northgate", "3 May", "Doctor", "John"), ((1, (470, 385, 505, 445)),),
-         {"descriptions": ("Seal of the ALTWORD Trust",)}, 2,
-         ((1, " a year the tenant pays"), (1, "The quay is let to  for ten years."), (1, "Seen by , harbour master.")),
-         ("Northgate", "3 May", "Doctor", "John Smith", "ALTWORD")),
-    Case("REDACT-30", "released.pdf", ("Holm",), said={"marks_in_file": 9}, says=(
-        (1, "(b)(6)Exemption 6Ask Mr HolmExemption 5, the advice of a lawyerExemption 4WITHHELD"),
-        (1, "WITHHELDRemoved by the Records Office"), (2, "Exemption 4\u975e\u516c\u958b")),
-         gone=("Varn", "lives", "Quay", "0142", "lawyer says", "417", "crane was", "48,200", "Brandt", "lighthouse")),
-]
-
-
-@pytest.mark.parametrize("case", CASES, ids=lambda case: case.name)
-def test_the_approved_cases(case):
-    vdoc = VirtualDocument.from_path(str(PDFS / case.pdf))
-    marks = {n + 1: [outline for word in case.words for mark in RedactionSearch(vdoc, word).on_page(n).marks
-                     for outline in mark.outlines] for n in range(len(vdoc.ordered))}
-    for number, box in case.regions:
-        marks[number].append(box)
-    doc, said = applied(fitz.open(PDFS / case.pdf), marks)
-    assert len(said.left_whole) == case.left_whole
-    assert said._replace(left_whole=()) == Applied(**case.said)
-    text = {n + 1: letters(doc[n]) for n in range(len(doc))}
-    for number, words in case.says:
-        assert words in text[number]
-    whole_file = everything(doc)
-    for words in case.gone:
-        assert words.encode() not in whole_file and not any(words in one for one in text.values()), words
 
 
 # ---- built pages -----------------------------------------------------------------------------------
@@ -297,7 +233,8 @@ def test_what_is_said_of_pictures():
     doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", root)
     doc.xref_set_key(doc[1].xref, "StructParents", "0")
     doc, said = applied(doc, {2: [(30, 130, 40, 140), (190, 130, 200, 140), (270, 130, 280, 140), (10, 40, 30, 50)]})
-    assert said._replace(left_whole=()) == Applied(descriptions=("A boat", "A seal"), pictures=(((1,), (0, 2)),))
+    assert said._replace(left_whole=()) == Applied(descriptions=(("A boat", (1,)), ("A seal", (1,))),
+                                                   pictures=(((1,), (0, 2)),))
     assert [page for page, _box in said.left_whole] == [1]
     assert [doc.xref_get_key(n, "Alt")[1] for n in range(1, doc.xref_length()) if "/Alt" in doc.xref_object(n)] == [
         "Picture, partly redacted", "The same boat", *["Picture, partly redacted"] * 2]

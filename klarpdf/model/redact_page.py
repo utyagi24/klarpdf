@@ -61,8 +61,8 @@ class Area(NamedTuple):
 class Settled(NamedTuple):
     """What the pages share and a redaction has changed."""
 
-    #: The descriptions of pictures that "Picture, partly redacted" has taken the place of.
-    descriptions: tuple[str, ...]
+    #: The descriptions of pictures that "Picture, partly redacted" has taken the place of, each with its pages.
+    descriptions: tuple[tuple[str, tuple[int, ...]], ...]
     #: For each stored picture that marks have cut, the pages where they did, and the other pages that still show it
     #: whole. Counted from 0.
     pictures: tuple[tuple[tuple[int, ...], tuple[int, ...]], ...]

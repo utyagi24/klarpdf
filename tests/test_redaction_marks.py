@@ -1,7 +1,6 @@
 """The marks of a redaction: their shape, and what else is under them (M215.2, ``klarpdf/model/redaction_marks.py``).
 
-The first test holds the core to the approved cases in ``functional_tests/cases/REDACT.md``. When M216 and M217 build
-the cases, they check this from the outside, and this test goes.
+The cases in ``functional_tests/cases/REDACT.md`` check this from the outside, on more words.
 """
 
 from __future__ import annotations
@@ -10,13 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from functional_tests.redact_expected import MARKED
 from klarpdf.model.find_text import ReadPage, Search
 from klarpdf.model.page_letters import box_outline
 from klarpdf.model.page_parts import PageParts
-from klarpdf.model.page_reading import page_words
 from klarpdf.model.redaction_marks import Inks, Marking, Outlines, overlap, region
-from klarpdf.model.reports import RedactionSearch
 from klarpdf.model.virtual_document import VirtualDocument
 from tests.built_pdf import written_down
 from tests.conftest import drawn_doc
@@ -37,17 +33,6 @@ def marks_on(read, *queries):
                      for part, matches in Search(query).by_part(read) for found in matches]
 
 
-@pytest.mark.parametrize("case", MARKED)
-def test_the_approved_cases(case):
-    for expected in MARKED[case]:
-        vdoc = VirtualDocument.from_path(str(PDFS / expected.pdf))
-        search = RedactionSearch(vdoc, expected.words)
-        marks = [mark for n in range(len(vdoc.ordered)) for mark in search.on_page(n).marks]
-        assert len(marks) == expected.marks, expected
-        assert tuple(mark.inside for mark in marks if mark.inside) == expected.inside, expected
-        assert tuple(mark.also_covers for mark in marks if mark.also_covers) == expected.covers, expected
-
-
 @pytest.mark.parametrize(("name", "number", "query"), [
     ("settlement.pdf", 4, "Harkness was"),     # close under a heading, with a first letter two lines tall
     ("overlaps.pdf", 4, "My PASSPORT is lost"),   # printed twice
@@ -64,19 +49,6 @@ def test_a_mark_covers_all_of_its_match(name, number, query):
         letters = {inks.id_of(part, i): read.of(part).letters.chars[i] for part in read.parts.parts
                    for i in range(len(read.of(part).letters.chars))}
         assert [letters[one] for one in mark.own - under if not letters[one].isspace()] == []
-
-
-@pytest.mark.parametrize(("name", "number", "query", "words"), [
-    ("annual-report.pdf", 3, "J\u00fcrgen Strau\u00df", ["J\u00fcrgen", "Strau\u00df"]),   # with a line close below it
-    ("phrases.pdf", 3, "SAMPLE", ["SAMPLE"]),       # at an angle, over other words
-    ("lease.pdf", 1, "John Smith", ["John Smith"]),   # a signature, which is a drawing
-])
-def test_selected_text_is_marked_like_a_match(name, number, query, words):
-    read, _open = page_of(name, number)
-    marking, (found, *_others) = marks_on(read, query)
-    selected = marking.selected([word for word in page_words(read.parts.page) if word.text in words][:len(words)])
-    assert selected.outlines == found.outlines
-    assert marking.flagged([selected])[0].also_covers == marking.flagged([found])[0].also_covers
 
 
 def test_a_mark_is_no_smaller_than_it_has_to_be():

@@ -25,7 +25,7 @@ from __future__ import annotations
 import re
 from collections.abc import Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Any, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias, TypeVar
 
 import pymupdf as fitz
 
@@ -405,6 +405,14 @@ class TextBox:
     id: str = field(default_factory=new_mark_id, compare=False)  # the lasting ID (M112): see `mark_ids`
 
 
+class Searched(NamedTuple):
+    """The words that somebody searched for, and the options of the search."""
+
+    words: str
+    match_case: bool = False
+    whole_words: bool = False
+
+
 @dataclass(frozen=True)
 class Redaction:
     """One or more regions to **destructively** remove (M21).
@@ -427,6 +435,9 @@ class Redaction:
     outlines: tuple[Quad, ...] = ()
     #: The letters it is for. A region that the reader drew has none.
     own: frozenset[LetterId] = frozenset()
+    #: The search it is from, and the longer word that the match is only a part of.
+    search: Searched | None = None
+    inside: str | None = None
 
     @property
     def shapes(self) -> tuple[Quad, ...]:

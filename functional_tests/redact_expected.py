@@ -183,53 +183,6 @@ CASES: dict[str, tuple[Search, ...]] = {
 }
 
 
-@dataclass(frozen=True)
-class Marked:
-    """What KlarPDF says about the marks of one search, before anything is removed."""
-
-    pdf: str
-    words: str
-    #: How many marks there are.
-    marks: int
-    #: The longer words that a mark is only a part of.
-    inside: tuple[str, ...] = ()
-    #: For each mark that covers other text, the words, a phrase for each line.
-    covers: tuple[tuple[str, ...], ...] = ()
-
-    def __str__(self) -> str:
-        return f"{self.pdf} {self.words}"
-
-
-MARKED: dict[str, tuple[Marked, ...]] = {
-    "REDACT-13": (Marked("settlement.pdf", "Harkness", 12, ("Harknesses",)),),
-    "REDACT-14": (
-        Marked("annual-report.pdf", "J\u00fcrgen Strau\u00df", 1),
-        Marked("annual-report.pdf", "Zo\u00eb M\u00fcller, J\u00fcrgen", 1),
-        Marked("annual-report.pdf", "M\u00fcll", 1, ("M\u00fcller",)),
-        Marked("settlement.pdf", "Harkness was", 1),
-    ),
-    "REDACT-15": (
-        Marked("phrases.pdf", "SAMPLE", 1,
-               covers=(("4417-9902-5531", "account 4417-9902-5531", "Smith account 4417-9902-5531"),)),
-        Marked("phrases.pdf", "4417-9902-5531", 3, covers=(("SAMPLE",),) * 3),
-    ),
-    "REDACT-16": (
-        Marked("overlaps.pdf", "1,101", 1, covers=(("8,201",),)),
-        Marked("overlaps.pdf", "1,103", 1, covers=(("8,203",),)),
-        Marked("overlaps.pdf", "1,105", 1),
-        Marked("overlaps.pdf", "COPY", 1, covers=(("Paid by Pelican Dredging",),)),
-        Marked("overlaps.pdf", "Friday", 1, covers=(("DRAFT",),)),
-        Marked("overlaps.pdf", "My PASSPORT is lost", 1),
-    ),
-    "REDACT-17": (
-        Marked("page-content.pdf", "220885-1063303", 1),
-        Marked("page-content.pdf", "natural", 1, ("supernatural",)),
-        Marked("settlement.pdf", "Abara & Finch Solicitors, for Imogen Harkness", 1, covers=(("Legal costs",),)),
-    ),
-    "REDACT-22": (Marked("survey.pdf", "Crane track", 1),),
-}
-
-
 # ---- what KlarPDF says before anything is removed ------------------------------------------------------
 
 #: The kinds of warning, from the two tables at the top of ``cases/REDACT.md``.
@@ -359,8 +312,10 @@ REMOVALS: dict[str, tuple[Removal, ...]] = {
                 reads=((1, "VISIBLE"), (1, "WHITE"), (1, "TINY"), (2, "PHOTO"), (4, "SCAN")), again=(
                     _again("WORD", reports=(*_on_page(3, "Cut off", "CUTWORD"),
                                             *_on_page(3, "Outside the page", "OUTSIDEWORD", "EDGEWORD", placed=False))),
-                    _again("WHITE", (1,), None, ticked=(MATCH_CASE,)), _again("TINY", (1,), None, ticked=(MATCH_CASE,)),
-                    _again("PHOTO", (0, 1), None, ticked=(MATCH_CASE,)), _again("ZERO", ticked=(MATCH_CASE,)),
+                    _again("WHITE", (1,), None, ticked=(MATCH_CASE,), left_out=5, names=("White", "white")),
+                    _again("TINY", (1,), None, ticked=(MATCH_CASE,)),
+                    _again("PHOTO", (0, 1), None, ticked=(MATCH_CASE,)),
+                    _again("ZERO", ticked=(MATCH_CASE,), left_out=3, names=("zero-width",)),
                     _again("NARROW", ticked=(MATCH_CASE,)))),
         Removal("page-content.pdf", regions=((4, (369.6, 163, 425, 189)), (4, (377.2, 200, 425, 218)))),
     ),
@@ -394,7 +349,7 @@ REMOVALS: dict[str, tuple[Removal, ...]] = {
     "REDACT-24": (
         Removal("annotations.pdf", ("WORD",), inside=None, warns=(
             Warned(FLATTENED, ("text box",), (1,)), Warned(FLATTENED, ("text box",), (1,)),
-            Warned(FLATTENED, ("stamp",), (1,)), Warned(FLATTENED, ("filled box",), (1,)),
+            Warned(FLATTENED, ("stamp",), (1,)), Warned(FLATTENED, ("box",), (1,)),
             Warned(WITH_ITS_NOTE, ("Check the REMARKWORD here.",), (1,)), Warned(WITH_ITS_NOTE, ("ECHOWORD",), (1,)),
             Warned(BEFORE, ("2",))),
                 reads=tuple((1, word) for word in ("MARKED", "ECHO", "TYPED", "SHOWN", "STAMP", "COVERED")),
