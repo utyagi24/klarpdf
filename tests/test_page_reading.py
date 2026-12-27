@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pytest
 
+from klarpdf.model.page_parts import Part
 from klarpdf.model.page_reading import as_text, page_text, page_words
 from tests.conftest import drawn_doc, spoken_doc
 
@@ -82,3 +83,10 @@ def test_only_what_the_page_itself_says_is_read():
     assert page_text(page) == "\u2022 Pay"
     words = page_words(page)
     assert as_text([(0, words[0]), (1, words[0])]) == "\u2022\n\u2022"
+
+
+def test_a_drawing_that_an_unsaved_crop_cuts_off_is_not_read():
+    """PAGES-20 checks the letters."""
+    page = drawn_doc(_drawing("Our", 72) + _text("(ferry)", 80))[0]
+    assert page_text(page) == "Ourferry"
+    assert page_text(page, Part("page", page, frame=(79, 0, *page.rect.br))) == "ferry"

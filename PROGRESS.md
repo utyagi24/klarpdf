@@ -102,8 +102,9 @@ everything not yet done:
 
 After Remove Crop, the part of the page that came back was blank, and a search did not find its text (#656). A mark made
 on a page before it was cropped was saved in another place. After a crop, the page box showed the next page's number (#655).
-A quick click turned Crop Pages off (#663). A crop could not start on a text box or a field open for typing (#664). All five
-are corrected.
+A quick click turned Crop Pages off (#663). A crop could not start on a text box or a field open for typing (#664). A mark that
+a crop goes through showed outside the page (#665). On a page just cropped, many tools did nothing or put a mark in another
+place (#666). Words and fields that a crop cut off could still be copied and clicked (#667). All eight are corrected.
 
 Done: [M228](docs/milestones/M228.md).
 

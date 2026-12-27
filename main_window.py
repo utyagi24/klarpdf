@@ -1364,9 +1364,9 @@ class MainWindow(QMainWindow):
             tx, ty = at_point[0] - w / 2.0, at_point[1] - h / 2.0  # centred on the click
         else:
             tx, ty = x0 + 12.0, y0 + 12.0  # the classic paste offset
-        _fx, _fy, pw, ph = self.vdoc.page_base_rect(page)
-        tx = min(max(0.0, tx), max(0.0, pw - w))
-        ty = min(max(0.0, ty), max(0.0, ph - h))
+        left, top, right, bottom = self.view.page_box(page)
+        tx = min(max(left, tx), max(left, right - w))
+        ty = min(max(top, ty), max(top, bottom - h))
         dx, dy = tx - x0, ty - y0                      # one delta for the set → arrangement kept
         # A copy gets a new ID where the original is still in the document (M112); a mark that was
         # cut keeps its own, since a cut and paste is a move.
@@ -1818,11 +1818,8 @@ class MainWindow(QMainWindow):
             self._note_edit_on(pages[0])
         self.undo_stack.beginMacro(f"Add mark to {len(pages)} pages")
         for page_index in pages:
-            width, height = self.view._unrotated_size(page_index)
-            self.undo_stack.push(
-                AddAnnotationCommand(self.vdoc, page_index,
-                                     dialog.mark((0.0, 0.0, width, height)))
-            )
+            mark = dialog.mark(self.view.page_box(page_index))
+            self.undo_stack.push(AddAnnotationCommand(self.vdoc, page_index, mark))
         self.undo_stack.endMacro()
 
     def _add_image_stamp(self) -> None:

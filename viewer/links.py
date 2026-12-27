@@ -159,9 +159,10 @@ class LinkNavigator:
     ) -> _Target | None:
         # The pointer goes into page points once. Mapping each box onto the screen instead cost
         # 16 ms a move on a page with 91 links, because each mapping reads the page twice (M175).
-        page_index, local = self._view.page_and_local_at(scene_pt)
-        if page_index is None or local is None:
+        at = self._view.shown_point_at(scene_pt)
+        if at is None:
             return None
+        page_index, local = at
         x, y = local.x(), local.y()
         for (x0, y0, x1, y1), target in entries_for(page_index):
             if min(x0, x1) <= x <= max(x0, x1) and min(y0, y1) <= y <= max(y0, y1):

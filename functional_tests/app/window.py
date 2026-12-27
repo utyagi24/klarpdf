@@ -445,6 +445,36 @@ class Window:
         return any(picture.pixelColor(x, y).lightness() < 100
                    for x in range(picture.width()) for y in range(picture.height()))
 
+    def _rows_shown(self, area: QRectF) -> Iterator[bytes]:
+        """The colours in an area of the main view, row by row: four bytes for each pixel."""
+        picture = self.qt.view.viewport().grab().toImage().convertToFormat(QImage.Format.Format_RGB32)
+        scale = picture.devicePixelRatio()
+        inside = QRectF(area.topLeft() * scale, area.size() * scale).toRect().intersected(picture.rect())
+        colours, width = bytes(picture.constBits()), picture.bytesPerLine()
+        for y in range(inside.top(), inside.bottom() + 1):
+            yield colours[y * width + 4 * inside.left():y * width + 4 * (inside.right() + 1)]
+
+    def bare_around(self, position: int) -> bool:
+        """Whether nothing is drawn on the grey around a page: beside it, and in the gaps above and below it."""
+        view = self.qt.view
+        page, window = (view.mapFromScene(view.page_scene_rect(position - 1)).boundingRect().adjusted(-2, -2, 2, 2),
+                        view.viewport().rect())   # two pixels, for the line around the page
+        gap = 6
+        sides = [QRectF(window.left(), page.top(), page.left() - window.left(), page.height()),
+                 QRectF(page.right() + 1, page.top(), window.right() - page.right(), page.height()),
+                 QRectF(window.left(), page.top() - gap, window.width(), gap),
+                 QRectF(window.left(), page.bottom() + 1, window.width(), gap)]
+        rows = [row for side in sides if side.width() > 0 for row in self._rows_shown(side) if row]
+        assert rows, f"page {position} has no grey around it on screen"
+        return all(row == rows[0][:4] * (len(row) // 4) for row in rows)
+
+    def in_colour(self, position: int) -> bool:
+        """Whether something on a page is in colour, in the part of it on screen."""
+        view = self.qt.view
+        rows = list(self._rows_shown(QRectF(view.mapFromScene(view.page_scene_rect(position - 1)).boundingRect())))
+        assert rows, f"page {position} is not on screen"
+        return any(not row[0::4] == row[1::4] == row[2::4] for row in rows)
+
     def highlight(self, position: int, line: fitz.Rect) -> None:
         """Drag over the words in ``line``, right-click them, and choose Highlight Selection."""
         middle = (line.y0 + line.y1) / 2

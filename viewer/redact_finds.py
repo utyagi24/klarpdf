@@ -223,7 +223,7 @@ class RedactFinds:
             return
         if place.found.outlines:
             box = union((x, y, x, y) for x, y in place.found.outlines[0])
-            self._view.ensure_box_visible(place.page, self._view.clamp_to_page(place.page, box))
+            self._view.ensure_box_visible(place.page, box)
         else:
             self._view.goto_page(place.page)
 

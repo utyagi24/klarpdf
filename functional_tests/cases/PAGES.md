@@ -289,3 +289,48 @@ instant just after you press it.
    Edit ▸ Undo. The field shows "Meridian Dawn".
 3. In the list "Service wanted", click "Water". Crop from that list in the same way. The page shows only that area.
    Choose Edit ▸ Undo. "Water" is still marked.
+
+## PAGES-20: What a crop cuts off does not show, and is not copied (app)
+
+1. Open `long-report.pdf`, and go to page 4. The paragraph that starts with "The harbourmaster compared the older charts"
+   has six lines. Select all of it, and press Ctrl+H to highlight it. Select it again, and press Ctrl+U to underline it.
+   Choose Tools ▸ Rectangle, and draw around it. Choose Tools ▸ Line, and draw across it from corner to corner. Choose
+   Tools ▸ Add Text Box, click on its third line, and type three lines of text.
+2. Choose Tools ▸ Crop Pages. Drag so that the left edge and the lower edge both go through the paragraph, and choose This
+   Page. Everything ends at the edges of the page. Nothing of it lies on the grey around the pages, or on page 5.
+3. Press Ctrl+A, and then Ctrl+C. The blue ends at the edges of the page too. Paste into a text editor. Of page 4, you get
+   what shows of the page's own words, and not one that you cropped away.
+4. Save, close the file, open it again, and copy everything in the same way. You get the same text.
+
+## PAGES-21: Work on a page that you have just cropped (app)
+
+1. Open `long-report.pdf`. On page 3, draw a rectangle near the top left corner, and copy it with Ctrl+C.
+2. Go to page 4. Choose Tools ▸ Crop Pages, drag over the lower right part, and choose This Page. Do not save.
+3. Press Ctrl+V. The rectangle is on the part of page 4 that shows.
+4. Choose Tools ▸ Rectangle, and draw one near the lower right corner. It is where you draw it.
+5. Choose Tools ▸ Add Text Box, click near the right edge, and type "Check the depth of the water here". The box ends at the
+   edge of the page, and shows all the words.
+6. Choose Tools ▸ Stamp / Watermark…, choose "Confidential", and click in the middle of the page. The stamp is there. Add
+   the watermark "Draft" to this page. It lies over the part that shows.
+7. Save. In the saved file, everything is in the same place.
+
+## PAGES-22: Change a mark that a crop goes through (app)
+
+1. Open `long-report.pdf`, and go to page 4. Choose Tools ▸ Rectangle, and draw one near the foot of the page. Choose Tools ▸
+   Add Text Box, click to the left of it, and type five short lines. Choose Tools ▸ Stamp / Watermark…, choose
+   "Confidential", and click near the left edge.
+2. Choose Tools ▸ Crop Pages. Drag so that the lower edge goes through the rectangle and the text box, and the left edge
+   through the stamp. Choose This Page. The stamp ends at the edge of the page.
+3. Click the rectangle. Its blue outline ends at the lower edge, and is not on page 5. Drag it a little to the right. It
+   moves to the right, and not up. Press the Up key. It moves up a little.
+4. Drag its upper right corner. Only that corner moves.
+5. Double-click the text box, and type one more word at the end of the first line. Click somewhere else.
+6. Choose Tools ▸ Remove Crop. The rectangle has its lower part, and the text box has all five lines. Save. The saved
+   page has them too.
+
+## PAGES-23: A form field that a crop goes through (app)
+
+1. Open `berth-form.pdf`. Choose Tools ▸ Crop Pages. Drag so that the left edge goes through the fields, and choose This
+   Page. The fields end at the edge of the page. Nothing of them lies on the grey.
+2. Click on the grey, where the left half of "Boat" was. Nothing opens.
+3. Click on the half of "Boat" that shows, and type "Meridian Dawn". Save. The saved form has that answer.

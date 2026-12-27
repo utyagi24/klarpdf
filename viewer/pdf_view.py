@@ -855,6 +855,21 @@ class PdfView(QGraphicsView):
         ox, oy = self._crop_origin(i)  # displayed frame → content coords
         return i, QPointF(lx + ox, ly + oy)
 
+    def shown_point_at(self, scene_pt: QPointF) -> tuple[int, QPointF] | None:
+        """As :meth:`page_and_local_at`, and ``None`` beside a page too. What a crop cuts off is still there, under the
+        grey, and must not take a click (M228)."""
+        page_index, local = self.page_and_local_at(scene_pt)
+        if page_index is None or local is None or not self.page_scene_rect(page_index).contains(scene_pt):
+            return None
+        return page_index, local
+
+    def page_box(self, page_index: int) -> Box:
+        """The part of the page that shows, in the coordinates its marks have. It starts at ``(0, 0)``, unless the page
+        has a crop that is not saved yet (M228)."""
+        w, h = self._unrotated_size(page_index)
+        ox, oy = self._crop_origin(page_index)
+        return (ox, oy, ox + w, oy + h)
+
     def scene_rect_for_box(self, page_index: int, box: Sequence[float]) -> QRectF:
         """Map a box in unrotated page points (x0,y0,x1,y1) to its scene rect, accounting for any
         per-page rotation so overlays align with the displayed (spun) page. ``box`` is in content
@@ -901,10 +916,9 @@ class PdfView(QGraphicsView):
         A box outside the page becomes a line along the page's edge nearest it, which is where a
         reader is taken to see a match that lies outside the page (M200).
         """
-        w, h = self._unrotated_size(page_index)
-        ox, oy = self._crop_origin(page_index)
-        x0, x1 = (min(max(v, ox), ox + w) for v in (box[0], box[2]))
-        y0, y1 = (min(max(v, oy), oy + h) for v in (box[1], box[3]))
+        left, top, right, bottom = self.page_box(page_index)
+        x0, x1 = (min(max(v, left), right) for v in (box[0], box[2]))
+        y0, y1 = (min(max(v, top), bottom) for v in (box[1], box[3]))
         return (x0, y0, x1, y1)
 
     def local_box_from_scene_rect(self, page_index: int, scene_rect: QRectF) -> Box:
@@ -991,8 +1005,10 @@ class PdfView(QGraphicsView):
 
         Horizontal position is held unless the box is actually off to one side, since a document
         that fits the window sideways should not slide about while the reader pages through hits.
+
+        For a box outside the page, such as a mark that a crop cut off, it is the edge nearest the box (M200).
         """
-        rect = self.scene_rect_for_box(page_index, box)
+        rect = self.scene_rect_for_box(page_index, self.clamp_to_page(page_index, box))
         visible = self.mapToScene(self.viewport().rect()).boundingRect()
         settled = rect.top() >= visible.top() and rect.bottom() <= visible.bottom()
         off_to_the_side = rect.left() < visible.left() or rect.right() > visible.right()
@@ -3953,8 +3969,8 @@ class PdfView(QGraphicsView):
         841.92 pt page, landing a hair above the top edge and leaving a sliver of grey showing.
 
         The bounds are the page's own displayed box, so there is no number to tune, and a crop the
-        reader applied is honoured because :meth:`_crop_origin` and :meth:`_unrotated_size`
-        describe *that* frame rather than the file's. The clamp lives here and not in
+        reader applied is honoured because :meth:`page_box`
+        describes *that* frame rather than the file's. The clamp lives here and not in
         :func:`~model.destinations.content_point`, which stays honest about what the file says:
         where a destination points and where a viewer can go are two different questions, and the
         bridge's reading tools want the first.
@@ -3965,11 +3981,10 @@ class PdfView(QGraphicsView):
             self.goto_page(index)
             return
         self._park_coasting_wheel()
-        width, height = self._unrotated_size(index)
-        ox, oy = self._crop_origin(index)
-        top = min(max(top, oy), oy + height)
+        left, highest, right, lowest = self.page_box(index)
+        top = min(max(top, highest), lowest)
         transform = self.page_transform(index)
-        scene_y = min(transform.map(QPointF(x, top)).y() for x in (ox, ox + width))
+        scene_y = min(transform.map(QPointF(x, top)).y() for x in (left, right))
         self._take_to(index, int(scene_y) - _PAGE_GAP)
 
     # ---- persistence ------------------------------------------------------------

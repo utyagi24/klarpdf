@@ -610,7 +610,7 @@ class SearchController:
             page_index, found = self._hits[index]
             # A wrapped match starts on line 1. A match outside the page is brought to the page's edge
             # nearest it, rather than to the gap or the next page (M200).
-            self._view.ensure_box_visible(page_index, self._view.clamp_to_page(page_index, found.boxes[0]))
+            self._view.ensure_box_visible(page_index, found.boxes[0])
         self._current_changed()
 
     def _current_changed(self, *, moved: bool = True) -> None:

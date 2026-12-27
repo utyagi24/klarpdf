@@ -34,7 +34,7 @@ import pymupdf as fitz
 
 from klarpdf.model.page_letters import PageLetters, Spots, letters_drawn, spot_of, union
 from klarpdf.model.page_parts import parts_of
-from klarpdf.model.page_text import boxes_touch, shown_area
+from klarpdf.model.page_text import boxes_touch
 from klarpdf.model.spelling import SOFT_HYPHEN, same_letter, spelled, squeezed
 
 if TYPE_CHECKING:  # named in annotations only
@@ -211,7 +211,7 @@ def actual_text(page: fitz.Page, part: Part) -> tuple[PageLetters, tuple[TagWord
     if not pieces:
         return None
     letters = PageLetters(page, part, everything=False)
-    on_page = _Letters(letters, shown_area(page))
+    on_page = _Letters(letters, part.shown)
     found: list[TagWords] = []
     for piece in pieces:
         covered = on_page.under(piece)

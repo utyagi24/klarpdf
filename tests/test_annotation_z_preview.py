@@ -24,7 +24,7 @@ from klarpdf.model.page_edits import (
 )
 from main_window import MainWindow
 from store.settings import Settings
-from viewer.annotations import _ANNOT_Z_BASE, _REDACTION_Z, AnnotationOverlay
+from viewer.annotations import _REDACTION_Z, _SHEET_Z, AnnotationOverlay
 
 BOX = TextBox((100.0, 100.0, 300.0, 140.0), "HELLO THERE", fontsize=20,
               color=(0.0, 0.0, 0.0), fill_color=(1.0, 1.0, 0.0))
@@ -62,14 +62,10 @@ def test_z_follows_tuple_position_not_type():
     assert z == sorted(z) and len(set(z)) == 3        # strictly increasing, no ties
 
 
-def test_the_annotation_band_never_reaches_the_overlay_chrome():
-    """Every mark stays inside [6, 7), so marks for redaction (8.5), search hits (9), text selection (10), the live
-    gesture (11) and the selection chrome (12–14) keep sitting above the marks however many there are."""
-    for count in (1, 2, 50, 500):
-        for index in range(min(count, 5)):
-            z = AnnotationOverlay._annot_z(index, count)
-            assert _ANNOT_Z_BASE <= z < _ANNOT_Z_BASE + 1
-    assert _REDACTION_Z > _ANNOT_Z_BASE + 1           # a save removes every mark under a redaction (M216.3)
+def test_the_marks_lie_under_the_marks_for_redaction():
+    """However many there are: they lie together on the sheet of their page. A save removes every mark under a redaction
+    (M216.3). Search hits, selected text and what shows during a drag lie higher still."""
+    assert _SHEET_Z < _REDACTION_Z
 
 
 # ---- the live scene (offscreen GUI) ------------------------------------------
@@ -96,13 +92,9 @@ def win(app, a_pdf):
 
 
 def _painted(win):
-    """The overlay's items as ``(z, is_text)`` — a text-box's text rides its box as a child, so it
-    reports the parent's z (Qt paints a child directly above its parent and nowhere else)."""
-    out = []
-    for item in win.view.annotations._items:
-        parent = item.parentItem()
-        out.append((parent.zValue() if parent is not None else item.zValue(), item))
-    return out
+    """The marks as ``(z, item)``. A text box's text is a child of its box, and Qt paints it directly above the box and
+    nowhere else."""
+    return [(item.zValue(), item) for item in win.view.annotations._items]
 
 
 def test_a_shape_added_after_a_text_box_paints_above_all_of_it(win):
@@ -113,7 +105,7 @@ def test_a_shape_added_after_a_text_box_paints_above_all_of_it(win):
     win.view.annotations.repaint()
     items = win.view.annotations._items
     frame = next(i for i in items if i.childItems())            # the text box: it carries the text
-    shape = next(i for i in items if i is not frame and i.parentItem() is None)
+    [shape] = [i for i in items if i is not frame]
     assert frame.zValue() == pytest.approx(AnnotationOverlay._annot_z(0, 2))
     assert shape.zValue() == pytest.approx(AnnotationOverlay._annot_z(1, 2))
     assert shape.zValue() > frame.zValue()                      # …and the text rides the frame

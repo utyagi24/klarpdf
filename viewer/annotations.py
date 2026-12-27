@@ -79,6 +79,7 @@ from klarpdf.model.page_edits import (
     textbox_origin,
     translate_mark,
 )
+from klarpdf.model.page_letters import union
 from klarpdf.model.pymupdf_constants import PDF_ANNOT_TEXT
 from klarpdf.model.tuples import Box, Color, Point
 from viewer.blend import MultiplyPixmapItem, MultiplyRectItem
@@ -149,10 +150,12 @@ OBJECT_TYPES = _DRAWN_TYPES + CONTENT_MARK_TYPES + (NewField,)
 #: The same kinds, as a type. Each has `bounding_rect()`.
 ObjectMark = InkStroke | Line | Shape | ContentMark | NewField
 
-# Scene z for the marks. Every annotation lives in ``[_ANNOT_Z_BASE, _ANNOT_Z_BASE + 1)``, spread
+#: Where the marks of a page lie together (:meth:`AnnotationOverlay._put`): over the tint of the form fields (5). Above:
+#: marks for redaction (8.5), search hits (9), text selection (10), the live gesture (11), selection chrome (12–14).
+_SHEET_Z = 5.5
+# The order of the marks among themselves. Every annotation lives in ``[_ANNOT_Z_BASE, _ANNOT_Z_BASE + 1)``, spread
 # by its index in the page's tuple (see :meth:`AnnotationOverlay._annot_z`), so paint order follows
-# the model's z-order instead of the mark's type. Above: marks for redaction (8.5), search hits (9),
-# text selection (10), the live gesture (11), selection chrome (12–14).
+# the model's z-order instead of the mark's type.
 _UNSET = object()  # "no band supplied" — distinct from a genuine `None` band (paint everything)
 _ANNOT_Z_BASE = 6.0
 # A mark for redaction lies over everything else on the page, whatever its place in the page's tuple: a save removes
@@ -350,6 +353,7 @@ class AnnotationOverlay:
         # command, so a held key coalesces to one undo step and each tap stays separate.
         self._on_nudge = on_nudge
         self._items: list[QGraphicsItem] = []
+        self._sheets: dict[int, QGraphicsRectItem] = {}   # page_index -> what clips its marks (see _put)
         # Inline editor (placing a new box, or re-editing an existing one) + its formatting bar.
         self._editor: _TextBoxEditor | None = None
         self._editor_page = 0
@@ -447,18 +451,34 @@ class AnnotationOverlay:
 
     def _clear_items(self) -> None:
         scene = self._view.scene()
-        for item in self._items:
+        for item in (*self._items, *self._sheets.values()):
             try:
                 if item.scene() is scene:
                     scene.removeItem(item)
             except RuntimeError:
                 pass  # already dropped by scene.clear() during a rebuild
         self._items.clear()
+        self._sheets.clear()
         self._note_glyphs.clear()   # the badges are among _items; their hit boxes go with them
+
+    def _put(self, page_index: int, item: QGraphicsItem) -> None:
+        """Put a mark on its page. What a crop cuts off does not show: it would lie on the next page, or on the grey
+        around the pages (M228). So the marks of a page are on a sheet as large as the page, which clips them."""
+        sheet = self._sheets.get(page_index)
+        if sheet is None:
+            # To whole pixels, as the picture of the page is: else its last column would show beside a filled mark.
+            sheet = QGraphicsRectItem(QRectF(self._view.page_scene_rect(page_index).toAlignedRect()))
+            sheet.setPen(QPen(Qt.PenStyle.NoPen))
+            sheet.setFlag(QGraphicsItem.GraphicsItemFlag.ItemClipsChildrenToShape)
+            sheet.setZValue(_SHEET_Z)
+            self._view.scene().addItem(sheet)
+            self._sheets[page_index] = sheet
+        item.setParentItem(sheet)
+        self._items.append(item)
 
     @staticmethod
     def _annot_z(index: int, count: int) -> float:
-        """The scene z for the annotation at ``index`` of a page's tuple (M59.11).
+        """The z for the annotation at ``index`` of a page's tuple, among the marks of its page (M59.11).
 
         The tuple order **is** the z-order (M59.8) — later entries paint on top, in the saved PDF
         and so on screen too — so the preview must derive z from the position, not from the mark's
@@ -468,9 +488,8 @@ class AnnotationOverlay:
         straight through. It also made Bring to Front / Send to Back visually inert between a text
         box and any other mark, while the hit-test — which *does* walk the tuple — disagreed.
 
-        The whole band stays inside ``[6, 7)`` so nothing stacked above it needs renumbering:
-        search hits (9), text selection (10), the live gesture (11) and the selection chrome
-        (12–14) are transient UI and belong above every mark regardless of order.
+        Search hits, text selection, the live gesture and the selection chrome are transient UI, and lie above
+        every mark regardless of order: the marks are together on one sheet (:meth:`_put`).
         """
         return _ANNOT_Z_BASE + index / (count + 1)
 
@@ -559,8 +578,7 @@ class AnnotationOverlay:
                         item.setBrush(brush)
                         item.setPen(QColor(0, 0, 0, 0))
                         item.setZValue(z)
-                        scene.addItem(item)
-                        self._items.append(item)
+                        self._put(page_index, item)
                 elif isinstance(annot, (Underline, Strikeout)):
                     self._paint_text_line(scene, page_index, annot, z)
                 elif isinstance(annot, _DRAWN_TYPES):
@@ -629,11 +647,14 @@ class AnnotationOverlay:
         note: str,
         target: object,
     ) -> None:
-        """Place one badge for ``note`` against the last of ``bars``, and record its hit box."""
-        anchor = max(bars, key=lambda r: (r[3], r[2]))           # last bar: lowest, then rightmost
+        """Place one badge for ``note`` against the last of ``bars`` that shows, and record its hit box. A mark that a
+        crop cut off has none."""
+        page = self._view.page_scene_rect(page_index)
+        shown = [r for r in bars if self._view.scene_rect_for_box(page_index, r).intersects(page)]
+        if not shown:
+            return
+        anchor = max(shown, key=lambda r: (r[3], r[2]))          # last bar: lowest, then rightmost
         bar = self._view.scene_rect_for_box(page_index, anchor)
-        pw, ph = self._view._unrotated_size(page_index)
-        page = self._view.scene_rect_for_box(page_index, (0.0, 0.0, pw, ph))
         size = _NOTE_GLYPH_PX
         x = min(max(page.right() - _NOTE_GLYPH_MARGIN - size, bar.right() + _NOTE_GLYPH_MARGIN),
                 page.right() - size)
@@ -702,8 +723,7 @@ class AnnotationOverlay:
             item.setBrush(QBrush(colour))
             item.setPen(QColor(0, 0, 0, 0))
             item.setZValue(z)
-            scene.addItem(item)
-            self._items.append(item)
+            self._put(page_index, item)
 
     def _drawn_pen(self, color: Color, width: float, dashed: bool = False) -> QPen:
         pen = QPen(QColor.fromRgbF(*color), width)
@@ -747,8 +767,7 @@ class AnnotationOverlay:
         item.setOpacity(annot.opacity)   # whole-item alpha — the same semantics as PDF's /CA
         item.setTransform(transform)
         item.setZValue(z)
-        scene.addItem(item)
-        self._items.append(item)
+        self._put(page_index, item)
         # A line's arrowheads are stroked SOLID even when the shaft is dashed — matching how the
         # saved PDF renders the ending — as a separate item on top (a dashed chevron reads broken).
         if isinstance(annot, Line):
@@ -760,8 +779,7 @@ class AnnotationOverlay:
                 head_item.setOpacity(annot.opacity)
                 head_item.setTransform(transform)
                 head_item.setZValue(z)
-                scene.addItem(head_item)
-                self._items.append(head_item)
+                self._put(page_index, head_item)
 
     def _paint_content_mark(self, scene: QGraphicsScene, page_index: int, annot: ContentMark) -> None:
         """Stamp / signature / watermark preview (M62): the mark's own artwork, rasterised.
@@ -799,8 +817,7 @@ class AnnotationOverlay:
         item.setPos(rect.center().x() - pixmap.width() / 2.0,
                     rect.center().y() - pixmap.height() / 2.0)
         item.setZValue(_WATERMARK_Z if annot.under else _CONTENT_MARK_Z)
-        scene.addItem(item)
-        self._items.append(item)
+        self._put(page_index, item)
 
     def _content_mark_pixmap(self, annot: ContentMark, scene_rect: QRectF) -> QPixmap | None:
         """Rasterise ``annot``'s artwork through the **same generator that bakes at save**.
@@ -849,16 +866,26 @@ class AnnotationOverlay:
             scene.addItem(item)
             self._items.append(item)
 
+    def _shown_rect(self, page_index: int, bounds: Box) -> QRectF:
+        """The part of ``bounds`` on the page, in page points."""
+        x0, y0, x1, y1 = self._view.clamp_to_page(page_index, bounds)
+        return QRectF(x0, y0, x1 - x0, y1 - y0)
+
+    def _room_for(self, page_index: int, bounds: Box) -> Box:
+        """Where a mark can be: on the part of the page that shows, and where it is now. A crop can leave part of a mark
+        outside the page. A change to the mark must not cut that part off, or make the mark jump (M228)."""
+        return union((self._view.page_box(page_index), bounds))
+
     def _reflow_textbox_rect(self, box: TextBox, width_pt: float, page_index: int) -> Box:
         """The rect a text box takes at a fixed ``width_pt`` (M78.3 width handle): left + top pinned,
         width set, height grown to fit the wrapped text — both clamped to the page."""
-        pw, ph = self._view._unrotated_size(page_index)
+        _left, _top, right, bottom = self._room_for(page_index, box.rect)
         x0, y0 = box.rect[0], box.rect[1]
         # Never narrower than the box's widest character (#435): a word breaks, a character cannot.
-        width_pt = max(_MIN_BOX_W, textbox_min_width(box), min(width_pt, pw - x0))
+        width_pt = max(_MIN_BOX_W, textbox_min_width(box), min(width_pt, right - x0))
         lines = textbox_lines(replace(box, rect=(x0, y0, x0 + width_pt, y0), auto_width=False))
-        height = min(ph - y0, max(_MIN_BOX_H,
-                                  textbox_height(len(lines), box.fontsize, box.border_width)))
+        height = min(bottom - y0, max(_MIN_BOX_H,
+                                      textbox_height(len(lines), box.fontsize, box.border_width)))
         return (x0, y0, x0 + width_pt, y0 + height)
 
     def _paint_textbox(self, scene: QGraphicsScene, page_index: int, annot: TextBox, z: float) -> None:
@@ -876,8 +903,7 @@ class AnnotationOverlay:
         box.setPen(QPen(QColor(0, 0, 0), annot.border_width) if annot.border_width > 0
                    else QPen(Qt.PenStyle.NoPen))
         box.setZValue(z)
-        scene.addItem(box)
-        self._items.append(box)
+        self._put(page_index, box)
         # The lines and where they start come from the layout a save draws by, so the text is where
         # the file has it (#427). The view adds no layout of its own: it used to, by Qt's metrics,
         # and the two disagreed. An item draws its baseline its font's ascent below its top (measured
@@ -970,9 +996,10 @@ class AnnotationOverlay:
         """
         from klarpdf.model.foreign_annots import is_free_placed
 
-        page_index, local = self._view.page_and_local_at(scene_pt)
-        if page_index is None or local is None:
+        at = self._view.shown_point_at(scene_pt)
+        if at is None:
             return None
+        page_index, local = at
         for annot in reversed(self.foreign_annotations(page_index)):
             if not annot.on_screen or (free_placed_only and not is_free_placed(annot)):
                 continue
@@ -1011,8 +1038,7 @@ class AnnotationOverlay:
         self._move_page = page_index
         self._move_anchor_local = self._view.local_point_on_page(page_index, scene_pt)
         self._move_delta = (0.0, 0.0)
-        x0, y0, x1, y1 = mark.rect
-        ghost = QGraphicsRectItem(QRectF(x0, y0, x1 - x0, y1 - y0))
+        ghost = QGraphicsRectItem(self._shown_rect(page_index, mark.rect))
         ghost.setTransform(self._view.page_transform(page_index))
         ghost.setBrush(QColor(0, 120, 215, 40))
         ghost.setPen(QPen(QColor(0, 120, 215), 1, Qt.PenStyle.DashLine))
@@ -1067,13 +1093,14 @@ class AnnotationOverlay:
         since ``rects_of`` answers ``()`` for them. It is there so the return type can say a hit is a
         mark (M174).
         """
-        page_index, local = self._view.page_and_local_at(scene_pt)
-        if page_index is None or local is None:
+        at = self._view.shown_point_at(scene_pt)
+        if at is None:
             return None
+        page_index, local = at
         annotations = self._view._vdoc.ordered[page_index].annotations
-        at = fitz.Point(local.x(), local.y())
+        point = fitz.Point(local.x(), local.y())
         for annot in reversed(annotations):
-            if isinstance(annot, Redaction) and any(at in fitz.Quad(shape) for shape in annot.shapes):
+            if isinstance(annot, Redaction) and any(point in fitz.Quad(shape) for shape in annot.shapes):
                 return page_index, annot
         for annot in reversed(annotations):
             if isinstance(annot, (ForeignDeletion, ForeignMove, ForeignRename, Redaction)):
@@ -1094,9 +1121,10 @@ class AnnotationOverlay:
         re-edit. Only text boxes are interactive this way; highlights & redactions use right-click."""
         # In page points, mapped once: the hover cursor asks on every mouse move (M175), and placing
         # a box on the screen reads the page from the file twice per box.
-        page_index, local = self._view.page_and_local_at(scene_pt)
-        if page_index is None or local is None:
+        at = self._view.shown_point_at(scene_pt)
+        if at is None:
             return None
+        page_index, local = at
         x, y = local.x(), local.y()
         for annot in reversed(self._view._vdoc.ordered[page_index].annotations):
             if isinstance(annot, TextBox):
@@ -1131,18 +1159,17 @@ class AnnotationOverlay:
         """One-shot place: open an inline editor for a *new* box at ``scene_pt``. Returns True if it
         consumed the click — i.e. the point was on a page **and inside its bounds** (a click in the
         page margin is rejected, so boxes can't land off-page)."""
-        page_index, local = self._view.page_and_local_at(scene_pt)
-        if page_index is None or local is None:
-            return False
-        pw, ph = self._view._unrotated_size(page_index)
-        if not (0 <= local.x() <= pw and 0 <= local.y() <= ph):
+        at = self._view.shown_point_at(scene_pt)
+        if at is None:
             return False  # clicked in the horizontal/vertical margin beside the page
+        page_index, local = at
+        left, top, right, bottom = self._view.page_box(page_index)
         w, h = _TEXTBOX_DEFAULT
         # Keep the whole default box on the page (shift the origin in from an edge if needed).
-        x0 = min(max(0.0, local.x()), max(0.0, pw - _MIN_BOX_W))
-        y0 = min(max(0.0, local.y()), max(0.0, ph - _MIN_BOX_H))
+        x0 = min(local.x(), max(left, right - _MIN_BOX_W))
+        y0 = min(local.y(), max(top, bottom - _MIN_BOX_H))
         self._editing = None
-        self._open_editor(page_index, (x0, y0, min(x0 + w, pw), min(y0 + h, ph)), text="")
+        self._open_editor(page_index, (x0, y0, min(x0 + w, right), min(y0 + h, bottom)), text="")
         return True
 
     def edit_textbox_at(self, scene_pt: QPointF) -> bool:
@@ -1210,10 +1237,10 @@ class AnnotationOverlay:
         z = self._view.scene_scale   # scene units per point, not the bare zoom (M88.1)
         font = qt_font(self._style.fontname, self._editor_fontsize * z)  # family + zoomed size
         editor.setFont(font)
-        pw, ph = self._view._unrotated_size(self._editor_page)
+        _left, _top, right, bottom = self._room_for(self._editor_page, self._editor_rect)
         x0, y0 = self._editor_rect[0], self._editor_rect[1]
-        avail_w = max(_MIN_BOX_W, pw - x0)
-        avail_h = max(_MIN_BOX_H, ph - y0)
+        avail_w = max(_MIN_BOX_W, right - x0)
+        avail_h = max(_MIN_BOX_H, bottom - y0)
         fm = QFontMetricsF(font)
         pad = 2 * editor.document().documentMargin() + 2 * editor.frameWidth() + fm.averageCharWidth() + 4
         # The widget needs this much height for its own frame and margin. The box does not: its
@@ -1257,8 +1284,8 @@ class AnnotationOverlay:
         dy = chrome + fm.ascent() - (baseline - y0) * z
         corner = self._view.viewportTransform().map(scene_rect.topLeft())
         top_left = QPoint(round(corner.x() - dx), round(corner.y() - dy))
-        bottom = max(bottom_right.y(), top_left.y() + math.ceil(visual_lines * line_h + v_pad))
-        geom = QRect(top_left, QPoint(bottom_right.x() + round(dx), bottom))
+        lowest = max(bottom_right.y(), top_left.y() + math.ceil(visual_lines * line_h + v_pad))
+        geom = QRect(top_left, QPoint(bottom_right.x() + round(dx), lowest))
         editor.setGeometry(geom)
         self._position_format_bar(geom)
 
@@ -1311,17 +1338,17 @@ class AnnotationOverlay:
         box that would have to pass the page's right edge to hold them is committed at the edge as
         a fixed-width box instead, wrapped there as the editor showed it, and as tall as its lines.
         Kept as an auto-width box, it was one line in the view and wrapped in the file."""
-        pw, ph = self._view._unrotated_size(page_index)
-        fitted = fitted_to_its_lines(box, ph)
+        _left, _top, right, bottom = self._room_for(page_index, box.rect)
+        fitted = fitted_to_its_lines(box, bottom)
         if not box.auto_width:
             return fitted
-        if fitted.rect[2] <= pw:
+        if fitted.rect[2] <= right:
             return fitted
         x0, y0 = box.rect[0], box.rect[1]
-        fixed = fitted_to_its_lines(replace(box, rect=(x0, y0, pw, y0), auto_width=False), ph)
+        fixed = fitted_to_its_lines(replace(box, rect=(x0, y0, right, y0), auto_width=False), bottom)
         height = max(_MIN_BOX_H, textbox_height(len(textbox_lines(fixed)), box.fontsize,
                                                  box.border_width))
-        return replace(fixed, rect=(x0, y0, fixed.rect[2], min(ph, y0 + height)))
+        return replace(fixed, rect=(x0, y0, fixed.rect[2], min(bottom, y0 + height)))
 
     def commit_before_press(self) -> None:
         """Commit an open editor before a press on the page is acted on (#431).
@@ -1475,9 +1502,10 @@ class AnnotationOverlay:
         move/select hit test. Pen strokes and lines hit by their **actual geometry** (proximity to
         the drawn line); shapes by their (padded) box, so a filled or hollow box stays clickable in
         its interior. This is what lets you reach a mark tucked inside a pen loop."""
-        page_index, local = self._view.page_and_local_at(scene_pt)
-        if page_index is None or local is None:
+        at = self._view.shown_point_at(scene_pt)
+        if at is None:
             return None
+        page_index, local = at
         for annot in reversed(self._view._vdoc.ordered[page_index].annotations):
             if self.covers_page(page_index, annot):
                 continue          # a page-blanketing mark is not grabbable — see covers_page
@@ -1501,10 +1529,10 @@ class AnnotationOverlay:
         """
         if not isinstance(mark, CONTENT_MARK_TYPES):
             return False
-        page_w, page_h = self._view._unrotated_size(page_index)
+        left, top, right, bottom = self._view.page_box(page_index)
         x0, y0, x1, y1 = mark_bounds(mark)
-        return (abs(x1 - x0) >= page_w * _PAGE_COVER
-                and abs(y1 - y0) >= page_h * _PAGE_COVER)
+        return (min(x1, right) - max(x0, left) >= (right - left) * _PAGE_COVER
+                and min(y1, bottom) - max(y0, top) >= (bottom - top) * _PAGE_COVER)
 
     def _hit_tol(self, mark: object) -> float:
         """Click tolerance in page points for a thin mark: half the stroke width plus a fixed
@@ -1553,9 +1581,8 @@ class AnnotationOverlay:
         return self._selection[0] if len(self._selection) == 1 else None
 
     def _outline_for(self, page_index: int, mark: object) -> QGraphicsRectItem:
-        x0, y0, x1, y1 = mark_bounds(mark)
-        outline = QGraphicsRectItem(QRectF(x0 - _HIT_PAD, y0 - _HIT_PAD,
-                                           (x1 - x0) + 2 * _HIT_PAD, (y1 - y0) + 2 * _HIT_PAD))
+        outline = QGraphicsRectItem(self._shown_rect(page_index, mark_bounds(mark)).adjusted(
+            -_HIT_PAD, -_HIT_PAD, _HIT_PAD, _HIT_PAD))
         outline.setTransform(self._view.page_transform(page_index))
         outline.setBrush(QBrush(Qt.BrushStyle.NoBrush))
         outline.setPen(QPen(QColor(0, 120, 215), 1, Qt.PenStyle.DashLine))
@@ -1747,8 +1774,7 @@ class AnnotationOverlay:
         self._move_items = []
         for m in move_marks:
             bounds = mark_bounds(m)
-            x0, y0, x1, y1 = bounds
-            ghost = QGraphicsRectItem(QRectF(x0, y0, x1 - x0, y1 - y0))
+            ghost = QGraphicsRectItem(self._shown_rect(page_index, bounds))
             ghost.setTransform(self._view.page_transform(page_index))
             ghost.setBrush(QColor(0, 120, 215, 40))
             ghost.setPen(QPen(QColor(0, 120, 215), 1, Qt.PenStyle.DashLine))
@@ -1766,18 +1792,15 @@ class AnnotationOverlay:
         dy = local.y() - anchor.y()
         # Clamp the whole group by its union bounds — one shared delta keeps the group's shape, and
         # no member leaves the page.
-        ux0 = min(b[0] for b, _g in self._move_items)
-        uy0 = min(b[1] for b, _g in self._move_items)
-        ux1 = max(b[2] for b, _g in self._move_items)
-        uy1 = max(b[3] for b, _g in self._move_items)
-        pw, ph = self._view._unrotated_size(self._move_page)
-        lo_x, hi_x = -ux0, pw - ux1
-        lo_y, hi_y = -uy0, ph - uy1
-        dx = min(max(dx, lo_x), max(lo_x, hi_x))
-        dy = min(max(dy, lo_y), max(lo_y, hi_y))
+        dx, dy = self._kept_on_page(self._move_page, union(b for b, _g in self._move_items), dx, dy)
         self._move_delta = (dx, dy)
         for (x0, y0, x1, y1), ghost in self._move_items:
-            ghost.setRect(QRectF(x0 + dx, y0 + dy, x1 - x0, y1 - y0))
+            ghost.setRect(self._shown_rect(self._move_page, (x0 + dx, y0 + dy, x1 + dx, y1 + dy)))
+
+    def _kept_on_page(self, page_index: int, bounds: Box, dx: float, dy: float) -> Point:
+        """``dx`` and ``dy`` for a move of what is in ``bounds``, less what would take it off the page."""
+        left, top, right, bottom = self._room_for(page_index, bounds)
+        return (min(max(dx, left - bounds[0]), right - bounds[2]), min(max(dy, top - bounds[1]), bottom - bounds[3]))
 
     def finish_move(self) -> None:
         if not self._move_items:
@@ -1821,18 +1844,8 @@ class AnnotationOverlay:
             return False
         page_index = self._selection[0][0]
         marks = [m for _p, m in self._selection]
-        boxes = [mark_bounds(m) for m in marks]
-        ux0 = min(b[0] for b in boxes)
-        uy0 = min(b[1] for b in boxes)
-        ux1 = max(b[2] for b in boxes)
-        uy1 = max(b[3] for b in boxes)
-        pw, ph = self._view._unrotated_size(page_index)
-        # Clamp the union bounds to the page (the update_move pattern: max(lo, hi) copes with a
-        # selection wider than the page). A step that would leave the group flush stays put.
-        lo_x, hi_x = -ux0, pw - ux1
-        lo_y, hi_y = -uy0, ph - uy1
-        dx = min(max(dx, lo_x), max(lo_x, hi_x))
-        dy = min(max(dy, lo_y), max(lo_y, hi_y))
+        # A step that would leave the group flush stays put.
+        dx, dy = self._kept_on_page(page_index, self.selection_bounds(), dx, dy)
         if dx == 0 and dy == 0:
             return False
         pairs = [(m, translate_mark(m, dx, dy)) for m in marks]
@@ -1913,8 +1926,7 @@ class AnnotationOverlay:
             # The width handle only ever moves the right edge; height comes from the reflow. Seed the
             # live rect with the reflow at the current width so the ghost previews the wrapped shape.
             self._resize_rect = self._reflow_textbox_rect(box, box.rect[2] - box.rect[0], page_index)
-            x0, y0, x1, y1 = self._resize_rect
-            ghost = QGraphicsRectItem(QRectF(x0, y0, x1 - x0, y1 - y0))
+            ghost = QGraphicsRectItem(self._shown_rect(page_index, self._resize_rect))
             ghost.setBrush(QColor(0, 120, 215, 40))
             ghost.setPen(QPen(QColor(0, 120, 215), 1, Qt.PenStyle.DashLine))
         elif handle in ("p0", "p1") and len(marks) == 1 and isinstance(marks[0], Line):
@@ -1926,8 +1938,7 @@ class AnnotationOverlay:
             ghost.setPen(QPen(QColor(0, 120, 215), 1, Qt.PenStyle.DashLine))
         else:
             self._resize_orig = self._resize_rect = self.selection_bounds()
-            x0, y0, x1, y1 = self._resize_orig
-            ghost = QGraphicsRectItem(QRectF(x0, y0, x1 - x0, y1 - y0))
+            ghost = QGraphicsRectItem(self._shown_rect(page_index, self._resize_rect))
             ghost.setBrush(QColor(0, 120, 215, 40))
             ghost.setPen(QPen(QColor(0, 120, 215), 1, Qt.PenStyle.DashLine))
         ghost.setTransform(self._view.page_transform(page_index))
@@ -1946,17 +1957,16 @@ class AnnotationOverlay:
             modifiers = QGuiApplication.keyboardModifiers()
         page_index = self._resize_page
         local = self._view.local_point_on_page(page_index, scene_pt)
-        pw, ph = self._view._unrotated_size(page_index)
-        x = min(max(0.0, local.x()), pw)
-        y = min(max(0.0, local.y()), ph)
+        left, top, right, bottom = self._room_for(page_index, self.selection_bounds())
+        x = min(max(left, local.x()), right)
+        y = min(max(top, local.y()), bottom)
         if self._resize_textbox is not None:
             # Width tracks the cursor's x (left edge pinned); the reflow sets the height. The ghost
             # previews the wrapped box live, so the text is seen refolding as the edge is dragged.
             self._resize_rect = self._reflow_textbox_rect(
                 self._resize_textbox, x - self._resize_textbox.rect[0], page_index)
-            x0, y0, x1, y1 = self._resize_rect
             if isinstance(ghost, QGraphicsRectItem):
-                ghost.setRect(QRectF(x0, y0, x1 - x0, y1 - y0))
+                ghost.setRect(self._shown_rect(page_index, self._resize_rect))
             return
         if self._resize_line is not None:
             line, which = self._resize_line
@@ -1969,12 +1979,11 @@ class AnnotationOverlay:
         dy = y - anchor.y()
         rect = resized_rect(self._resize_orig, self._resize_handle, dx, dy,
                             keep_aspect=bool(modifiers & Qt.KeyboardModifier.ShiftModifier))
-        cx0, cy0 = min(max(0.0, rect[0]), pw), min(max(0.0, rect[1]), ph)
-        cx1, cy1 = min(max(0.0, rect[2]), pw), min(max(0.0, rect[3]), ph)
+        cx0, cy0 = min(max(left, rect[0]), right), min(max(top, rect[1]), bottom)
+        cx1, cy1 = min(max(left, rect[2]), right), min(max(top, rect[3]), bottom)
         self._resize_rect = (min(cx0, cx1), min(cy0, cy1), max(cx0, cx1), max(cy0, cy1))
-        x0, y0, x1, y1 = self._resize_rect
         if isinstance(ghost, QGraphicsRectItem):
-            ghost.setRect(QRectF(x0, y0, x1 - x0, y1 - y0))
+            ghost.setRect(self._shown_rect(page_index, self._resize_rect))
 
     def finish_resize(self) -> None:
         """Commit the resize (undoable; one macro for a group). Every member is scaled by the same
@@ -2121,12 +2130,10 @@ class AnnotationOverlay:
         """Armed draw-tool press: start the gesture on the page under ``scene_pt``. Returns True
         if it consumed the press (point on a page, inside its bounds); off-page presses leave the
         tool armed, like the other one-shots."""
-        page_index, local = self._view.page_and_local_at(scene_pt)
-        if page_index is None or local is None:
+        at = self._view.shown_point_at(scene_pt)
+        if at is None:
             return False
-        pw, ph = self._view._unrotated_size(page_index)
-        if not (0 <= local.x() <= pw and 0 <= local.y() <= ph):
-            return False
+        page_index, local = at
         self._draw_tool = tool
         self._draw_page = page_index
         self._draw_anchor = self._draw_end = (local.x(), local.y())
@@ -2182,9 +2189,9 @@ class AnnotationOverlay:
         if modifiers is None:
             modifiers = QGuiApplication.keyboardModifiers()
         local = self._view.local_point_on_page(self._draw_page, scene_pt)
-        pw, ph = self._view._unrotated_size(self._draw_page)
-        x = min(max(0.0, local.x()), pw)  # clamp: a mark never leaves its page
-        y = min(max(0.0, local.y()), ph)
+        left, top, right, bottom = self._view.page_box(self._draw_page)
+        x = min(max(left, local.x()), right)  # clamp: a mark never leaves its page
+        y = min(max(top, local.y()), bottom)
         if self._draw_tool is ArmedTool.PEN:
             last = self._draw_points[-1]
             if math.hypot(x - last[0], y - last[1]) >= 0.7:  # thin the samples a touch
@@ -2282,14 +2289,14 @@ class AnnotationOverlay:
         from klarpdf.model.content_marks import Stamp, placement_size, size_for_page
 
         if isinstance(pending, Stamp) and pending.fontsize:
-            page_w, page_h = self._view._unrotated_size(page_index)
-            pending = replace(pending, fontsize=size_for_page(pending, page_w, page_h))
+            left, top, right, bottom = self._view.page_box(page_index)
+            pending = replace(pending, fontsize=size_for_page(pending, right - left, bottom - top))
             width, height = placement_size(pending)
             # Centred on where the press landed, **not** on the middle of any drag. The gesture is a
             # click (M69.7): the size is already decided, so a drag has nothing left to say, and
             # honouring its midpoint would slide the stamp away from the spot the user pointed at.
-            x0 = min(max(0.0, anchor[0] - width / 2.0), max(0.0, page_w - width))
-            y0 = min(max(0.0, anchor[1] - height / 2.0), max(0.0, page_h - height))
+            x0 = min(max(left, anchor[0] - width / 2.0), max(left, right - width))
+            y0 = min(max(top, anchor[1] - height / 2.0), max(top, bottom - height))
             return replace(pending, rect=(x0, y0, x0 + width, y0 + height))
         if abs(end[0] - anchor[0]) < _MIN_DRAW and abs(end[1] - anchor[1]) < _MIN_DRAW:
             return None

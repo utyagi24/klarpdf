@@ -17,10 +17,11 @@ import pytest
 
 from app import PdfApp
 from edit_commands import CropPagesCommand, ResetCropCommand
+from klarpdf.model.content_marks import Stamp
 from klarpdf.model.edit_engine import PyMuPDFEngine
 from klarpdf.model.find_text import ReadPage
 from klarpdf.model.foreign_annots import ForeignDeletion, ForeignMove, read_foreign_annotations
-from klarpdf.model.page_edits import Highlight
+from klarpdf.model.page_edits import Highlight, Line, Shape, TextBox
 from klarpdf.model.page_parts import PageParts
 from klarpdf.model.redaction_marks import Mark, Marking
 from klarpdf.model.reports import RedactionSearch
@@ -227,6 +228,62 @@ def test_viewer_geometry_and_mapping_reflect_the_crop(app, pdf):
     outside = win.view.scene_rect_for_box(0, (60.0, 480.0, 120.0, 520.0))
     page_band = win.view._pages[0]
     assert outside.top() > page_band["y"] + page_band["h"]
+
+
+def test_what_a_crop_cut_off_takes_no_click(app, tmp_path):
+    """It is still there, under the grey beside the page. PAGES-23 checks a form field."""
+    doc = fitz.open()
+    page = doc.new_page(width=_PAGE_W, height=_PAGE_H)
+    page.insert_link({"kind": fitz.LINK_URI, "from": fitz.Rect(20, 20, 80, 40), "uri": "https://example.com/"})
+    page.add_rect_annot(fitz.Rect(20, 60, 80, 80))
+    doc.save(tmp_path / "marks.pdf")
+    view = _win(app, str(tmp_path / "marks.pdf")).view
+    vdoc, marks = view._vdoc, view.annotations
+    vdoc.add_annotation(0, Shape("ellipse", (20, 100, 80, 120)))
+    vdoc.add_annotation(0, TextBox((20, 140, 80, 160), "KEEP"))
+    vdoc.add_annotation(0, Highlight(((20, 180, 80, 200),)))
+    takes = {30: view.links.openable_uri_at, 70: marks.foreign_annotation_at, 110: marks.drawn_mark_at,
+             150: marks.textbox_at, 190: marks.annotation_at}
+
+    def taken():
+        return [y for y, at in takes.items() if at(view.scene_point_for(0, (50, y))) is not None]
+
+    assert taken() == list(takes)
+    vdoc.set_crop([0], (100, 0, _PAGE_W, _PAGE_H))
+    view.reload()
+    assert taken() == []
+
+
+def test_a_mark_that_a_crop_goes_through(app, pdf):
+    """Its note has its icon beside the last line of it that shows, and a mark that is cut off has no icon. The head of
+    an arrow is cut off with its line. A stamp that is larger than the page, and covers half of it, can be moved. A text
+    box that is made wider keeps the lines cut off."""
+    view = _win(app, pdf).view
+    vdoc, marks = view._vdoc, view.annotations
+    vdoc.add_annotation(0, Highlight(((60, 270, 200, 290), (60, 310, 200, 330)), note="shows"))
+    vdoc.add_annotation(0, Highlight(((60, 400, 200, 420),), note="cut off"))
+    vdoc.add_annotation(0, Line((60, 280), (200, 400), arrow_end=True))
+    vdoc.set_crop([0], _CROP)
+    view.reload()
+    assert len(marks._sheets[0].childItems()) == 5, "three bars, the line and its head"
+    [(_page, mark, icon)] = marks._note_glyphs
+    assert mark.note == "shows" and view.page_scene_rect(0).contains(icon)
+    assert icon.center().y() == pytest.approx(view.scene_point_for(0, (60, 280)).y())
+
+    assert not marks.covers_page(0, Stamp((60, 180, 360, 430), "DRAFT"))
+    six = TextBox((60, 250, 90, 340), "one two three four five six", fontsize=12, auto_width=False)
+    assert marks._reflow_textbox_rect(six, 32, 0)[3] > _CROP[3]
+
+
+def test_going_to_a_mark_that_is_cut_off_shows_its_page(app, pdf):
+    """Undoing a change of such a mark goes to it. The part of the page that shows is far above it."""
+    view = _win(app, pdf).view
+    view._vdoc.set_crop([1], (0, 0, _PAGE_W, 60))
+    view.reload()
+    view.set_zoom(3.0)
+    view.ensure_box_visible(1, (60, 560, 200, 580))
+    seen = view.mapToScene(view.viewport().rect()).boundingRect()
+    assert seen.contains(view.page_scene_rect(1).center())
 
 
 def test_viewer_renders_the_cropped_pixmap(app, pdf):
