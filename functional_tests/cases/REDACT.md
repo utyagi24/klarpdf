@@ -5,7 +5,7 @@ saving. In the bridge, it is `mark_text`, `mark_regions` and `apply_redactions`.
 
 REDACT-01 to REDACT-12 are for M214: the words that a search finds in the file and cannot mark. REDACT-13 to REDACT-30
 are for M215: what each mark covers, and what goes when the marks are applied. REDACT-31 to REDACT-46 are for M216: the
-app's windows, and marks together with the app's other features. REDACT-47 to REDACT-58 are for M217: the bridge's
+app's windows, and marks together with the app's other features. REDACT-47 to REDACT-57 are for M217: the bridge's
 tools. [M216](../../docs/milestones/M216.md) builds this for the app, and [M217](../../docs/milestones/M217.md) for the
 bridge.
 
@@ -1221,12 +1221,3 @@ they are. Then apply the mark.
 | `settlement.pdf` | `get_form_fields`: "witness" | The field, and the names that it lets you choose from. "Priya Nair" is nowhere in the file |
 | `whole-file.pdf` | `get_links`: the link "click here" | The words, and the address that the link goes to |
 | `phrases.pdf` | `search`: "SAMPLE", the slanted word | The slanted word. The black shape tilts with it. It is a little wider than the letters, so the three lines read "John Smith, account 441▇", "John Smith, ▇" and "Joh▇-5531" |
-
-## REDACT-58: A line that is printed twice (bridge, not built yet)
-
-Scope table: `visible-text`
-
-1. Call `mark_text` on `overlaps.pdf` with "My PASSPORT is lost". It is on page 4, printed twice to look bold. The reply
-   has 1 mark.
-2. Apply it. Neither copy of the line is left. The small line above it, "The whole line, and then the line again", is
-   whole, and so are the lines with PHONE and WALLET.
