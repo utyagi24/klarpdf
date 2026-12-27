@@ -194,31 +194,6 @@ def test_out_of_range_pages_are_rejected_not_clamped(a_pdf, bad):
         queries.extract_text(a_pdf, pages=[bad])
 
 
-# The whole page in `search`'s coordinates, worked out by hand from each pair of boxes: x less
-# the shown part's left edge, and y measured down from the shown part's top (M199).
-@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
-@pytest.mark.parametrize("media, crop, whole", [
-    ("[100 100 712 892]", None, (0, 0, 612, 792)),
-    ("[100 100 712 892]", "[200 300 500 700]", (-100, -192, 512, 600)),
-    ("[0 0 612 792]", "[100 242 400 642]", (-100, -150, 512, 642)),
-])
-def test_the_whole_page_is_measured_as_search_measures(tmp_path, media, crop, whole, rotation):
-    from klarpdf.mcp_bridge.queries import _whole_page
-
-    path = str(tmp_path / "boxes.pdf")
-    doc = fitz.open()
-    page = doc.new_page()
-    doc.xref_set_key(page.xref, "MediaBox", media)
-    if crop:
-        doc.xref_set_key(page.xref, "CropBox", crop)
-    doc.xref_set_key(page.xref, "Rotate", str(rotation))
-    doc.save(path)
-    doc.close()
-    with fitz.open(path) as doc:
-        page = doc[0]
-        assert tuple(_whole_page(page)) == tuple(float(v) for v in whole)
-
-
 # ---- text the page does not show (M200, #526) ------------------------------------
 
 
@@ -519,7 +494,7 @@ def test_a_search_hit_feeds_straight_back_in_as_a_clip(a_pdf):
 
     (hit,) = [h for h in queries.search(a_pdf, A_TEXT[0]) if h["page"] == 1]
     # A hit is `boxes`, one per line (#250). Union them — the documented pattern for seeing a whole
-    # match, and the reason `clip` takes one rect rather than the list `redact_regions` takes.
+    # match, and the reason `clip` takes one rect rather than the list `mark_regions` takes.
     region = fitz.Rect(hit["boxes"][0])
     for box in hit["boxes"][1:]:
         region |= fitz.Rect(box)
@@ -689,7 +664,7 @@ def test_the_clipped_pixel_size_rounds_outward(a_pdf, clip, dpi, expected):
 
 
 def test_get_info_distinguishes_a_rotated_page_from_a_native_landscape_one(tmp_path):
-    """M107.1 — `page_sizes` reports *displayed* dimensions while `clip` and `redact_regions` take
+    """M107.1 — `page_sizes` reports *displayed* dimensions while `clip` and `mark_regions` take
     unrotated ones, so without the angle a portrait page turned 90° and a native landscape page are
     the same row and a caller computing a box by hand cannot tell which convention it is in
     (TC-008). Rotation is part of the grouping key, not just a field, or the two would still merge.

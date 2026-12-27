@@ -24,7 +24,6 @@ import pymupdf as fitz
 from klarpdf.model.apply_marks import of_kind
 from klarpdf.model.crops import from_file
 from klarpdf.model.find_text import ReadPage
-from klarpdf.model.foreign_annots import ForeignDeletion, apply_foreign_edits
 from klarpdf.model.mark_ids import new_mark_id, page_mark_ids
 from klarpdf.model.page_letters import SAME_PLACE, union
 from klarpdf.model.page_parts import PageParts
@@ -130,6 +129,11 @@ def marks_in(doc: fitz.Document) -> list[MarkInFile]:
     return found
 
 
+def is_ours(doc: fitz.Document, xref: int) -> bool:
+    """Is the mark ``xref`` one that KlarPDF wrote?"""
+    return bool(doc.xref_get_key(xref, _SIGN)[0] == "dict")
+
+
 def _kept(part: Part) -> tuple[bool, tuple[Spot, ...] | None, PartOf | None]:
     """Whether KlarPDF wrote this mark, and what the mark keeps about its match."""
     about = _mupdf.pdf_dict_gets(part.object, _SIGN)
@@ -142,12 +146,6 @@ def _kept(part: Part) -> tuple[bool, tuple[Spot, ...] | None, PartOf | None]:
     spots = tuple((x, y, int(which)) for x, y, which in zip(*[iter(numbers)] * 3, strict=False))
     word = _mupdf.pdf_to_name(_mupdf.pdf_dict_gets(about, "PartOf"))
     return True, spots, next((one for one in get_args(PartOf) if one == word), None)
-
-
-def take_out(doc: fitz.Document, marks: Iterable[MarkInFile]) -> None:
-    """Take ``marks`` out of ``doc``. What is under them stays."""
-    for number, some in _by_page(marks):
-        apply_foreign_edits(doc[number], tuple(ForeignDeletion(one.id) for one in some))
 
 
 def flags_in(doc: fitz.Document, marks: Iterable[MarkInFile]) -> list[Flags]:

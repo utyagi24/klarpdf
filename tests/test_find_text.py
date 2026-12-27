@@ -11,7 +11,7 @@ import pymupdf as fitz
 import pytest
 
 from klarpdf.model.find_text import Search
-from klarpdf.model.hidden_text import NO_INK, Hidden
+from klarpdf.model.hidden_text import NO_INK
 from klarpdf.model.page_letters import PageLetters
 from klarpdf.model.page_parts import PageParts
 from tests.built_pdf import written_down
@@ -31,7 +31,7 @@ from tests.conftest import drawn_doc, respelled_doc, spoken_doc
     ("44", "4 4 4", 0),                      # digits alone are often the cells of a table
 ])
 def test_how_characters_are_read(query, text, times):
-    assert Search(query).in_text(text) == times
+    assert len(Search(query).within(text)) == times
 
 
 @pytest.mark.parametrize(("query", "text", "times"), [
@@ -40,7 +40,7 @@ def test_how_characters_are_read(query, text, times):
     ("B", "plans A B C", 1),
 ])
 def test_what_does_not_end_a_word(query, text, times):
-    assert Search(query, whole_words=True).in_text(text) == times
+    assert len(Search(query, whole_words=True).within(text)) == times
 
 
 @pytest.mark.parametrize(("query", "text", "words"), [
@@ -62,7 +62,7 @@ def test_a_query_with_nothing_to_look_for_finds_nothing():
 
 def test_a_match_stays_in_place_after_a_letter_whose_small_form_is_two_characters():
     """"\u0130" in small letters is an "i" and a dot. Every match after it would be one letter too far along."""
-    (found,) = Search("fast").on(respelled_doc("Q fast cars", {"Q": "\u0130"})[0])
+    (found,) = Search("fast").among(PageParts(respelled_doc("Q fast cars", {"Q": "\u0130"})[0]))
     assert (found.words, found.whole) == ("fast", True)
 
 
@@ -84,7 +84,7 @@ _LARGE = "/F1 40 Tf 100 660 Td ({}) Tj /F1 10 Tf"   # Helvetica's "H" is 28.88 w
 def test_which_letters_set_apart_are_one_word(drawn, found):
     """How often each search matches, and how often with Whole words."""
     page = drawn_doc(f"BT {drawn} ET")[0]
-    assert {query: tuple(len(Search(query, whole_words=whole).on(page)) for whole in (False, True))
+    assert {query: tuple(len(Search(query, whole_words=whole).among(PageParts(page))) for whole in (False, True))
             for query in found} == found
 
 
@@ -128,7 +128,7 @@ def test_text_over_text_reads_as_the_reader_sees_it(drawn, query, found):
         else:
             x, y, size, text, *how = piece
             page.insert_text((x, y), text, fontsize=size, **(how[0] if how else {}))
-    assert [(match.snippet, match.label) for match in Search(query).on(page)] == found
+    assert [(match.snippet, match.label) for match in Search(query).among(PageParts(page))] == found
 
 
 @pytest.mark.parametrize(("words", "angle"), [(["bold"], 0), (["bold"], 30), (["bold", "lines"], 0)],
@@ -140,7 +140,7 @@ def test_a_match_covers_each_print_of_it(words, angle):
     for x in (72, 73):
         for n, word in enumerate(words):
             page.insert_text((x, 200 + n * 20), word, fontsize=12, morph=turn)
-    [match] = Search("bold").on(page)
+    [match] = Search("bold").among(PageParts(page))
     [(ul, ur, _ll, _lr)] = match.outlines
     assert fitz.Point(ul).distance_to(ur) == pytest.approx(fitz.get_text_length("bold", fontsize=12) + 1, abs=0.1)
 
@@ -160,7 +160,7 @@ def test_each_letter_of_a_joined_shape_is_where_the_shape_is():
     """MuPDF gives "f" the whole shape, and puts "i" at its right edge with no width. A match for "i" had no box to
     highlight, and a redaction of it would remove nothing."""
     page = respelled_doc("Qrst", {"Q": "fi"})[0]
-    ((shape,), (alone,)) = (Search(query).on(page)[0].boxes for query in ("fi", "i"))
+    ((shape,), (alone,)) = (Search(query).among(PageParts(page))[0].boxes for query in ("fi", "i"))
     assert alone == shape
     assert shape[2] - shape[0] == pytest.approx(fitz.get_text_length("Q", fontsize=12), abs=0.01)
 
@@ -197,9 +197,9 @@ def test_text_of_size_0_is_found():
         content = page.get_contents()[-1]
         doc.update_stream(content, doc.xref_stream(content).replace(b" 12 Tf", b" 0 Tf"))
     page = fitz.open("pdf", doc.tobytes())[0]
-    (found,) = Search("ZERO", whole_words=True).on(page)
+    (found,) = Search("ZERO", whole_words=True).among(PageParts(page))
     assert found.boxes == ((72, 140, 72, 140),)
-    assert (found.snippet, found.hidden) == ("ZERO", Hidden(NO_INK, partly=False))
+    assert (found.snippet, found.hidden) == ("ZERO", NO_INK)
 
 
 def test_a_letter_the_reader_cannot_see_does_not_make_a_word_longer():
@@ -211,7 +211,7 @@ def test_a_letter_the_reader_cannot_see_does_not_make_a_word_longer():
         page.insert_text((72, y), start, fontsize=12, color=(color, color, color))
         page.insert_text((72 + fitz.get_text_length(start, fontsize=12), y), "old", fontsize=12, color=(1, 1, 1))
     page = fitz.open("pdf", doc.tobytes())[0]
-    counts = {query: len(Search(query, whole_words=True).on(page))
+    counts = {query: len(Search(query, whole_words=True).among(PageParts(page)))
               for query in ("ZX4471", "ZX4471old", "old", "AB3322", "AB3322old")}
     assert counts == {"ZX4471": 1, "ZX4471old": 1, "old": 0, "AB3322": 0, "AB3322old": 1}
 
@@ -223,17 +223,17 @@ def test_the_words_of_a_tag_that_holds_other_tags_are_found():
     """The match covers all the tag stands for, and not "today" after it. "Smith" is drawn too, so its place has one
     match, an ordinary one."""
     page = spoken_doc()[0]
-    (doctor,) = Search("Doctor").on(page)
-    (name,) = Search("Dr. Smith").on(page)
+    (doctor,) = Search("Doctor").among(PageParts(page))
+    (name,) = Search("Dr. Smith").among(PageParts(page))
     assert (doctor.boxes, doctor.snippet, doctor.in_tag) == (name.boxes, "Dr. Smith today", True)
-    (smith,) = Search("Smith").on(page)
+    (smith,) = Search("Smith").among(PageParts(page))
     assert (smith.words, smith.in_tag) == ("Smith", False)
 
 
 def test_the_words_of_a_tag_over_a_drawing_are_found():
     """Its box is the line as it runs, and half its width on each side: a box any taller reached the text above a
     signature, and its redaction would take that too. Nor does it hold "Page 1", drawn after it in no tag."""
-    (jones,) = Search("Jones").on(spoken_doc()[0])
+    (jones,) = Search("Jones").among(PageParts(spoken_doc()[0]))
     assert jones.boxes == (pytest.approx((70, 178, 174, 202), abs=0.01),)
     assert (jones.snippet, jones.in_tag) == ("Signed: Jones", True)
 
@@ -242,7 +242,7 @@ def test_a_space_that_stands_for_dots_is_the_tags():
     """The page draws a space, and then dots whose tag says they are one. The match is not what the page shows, so it
     is one in a tag's words."""
     page = drawn_doc("BT /F1 12 Tf 72 700 Td (year ) Tj /Span << /ActualText ( ) >> BDC (.....) Tj EMC (7) Tj ET")[0]
-    assert [found.in_tag for found in Search("year 7").on(page)] == [True]
+    assert [found.in_tag for found in Search("year 7").among(PageParts(page))] == [True]
 
 
 @pytest.mark.parametrize(("line", "font_says", "in_tag"), [
@@ -256,5 +256,5 @@ def test_a_letter_its_font_names_wrongly_reads_as_its_tag_says(line, font_says, 
     there because the letters are then compared with those a viewer shows."""
     doc = respelled_doc(line, {"Q": font_says})
     doc[0].insert_text((72, -40), "outside")
-    (found,) = Search("pages 3-4").on(doc[0])
+    (found,) = Search("pages 3-4").among(PageParts(doc[0]))
     assert (found.snippet, found.in_tag, found.hidden) == ("pages 3-4", in_tag, None)

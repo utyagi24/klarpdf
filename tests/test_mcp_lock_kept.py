@@ -3,29 +3,19 @@
 The model's side is ``tests/test_lock_kept.py``, which says why the lock was lost and how it is
 kept. Here every write tool runs as a client calls it, through the server, on a file with two
 passwords opened with each of them and on a file that opens freely but has an owner password.
-
-#538 is here too: ``redact_text`` and ``redact_regions`` passed every password to Poppler as the
-opening password, so the owner password, or any password for a file that opens freely, stopped
-them with Poppler's own error.
 """
 
 from __future__ import annotations
 
 import os
-import shutil
 
 import pymupdf as fitz
 import pytest
 
-from klarpdf.mcp_bridge import redaction
 from tests.conftest import lock_entries, write_locked_pdf
 from tests.test_mcp_server import call, payload
 
 AES256, RC4 = fitz.PDF_ENCRYPT_AES_256, fitz.PDF_ENCRYPT_RC4_128
-
-needs_poppler = pytest.mark.skipif(
-    shutil.which("pdftotext") is None, reason="Poppler pdftotext not installed"
-)
 
 #: (method, opening password, owner password, the password the tool is given)
 KINDS = {
@@ -34,6 +24,12 @@ KINDS = {
     "aes256-opens-freely": (AES256, None, "ownerpw", None),
     "rc4-owner-password": (RC4, "openpw", "ownerpw", "ownerpw"),
 }
+
+
+def _redact(path, out, password):
+    payload("mark_text", path=path, texts=["Uniqueword2"], out=out, password=password)
+    return payload("apply_redactions", path=out, password=password)
+
 
 #: Each write tool, called on ``path`` with ``password``, writing ``out``.
 TOOLS = {
@@ -51,11 +47,8 @@ TOOLS = {
     "annotate": lambda path, out, pw: payload(
         "annotate", path=path, marks=[{"type": "highlight", "page": 1,
                                        "boxes": [[72, 88, 200, 104]]}], out=out, password=pw),
-    "redact_text": lambda path, out, pw: payload("redact_text", path=path, query="Uniqueword2",
-                                                 out=out, password=pw),
-    "redact_regions": lambda path, out, pw: payload(
-        "redact_regions", path=path, regions=[{"page": 1, "boxes": [[72, 85, 250, 105]]}],
-        out=out, password=pw),
+    "mark_text": lambda path, out, pw: payload("mark_text", path=path, texts=["Uniqueword2"], out=out, password=pw),
+    "apply_redactions": _redact,
 }
 
 
@@ -73,8 +66,6 @@ def _assert_lock_kept(original, copy, opening, owner):
 @pytest.mark.parametrize("tool", TOOLS)
 def test_every_write_tool_keeps_the_lock(tmp_path, kind, tool):
     """#534, #538, #539, #541 and #542, and the tools that already kept it, so none falls back."""
-    if tool.startswith("redact") and shutil.which("pdftotext") is None:
-        pytest.skip("Poppler pdftotext not installed")
     method, opening, owner, given = KINDS[kind]
     path = write_locked_pdf(str(tmp_path / "locked.pdf"), method=method, opening=opening,
                             owner=owner)
@@ -146,47 +137,6 @@ def test_merge_keeps_the_first_files_lock(tmp_path, a_pdf):
     _assert_lock_kept(path, out, None, "ownerpw")
     with fitz.open(out) as doc:
         assert doc.page_count == 6
-
-
-@needs_poppler
-@pytest.mark.parametrize(
-    "opening, given",
-    [("openpw", "ownerpw"), (None, "ownerpw"), (None, "not-a-password-of-this-file")],
-    ids=["owner-password", "owner-password-of-a-file-that-opens-freely",
-         "any-password-for-a-file-that-opens-freely"],
-)
-def test_redaction_checks_with_poppler_whichever_password_it_was_given(tmp_path, opening, given):
-    """#538. Poppler takes the opening password as ``-upw`` and the owner password as ``-opw``,
-    and refuses any password for a file that opens without one. The tools passed every password as
-    ``-upw``, so these calls stopped with Poppler's error and wrote nothing. Every other tool
-    accepts either password, and ignores one a file does not need."""
-    path = write_locked_pdf(str(tmp_path / "locked.pdf"), method=AES256, opening=opening,
-                            owner="ownerpw")
-    out = str(tmp_path / "out.pdf")
-    reply = payload("redact_text", path=path, query="Uniqueword2", out=out, password=given)
-    assert reply["matches"] == 1
-    assert reply["cross_engine_verified"] is True
-    out2 = str(tmp_path / "out2.pdf")
-    reply = payload("redact_regions", path=path, regions=[{"page": 1, "boxes": [[72, 85, 250, 105]]}],
-                    out=out2, password=given)
-    assert reply["cross_engine_verified"] is True
-
-
-@pytest.mark.parametrize(
-    "opening, given, expected",
-    [
-        ("openpw", "openpw", ["-upw", "openpw"]),
-        ("openpw", "ownerpw", ["-opw", "ownerpw"]),
-        ("samepw", "samepw", ["-opw", "samepw"]),
-        (None, "ownerpw", []),
-        (None, None, []),
-    ],
-)
-def test_poppler_is_given_each_password_under_its_own_name(tmp_path, opening, given, expected):
-    """#538, without Poppler: the arguments ``pdftotext`` is called with."""
-    path = write_locked_pdf(str(tmp_path / "locked.pdf"), method=AES256, opening=opening,
-                            owner="samepw" if opening == "samepw" else "ownerpw")
-    assert redaction._poppler_password(path, given) == expected
 
 
 def test_merge_names_the_app_for_a_file_that_needs_a_password(tmp_path, a_pdf):

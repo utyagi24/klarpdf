@@ -6,6 +6,10 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **`redact_text`'s warning names one word per page** (TC-051, note 1, 2026-12-06) — the tool and its warning are gone
+  since M217.3, 2026-12-27. `mark_text` lists every match with its page and its label, such as `Covered text`.
+- **TC-050's first note: a thin black strip where text outside the page was removed** (2026-12-06) — cannot happen since
+  M217.3, 2026-12-27. Text wholly outside the visible page gets no mark. It is a report.
 - **A thin white edge around a redaction's black bar** (the owner, 2026-12-26) — not built. On a black page the bar does
   not show. The owner wanted the edge only if it was neither risky nor complex. The simple way covers part of the text
   beside 12% of the bars, and 0.9% of words are on dark ground. `docs/milestones/M215.md` §M215.7.

@@ -24,6 +24,9 @@ Filling a field the document marks **read-only** is allowed — you may be stamp
 into a signature line deliberately — but it comes back in `warnings`, because a reader
 cannot edit or clear it afterwards.
 
+A field that is under a redaction mark cannot be filled in. Fill it in before you mark, or take the mark
+off with `edit_annotations`.
+
 The page set does not change, so the output keeps everything the original held: its tags,
 its encryption and permissions, its links. The exception is an **XFA** (LiveCycle) form,
 which stores a second copy of its values as XML: only the AcroForm side is filled, and the

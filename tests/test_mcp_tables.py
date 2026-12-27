@@ -1400,7 +1400,7 @@ def test_a_rotated_statement_reads_the_same_and_reports_an_unrotated_box(tmp_pat
     table = reply["tables"][0]
     assert table["rows"] == _expected(ASSETS)
     box = fitz.Rect(table["bbox"]) + (-0.05, -0.05, 0.05, 0.05)
-    words = fitz.open(path)[0].get_text("words")  # unrotated, like search and redact_regions
+    words = fitz.open(path)[0].get_text("words")  # unrotated, like search and mark_regions
     covered = collections.Counter(w[4] for w in words if fitz.Rect(w[:4]) in box)
     cells = collections.Counter(token for row in table["rows"] for cell in row for token in cell.split())
     assert not cells - covered

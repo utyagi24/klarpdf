@@ -38,7 +38,6 @@ from klarpdf.model.page_text import boxes_touch
 from klarpdf.model.spelling import SOFT_HYPHEN, same_letter, spelled, squeezed
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Iterable
 
     from klarpdf.model.page_parts import Part
     from klarpdf.model.tuples import Box
@@ -222,16 +221,6 @@ def actual_text(page: fitz.Page, part: Part) -> tuple[PageLetters, tuple[TagWord
         elif not piece.spots and _says_something(piece.words) and (drawing := on_page.drawing(piece)):
             found.append(TagWords(piece.words, (), *drawing))
     return letters, tuple(found)
-
-
-def words_left(doc: fitz.Document, pages: Iterable[int]) -> list[str]:
-    """The words of every tag in ``doc``, also of those that stand for nothing any more, and the words written
-    in ``pages`` themselves. A redaction's check reads this: a tag can keep its words after its letters are gone.
-    """
-    words = [value for xref in range(1, doc.xref_length()) for key in _IN_PLACE.values()
-             for kind, value in (doc.xref_get_key(xref, key),) if kind == "string"]
-    return words + [piece.words for number in pages for piece in _pieces(doc[number])
-                    if piece.in_place and piece.inline and _says_something(piece.words)]
 
 
 def ends_word(ch: str) -> bool:

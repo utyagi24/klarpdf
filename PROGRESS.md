@@ -161,8 +161,8 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
 
 - **M217** · In progress · **The bridge's redaction tools** — `mark_text`, `mark_regions` and
   `apply_redactions` in place of `redact_text` and `redact_regions`, and a way to read where each
-  picture is. In five parts. M217.1, the test cases and their code, is done, and so is
-  M217.2, marks in a file. *Bridge.*
+  picture is. In five parts. Three are done: M217.1, the test cases and their code, M217.2, marks in a
+  file, and M217.3, the three tools. *Bridge.*
   [`M217.md`](docs/milestones/M217.md).
 - **M218** · Not started · **Flatten, as the table says**. *Core, app and bridge.*
   [`M218.md`](docs/milestones/M218.md).
@@ -861,6 +861,10 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Should `mark_text` say when a number is also in the file with other spaces or hyphens?** (M217.3, 2026-12-27).
+  `redact_text` did, since M98. After a redaction of `607347469 203 1`, it said that `6073474692031` was still in the
+  file. `mark_text` does not, and Find and Redact in the app never did. The scope table has no rule about it. For now,
+  an agent has to search for each spelling. If it comes back, it would be a report, in the app and in the bridge.
 - **Should tabs be a setting?** (the owner, 2026-12-26: "Not yet. I will deal with it when we work on M186"). The owner
   would like tabs to be optional. The plan for tabs ([M186](docs/milestones/M186.md)) shows a row of tabs in every window,
   even with one file (its decision 5). Decide when M186 starts.
@@ -947,20 +951,11 @@ raising a question again.
   the file with its password to open (`tests/test_lock_changed.py`). **Open question:** add PDF's
   encoding table (about 40 characters) so it works?
 
-- **`redact_text`'s warning names one word per page** (the owner's black-box test TC-051, note 1,
-  2026-12-06). When several words removed from a page could not be seen, the warning counts them
-  all, but its "Where" part shows only the first word on each page. `redact_text` for "Underbox",
-  "Darkondark" and "Whiteonwhite" on one page says 3 were invisible, and lists only `page 1:
-  'Underbox'`. It has done so since M95, and no record says why. **Open question:** list every
-  word, or keep the warning short?
-
-- **TC-050's two notes** (noticed 2026-12-06, while building M201). The owner's black-box test
-  TC-050 (2026-12-04) retested PR #530 before it merged and found TC-049's N2 and N4 fixed. Its two
-  notes are in no issue and no follow-up. Both are marked cosmetic.
-  N1: removing text just beyond an edge of the visible area leaves a thin black strip inside it,
-  and `redact_text`'s warning says such text leaves no mark. N2: at the left and right edges, a
-  letter with no ink inside the visible area is called `clipped`, where `outside_visible_area`
-  would be right. **Open question:** file them as issues, or leave them?
+- **TC-050's second note** (noticed 2026-12-06, while building M201). The owner's black-box test
+  TC-050 (2026-12-04) retested PR #530 before it merged and found TC-049's N2 and N4 fixed. Its second
+  note is in no issue, and is marked cosmetic. At the left and right edges, `extract_text` calls a
+  letter with no ink inside the visible area `clipped`, where `outside_visible_area` would be right.
+  **Open question:** file it as an issue, or leave it?
 
 - **`get_tables` and `get_heading_candidates` read only the text a page shows** (noticed
   2026-12-04, while building M200). They use PyMuPDF's ordinary reading, so a cut-off word in a
@@ -1158,7 +1153,7 @@ raising a question again.
 
 - **`find_tables` switches a process-wide PyMuPDF setting while it runs** (M141). It turns
   `set_small_glyph_heights` on for the duration, and the MCP SDK runs tool calls concurrently in worker
-  threads, so a `search` or `redact_text` executing at that moment would measure glyph boxes tighter than
+  threads, so a `search` or `mark_text` executing at that moment would measure glyph boxes tighter than
   usual. `get_tables` serialises itself (`tables._READ_LOCK`) but cannot serialise other tools;
   redaction re-reads what it wrote before reporting success, so a miss would surface as a failed call
   rather than a leak. Decision owed: serialise every tool call in `server.guarded` — one lock, changing
@@ -1359,7 +1354,7 @@ raising a question again.
   reports the stored box — **1 pt larger on every side**, that being PyMuPDF's baked-in growth.
   Measured: a 6 pt rectangle authored at `[100, 100, 300, 200]` reports `[99, 99, 301, 201]`.
   **Neither is obviously wrong**, which is exactly why this is here rather than in an issue. The
-  bridge's boxes are documented to feed `redact_regions`, and a box that covers the *drawn stroke*
+  bridge's boxes are documented to feed `mark_regions`, and a box that covers the *drawn stroke*
   is arguably the right thing to clear; the app's is the geometry the user actually placed. So the
   question is what a reported box is *for* — the mark's footprint on the page, or the shape as
   authored — and it should be answered once, for every non-quad type, rather than patched for

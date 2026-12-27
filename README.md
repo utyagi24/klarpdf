@@ -161,16 +161,16 @@ tests and our weekly audit scans — not whatever is newest that day.
 Full install options, the Claude Desktop config, and the one-click `.mcpb` bundle are in
 **[klarpdf/mcp_bridge/README.md](klarpdf/mcp_bridge/README.md)**.
 
-Twenty-three tools in three groups. **Read** — `get_info`, `get_outline`, `get_links`, `get_tables`,
+Twenty-four tools in three groups. **Read** — `get_info`, `get_outline`, `get_links`, `get_tables`,
 `get_heading_candidates`, `search`, `extract_text`, `render_page`, `get_form_fields`,
 `get_annotations` — let an agent pull only the pages it needs instead of loading an 800-page file
 whole. **Transform** — `organize_pages` (extract, delete, copy and reorder in one call), `split`,
 `merge`, `delete_pages`, `rotate`, `fill_form`, `flatten`, `set_outline`,
 `export_images`, `annotate`, `edit_annotations` — keep the content and always write a *new* file.
 **Redact** —
-`redact_text`, `redact_regions` — physically delete the content and then re-read the written file to
-prove it, with a second engine when Poppler is installed; if anything is still recoverable the
-output is deleted and the call fails.
+`mark_text`, `mark_regions`, `apply_redactions` — mark words and areas in a copy, look at the marks, and
+then physically remove what is under them. KlarPDF checks the new file, and so does PDFium, the PDF
+engine of Chrome. If text is left under a mark, the call fails and the marked copy stays as it was.
 
 **Follow a document's own links.** `get_links` reports every link a PDF carries — where it points
 (a page in this file, a web address, a `tel:` number, another document) and the words it is anchored
@@ -256,16 +256,13 @@ cut the whole document up at once). The part keeps its text layer, its form fiel
 bookmarks that landed in it.
 
 **"Remove the bank details before this goes out."**
-`search "Sort Code"` first — read the snippets, confirm the eleventh hit is a heading and not a
-number — then `redact_text` for the ones that matter. Several values to remove go in **one call**
-as `queries: [...]`, each verified separately: chaining a call per value would leave an
-intermediate file per step, each a partly-redacted copy still holding the values not yet reached. The reply says which engines verified the
-removal, names anything that still matches the query literally, and tells you when a match was
-**invisible** on the page, and why: white on white or covered by a box, outside the part of the page
-a viewer shows, or cut off. Such text is live to copy-paste and absent from every render, so it is where a
-machine-generated document hides identifiers. Preview before you delete: with
-`whole_words` off, "Smith" also matches inside "Smithsonian". `search` also finds words in comments, and
-labels them. `redact_text` leaves those: delete the comment with `edit_annotations`.
+`mark_text` with every value that has to go, such as `texts: ["20-45-77", "41870293"]`. It writes a
+marked copy, where nothing is removed yet, and names each match with the words around it. It also says
+where else in the file the values are and no mark can go, such as a comment or the title, and what to do
+about each. Look at the marks: with `whole_words` off, "Smith" also matches inside "Smithsonian". Then
+`apply_redactions` on the marked copy, with the IDs of the wrong marks in `reject`. What is under the
+other marks is gone from the file, and the reply says what else went with it. To check, call `mark_text`
+on the finished file with the same values.
 
 **"Fill this form and lock it."**
 `get_form_fields` (names, types, current values, and what each field will accept — a checkbox's
@@ -279,8 +276,7 @@ read it as an image.
 **"Show me the signature block, and cut the ID card out as a PNG."**
 Both imaging tools take a `clip` — a rectangle in the same page-point coordinates `search` reports
 hits in. `render_page clip=[…]` reads one stamp or table cell at 300 dpi without paying for the
-whole page, and pairs with `search` to show a person the *actual pixels* of a match before
-`redact_text` deletes it. `export_images clip=[…] name="card_front"` crops the same region out of every page as
+whole page. On a marked copy, it shows a person the *actual pixels* of what is about to be deleted. `export_images clip=[…] name="card_front"` crops the same region out of every page as
 files. A clip that runs off the edge of a page is an error naming that page's rect, never a quietly
 smaller image, and it reads the same unrotated coordinates `search` reports even on a turned page.
 </details>

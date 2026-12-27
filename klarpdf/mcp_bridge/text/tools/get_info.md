@@ -17,7 +17,7 @@ Text a viewer does not show counts too. `extract_text` lists text that is cut of
 page in `hidden_text`.
 
 `page_sizes` gives the **displayed** dimensions, and each entry carries the page
-`rotation`. Read it before computing a box by hand: `clip` and `redact_regions` take
+`rotation`. Read it before computing a box by hand: `clip` and `mark_regions` take
 **unrotated** coordinates, so on a page with a non-zero rotation the width and height here
 are not the axes those boxes are measured in. Boxes that come from `search` are already in
 the right space and need no adjustment.
@@ -65,5 +65,5 @@ they are about to act against one.
   - `width_pt` (number): the width as displayed, in points.
   - `height_pt` (number): the height as displayed, in points.
   - `rotation` (integer): the page's rotation, in degrees. When it is not 0, `clip` and
-    `redact_regions` measure the unrotated page, so this width and height are not their axes.
+    `mark_regions` measure the unrotated page, so this width and height are not their axes.
   - `pages` (array of integers): the pages with this size and rotation, numbered from 1.

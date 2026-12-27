@@ -39,7 +39,7 @@ from typing import TYPE_CHECKING, Any
 
 import pymupdf as fitz
 
-from klarpdf.model.hidden_text import CLIPPED, COVERED, NO_INK, OUTSIDE, Hidden, MatchReason
+from klarpdf.model.hidden_text import CLIPPED, COVERED, NO_INK, OUTSIDE, MatchReason
 from klarpdf.model.page_letters import PageLetters, Spots, letters_drawn, spot_of
 from klarpdf.model.page_parts import PageParts
 from klarpdf.model.page_text import boxes_touch, centre, shown_area
@@ -97,8 +97,8 @@ class LettersShown:
         "Partly cut-off text")"""
         return any(self._cut(i) is None for i in letters if not self._letters.chars[i].isspace())
 
-    def hidden(self, letters: Sequence[int]) -> Hidden | None:
-        """Why a match of ``letters`` cannot be seen, and whether part of it shows. ``None`` when all of it can.
+    def hidden(self, letters: Sequence[int]) -> MatchReason | None:
+        """Why a match of ``letters`` cannot be seen, or part of it. ``None`` when all of it can.
 
         Its spaces are left out, as they have no ink. A letter with no pixel to judge, narrower than a
         quarter of a point, says nothing, unless none of the match's letters has one: 0.1 point letters.
@@ -108,8 +108,8 @@ class LettersShown:
             return None
         for reason in (OUTSIDE, CLIPPED, COVERED, NO_INK):
             if reason in verdicts:
-                return Hidden(reason, partly=True in verdicts)
-        return None if True in verdicts else Hidden(NO_INK, partly=False)
+                return reason
+        return None if True in verdicts else NO_INK
 
     def _judge(self, letters: list[int]) -> list[_Verdict]:
         new = [i for i in letters if i not in self._verdicts]

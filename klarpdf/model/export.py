@@ -168,14 +168,14 @@ _CLIP_TOLERANCE = 0.01
 def resolve_clip(page: fitz.Page, clip: Sequence[float] | None) -> fitz.Rect | None:
     """Validate a ``[x0, y0, x1, y1]`` region against ``page``; ``None`` means the whole page (M99).
 
-    Page points — the space ``search`` reports boxes in and ``redact_regions`` consumes them from,
+    Page points — the space ``search`` reports boxes in and ``mark_regions`` consumes them from,
     which is the composition this exists for.
 
     **One rectangle, deliberately, even though a ``search`` hit carries a list.** Since #250 a hit
     occupies one box *per line*, so a match wrapping a line break has several; the caller unions
     them (``fitz.Rect`` folds a list in one ``|=``) and gets a region covering the whole match plus
     whatever sits between the lines. That union is right for looking and wrong for deleting, which
-    is why ``redact_regions`` takes the boxes separately and this takes one rect: a render showing
+    is why ``mark_regions`` takes the boxes separately and this takes one rect: a render showing
     a little extra context is helpful, and a redaction removing a little extra is data loss.
 
     **A clip that is not wholly on the page is an error, not a clamp**, and the reason is specific
@@ -192,7 +192,7 @@ def resolve_clip(page: fitz.Page, clip: Sequence[float] | None) -> fitz.Rect | N
     **The clip is read in *unrotated* space and returned in *displayed* space** (M99.1, TC-008
     Finding 3), and the split is the whole correctness of this function on a rotated page.
     ``search_for`` reports boxes in the unrotated page — byte-identical coordinates whether the page
-    carries ``/Rotate 0`` or ``/Rotate 90`` — and ``redact_regions`` consumes them there. But
+    carries ``/Rotate 0`` or ``/Rotate 90`` — and ``mark_regions`` consumes them there. But
     ``page.rect`` is the *displayed* rect, which swaps width and height under a quarter turn, and
     that is also the space ``get_pixmap`` clips in. Validating against ``page.rect`` therefore put
     ``clip`` on the opposite side of the rotation from every box a caller has, and it failed twice

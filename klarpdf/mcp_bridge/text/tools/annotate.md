@@ -128,9 +128,9 @@ an agent **proposes**, a person **disposes**, and the agent then acts only on wh
 
 Colour is the natural verdict channel, and it is **the reviewer's convention, never this tool's**.
 Nothing here decides that orange means delete. If deletion is the outcome, filter `get_annotations`
-and pass the boxes to `redact_regions`, which verifies the removal the way it always does — there is
-no "redact what I highlighted" shortcut on purpose, because that step should be one you took
-deliberately rather than one a colour triggered.
+and pass its entries to `mark_regions`. `apply_redactions` then removes what is under them, and checks
+the result. There is no "redact what I highlighted" shortcut on purpose, because that step should be
+one you took deliberately rather than one a colour triggered.
 
 ## Where the output appears, and when
 
@@ -156,7 +156,7 @@ itself measures from the bottom-left with y increasing upward, and so does almos
 library — the flip is PyMuPDF's, applied on the way in and out, and the file written is always
 standard PDF.
 
-Inside these tools it never matters: `search` → `annotate` → `get_annotations` → `redact_regions`
+Inside these tools it never matters: `search` → `annotate` → `get_annotations` → `mark_regions`
 are one frame end to end, and boxes pass between them untouched. It matters at the seam with
 anything that read the file directly. A box built against the PDF's own origin lands **mirrored
 about the page's horizontal axis**: still valid, still on the page, no error raised — just the wrong

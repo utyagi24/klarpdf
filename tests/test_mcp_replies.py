@@ -4,12 +4,9 @@ Two checks meet at the reply types. Each tool's `# Reply` part, in `text/tools/<
 the fields its type names. And each type must match what the tool really sends.
 
 The reply types are what each tool's `# Reply` part is compared with, so they have to be right. The
-type checker checks most of them where a reply is built. It cannot check the two redaction replies,
-which are merged from parts, so `redaction.py` names their type with a cast. These tests call every
-tool on a small PDF and check each reply against its type: no field the type does not name, every
-field the type says is always sent, and the same for each entry inside a reply. The calls include
-the rarer redaction cases: two words in one query, several queries, hidden text, and an image under
-a redacted box.
+type checker checks most of them where a reply is built. These tests call every tool on a small PDF
+and check each reply against its type: no field the type does not name, every field the type says is
+always sent, and the same for each entry inside a reply.
 """
 
 from __future__ import annotations
@@ -25,6 +22,7 @@ import pymupdf as fitz
 import pytest
 
 from klarpdf.mcp_bridge import replies
+from klarpdf.mcp_bridge.redaction import mark_text
 from klarpdf.mcp_bridge.server import create_server, server
 from klarpdf.mcp_bridge.text_files import tool_texts
 
@@ -50,8 +48,9 @@ REPLY_TYPES: dict[str, type | None] = {
     "export_images": replies.ExportImagesReply,
     "annotate": replies.AnnotateReply,
     "edit_annotations": replies.EditAnnotationsReply,
-    "redact_text": replies.RedactTextReply,
-    "redact_regions": replies.RedactRegionsReply,
+    "mark_text": replies.MarkTextReply,
+    "mark_regions": replies.MarkRegionsReply,
+    "apply_redactions": replies.ApplyReply,
 }
 """Each tool's reply type. A tool's function says it returns `dict[str, Any]`, for the MCP library's
 sake (`replies.py`), so nothing in the code says which type is whose: this table does."""
@@ -96,9 +95,9 @@ def test_every_tool_has_a_reply_type():
 @pytest.fixture(scope="module")
 def sample(tmp_path_factory):
     """A three-page PDF with what the tools read: headings, a link out and a link in, a highlight, a
-    form field, an outline, a JPEG under a box `redact_regions` clears, and hidden text: drawn
-    invisibly, and outside the part of page 3 a viewer shows. Also an encrypted copy, for `get_info`
-    without a password."""
+    form field, an outline, a picture, a line drawn at an angle, and hidden text: drawn invisibly, and
+    outside the part of page 3 a viewer shows. Also an encrypted copy, for `get_info` without a password, and a
+    marked copy."""
     folder = tmp_path_factory.mktemp("replies")
     doc = fitz.open()
     for number in range(3):
@@ -118,11 +117,13 @@ def sample(tmp_path_factory):
     picture.set_rect(picture.irect, (200, 30, 30))
     doc[1].insert_image(fitz.Rect(300, 300, 400, 400), stream=picture.tobytes("jpeg"))
     doc[2].insert_text((72, 300), "Smith hidden", fontsize=11, render_mode=3)
+    doc[2].insert_text((72, 500), "Smith", fontsize=11, morph=(fitz.Point(72, 500), fitz.Matrix(30)))
     doc[2].insert_text((72, 760), "Smith outside", fontsize=11)   # below the part shown (M200)
     doc[2].set_cropbox(fitz.Rect(0, 0, 595, 700))
     doc.save(folder / "sample.pdf")
     doc.save(folder / "locked.pdf", encryption=fitz.PDF_ENCRYPT_AES_256, user_pw="u", owner_pw="o")
     doc.close()
+    mark_text(str(folder / "sample.pdf"), ["Smith"], str(folder / "marked.pdf"))
     for name in ("parts", "images"):
         (folder / name).mkdir()
     return folder
@@ -161,20 +162,22 @@ CALLS = [
         "path": f / "sample.pdf", "out": f / "edited.pdf",
         "edits": [{"id": _first_mark_id(f / "sample.pdf"), "note": "seen"}],
     }),
-    ("redact_text", lambda f: {"path": f / "sample.pdf", "query": "Smith", "out": f / "one.pdf"}),
-    ("redact_text", lambda f: {"path": f / "sample.pdf", "query": "John Smith", "out": f / "two_words.pdf"}),
-    ("redact_text", lambda f: {"path": f / "sample.pdf", "queries": ["Smith", "John"], "out": f / "several.pdf"}),
-    ("redact_regions", lambda f: {"path": f / "sample.pdf", "regions": [{"page": 1, "box": [72, 90, 200, 105]}],
-                                  "out": f / "region.pdf"}),
-    ("redact_regions", lambda f: {"path": f / "sample.pdf", "regions": [{"page": 2, "box": [290, 290, 350, 350]}],
-                                  "out": f / "image.pdf"}),
+    ("mark_text", lambda f: {"path": f / "sample.pdf", "texts": ["Smith", "John", "Nobody"], "pages": [1, 3],
+                             "whole_words": True, "out": f / "one.pdf"}),
+    ("mark_text", lambda f: {"path": f / "sample.pdf", "texts": ["Smith"], "max_chars": 300, "out": f / "cut.pdf"}),
+    ("mark_regions", lambda f: {"path": f / "sample.pdf", "regions": [{"page": 1, "box": [72, 90, 250, 230]}],
+                                "out": f / "region.pdf"}),
+    # These two work on the marked copy that the fixture wrote.
+    ("mark_text", lambda f: {"path": f / "marked.pdf", "texts": ["John"], "out": f / "more.pdf"}),
+    ("apply_redactions", lambda f: {"path": f / "marked.pdf", "out": f / "redacted.pdf",
+                                    "reject": [_first_mark_id(f / "marked.pdf", "redact")]}),
 ]
 
 
-def _first_mark_id(path: Path) -> str:
+def _first_mark_id(path: Path, kind: str = "highlight") -> str:
     from klarpdf.mcp_bridge.annotations import get_annotations
 
-    return get_annotations(str(path))["annotations"][0]["id"]
+    return next(mark["id"] for mark in get_annotations(str(path))["annotations"] if mark["type"] == kind)
 
 
 def test_every_tool_with_fields_is_called():

@@ -1,7 +1,7 @@
 """How a search reads characters, and where a word ends (M213).
 
-The search (:mod:`klarpdf.model.find_text`) and the check ``redact_text`` makes of its own result both use
-these. Two rules for what a word is would be worse than one.
+The search (:mod:`klarpdf.model.find_text`) and the marks of a redaction (:mod:`klarpdf.model.redaction_marks`) both
+use these. Two rules for what a word is would be worse than one.
 """
 
 from __future__ import annotations

@@ -1,11 +1,11 @@
 # KlarPDF MCP bridge
 
 KlarPDF's PDF engine as [MCP](https://modelcontextprotocol.io) tools — for Claude Code, Claude
-Desktop, Codex CLI, Gemini CLI, and any other client that speaks MCP over stdio. Twenty-three
+Desktop, Codex CLI, Gemini CLI, and any other client that speaks MCP over stdio. Twenty-four
 tools: read a document without pulling it whole into context; work out its structure from its
 headings, links and tables, and write that back as bookmarks; transform it by splitting, merging,
 reordering, rotating, deleting pages, filling forms, and adding and changing annotations; and
-redact it destructively with cross-engine verification.
+redact it for real, with the new file checked by a second PDF program.
 
 ## Quick setup
 
@@ -88,7 +88,6 @@ is to hand it accurate material and then do exactly what it is told.
 | **or [`pipx`](https://pipx.pypa.io)** | Does the same job and is equally supported; every `uv` command below names its `pipx` equivalent. It is a Python application itself, so it needs a suitable Python first, and it cannot launch the Claude Desktop bundle (next row). |
 | **`uv` for Claude Desktop, specifically** | The `.mcpb` bundle is launched with `uv run`, so there `uv` is required rather than preferred — and it must be on the PATH *Desktop* sees, which is not always the PATH your terminal has. Nothing warns you if it is missing; the symptom is the server failing to start. |
 | **An MCP client** | The app your AI assistant runs in — Claude Code, Claude Desktop, Codex CLI, Gemini CLI and others. It starts `klarpdf-mcp` as a local subprocess and relays the model's tool calls to it. |
-| **`poppler-utils`** | **Optional.** Adds a second, independent engine to redaction's verification step. Without it, redaction still verifies — with PyMuPDF alone. See [What redaction guarantees](#what-redaction-guarantees-and-where-it-stops). |
 
 **Neither installer is required.** [`install.py`](#with-neither-uv-nor-pipx) below needs only the
 Python you already have, and plain `pip` works too, into a virtualenv you made for it. `uv` leads
@@ -400,7 +399,7 @@ machine, an agent you are still learning to trust, a directory of client documen
 
 | Switch | Environment variable | What it does |
 |---|---|---|
-| `--read-only` | `KLARPDF_MCP_READ_ONLY=1` | Registers only the ten read tools. The thirteen transform and redaction tools are never advertised, so the model does not see them and cannot ask for them. |
+| `--read-only` | `KLARPDF_MCP_READ_ONLY=1` | Registers only the ten read tools. The fourteen transform and redaction tools are never advertised, so the model does not see them and cannot ask for them. |
 | `--allow-root DIR` | `KLARPDF_MCP_ALLOW_ROOTS` | Confines every path — inputs and outputs alike — to that directory tree. Repeatable on the command line; the variable takes a list separated by your platform's path separator (`:` on macOS and Linux, `;` on Windows). |
 
 Pass them wherever your client names the command:
@@ -483,15 +482,17 @@ error, never a silent clamp. Every tool takes an optional `password` — see
 
 | Redact — **destructive**, verified | |
 |---|---|
-| `redact_text` | Remove every match of a `query` — or of several `queries`, in one verified pass. |
-| `redact_regions` | Remove rectangles; a `search` hit's `box` feeds straight back in. |
+| `mark_text` | Put a redaction mark on every match of some words, in a copy: the marked copy. Nothing is removed yet. The reply also lists what stays in the file, such as the words in its title. |
+| `mark_regions` | The same for areas of the page. What `search`, `get_annotations`, `get_form_fields` or `get_links` gave can go in just as it is. |
+| `apply_redactions` | Remove what is under the marks, but for those you `reject`, and check the new file. |
 
 ### What the write tools guarantee
 
 - **Your input is never written to.** Every write tool requires an explicit `out`, in-place save is
   not exposed, and the refusal resolves through the same path-identity check the app uses — so a
   symlink, a `..` segment, or a case-different spelling on Windows cannot slip the input back in as
-  the destination. "The source is left byte-identical" is a test, not a claim.
+  the destination. "The source is left byte-identical" is a test, not a claim. The one exception is a
+  marked copy, which the redaction tools make and then change in place.
 - **Nothing else is clobbered either.** An existing output is refused unless you pass
   `overwrite: true`.
 - **Lossless for content; for document structure, only if the page set is unchanged.** Text layer,
@@ -507,32 +508,30 @@ error, never a silent clamp. Every tool takes an optional `password` — see
   open without a password, and its output keeps the first file's lock. Its reply warns when a
   later file's limits are not kept.
 - **A mistake is an error, not a quiet partial success.** An unknown form-field name, an
-  `organize_pages` with a page the document does not have, a `delete_pages` that would empty the document, a `redact_text`
-  that matches nothing — all fail loudly rather than writing something plausible.
+  `organize_pages` with a page the document does not have, a `delete_pages` that would empty the document, a `reject` with an ID that no
+  mark has — all fail loudly rather than writing something plausible.
 - **A misspelled *parameter* is an error too.** Every tool rejects an argument name it does not
   declare, naming it, suggesting the near miss (case-insensitively, so `PAGES` is answered with
   `pages`), and listing what it does accept — before reading or writing anything. This is not decoration: the MCP SDK's default is to **drop** an unrecognised
-  key, so `redact_text` called with `querys` instead of `queries` used to redact only the other
-  query and report an unqualified success — `residual_matches: 0`, cross-engine verified — on a
-  file that still held the value you asked it to remove. Nothing downstream can catch that, because
+  key, so an early redaction tool called with `querys` instead of `queries` redacted only its other
+  query and reported an unqualified success, on a file that still held the value it was asked to remove. Nothing downstream can catch that, because
   the record of what you asked for is gone before the tool runs (PLAN.md §M106).
 
 ### Clipping to a region
 
 `render_page` and `export_images` both take an optional `clip` — `[x0, y0, x1, y1]` in **page
-points**, the same coordinate space `search` reports hits in and `redact_regions` consumes them
+points**, the same coordinate space `search` reports hits in and `mark_regions` consumes them
 from. Boxes are this server's native currency, so region→image is the "I know *where*" workflow it
 already serves, minus the destruction.
 
 The composition worth knowing: **`search` → `render_page(clip=…)` shows a person the actual pixels
-of what is about to be deleted.** Every other safety mechanism here is textual; this is the one that
-makes the preview visual, on tools whose docs already say to search before you redact. It also
+of what a phrase matches.** On a marked copy, it shows what is about to be deleted. It also
 reads a stamp, signature or single table cell at 300 dpi without paying to render the page around
 it.
 
 A `search` hit carries **`boxes`**, one per line, so a match wrapping a line break has several. Pass
 one, or their bounding box to see the whole match. `clip` takes a single rectangle where
-`redact_regions` takes the list, and the asymmetry is deliberate: a union spanning two lines picks
+`mark_regions` takes the list, and the asymmetry is deliberate: a union spanning two lines picks
 up whatever sits between them, which is helpful when looking and is data loss when deleting.
 
 **Rotation is handled for you.** `search` reports boxes in the page's *unrotated* space — the same
@@ -617,12 +616,11 @@ and together they make a hand-off an agent cannot do alone:
 
 **`annotate` takes boxes, not queries.** It does not search and it has no idea what a name or a
 termination clause looks like — that judgement is the caller's, and a PDF engine that pretended
-otherwise would be guessing. This is the same line redaction's variant scan draws when it reports
-rather than matches.
+otherwise would be guessing.
 
 **Colour is the reviewer's convention, never the tool's.** Nothing here decides that orange means
-delete. If deletion is the outcome, filter `get_annotations` and pass the boxes to `redact_regions`,
-which verifies the removal as it always does. There is deliberately no "redact what I highlighted"
+delete. If deletion is the outcome, filter `get_annotations`, pass the entries to `mark_regions`, and
+apply the marks with `apply_redactions`, which checks the new file. There is deliberately no "redact what I highlighted"
 shortcut: that step should be one you took, not one a colour triggered. The boxes need no adjusting
 on the way — both tools work in unrotated page points, at any page rotation.
 
@@ -640,108 +638,43 @@ made, the input file is untouched, and the reply's `losses` lists what each mark
 
 ### What redaction guarantees, and where it stops
 
-The text is **physically removed**, not covered with a black box, and the redaction annotation is
-consumed so there is nothing left in the output to delete and reveal what was under it. Then the
-written file is re-read and checked: with PyMuPDF always, and with Poppler's `pdftotext` when it is
-installed — a different engine from the one that did the removing. **If anything is still
-recoverable, the output is deleted and the call fails.** A path coming back always names a file that
-was verified.
+**First mark, then apply.** `mark_text` and `mark_regions` write a *marked copy*: your file, with a red
+outline on each place. Nothing is removed there, and every word can still be read. Look at the marks, or
+have a person open the marked copy. Then `apply_redactions` removes what is under them. Give it the IDs
+of wrong marks in `reject`. At the end there are two files: your original, as it was, and the redacted
+one.
 
-The guarantee covers the **text layer**. Text that is part of a scanned image is pixels: the region
-is removed along with the image, but there is no text to verify, so `verified_text` comes back empty
-and the result says so. `cross_engine_verified` tells you whether the second engine ran at all —
-install `poppler-utils` for the stronger check.
+**What is under a mark is removed, and not only covered**: text, pictures, drawings, comments, links,
+and what a form field holds. A black shape is left in its place. A picture that is only partly under a
+mark stays, and that part of it goes black.
 
-**The two tools prove different things, and `redact_regions` proves the narrower one.** `redact_text`
-removes what you *named* and re-checks the whole document to prove it caught every occurrence.
-`redact_regions` removes what is *there* — you said where, so the boxes are the whole of the request,
-and the check confirms those boxes are empty, nothing wider. Read `verified_text` on a region
-redaction: it lists what actually came out, which is often more than you aimed at, since a rectangle
-over a name may take the address under it too. If you are removing **PII rather than blanking an
-area**, search those strings before sending the file on, or use `redact_text`.
+**The new file is checked before you get it.** KlarPDF reads the written file, and so does PDFium, the
+PDF program inside Chrome, which comes with the bridge. No text may be left under a mark, the text
+outside the marks must be as it was, and nothing may show through a mark. If a check fails, the call
+fails. Then no file is new, and the marked copy still has its marks.
 
-Preview with `search` before `redact_text`. Matching is the app's find-bar behaviour. A query of
-several words is one phrase: "John Smith" removes the two words together, not every "John" and
-every "Smith". To remove each word wherever it appears, pass them as `queries`. With `whole_words`
-off, a search for "Smith" also matches inside "Smithsonian" — and this tool deletes what it finds.
+**It is a clean file.** It is written whole, and never added to the end of the old one. So it holds no
+earlier version of the document, and no part that nothing uses any more.
 
-**`residual_literal` counts occurrences, not spellings.** It is the number of times the query is
-still in the file in a form `whole_words` did not match, with `residual_literal_forms` naming each
-spelling, its own count and its pages. A single spelling can account for a dozen occurrences on a
-long document, so read the integer as "how much is still there" and the list as "what it is".
+**The same words can be somewhere else in the file**, where no mark can go: in the title, a bookmark, a
+comment, the hidden values of a form field, or text outside the part of the page that shows. `mark_text`
+lists these places in `reports`, each with what to do about it. They stay in the file until you do that.
+For some of them the advice is Sanitize, which KlarPDF does not have yet.
 
-**When a redaction lands inside a longer word, the reply says so.** That is the one way this tool
-damages text you never asked about: redacting `Male` with `whole_words` off also takes the `male`
-out of `Female`, leaving `Fe`. A phrase can do it at either end: redacting `fast car` in
-`superfast cars` leaves `super s`. It is not filtered out, because matching inside longer words is
-exactly what you want for an identifier buried in a machine tag — but it is reported.
-`partial_word_matches` names the query, the word or words it came out of, and what is left of them,
-and a warning repeats it. None of the residual checks can find this on their own: they are all scoped to
-the query, and the query *was* removed exactly as asked.
+**You know what else goes before anything is removed.** `when_applied` in the reply of the marking tools
+names other words under a mark, form fields that turn into plain text, and a signature that breaks.
 
-**A redacted file can be larger than its source, and the reply explains why.** Erasing pixels
-inside an image means decoding it; re-compressing lossily would degrade exactly the area being
-redacted, so the image is stored losslessly, and a photograph held losslessly is much bigger than
-the same photograph as JPEG. `images_recoded` names each one by its PDF filter (`DCTDecode` →
-`FlateDecode`) with the embedded stream size before and after, so the numbers reconcile against the
-output file. Nothing is duplicated — only the placements a box actually overlaps are re-encoded.
+**A match can be a part of a longer word.** "Male" is also in "Female", and `whole_words` is off unless
+you ask for it. Such a mark has the longer word in `inside`, so you can reject it. For a number, leave
+`whole_words` off. A word is letters, digits and underscores together, so with it on, `4471` is not found
+in `ID4471` or `invoice_4471.pdf`. `left_out` names the words that `whole_words` and `match_case` leave
+out.
 
-**Removing several things? Use `queries`, not several calls.** The argument is data hygiene rather
-than convenience: every write needs a fresh `out`, so a chain of six redactions strews five
-intermediate files, each a partially-redacted copy still holding the values you have not reached
-yet, and each one yours to remember and delete. One pass writes one file. It also retires an
-ordering trap — chained calls had to run the **longest query first**, or a shorter one consumed part
-of a longer match and left fragments behind. In one pass every box is computed against the intact
-source before anything is applied, so the order of the list cannot matter. Overlapping terms
-(`607347469 203 1` and `607347469`) are the case this is *for*, not an edge case to avoid.
+**Text in a picture is not text.** A scan without a text layer has nothing for `mark_text` to find. Look
+at the page with `render_page`, and mark the place with `mark_regions`.
 
-**For an identifier, `whole_words: true` is usually the wrong choice.** A word is letters, digits and
-underscores together, and anything else ends it. So `4471` with `whole_words` on matches in
-`<Ref:4471-old>`, and not in `ID4471` or `invoice_4471.pdf`. `whole_words: false` finds the value
-wherever it is embedded.
-
-That case is why the reply carries two fields worth reading rather than just a success:
-
-- **`residual_literal`** — places the query still appears *literally* that the `whole_words` setting
-  does not match, each named in `warnings`. Deliberately a warning and not a failure: redacting
-  whole-word "Smith" legitimately leaves "Smithsonian". The named token is what separates the two —
-  `'Smithsonian'` reads as fine, `'invoice_4471.pdf'` does not. This check shares
-  nothing with the matcher, which is the point: the older verification did, so it could confirm the
-  matcher's own blind spots as clean.
-- **`invisible_matches`** — removals that were never *visible* on the page: white on white, dark on
-  dark, transparent or painted over, outside the part of the page a viewer shows, or cut off on the
-  page.
-  They are gone, but they tell you this document stores data where no reader, and no before/after
-  render comparison, would ever find it. `search` labels text drawn with no visible ink `Hidden text` or
-  `Covered text`. It leaves out text that is wholly cut off or outside the page.
-- **`residual_normalized`** — spellings still in the file that differ from the query **only in
-  separators**: `6073474692031` against `607347469 203 1`, `08/24/1970` against `08-24-1970`, or an
-  identifier broken by a line wrap. A literal scan sees none of these, so redacting one form used to
-  report the file clean while the other stayed in it. Nothing is deleted for a variant — whether two
-  spellings are one value is a fact about the document that only you have.
-  **`[]` and `null` mean different things.** `[]` is "the scan ran and found nothing"; `null` is
-  "the scan did not run", which happens for a short unpunctuated query like `000000`, where matching
-  across separators finds coincidence rather than spellings. `null` comes with a warning saying so,
-  because a feature that exists to close an invisible failure must not go quiet in a way that reads
-  as reassurance. A query you punctuated — `999 99 9999`, `AB 12 CD` — is always scanned: the
-  separators are you saying it is a structured value.
-- **`queries`** — the per-query breakdown when you passed a list. Every field above is reported
-  **inside** it, per query, beside that query's own `matches`, because flattening six queries'
-  counts into one set would report the last one's numbers as the whole call's. The shape follows
-  which parameter you used, not how many queries you happened to put in it: a one-element `queries`
-  list still comes back as a list, so a caller iterating a variable-length list gets one shape to
-  parse. A query that matches **nothing** does not fail the call when another matched — it comes
-  back `matches: 0` with a warning, because failing would delete an output that correctly removed
-  the others.
-- **`residual_scope`** — the pages the two scans above actually read. Every page, unless you passed
-  `pages`; then the scans cover that slice, exactly as the redaction did, and a warning says so.
-  Everything in a reply describes the operation you asked for — the tool never mixes page-scoped and
-  document-wide answers in one response. Don't read `pages_redacted` as a substitute: it lists only
-  where boxes landed, which is a smaller set (`[1]` for a call that scanned `[1, 2, 3]`).
-- **`matches` vs `boxes_redacted`** — different numbers, both correct. `matches` sums each query's
-  own hits, so text two queries both matched counts twice; `boxes_redacted` counts distinct
-  rectangles applied. Neither is "how many identifiers came out": a short query matching inside a
-  longer query's match makes two real boxes over one piece of text.
+**To check a finished file**, call `mark_text` on it with the same texts. It should find nothing to mark.
+Every field of each reply is on the tool's page, such as `klarpdf://docs/mark_text`.
 
 ## Password-protected PDFs
 
@@ -761,11 +694,13 @@ prompt, so prompting would hang the client instead of asking anyone anything.
 Each tool's description carries what you need **before** calling it. Every tool also has a page,
 `klarpdf://docs/<tool>`, with its description, a list of its parameters and a list of the fields
 its reply holds, each saying what it means. The reference half — the counting and scope rules, how
-to feed `search` hits to `redact_regions` — is on the pages of the nine tools whose replies need
-it, and those nine are listed as MCP resources:
+to feed `search` hits to `mark_regions` — is on the pages of the eleven tools whose replies need
+it, and those eleven are listed as MCP resources:
 
 ```
-klarpdf://docs/redact_text
+klarpdf://docs/mark_text
+klarpdf://docs/mark_regions
+klarpdf://docs/apply_redactions
 klarpdf://docs/search
 klarpdf://docs/get_tables
 klarpdf://docs/get_heading_candidates
@@ -777,7 +712,7 @@ klarpdf://docs/get_annotations
 ```
 
 This is not organisation for its own sake. Claude Code truncates a tool description at 2,048
-characters and appends `… [truncated]` with no error, so 69% of `redact_text`'s documentation used
+characters and appends `… [truncated]` with no error, so 69% of one tool's documentation used
 to be discarded in transit — and it was the half describing what the reply *means*. Resource reads
 are capped at 100,000 characters, so that material now has somewhere to live. The resource serves
 the tool's live registered description plus the appendix, so it can never drift from what the tool

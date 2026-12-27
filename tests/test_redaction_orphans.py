@@ -6,12 +6,9 @@ the level that does the dropping. Below that floor the file still physically con
 photograph of whatever was redacted, recoverable by anything that walks objects rather than pages:
 ``mutool extract``, ``pdfimages``, ten lines of PyMuPDF.
 
-**This is a gap the redaction verification structurally cannot cover.** ``redact_regions`` re-reads
-the output and checks the *text* under the box with two independent engines (PyMuPDF and Poppler),
-which is the right check for the thing it was built for and is blind to this one: an orphaned
-picture of a secret is not text to either engine. So the floor gets its own test rather than being
-assumed — M110 moves the cleanup level down to :data:`GARBAGE_COPY` for the common route, and the
-value of that constant is now the only thing standing between a redaction and a recoverable image.
+**A check that reads text cannot see this**: an orphaned picture of a secret is not text. So the floor
+gets its own test rather than being assumed — M110 moves the cleanup level down to
+:data:`GARBAGE_COPY` for the common route.
 
 The control test is the point of the file: it saves the *same* redacted document at ``garbage=0``
 and finds the orphan, so a regression that lowered the floor could not pass by making the check

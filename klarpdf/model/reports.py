@@ -328,8 +328,8 @@ class _PageLook:
             if part.kind != "field":
                 for one in matches:
                     if not one.in_view:
-                        why = self._read.of(part).shown.hidden(one.letters)
-                        out.append(("Outside the page" if why and why.reason == OUTSIDE else "Cut off", one))
+                        outside = self._read.of(part).shown.hidden(one.letters) == OUTSIDE
+                        out.append(("Outside the page" if outside else "Cut off", one))
         if self._every_layer:
             ordinary = {one.boxes for _part, matches in by_part for one in matches}
             out += [("Hidden layer", one) for _part, matches in search.by_part(self._every_layer) for one in matches

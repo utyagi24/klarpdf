@@ -294,8 +294,9 @@ def test_a_failure_nobody_anticipated_still_reaches_the_caller(tmp_path):
 
 def test_a_refusal_reaches_the_agent_and_not_the_server_log(a_pdf, tmp_path):
     """Since mcp 2.1 the SDK logs each refused call at INFO on stderr, with the refusal's text, and a
-    client may keep a server's stderr in a file. For a `redact_text` that matched nothing, that text
-    is the string the user wanted removed, so the server runs at WARNING (M162).
+    client may keep a server's stderr in a file. The refusal can hold what the user wants removed, as
+    here, where an agent gives `mark_regions` the text in place of a box. So the server runs at
+    WARNING (M162).
 
     It runs the bridge over a real stdio pipe, as a client does. The level is set through
     `logging.basicConfig`, which does nothing in a process that already has log handlers, and
@@ -312,8 +313,8 @@ def test_a_refusal_reaches_the_agent_and_not_the_server_log(a_pdf, tmp_path):
                 async with ClientSession(read, write) as session:
                     await session.initialize()
                     return await session.call_tool(
-                        "redact_text",
-                        {"path": a_pdf, "query": secret, "out": str(tmp_path / "out.pdf")},
+                        "mark_regions",
+                        {"path": a_pdf, "regions": [{"page": 1, "box": secret}], "out": str(tmp_path / "out.pdf")},
                     )
 
     result = asyncio.run(refused_call())

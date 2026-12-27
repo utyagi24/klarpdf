@@ -27,6 +27,8 @@ from typing import NotRequired, TypedDict
 # types with `typing.get_type_hints`, which needs every name they use.
 from klarpdf.model.find_text import Label
 from klarpdf.model.hidden_text import HiddenReason
+from klarpdf.model.redaction_warnings import Kind as WarningKind
+from klarpdf.model.reports import Kind as ReportKind
 
 # ---- reads ---------------------------------------------------------------------
 
@@ -272,14 +274,6 @@ class AnnotationsReply(TypedDict):
     warnings: NotRequired[list[str]]
 
 
-# The keys of a `search` hit and of a `get_annotations` entry (M199). The tools' text says a hit can
-# go into `annotate` or `redact_regions` whole, and an entry into `redact_regions`, so those tools
-# accept these keys beside their own and do not use them. Read from the types, so a field added to
-# either is accepted too.
-SEARCH_HIT_KEYS = frozenset(SearchHit.__required_keys__ | SearchHit.__optional_keys__)
-ANNOTATION_ENTRY_KEYS = frozenset(AnnotationEntry.__required_keys__ | AnnotationEntry.__optional_keys__)
-
-
 # ---- writes --------------------------------------------------------------------
 
 
@@ -331,11 +325,8 @@ class TopOutsideItsPage(TypedDict):
     page_height: float
 
 
-# `from` is a keyword, so these two are written in the form that takes any key.
+# `from` is a keyword, so this is written in the form that takes any key.
 LevelChange = TypedDict("LevelChange", {"index": int, "title": str, "from": int, "to": int})
-ImageRecoded = TypedDict(
-    "ImageRecoded", {"page": int, "from": str, "to": str, "bytes_before": int, "bytes_after": int}
-)
 
 
 class SetOutlineReply(WriteReply):
@@ -418,120 +409,143 @@ class EditAnnotationsReply(TypedDict):
 # ---- redaction -----------------------------------------------------------------
 
 
-class Spelling(TypedDict):
-    """A spelling of a query still in the file, and where."""
+class Place(TypedDict):
+    """Where on its page a mark or a report is. Each of the three entries below has these fields."""
 
-    as_written: str
+    boxes: list[list[float]]
+    outlines: NotRequired[list[list[list[float]]]]
+
+
+class MarkedArea(TypedDict):
+    """One of ``mark_regions``' marks."""
+
+    id: str
+    page: int
+    text: str
+    boxes: list[list[float]]
+    outlines: NotRequired[list[list[list[float]]]]
+
+
+class MarkedMatch(MarkedArea):
+    """One of ``mark_text``'s marks."""
+
+    label: Label | None
+    inside: NotRequired[str]
+    also_covers: NotRequired[list[str]]
+
+
+class ReportEntry(TypedDict):
+    """A place that holds the text and can get no mark."""
+
+    kind: ReportKind
+    page: int | None
+    text: str
+    advice: str
+    boxes: list[list[float]]
+    outlines: NotRequired[list[list[list[float]]]]
+
+
+class LeftOutByOptions(TypedDict):
+    """What only ``match_case`` and ``whole_words`` leave out."""
+
     count: int
+    words: list[str]
+    words_not_listed: NotRequired[int]
     pages: list[int]
 
 
-class PartialWordMatch(TypedDict):
-    term: str
-    inside: str
-    leaves: str
-    pages: list[int]
+class MarkedText(TypedDict):
+    """What ``mark_text`` has for one of the texts."""
+
+    text: str
     count: int
+    marks: list[MarkedMatch]
+    marks_not_listed: NotRequired[int]
+    already_marked: int
+    reports: list[ReportEntry]
+    reports_not_listed: NotRequired[int]
+    left_out: NotRequired[LeftOutByOptions]
 
 
-class RedactionReport(TypedDict, total=False):
-    """Each part a redaction reply is built from. The replies themselves are the types below (M179.5).
-
-    Every field is optional, unlike the other replies, because a redaction reply is put together from
-    parts (``redaction._merged``): the write, its verification, the residual scans, the image report
-    and what the call itself adds. Each part holds some of these fields, and the whole holds the
-    rest. What this checks is that no part writes a field that is not here, or of the wrong type.
-    """
-
-    out: str
-    pages: int
-    bytes: int
-    source: str
-    source_unchanged: bool
-    verified_text: dict[str, list[str]]
-    verified_with: list[str]
-    cross_engine_verified: bool
-    verification_note: str
-    query: str | None
-    queries: list[RedactionReport]
-    matches: int
-    residual_matches: int
-    residual_literal: int
-    residual_literal_forms: list[Spelling]
-    residual_normalized: list[Spelling] | None
-    partial_word_matches: list[PartialWordMatch]
-    images_recoded: list[ImageRecoded]
-    invisible_matches: int
-    regions: int
-    pages_redacted: list[int]
-    boxes_redacted: int
-    residual_scope: list[int]
-    warnings: list[str]
+class AboutApplying(TypedDict):
+    about: str
+    pages: list[int]
+    marks: int
 
 
-class QueryReport(TypedDict):
-    """One entry of ``redact_text``'s ``queries``: what one of the queries removed and left (M179.5)."""
+class WhenApplied(TypedDict):
+    """One kind of thing that applying the marks does, besides removing what is under them."""
 
-    query: str
-    matches: int
-    residual_matches: int
-    residual_literal: int
-    residual_literal_forms: NotRequired[list[Spelling]]
-    residual_normalized: list[Spelling] | None
-    partial_word_matches: NotRequired[list[PartialWordMatch]]
+    kind: WarningKind
+    means: str
+    found: list[AboutApplying]
+    not_listed: NotRequired[int]
 
 
-class RedactTextReply(TypedDict):
-    """``redact_text``'s reply, as the tool sends it (M179.5).
-
-    It is merged from parts typed :class:`RedactionReport`, so the type checker cannot check it;
-    ``redaction.redact_text`` casts the result, and ``tests/test_mcp_replies.py`` checks real
-    replies against this type instead. A call that passes ``query`` gets that query's own fields
-    here, from ``query`` to ``partial_word_matches``. A call that passes ``queries`` gets them in
-    ``queries`` instead, one entry each.
-    """
-
-    out: str
-    pages: int
-    bytes: int
-    source: str
-    source_unchanged: bool
-    verified_text: dict[str, list[str]]
-    verified_with: list[str]
-    cross_engine_verified: bool
-    verification_note: str
-    matches: int
-    boxes_redacted: int
-    pages_redacted: list[int]
-    residual_scope: list[int]
-    query: NotRequired[str]
-    residual_matches: NotRequired[int]
-    residual_literal: NotRequired[int]
-    residual_literal_forms: NotRequired[list[Spelling]]
-    residual_normalized: NotRequired[list[Spelling] | None]
-    partial_word_matches: NotRequired[list[PartialWordMatch]]
-    queries: NotRequired[list[QueryReport]]
-    invisible_matches: NotRequired[int]
-    images_recoded: NotRequired[list[ImageRecoded]]
+class MarkTextReply(TypedDict):
+    out: str | None
+    note: str
+    texts: list[MarkedText]
+    not_found: list[str]
+    pages_searched: NotRequired[list[int]]
+    marks_in_copy: int
+    marks_before: int
+    when_applied: list[WhenApplied]
     warnings: NotRequired[list[str]]
 
 
-class RedactRegionsReply(TypedDict):
-    """``redact_regions``' reply, as the tool sends it (M179.5). Checked like :class:`RedactTextReply`."""
-
+class MarkRegionsReply(TypedDict):
     out: str
-    pages: int
-    bytes: int
-    source: str
-    source_unchanged: bool
-    verified_text: dict[str, list[str]]
-    verified_with: list[str]
-    cross_engine_verified: bool
-    verification_note: str
-    regions: int
-    pages_redacted: list[int]
-    images_recoded: NotRequired[list[ImageRecoded]]
-    warnings: NotRequired[list[str]]
+    note: str
+    marks: list[MarkedArea]
+    marks_not_listed: NotRequired[int]
+    marks_in_copy: int
+    marks_before: int
+    when_applied: list[WhenApplied]
+
+
+class RejectedMark(TypedDict):
+    id: str
+    page: int
+    text: str
+
+
+class ShapeLeftWhole(TypedDict):
+    page: int
+    box: list[float]
+
+
+class ItemTaken(TypedDict):
+    """A comment, a form field or another item that a mark touched."""
+
+    kind: str
+    text: str
+    pages: list[int]
+
+
+class ApplyReply(TypedDict):
+    out: str
+    applied: int
+    rejected: list[RejectedMark]
+    rejected_not_listed: NotRequired[int]
+    left_whole: list[ShapeLeftWhole]
+    left_whole_not_listed: NotRequired[int]
+    flattened: list[ItemTaken]
+    flattened_not_listed: NotRequired[int]
+    removed: list[ItemTaken]
+    removed_not_listed: NotRequired[int]
+    checked_with: list[str]
+
+
+def _keys(*entries: type) -> frozenset[str]:
+    return frozenset(key for entry in entries for key in entry.__annotations__)
+
+
+# The tools' text says that a `search` hit can go into `annotate` whole, and that what any of these tools gives can go
+# into `mark_regions` whole. So those two accept these keys beside their own, and do not use them. They are read from
+# the types, so a field added to one is accepted too.
+SEARCH_HIT_KEYS = _keys(SearchHit)
+KEYS_WITH_A_PLACE = _keys(SearchHit, MarkedMatch, ReportEntry, AnnotationEntry, FormFieldEntry, LinkEntry)
 
 
 # ---- the environment -----------------------------------------------------------

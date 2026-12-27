@@ -1,5 +1,4 @@
-"""Finding text on a page: the one search the find bar, the bridge's ``search`` and ``redact_text`` use
-(M213).
+"""Finding text on a page: the one search that the app and the bridge use, to find and to redact (M213).
 
 MuPDF has a search of its own, ``page.search_for``. This replaces it, because it cannot find what the
 reader sees in these cases, and a redaction that misses a word leaves it in the file:
@@ -26,8 +25,7 @@ table wants is in ``docs/redaction-scope.md``, rows ``actualtext`` and ``abbrevi
 
 **Where a match is** (M213.3). :meth:`Search.among` reads the page itself, each mark and each form field apart
 (:mod:`klarpdf.model.page_parts`), and the text of comments. Each match has the label the scope table gives it:
-"Text box", "Comment", "Hidden text" and so on. :meth:`Search.on` still reads the page and all on it as one, and no
-comments. ``redact_text`` uses that until M217.
+"Text box", "Comment", "Hidden text" and so on.
 
 **One reading, several searches** (M214). :class:`ReadPage` holds what a search reads of a page. Find and Redact
 searches the same page again with Match case and Whole words off (:mod:`klarpdf.model.reports`), and reading takes far
@@ -73,7 +71,7 @@ from klarpdf.model.text_over_text import Prints, runs_through
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Iterable, Iterator
 
-    from klarpdf.model.hidden_text import Hidden, MatchReason
+    from klarpdf.model.hidden_text import MatchReason
     from klarpdf.model.page_parts import Comment, Part, PartKind
     from klarpdf.model.tag_words import TagWords
     from klarpdf.model.tuples import Box, Quad
@@ -115,7 +113,7 @@ class Found(NamedTuple):
     #: The line the match is on, with a few words either side of it.
     snippet: str
     #: Why the reader cannot see it, or part of it. ``None`` when all of it shows.
-    hidden: Hidden | None
+    hidden: MatchReason | None
     #: The words it lies in, as the page spells them: ``Female`` for a match of ``male``.
     words: str
     #: Neither end is inside a longer word, whether or not that word shows.
@@ -152,7 +150,7 @@ class InText(NamedTuple):
 
 
 class _ReadPart:
-    """One part of a page, or all of it as one, as a search reads it."""
+    """One part of a page, as a search reads it."""
 
     def __init__(self, letters: PageLetters, drawings: Drawings, frame: Box | None) -> None:
         self.letters = letters
@@ -231,7 +229,7 @@ class ReadPage:
 
 
 class Search:
-    """One query, ready to look for on any page: :meth:`on` gives the page's matches.
+    """One query, ready to look for on any page: :meth:`among` gives the page's matches.
 
     The query is one phrase: its words together, in order (M211). The spaces around it and the number of
     spaces between its words make no difference. ``match_case`` keeps the matches with the same capitals.
@@ -252,19 +250,9 @@ class Search:
     def __bool__(self) -> bool:
         return not self._empty
 
-    def on(self, page: fitz.Page, frame: Box | None = None) -> list[Found]:
-        """Every match on ``page``, in reading order, whether the reader can see it or not. Its marks and form
-        fields are read with it, as one, and its comments are not.
-
-        ``frame`` is the part of the page the reader sees, when that is smaller than the page's visible
-        area: the app's crop that is not saved yet (M48).
-        """
-        if self._empty:
-            return []
-        return self._in_letters(_ReadPart(PageLetters(page), Drawings(PageParts(page)), frame))
-
     def among(self, parts: PageParts, frame: Box | None = None) -> list[Found]:
-        """Every match in the ``parts`` of a page, each read apart, and in its comments. ``frame`` is as in :meth:`on`.
+        """Every match in the ``parts`` of a page, each read apart, and in its comments, whether the reader can see it
+        or not. ``frame`` is as in :class:`ReadPage`.
 
         The matches in the page itself are in reading order. Each other one comes before the first of those that is
         lower on the page.
@@ -336,14 +324,6 @@ class Search:
         counts."""
         return [(start, end, spaced_out) for start, end, spaced_out in self._candidates(spelling)
                 if not self._whole_words or stands_alone(spelling.exact, start, end, spaced_out=spaced_out)]
-
-    def in_text(self, text: str) -> int:
-        """How many matches ``text`` holds, read as a page is: line by line, with the same rules.
-
-        For a check on text another program read from a page. It does not say which letters show, so with
-        ``whole_words`` every letter beside a match counts.
-        """
-        return 0 if self._empty else len(self._matches(_Spelling.of_text(text)))
 
     def _search(self, spelling: _Spelling, finds: _Finds, shown: LettersShown) -> None:
         """Add to ``finds`` each match in ``spelling`` that the options keep."""
@@ -549,9 +529,9 @@ class _Finds:
         if not label and tags:
             label = "Screen-reader text"
         elif hidden:
-            label = _LABEL_OF_REASON[hidden.reason]
+            label = _LABEL_OF_REASON[hidden]
         if not in_view and hidden:
-            label = "Outside the page" if hidden.reason == OUTSIDE else "Cut off"
+            label = "Outside the page" if hidden == OUTSIDE else "Cut off"
         found = Found(
             boxes=tuple(box for box, _outline in shapes),
             outlines=tuple(outline for _box, outline in shapes),

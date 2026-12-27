@@ -1052,7 +1052,8 @@ and already produces the page + snippet output `search` needs.
 | `export_images(path, pages, dpi, out_dir)` | `export.export_page_images` | transform |
 | `annotate(path, marks, out)` → highlights / underlines / strike-throughs + notes (M101) | `page_edits.merge_markup` + `apply_annotations`; palette from `klarpdf/model/markup_palette.py` | transform |
 | `edit_annotations(path, edits, out)` → delete, recolour or re-note anyone's marks by their ID (M112) | `mark_ids.page_mark_ids` + `foreign_annots` (`ForeignDeletion`, `adopt_annotation`, `degradations`) | transform |
-| `redact_regions` / `redact_text(path, …, out)` | `Redaction` + `apply_redactions` + cross-engine leak verify | secure |
+| `mark_text(path, texts, out)` / `mark_regions(path, regions, out)` → a marked copy, and what stays in the file ([M217](docs/milestones/M217.md)) | `reports.RedactionSearch` + `marks_in_file` | secure |
+| `apply_redactions(path, out, reject)` → the redacted file | `redacted_copy.RedactedCopy`, which checks the new file with KlarPDF and PDFium | secure |
 | (encrypted input) | `password` param → `from_path(password_provider=…)` | all |
 
 **Two corrections from the first hands-on session with a real client (2026-08-12).** Both were
@@ -1295,8 +1296,8 @@ bugs cannot happen.
 - **Tool round-trips (headless pytest):** each transform tool over the `A.pdf`/`B.pdf` fixtures
   asserts the same invariants as `test_materialize.py` — OCR text on moved pages, TOC remapped to new
   indices, both form fields preserved, dup-name handled.
-- **Redaction leak-free:** `redact_*` output passes `fitz` + Poppler `pdftotext` cross-engine — the
-  secret is gone from the written file.
+- **Redaction leak-free:** `apply_redactions` reads the written file with KlarPDF and with PDFium, and
+  the functional cases of the group `REDACT` read it with other programs too.
 - **No network:** the server makes no outbound connections and **binds no port** (same audit as the
   app; stdio only — see the HTTP non-goal above).
 - **No Qt on the server path:** a test asserts `PySide6` is absent from `sys.modules` after the

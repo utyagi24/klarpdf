@@ -134,18 +134,12 @@ _CHILD = textwrap.dedent(
         await server.call_tool(
             "export_images", {"path": PDF, "out_dir": WORK, "pages": [1], "dpi": 36}
         )
-        # redaction — pulls model.page_edits' destructive path and the Poppler subprocess
+        # redaction — pulls the search for reports, the marks in a file, and PDFium
+        await server.call_tool("mark_text", {"path": PDF, "texts": ["ALPHA"], "out": out("marked.pdf")})
         await server.call_tool(
-            "redact_text", {"path": PDF, "query": "ALPHA", "out": out("rt.pdf")}
+            "mark_regions", {"path": out("marked.pdf"), "regions": [{"page": 1, "box": [70, 60, 300, 90]}]}
         )
-        await server.call_tool(
-            "redact_regions",
-            {
-                "path": PDF,
-                "regions": [{"page": 1, "box": [70, 60, 300, 90]}],
-                "out": out("rr.pdf"),
-            },
-        )
+        await server.call_tool("apply_redactions", {"path": out("marked.pdf")})
 
     # Not `asyncio.run`: that builds its own loop, which is exactly the self-pipe the guard is now
     # armed against. Run on the one made above, while the guard stays live for every tool call.
@@ -229,12 +223,6 @@ def test_nothing_of_the_apps_own_code_reaches_the_server_path(child_result):
     )
 
 
-#: Core modules built before the tools that use them: what Find and Redact reports (M214), and marks in a file (M217.2).
-#: The test below fails when the bridge loads one, so that this list goes.
-_WAITING_FOR_M217 = [f"klarpdf.model.{name}" for name in (
-    "field_texts", "file_texts", "marks_in_file", "picture_details", "redaction_warnings", "reports")]
-
-
 def test_the_bridge_loads_everything_in_the_core_directories(child_result):
     """``klarpdf/model/`` and ``klarpdf/util/`` are the core both surfaces share (CLAUDE.md §Two
     consumers share one core), so every module in them must be one the bridge uses (M147).
@@ -253,7 +241,7 @@ def test_the_bridge_loads_everything_in_the_core_directories(child_result):
         if path.stem != "__init__"
     }
     unloaded = sorted(in_core_dirs - set(child_result["core"]))
-    assert unloaded == _WAITING_FOR_M217, (
+    assert not unloaded, (
         f"in the core's directories but never loaded by the bridge: {unloaded}. If only the app "
         "uses it, move it outside klarpdf/ (CLAUDE.md §Two consumers share one core); if a tool "
         "does use it, the exerciser is not reaching it."

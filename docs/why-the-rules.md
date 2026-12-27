@@ -425,7 +425,7 @@ worktree. The hook covers the other case, a merge with no session left to do the
 - **PyMuPDF's `find_tables` locates tables; do not let it read them.** Four habits, met in M141
   and M148. **On a page with `/Rotate` it measures the page as displayed**, while `get_text` reports the
   page unrotated — carry words into the displayed orientation before comparing, and convert boxes back
-  at the boundary, since `search`, `clip` and `redact_regions` all work unrotated. **It keeps the page's
+  at the boundary, since `search`, `clip` and `mark_regions` all work unrotated. **It keeps the page's
   characters and edges in module-level lists and turns the process-wide `set_small_glyph_heights` on
   while it runs**, and the MCP SDK runs tool calls concurrently in worker threads — so `get_tables`
   holds a lock, which cannot shield *other* tools from the glyph setting (`PROGRESS.md` §Open

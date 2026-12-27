@@ -4,7 +4,7 @@ Three things here are worth more than the rest, because each pins a decision tha
 silently if it drifted:
 
 * **Boxes are rotation-invariant.** `get_annotations` output is meant to go straight into
-  `redact_regions`, and both were measured to work in unrotated page points at every `/Rotate`.
+  `mark_regions`, and both were measured to work in unrotated page points at every `/Rotate`.
   Nothing in the code converts anything, so the invariant is held by PyMuPDF's behaviour rather
   than by ours — which is exactly the kind of thing that changes under you (M99.1 was a clip on the
   wrong side of this same rotation).
@@ -397,7 +397,7 @@ def test_boxes_come_from_quads_not_the_padded_rect(tmp_path):
 
 @pytest.mark.parametrize("rotation", [0, 90, 180, 270])
 def test_boxes_are_reported_unrotated_at_every_rotation(tmp_path, rotation):
-    """`search`, `redact_regions` and `clip` all work unrotated; annotations must agree.
+    """`search`, `mark_regions` and `clip` all work unrotated; annotations must agree.
 
     Nothing in `annotations.py` converts anything — PyMuPDF stores and reports annotation geometry
     unrotated whatever `/Rotate` says. That is the whole reason the hand-off needs no arithmetic,
@@ -441,13 +441,13 @@ def test_get_annotations_output_redacts_without_reshaping(doc_path, tmp_path):
     ]
     assert len(regions) == 1
 
-    result = redaction.redact_regions(marked, regions, final)
+    redaction.mark_regions(marked, regions, final)
+    redaction.apply_redactions(final)
 
     with fitz.open(final) as doc:
         text = doc[0].get_text("text")
     assert NAME not in text          # the orange mark's text is gone…
     assert ACCOUNT in text           # …and the yellow one's is untouched
-    assert result["verified_text"]
 
 
 # ---- input validation --------------------------------------------------------
@@ -517,7 +517,7 @@ def test_the_mark_with_the_misspelt_key_is_named(doc_path, out):
 
 def test_a_search_hit_goes_in_whole(doc_path, out):
     """A hit's `snippet` and `label` are not keys of a mark, and they are accepted: a hit goes
-    into `redact_regions` whole, so an agent may send it to `annotate` whole too."""
+    into `mark_regions` whole, so an agent may send it to `annotate` whole too."""
     (hit,) = queries.search(doc_path, NAME, whole_words=True)
     assert set(hit) == {"page", "boxes", "snippet", "label"}
     assert annotations.annotate(doc_path, [hit], out)["marks_added"] == 1
@@ -544,7 +544,7 @@ def test_a_box_partly_on_the_page_is_written(doc_path, out):
 
 def test_a_mark_outside_the_part_a_viewer_shows_is_refused(tmp_path, out):
     """A page can show only part of itself. A mark outside that part could not be seen, so
-    `annotate` measures the part shown, where `redact_regions` measures the whole page."""
+    `annotate` measures the part shown."""
     path = str(tmp_path / "cropped.pdf")
     doc = fitz.open()
     page = doc.new_page(width=612, height=792)
