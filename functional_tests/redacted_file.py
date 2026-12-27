@@ -12,7 +12,7 @@ from pathlib import Path
 import pymupdf as fitz
 
 from functional_tests.letters import Shape, plain
-from functional_tests.redact_expected import Removal
+from functional_tests.redact_expected import REMOVALS, Removal
 
 #: How much a pixel may differ, of 255. The edge of a letter can come out a little lighter.
 _A_LITTLE = 24
@@ -44,6 +44,43 @@ def wrong_in(removal: Removal, before: Path, after: Path, marks: Mapping[int, Se
             if not all(_all_black(page, shape) for shape in shapes):
                 wrong.append(f"a mark on page {number} is not all black")
     return wrong
+
+
+def check_the_rest(name: str, removal: Removal, before: Path, after: Path) -> None:
+    """What the case ``name`` says of the new file besides, such as a part of the file that has to be gone."""
+    first = removal is REMOVALS[name][0]
+    if name == "REDACT-13":
+        with fitz.open(after) as doc:
+            fields = {field.field_name for page in doc.pages() for field in page.widgets()}
+        assert "claimant" not in fields and "address" in fields, "only the field under the mark is ordinary text now"
+    elif name == "REDACT-19":
+        for page in (1, 2, 3, 4) if first else (2,):
+            picture_change(before, after, page)
+    elif name in ("REDACT-18", "REDACT-21") and removal.regions:
+        page, box = removal.regions[0]
+        changed = picture_change(before, after, page)
+        assert changed in fitz.Rect(box) + (-1, -1, 1, 1), f"the picture changed at {changed}"
+    if name == "REDACT-20" and not first:
+        assert drawings_stored(after) == 2, "the header, and the drawing it is in, are there once each"
+    if name == "REDACT-21":
+        with fitz.open(after) as doc:
+            assert doc.xref_get_key(doc[1].xref, "Thumb")[0] == "null", "the small picture of page 2 is still there"
+        assert b"Exif" not in every_part(after)
+    if name == "REDACT-23":
+        gone = (b"PAGEWORD", b"LINKWORD", b"VIDEOWORD", b"EARLIERWORD", b"UNUSEDWORD")
+        assert not [word for word in gone if word in every_part(after) + after.read_bytes()]
+        with fitz.open(after) as doc:
+            assert not doc[0].get_links() and not list(doc[1].annots())
+    if name == "REDACT-28":
+        held = every_part(after).lower()
+        assert b"edda.varn" not in held and b"edda.varn".hex().encode() not in held
+        with fitz.open(after) as doc:
+            assert doc.get_sigflags() == -1, "the file still says that it is signed"
+    if name == "REDACT-30":
+        assert set(colours_of(after, 1, "Ask Mr Holm")) == {0xFFFF00}
+        assert set(colours_of(after, 1, "the advice of a lawyer")) == {0xFFFFFF}
+        with fitz.open(after) as doc:
+            assert doc[0].get_text().count("WITHHELD") == 32
 
 
 def _all_black(page: fitz.Page, shape: Shape) -> bool:
@@ -110,6 +147,15 @@ def picture_change(before: Path, after: Path, page: int) -> fitz.Rect:
               for y in range(int(changed.y0) + 2, int(changed.y1) - 2)}
     assert len(inside) == 1, f"the picture on page {page} is not blank under the mark"
     return changed * fitz.Matrix(place.width / old.width, 0, 0, place.height / old.height, place.x0, place.y0)
+
+
+def black_all_over(path: Path, page: int, box: Sequence[float]) -> bool:
+    """Whether every point inside a box on the page is black, but for a thin edge."""
+    with fitz.open(path) as doc:
+        sheet = doc[page - 1]
+        picture = sheet.get_pixmap(clip=fitz.Rect(box) * sheet.rotation_matrix + (1, 1, -1, -1), colorspace=fitz.csGRAY,
+                                   dpi=144)
+    return max(picture.samples) <= _A_LITTLE
 
 
 def every_part(path: Path) -> bytes:

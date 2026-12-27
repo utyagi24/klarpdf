@@ -15,12 +15,13 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree
 
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import Destination, NameObject, TextStringObject
+from pypdf.generic import ArrayObject, Destination, DictionaryObject, FloatObject, NameObject, TextStringObject
 
 from functional_tests import saved_file
 
@@ -105,6 +106,20 @@ def poppler(path: Path) -> Reading:
             number = int(item.get("page", "0"))
             bookmarks.append(((item.text or "").strip(), labels[number - 1] if 1 <= number <= count else "nowhere"))
     return Reading("Poppler", labels, turns, shapes, bookmarks)
+
+
+def add_redaction_mark(path: Path, out: Path, *, page: int, at: Sequence[float]) -> None:
+    """Put a redaction mark on ``page`` with pypdf, as a person does in another PDF program, and save to ``out``. ``at``
+    is the left, top, right and bottom edge, in points from the top left corner."""
+    writer = PdfWriter(clone_from=path)
+    sheet = writer.pages[page - 1]
+    left, top, right, bottom = at
+    height = float(sheet.cropbox.top)
+    mark = DictionaryObject({
+        NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject("/Redact"),
+        NameObject("/Rect"): ArrayObject([FloatObject(n) for n in (left, height - bottom, right, height - top)])})
+    sheet[NameObject("/Annots")].append(writer._add_object(mark))
+    writer.write(out)
 
 
 def change_highlight_note(path: Path, out: Path, *, page: int, note: str) -> None:

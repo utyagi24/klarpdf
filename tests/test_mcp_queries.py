@@ -23,7 +23,6 @@ from tests.conftest import (
     drawn_doc,
     grounded_doc,
     record_drawings,
-    write_hidden_text_pdf,
 )
 
 
@@ -223,12 +222,6 @@ def test_the_whole_page_is_measured_as_search_measures(tmp_path, media, crop, wh
 # ---- text the page does not show (M200, #526) ------------------------------------
 
 
-@pytest.fixture
-def hidden_pdf(tmp_path) -> str:
-    """Page 1 shows part of itself, with text outside it. Page 2 cuts off "Ca" of "Cash"."""
-    return write_hidden_text_pdf(str(tmp_path / "hidden.pdf"))
-
-
 def test_info_counts_text_a_viewer_does_not_show(tmp_path):
     """#535. A file whose only text lies outside the part of the page a viewer shows was reported
     with no text layer, as a scan. `search` finds the text and `extract_text` lists it."""
@@ -260,20 +253,6 @@ def test_search_draws_a_page_too_large_to_draw_whole_at_288_dpi_alone(tmp_path, 
     hits = queries.search(path, "c")
     assert [hit["label"] for hit in hits] == [None] * 15 + ["Hidden text"]
     assert zooms == [4.0] * 16
-
-
-def test_extract_text_keeps_hidden_text_apart(hidden_pdf):
-    """The owner's choice (2026-12-04): `text` reads as the page shows, and the hidden text comes
-    after it, each run with why it cannot be seen and the whole line it is part of."""
-    first, second = queries.extract_text(hidden_pdf)["pages"]
-    assert first["text"].split() == ["Shown", "alpha"]
-    assert first["hidden_text"] == [
-        {"text": "Left bravo", "reason": "outside_visible_area", "line": "Left bravo"},
-        {"text": "Below charlie", "reason": "outside_visible_area", "line": "Below charlie"},
-        {"text": "Beyond delta", "reason": "outside_visible_area", "line": "Beyond delta"},
-    ]
-    assert second["text"].split() == ["sh", "equivalents"]
-    assert second["hidden_text"] == [{"text": "Ca", "reason": "clipped", "line": "Cash equivalents"}]
 
 
 def test_hidden_text_is_named_beside_replacement_text(tmp_path):

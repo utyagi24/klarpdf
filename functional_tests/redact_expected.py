@@ -407,3 +407,24 @@ REMOVALS: dict[str, tuple[Removal, ...]] = {
                        (1, "Removed by the Records Office"), (2, "Exemption 4"), (2, "\u975e\u516c\u958b"))),
     ),
 }
+
+
+def wrong_warnings(got: list[Warned], removal: Removal) -> list[str]:
+    """How what KlarPDF said before it removed anything differs from the case, a line for each. Each of ``got`` has its
+    words in one name."""
+    wrong = []
+    if removal.inside is not None:
+        inside = tuple(name for one in got if one.kind == INSIDE for name in one.names)
+        if inside != removal.inside:
+            wrong.append(f"inside a longer word: {inside}, not {removal.inside}")
+    if removal.warns is None:
+        return wrong
+    left = [one for one in got if one.kind != INSIDE]
+    for right in removal.warns:
+        same = [one for one in left if (one.kind, one.pages, one.marks) == (right.kind, right.pages, right.marks)
+                and all(name in one.names[0] for name in right.names)]
+        if same:
+            left.remove(same[0])
+        else:
+            wrong.append(f"KlarPDF does not say {right}")
+    return wrong + [f"KlarPDF also says {one}" for one in left]
