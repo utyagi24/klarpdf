@@ -6,8 +6,8 @@ saving. In the bridge, it is `mark_text`, `mark_regions` and `apply_redactions`.
 REDACT-01 to REDACT-12 are for M214: the words that a search finds in the file and cannot mark. REDACT-13 to REDACT-30
 are for M215: what each mark covers, and what goes when the marks are applied. REDACT-31 to REDACT-46 are for M216: the
 app's windows, and marks together with the app's other features. REDACT-47 to REDACT-57 are for M217: the bridge's
-tools. [M216](../../docs/milestones/M216.md) builds this for the app, and [M217](../../docs/milestones/M217.md) for the
-bridge.
+tools. REDACT-58 is for M218.4: exports without redacting. [M216](../../docs/milestones/M216.md) builds this for the
+app, and [M217](../../docs/milestones/M217.md) for the bridge.
 
 **"Search for"** means this in every case here:
 
@@ -1232,3 +1232,28 @@ they are. Then apply the mark.
 | `settlement.pdf` | `get_form_fields`: "witness" | The field, and the names that it lets you choose from. "Priya Nair" is nowhere in the file |
 | `whole-file.pdf` | `get_links`: the link "click here" | The words, and the address that the link goes to |
 | `phrases.pdf` | `search`: "SAMPLE", the slanted word | The slanted word. The black shape tilts with it. It is a little wider than the letters, so the three lines read "John Smith, account 441▇", "John Smith, ▇" and "Joh▇-5531" |
+
+## REDACT-58: Exports without redacting (app, not built yet)
+
+Scope table: `unapplied-redactions`, `mark-then-apply`, `export-while-marks-wait`, `export-without-redacting`, `export-open-document`
+
+1. Open `settlement.pdf`, search for "Harkness", and mark all 12 matches. Close the panel.
+2. Choose File ▸ Export ▸ Reduced Size PDF…, and leave the name that it suggests. The window "Apply redactions?" asks, as
+   in REDACT-39. It has the buttons Apply and Save, Save Without Redacting, and Cancel. It says that with Save Without
+   Redacting, your 12 marks are not in the new file, and all the words can still be read there. Choose Cancel. No file is
+   written.
+3. Do it again, and choose Save Without Redacting. A message gives the two sizes. It does not say that marks were
+   applied. The window still shows settlement.pdf with its 12 marks, and the file is unchanged.
+4. Open the new file. It has no marks. Search for "Harkness". There are 12 matches and 24 reports, as in settlement.pdf.
+5. In the window of settlement.pdf, select pages 2 and 3 in the Pages tab. Choose File ▸ Export ▸ Selected Pages as PDF…,
+   and Save Without Redacting. The new file has 2 pages and no marks. Search for "Harkness". There are 5 matches and 13
+   reports.
+6. Open `released.pdf`, and make no mark. Choose Reduced Size PDF…. The same window asks, and says that the file held 9
+   redaction marks before. Choose Apply and Save. In the new file all 9 are applied, as in REDACT-30.
+7. In the same window, search for "Holm", and mark the 1 match. Choose Reduced Size PDF…, and Save Without Redacting. The
+   new file has the 9 marks of the other program, and you can read what is under them. "Holm" has no mark.
+8. In the window of settlement.pdf, choose Reduced Size PDF… once more. This time choose settlement.pdf itself, and say
+   that it may be replaced. KlarPDF asks about that once more, because the detail of the pictures is lost for good. Say
+   yes, and choose Save Without Redacting. KlarPDF then says that the file on the disk has changed, and asks whether to
+   load it again. It does not say that another program changed it. Choose Keep My Version. The window still has its 12
+   marks.
