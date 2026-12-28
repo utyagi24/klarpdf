@@ -140,8 +140,10 @@ decision, or the index does not list every row in order. The run of the function
 1. **Manual selection.** (`manual-selection`) The user drags across the page to choose text for redaction. It reaches only the page text in the rows marked Yes in the Selection column. That includes a drawing with ActualText, such as a signature, which is marked whole (row 14). It does not reach comments or form fields. For form fields, the user uses Find and Redact. The spelled-out form of an abbreviation goes when a mark touches the abbreviation (row 15). Alt text goes when a mark touches its picture (row 16). A comment the user edits or deletes.
 1. **Reported matches.** (`reports-only`) Find and Redact only reports them, with the advice for their kind (see Report). It does not run Flatten or Sanitize itself.
 1. **Comments, text boxes and form fields are flattened before redaction.** (`flatten-before-redaction`) Redaction never edits them in place, for two reasons. First, the user can already change or delete them by hand, so they do not need Redact for that. Second, a user who chooses Redact anyway wants the result fixed: flattening freezes it, so nobody can change it afterwards. Everything under a mark goes, with no exceptions. So any one a mark overlaps is flattened first, including one with a mark on a match in its own text. Then the redaction runs on page content.
-1. **KlarPDF says first what it will flatten.** (`flatten-warning`) The user always confirms first: a warning names each one that would be flattened. In a form with XFA data, the warning also says that the form keeps a second copy of its answers, and advises Sanitize (row 26). In the bridge, the reply of mark_text or mark_regions lists each one that applying the marks will flatten, with that warning, and calling apply_redactions counts as agreeing.
+1. **KlarPDF says first what it will flatten.** (`flatten-warning`) The user always confirms first: a warning names each one that would be flattened. In a form with XFA data, the warning also says that the form keeps a second copy of its answers, and advises Sanitize (row 26). When the marks are applied by Flatten, it leaves this out, because Flatten removes that copy. In the bridge, the reply of mark_text or mark_regions lists each one that applying the marks will flatten, with that warning, and calling apply_redactions counts as agreeing.
 1. **Only what is under a mark is flattened.** (`flatten-only-under-marks`) A comment, a text box or a form field in a layer that is off is never flattened: it is reported, and only Sanitize deals with it (row 13).
+1. **Flatten says what it changed.** (`flatten-summary`) Afterwards, a summary gives the number of each kind: what became part of the pages, such as form fields, highlights and text boxes; what was removed because no page showed it; the notes that were removed, with replies, hidden comments and the notes of other marks; the redaction marks that were applied; the attached files that were moved; the scripts, the XFA data and the signatures that were removed; and what was left in layers that are off, with the advice to run Sanitize. When there was nothing to flatten, it says so, and the new file is still written. In the app, this is a message. In the bridge, it is in flatten's reply, which also lists each one with its page.
+1. **In the bridge, flatten warns first and is then called again.** (`flatten-confirm`) This is for the two cases where the user has to confirm: redaction marks that are not applied (row 21) and a signed file (row 27). The first call writes nothing and gives the warning. Calling flatten again with confirm counts as agreeing.
 1. **What is under a redaction mark is locked.** (`locked-under-marks`) A mark covers a place on the page. If a text box moved away from under it, or got other words, the words that were marked could stay in the file. So while a mark touches a text box, its position and its content cannot be changed. The same holds for a form field and its answer, and for a stamp, an image, a drawing and a sticky note. A form field is locked when a mark touches any copy of it, because all copies have the same answer. The marks of another tool lock what is under them too. Removing the mark unlocks the item. The item can still be deleted, because its words go with it. In the app, a message says why the item cannot be changed. In the bridge, fill_form refuses a field that is under a mark, and says so.
 1. **Sanitize works by category, not by search term.** (`sanitize-by-category`) It removes everything in each category the user ticks, whatever the words are. Removing a chosen term is the job of Redact.
 1. **Sanitize looks first and offers defaults.** (`sanitize-looks-first`) Before removing anything, Sanitize looks through the file and lists the categories it found: for example hidden layers, bookmarks, comments, hidden text, metadata. Each comes with a default tick, and the user can change any of them. This is how Acrobat's Sanitize works.
@@ -390,7 +392,7 @@ None.
   1. the author's name, on a comment or on any other mark, once for each name;
   1. the text of a comment that is set not to show.
 - **Redact (in the area):** If a mark overlaps it: flatten it first, after a warning the user confirms. Flattening removes the note and its icon. Then redact the area as page content.
-- **Flatten:** Remove the note and its icon. Nothing is drawn into the page. Flatten's message says how many notes it removed. It also counts replies, hidden comments, and the notes attached to other marks (rows 19 and 20).
+- **Flatten:** Remove the note and its icon. Nothing is drawn into the page.
 - **Sanitize:** Delete all, with their icons. Nothing is drawn into the page. No marker is left there, because an icon with no note only tells the reader that a note was there. Ticked by default.
 - **Notes:** A comment that is kept still holds its author's name and the dates it was made and last changed.
 
@@ -401,7 +403,7 @@ None.
 - **Find:** Match, labelled "Text box" or "Stamp"
 - **Find and Redact:** Match, labelled "Text box" or "Stamp". If the plain copy of a text box's text holds a match that the box does not show: a report. The advice is Sanitize.
 - **Redact (in the area):** If the area overlaps it or its text holds a match: flatten it first, after a warning the user confirms. Its text becomes page text. Then redact the area as page content.
-- **Flatten:** Draw into the page. Its text becomes page text. If it does not show, because it is hidden or outside the page, remove it, and draw nothing. The same goes for every other annotation.
+- **Flatten:** Draw into the page. Its text becomes page text.
 - **Sanitize:** Keep them. What they show is what the reader sees. Remove their attached notes and replies, their author names and their dates. Make the plain copy of a text box's text match what shows.
 - **Notes:** A text box keeps its text twice: once with its formatting, and once as plain text. Only one copy shows, and the two can differ.
 
@@ -423,7 +425,7 @@ None.
 - **Find:** —
 - **Find and Redact:** Report a match in the words that a mark asks for as a comment. Applying the marks prints these words on the page.
 - **Redact (in the area):** Apply them, with the marks Find and Redact made. In the bridge, apply_redactions applies every redaction mark in the file. The marking step says how many the file held before. Each mark is painted in the colour it asks for. The words it asks for, such as "Exemption 6", are printed on it, as large as it asks for, or smaller when there is no room. A mark that asks for no colour is black, so that a reader sees where something is gone, and its words are white. When a mark holds a drawing to put in its place, that is drawn, and not the words.
-- **Flatten:** Warn first that Flatten will apply the redaction marks, and run it only after the user confirms. Then apply them: remove everything under each mark, and draw its fill and the words it asks for. A mark is never drawn into the page as a plain box. In the bridge, flatten cannot ask first. So it refuses the file, and names apply_redactions.
+- **Flatten:** Warn first that Flatten will apply the redaction marks, and run it only after the user confirms. Then apply them: remove everything under each mark, and draw its fill and the words it asks for. A mark is never drawn into the page as a plain box.
 - **Sanitize:** Warn. The text under them is still in the file.
 - **Notes:** Flattening one as a plain drawing would draw its black box but leave the text under it in the file. It would look redacted and not be. So Flatten applies it instead.
 
@@ -456,7 +458,7 @@ None.
 
   The name of a field and its tip are not reported. They say what the form asks for, not what somebody entered.
 - **Redact (in the area):** If a mark overlaps it: flatten every copy of the field first, on every page, after a warning the user confirms. Its value becomes page text. Then redact the area as page content. Any part of the value that does not show in the field is not drawn, so it goes.
-- **Flatten:** Draw what the field shows into the page, then remove the field. It becomes page text. Everything stored in the field goes with it:
+- **Flatten:** Draw what the field shows into the page, then remove the field. It becomes page text. The same goes for every button, also one that is set not to print: what it shows stays on the page, and pressing it does nothing. Everything stored in the field goes with it:
 
   1. the stored value and any formatted copy of it;
   1. the choice list and the export values;
@@ -521,7 +523,7 @@ None.
 - **Find:** —
 - **Find and Redact:** —
 - **Redact (in the area):** Any redaction in a signed file breaks the signature. Warn first, then remove the signatures and Reader extensions. Draw each signature's visible picture into the page, as for other form fields.
-- **Flatten:** Breaks the signature too: warn first, then as Redact. In the bridge, flatten cannot ask first. It writes the new file, and its reply names who signed. The file it was given keeps its signature.
+- **Flatten:** Breaks the signature too: warn first, then as Redact.
 - **Sanitize:** Remove, after a warning like Acrobat's.
 - **Notes:** A digital signature seals the exact bytes of the file and holds the signer's certificate, often with a name and an email address. Any change to the file makes it invalid, and viewers then show it as broken. Reader extensions let the free Adobe Reader fill in or save a form. They are sealed the same way and break the same way.
 
@@ -572,7 +574,7 @@ None.
 - **Find:** —
 - **Find and Redact:** —
 - **Redact (in the area):** —
-- **Flatten:** An attachment annotation: draw into the page whatever showed the attachment, such as its paperclip icon or its file name. What is drawn can no longer be clicked. Move the file to the document's own attachments, so it stays in the PDF and still opens from the Attachments panel. When the document already has an attached file with that name, both stay. Files attached to the whole document stay.
+- **Flatten:** An attachment annotation: draw into the page whatever showed the attachment, such as its paperclip icon or its file name. What is drawn can no longer be clicked. Move the file to the document's own attachments, so it stays in the PDF and still opens from the Attachments panel. Files attached to the whole document stay.
 - **Sanitize:** Remove
 
 #### 32. Metadata: document info (title, author, subject), XMP, and metadata attached to pages, images and fonts

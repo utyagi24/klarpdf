@@ -280,7 +280,7 @@ attached to the whole document.
 **Page 2: a list of parts.** The file stores the page turned a quarter turn, and it looks upright.
 
 * A field "supplier" with "Ashdown Marine", and a button, "Clear the form". The button shows on the screen, and is not set
-  to be printed.
+  to be printed. Pressing it in Acrobat runs a script, resetForm, which empties the form.
 * A text box "Delivery in week 27", a highlight on "Hoist rope, 40 metres", and a red line. None has a note.
 * A paperclip. Its file is named load-test.csv too, and has 3 lines.
 

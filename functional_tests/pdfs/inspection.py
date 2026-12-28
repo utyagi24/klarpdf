@@ -157,6 +157,7 @@ def _parts(doc: fitz.Document) -> None:
     doc.xref_set_key(button, "V", "null")
     doc.xref_set_key(button, "MK/CA", "(Clear the form)")
     doc.xref_set_key(button, "F", "0")   # it shows on the screen, and is not printed
+    doc.xref_set_key(button, "A", "<< /S /JavaScript /JS (this.resetForm\\(\\);) >>")
     page.add_freetext_annot(fitz.Rect(330, 240, 520, 260) * back, "Delivery in week 27", fontsize=11, text_color=_RED,
                             rotate=90)
     page.add_highlight_annot(page.search_for("Hoist rope, 40 metres", quads=True))
