@@ -1144,7 +1144,7 @@ Scope table: `visible-text`, `mark-text-reply`
    first of them in `reject`. The reply says that 4,163 marks were applied.
 3. Search for "the" again. You should see 1 mark, on page 19. "weather" reads "wea▇r" on every page.
 
-## REDACT-53: A whole picture (bridge, not built yet)
+## REDACT-53: A whole picture (bridge)
 
 Scope table: `images`, `alt-text`, `bridge-pictures`
 

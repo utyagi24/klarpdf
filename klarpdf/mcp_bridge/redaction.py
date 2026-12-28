@@ -1,4 +1,5 @@
-"""The bridge's three tools for redaction: ``mark_text``, ``mark_regions`` and ``apply_redactions`` (M217.3).
+"""The bridge's three tools for redaction: ``mark_text``, ``mark_regions`` and ``apply_redactions`` (M217.3). And
+``get_pictures``, which says where a region has to be to remove a whole picture (M217.4).
 
 **Marking and removing are two steps.** The first two tools write marks into a copy of the file, the marked copy, and
 say what they found. Nothing is removed there. The agent can leave out a wrong mark, and then the third tool removes
@@ -35,6 +36,7 @@ from klarpdf.model.marks_in_file import flags_in, marks_in, words_of, write_mark
 from klarpdf.model.page_letters import box_outline, union
 from klarpdf.model.page_parts import PageParts
 from klarpdf.model.page_text import is_tilted, shown_area
+from klarpdf.model.picture_places import picture_places
 from klarpdf.model.redacted_copy import NotRedacted, RedactedCopy
 from klarpdf.model.redaction_marks import Mark, Marking, Outlines, overlap
 from klarpdf.model.redaction_warnings import ITEMS, MEANS, warnings
@@ -53,6 +55,8 @@ if TYPE_CHECKING:  # named in annotations only
         MarkedText,
         MarkRegionsReply,
         MarkTextReply,
+        PictureEntry,
+        PicturesReply,
         Place,
         ReportEntry,
         WhenApplied,
@@ -221,6 +225,59 @@ def apply_redactions(
     lists.add(reply["flattened"], reply, "flattened_not_listed")
     lists.add(reply["removed"], reply, "removed_not_listed")
     lists.cut()
+    return reply
+
+
+def get_pictures(
+    path: str,
+    pages: list[int] | None = None,
+    *,
+    password: str | None = None,
+    offset: int = 0,
+    max_chars: int = MAX_CHARS,
+) -> PicturesReply:
+    """Where each picture on ``pages`` is. ``offset`` leaves out as many as the last replies had."""
+    if offset < 0:
+        raise ValueError(f"offset must be >= 0; got {offset}")
+    with open_document(path, password) as vdoc:
+        looked_at = resolve_pages(vdoc, pages)
+        places = {number: picture_places(_page_of(vdoc, number)) for number in looked_at}
+        if any(place.xref for some in places.values() for place in some):   # other pages can show the same ones
+            for number in range(vdoc.page_count):
+                if number not in places:
+                    places[number] = picture_places(_page_of(vdoc, number))
+        shown = {number: shown_area(_page_of(vdoc, number)) for number in looked_at}
+    pages_of: dict[int, list[int]] = defaultdict(list)
+    for number, some in sorted(places.items()):
+        for place in some:
+            pages_of[place.xref].append(number + 1)
+    entries: list[PictureEntry] = []
+    outside = here = used = 0
+    for number in looked_at:
+        for xref, outline in places[number]:
+            if not overlap(outline, box_outline(shown[number])):
+                outside += 1
+                continue
+            others = [*pages_of[xref]] if xref else [number + 1]
+            others.remove(number + 1)
+            entry: PictureEntry = {"page": number + 1, "box": _outward(outline), "same_picture_on": sorted(set(others))}
+            if tilted := _place([outline]).get("outlines"):
+                entry["outlines"] = tilted
+            entries.append(entry)
+    for entry in entries[offset:]:
+        used += len(json.dumps(entry)) + 2
+        if here and used > max_chars:   # one at least, or the next call would ask for the same
+            break
+        here += 1
+    reply: PicturesReply = {
+        "count": here,
+        "total_pictures": len(entries),
+        "offset": offset,
+        "pictures": entries[offset:offset + here],
+        "more_available": offset + here < len(entries),
+    }
+    if outside:
+        reply["outside_the_page"] = outside
     return reply
 
 

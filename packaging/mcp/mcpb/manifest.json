@@ -65,6 +65,9 @@
       "name": "get_annotations"
     },
     {
+      "name": "get_pictures"
+    },
+    {
       "name": "organize_pages"
     },
     {

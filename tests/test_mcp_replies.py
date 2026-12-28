@@ -37,6 +37,7 @@ REPLY_TYPES: dict[str, type | None] = {
     "render_page": None,  # a picture, not fields
     "get_form_fields": replies.FormFieldsReply,
     "get_annotations": replies.AnnotationsReply,
+    "get_pictures": replies.PicturesReply,
     "delete_pages": replies.DeleteReply,
     "organize_pages": replies.OrganizeReply,
     "rotate": replies.RotateReply,
@@ -140,6 +141,7 @@ CALLS = [
     ("get_heading_candidates", lambda f: {"path": f / "sample.pdf", "pages": [1, 2], "tables": True}),
     ("get_form_fields", lambda f: {"path": f / "sample.pdf"}),
     ("get_annotations", lambda f: {"path": f / "sample.pdf"}),
+    ("get_pictures", lambda f: {"path": f / "sample.pdf"}),
     ("delete_pages", lambda f: {"path": f / "sample.pdf", "pages": [3], "out": f / "deleted.pdf"}),
     ("organize_pages", lambda f: {"path": f / "sample.pdf", "pages": [3, 1, 1], "out": f / "organized.pdf"}),
     ("rotate", lambda f: {"path": f / "sample.pdf", "degrees": 90, "out": f / "rotated.pdf"}),

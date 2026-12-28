@@ -218,7 +218,7 @@ for _key in ("Tc", "Tw", "Tz", "TL", "Ts", "Tr", *_Settings._LINE):
     setattr(_Settings, f"op_{_key}", _setter(_key))
 
 
-def _run(reader: _Reader, holder: Any, resources: Any) -> None:
+def run(reader: Any, holder: Any, resources: Any) -> None:
     """Have ``reader`` read the instructions of ``holder``, a page or a drawing."""
     instructions = holder if _mupdf.pdf_is_stream(holder) else _mupdf.pdf_dict_gets(holder, "Contents")
     if not _mupdf.pdf_is_null(instructions):
@@ -239,7 +239,7 @@ def used_by(holder: Any, *, settings: bool = False) -> Use:
 def _look_in(drawing: Use, inside: tuple[int, ...], held: dict[str, tuple[Any, ...]] | None) -> None:
     """Note what ``drawing`` uses. ``held`` are the settings around it, or ``None`` when nobody asks for them."""
     reader = _Reader() if held is None else _Settings(held, drawing.resources)
-    _run(reader, drawing.object, drawing.resources)
+    run(reader, drawing.object, drawing.resources)
     if isinstance(reader, _Settings):
         drawing.takes = reader.takes
     for n, (is_picture, is_mask, name) in enumerate(reader.found):
@@ -271,7 +271,7 @@ def paints_things(pattern: Any) -> bool:
 def _writes(drawing: Any) -> bool:
     """Do the instructions of ``drawing`` write letters, or hold a picture?"""
     reader = _Reader()
-    _run(reader, drawing, _mupdf.pdf_dict_gets(drawing, "Resources"))
+    run(reader, drawing, _mupdf.pdf_dict_gets(drawing, "Resources"))
     return reader.writes
 
 
@@ -354,7 +354,7 @@ def _drawn_in(holder: Any, resources: Any, known: dict[tuple[int, int], set[_Dra
         return known[key]
     found = known[key] = set()   # noted first, because a broken file can have a drawing that draws itself
     reader = _Names()
-    _run(reader, holder, resources)
+    run(reader, holder, resources)
     for which, name in reader.names():
         names = _mupdf.pdf_dict_gets(resources, which)
         if _mupdf.pdf_is_null(names):

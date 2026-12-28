@@ -91,6 +91,7 @@ _CHILD = textwrap.dedent(
         await server.call_tool("render_page", {"path": PDF, "page": 1, "dpi": 36})
         await server.call_tool("get_form_fields", {"path": PDF})
         await server.call_tool("get_annotations", {"path": PDF})
+        await server.call_tool("get_pictures", {"path": PDF})
         # writes — each pulls its own import chain (model.export, model.page_edits,
         # util.page_range), which is exactly what a load-time-only check would miss
         await server.call_tool("delete_pages", {"path": PDF, "pages": [2], "out": out("d.pdf")})

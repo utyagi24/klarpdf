@@ -274,6 +274,22 @@ class AnnotationsReply(TypedDict):
     warnings: NotRequired[list[str]]
 
 
+class PictureEntry(TypedDict):
+    page: int
+    box: list[float]
+    outlines: NotRequired[list[list[list[float]]]]
+    same_picture_on: list[int]
+
+
+class PicturesReply(TypedDict):
+    count: int
+    total_pictures: int
+    offset: int
+    pictures: list[PictureEntry]
+    more_available: bool
+    outside_the_page: NotRequired[int]
+
+
 # ---- writes --------------------------------------------------------------------
 
 
@@ -545,7 +561,8 @@ def _keys(*entries: type) -> frozenset[str]:
 # into `mark_regions` whole. So those two accept these keys beside their own, and do not use them. They are read from
 # the types, so a field added to one is accepted too.
 SEARCH_HIT_KEYS = _keys(SearchHit)
-KEYS_WITH_A_PLACE = _keys(SearchHit, MarkedMatch, ReportEntry, AnnotationEntry, FormFieldEntry, LinkEntry)
+KEYS_WITH_A_PLACE = _keys(SearchHit, MarkedMatch, ReportEntry, AnnotationEntry, FormFieldEntry, LinkEntry,
+                          PictureEntry)
 
 
 # ---- the environment -----------------------------------------------------------

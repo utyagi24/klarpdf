@@ -33,6 +33,7 @@ READ_TOOLS = {
     "render_page",
     "get_form_fields",
     "get_annotations",
+    "get_pictures",
 }
 WRITE_TOOLS = {
     "annotate",
@@ -202,6 +203,7 @@ _EMPTY_PAGES_CALLS = {
     "get_tables": {},
     "get_heading_candidates": {},
     "get_annotations": {},
+    "get_pictures": {},
     "delete_pages": {"out": "out.pdf"},
     "rotate": {"degrees": 90, "out": "out.pdf"},
     "export_images": {"out_dir": "."},

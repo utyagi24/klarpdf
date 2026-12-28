@@ -48,7 +48,7 @@ SIGN = b" 0 0 0 0 re n "
 
 #: How something is moved, scaled and turned: the six numbers of a ``cm`` instruction.
 Move: TypeAlias = tuple[float, float, float, float, float, float]
-_NOT_MOVED: Move = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+NOT_MOVED: Move = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 
 
 class Piece:
@@ -164,7 +164,7 @@ class Gap(NamedTuple):
 class _State(NamedTuple):
     """What the instructions have set, as far as it matters here."""
 
-    moved: Move = _NOT_MOVED
+    moved: Move = NOT_MOVED
     mode: int = 0
     #: The font that a graphics state has set.
     font: Any = None
@@ -178,7 +178,7 @@ class Drawing:
     """The instructions of a page, or of a shared drawing on it."""
 
     def __init__(self, holder: Any, resources: Any, instructions: bytes, *, around: Drawing | None = None,
-                 state: _State | None = None, start: Move = _NOT_MOVED) -> None:
+                 state: _State | None = None, start: Move = NOT_MOVED) -> None:
         """``around`` is the drawing that draws it, ``state`` is what holds where it starts, and ``start`` is how it is
         moved and scaled on the page."""
         self.holder = holder
@@ -352,7 +352,7 @@ class Drawing:
         start = joined(matrix_of(what), joined(state.moved, self.start))
         # MuPDF writes a drawing as if ``Tr`` had no other value before it. The drawing says it itself when it has.
         drawing = Drawing(what, _mupdf.pdf_dict_gets(what, "Resources"), written, around=self,
-                          state=state._replace(moved=_NOT_MOVED, mode=0), start=start)
+                          state=state._replace(moved=NOT_MOVED, mode=0), start=start)
         self.items.append(Inner(name, drawing, (token.start(), end)))
         return drawing.draws
 
@@ -436,7 +436,7 @@ def matrix_of(drawing: Any) -> Move:
     """How a drawing or a pattern says that it is moved and scaled."""
     numbers = _mupdf.pdf_dict_gets(drawing, "Matrix")
     if _mupdf.pdf_array_len(numbers) != 6:
-        return _NOT_MOVED
+        return NOT_MOVED
     a, b, c, d, e, f = (_mupdf.pdf_to_real(_mupdf.pdf_array_get(numbers, n)) for n in range(6))
     return a, b, c, d, e, f
 

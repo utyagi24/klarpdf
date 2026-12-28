@@ -569,6 +569,22 @@ def create_server(config: Config | None = None) -> MCPServer:
             offset=offset,
         ))
 
+    # The description: text/tools/get_pictures.md
+    @register_tool()
+    def get_pictures(
+        path: str,
+        pages: list[int] | None = None,
+        password: str | None = None,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        return _sent(redaction.get_pictures(
+            check(path),
+            pages,
+            password=password,
+            offset=offset,
+            max_chars=limits.max_redaction_chars,
+        ))
+
     if cfg.read_only:
         publish_docs()
         return server
