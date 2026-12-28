@@ -31,7 +31,7 @@ TEMPLATE = Path(__file__).with_name("redaction_scope_page.html")
 COLUMNS = ["Selection", "Find", "Find and Redact", "Redact (in the area)", "Flatten", "Sanitize", "Notes"]
 
 BULLET = re.compile(r"^- \*\*(?P<key>.+?):\*\* (?P<text>.*)$")
-DECISION = re.compile(r"^(?P<n>\d+)\. \*\*(?P<title>.+?)\*\* \(`(?P<name>[^`]*)`\) (?P<text>.+)$")
+DECISION = re.compile(r"^(?P<n>\d+)\. \*\*(?P<title>.+?[^.])\*\* \(`(?P<name>[^`]*)`\) - (?P<text>.+)$")
 ROW = re.compile(r"^#### (?P<n>\d+)\. (?P<item>.+)$")
 #: The lasting name of a row or a decision: what a test case points at, because numbers change.
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -115,7 +115,7 @@ def parse(text: str) -> tuple[Scope, list[str]]:
             elif line.startswith("#### "):
                 group = line[5:]
             elif re.match(r"\d+\. ", line):
-                errors.append(f"line {lineno}: a decision reads `1. **Title.** (`its-name`) Text`: {line[:60]!r}")
+                errors.append(f"line {lineno}: a decision reads `1. **Title** (`its-name`) - Text`: {line[:60]!r}")
         elif section == "The table":
             if match := ROW.match(line):
                 row = Row(group, int(match["n"]), match["item"])
@@ -255,7 +255,7 @@ def page(scope: Scope) -> str:
             if number == 1 or d.group != decisions[number - 2].group:
                 heading = f"<h4>{esc(d.group)}</h4>" if d.group else ""
                 out.append(f'{"</ol>" if out else ""}{heading}<ol start="{number}">')
-            out.append(f"<li><b>{esc(d.title)}</b> <code>{esc(d.name)}</code> {esc(d.text)}</li>")
+            out.append(f"<li><b>{esc(d.title)}</b> (<code>{esc(d.name)}</code>) - {esc(d.text)}</li>")
         return "".join(out) + "</ol>" if out else "<p>None.</p>"
 
     return (
