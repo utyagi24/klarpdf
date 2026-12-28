@@ -745,10 +745,9 @@ def _draw_text(page: fitz.Page, box: fitz.Rect, mark: Stamp) -> None:
 def apply_content_marks(page: fitz.Page, marks: tuple[PageEdit, ...]) -> None:
     """Bake every content mark in ``marks`` into ``page``'s content stream (materialise + render).
 
-    Runs **after** :func:`model.page_edits.apply_redactions` — a redaction rewrites the page content
-    and would otherwise erase a stamp drawn under it — and **before** ``apply_annotations``, so the
-    editable annotation overlays keep sitting on top of a baked stamp exactly as they do on the page's
-    own content. Non-content descriptors are ignored, so the caller passes the page's whole tuple.
+    Runs **before** ``apply_annotations``, so the editable annotation overlays keep sitting on top of a
+    baked stamp exactly as they do on the page's own content. Non-content descriptors are ignored, so
+    the caller passes the page's whole tuple.
 
     Each mark is placed with ``show_pdf_page`` into :func:`art_target_rect` — a centred sub-rect of
     the mark's own rect — so the rect stays the promise ("the mark lands here, at any angle") while

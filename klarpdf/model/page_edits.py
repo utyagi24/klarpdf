@@ -418,9 +418,8 @@ class Redaction:
     """One or more regions to **destructively** remove (M21).
 
     Unlike :class:`Highlight` / :class:`TextBox` (which merely overlay), a redaction deletes everything under its
-    shapes, and each is painted with an opaque ``fill`` (black by default). The app writes the file with
-    :class:`~klarpdf.model.redacted_copy.RedactedCopy` (M216.3). The bridge still uses PyMuPDF's ``apply_redactions``,
-    until M217.
+    shapes, and each is painted with an opaque ``fill`` (black by default).
+    :class:`~klarpdf.model.redacted_copy.RedactedCopy` writes the file.
 
     ``rects`` is a tuple (mirroring :class:`Highlight`): a region drag is a single rect, while a
     text-flow "Redact Selection" is one rect **per line** — unioned into a continuous bar so the
@@ -466,7 +465,7 @@ class Redaction:
 #: What is deliberately **not** here, and why:
 #:
 #: * :class:`Redaction` — destructive; see above. Excluded twice over, since the append also runs
-#:   below the ``garbage=1`` orphan floor `tests/test_redaction_orphans.py` pins.
+#:   below the ``garbage=1`` orphan floor (`GARBAGE_COPY` in `klarpdf/model/edit_engine.py`).
 #: * ``Stamp`` / ``ImageStamp`` (:mod:`model.content_marks`) — they bake into the page's *content
 #:   stream*, which is a rewrite of the page rather than an addition to it.
 #: * ``ForeignDeletion`` / ``ForeignMove`` / ``ForeignRename`` (:mod:`model.foreign_annots`) — all
@@ -1178,9 +1177,8 @@ def _place_textbox_text(doc: fitz.Document, annot: fitz.Annot, box: TextBox, lin
 def apply_annotations(page: fitz.Page, annotations: tuple[PageEdit, ...]) -> None:
     """Write a page's *non-destructive* annotation descriptors onto a materialised output page.
 
-    Redaction descriptors are deliberately skipped here — they are handled separately by
-    :func:`apply_redactions`, which must run as its own destructive pass (see
-    :mod:`model.edit_engine`). Each baked annotation is tagged with :data:`KLARPDF_AUTHOR`.
+    Each baked annotation is tagged with :data:`KLARPDF_AUTHOR`. A :class:`Redaction` never comes here: the engine
+    refuses a document that has one.
     """
     for annotation in annotations:
         annot: fitz.Annot | None = None
@@ -1247,31 +1245,6 @@ def apply_annotations(page: fitz.Page, annotations: tuple[PageEdit, ...]) -> Non
         # the position name it gives every new mark.
         if annot is not None and isinstance(annotation, ADDITIVE_MARK_TYPES):
             write_mark_id(annot, annotation.id)
-
-
-def apply_redactions(page: fitz.Page, annotations: tuple[PageEdit, ...]) -> None:
-    """Destructively remove every :class:`Redaction`'s regions from a materialised output page.
-
-    Adds a redaction annotation per rect (across all of the page's redactions), then commits them
-    in one ``page.apply_redactions()`` — which physically deletes the overlapped text/images/
-    graphics and leaves an opaque ``fill`` box. ``cross_out=False`` keeps each box a clean fill (no
-    crossing lines). A no-op when the page has no redactions, so it never rewrites an unredacted
-    page's content streams. (The redaction annotations are *consumed* by apply_redactions — nothing
-    to author-tag, and nothing left in the output that could be deleted to reveal the content.)
-    """
-    rects = [
-        rect
-        for annotation in annotations
-        if isinstance(annotation, Redaction)
-        for rect in annotation.rects
-    ]
-    if not rects:
-        return
-    for annotation in annotations:
-        if isinstance(annotation, Redaction):
-            for rect in annotation.rects:
-                page.add_redact_annot(fitz.Rect(rect), fill=annotation.fill, cross_out=False)
-    page.apply_redactions()
 
 
 # ---- round-trip read-back (M31): reconstruct our own annotations from a saved page ----

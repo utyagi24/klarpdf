@@ -163,7 +163,7 @@ def test_the_cleanup_level_follows_the_route(tagged_pdf):
 def test_neither_route_goes_below_the_orphan_floor():
     """Level 1 drops unreferenced objects, and that is what deletes an image a redaction detaches
     from its page. Below it the picture stays in the file, recoverable by anything that walks
-    objects rather than pages — see ``tests/test_redaction_orphans.py``, which proves it."""
+    objects rather than pages — ``test_the_file_is_clean`` in ``tests/test_redacted_copy.py`` proves it."""
     assert GARBAGE_COPY >= 1
     assert GARBAGE_GRAFT >= 1
 
@@ -200,16 +200,15 @@ def test_a_plain_save_does_not_sanitise_the_content_streams(tagged_pdf):
 
 
 def test_a_save_that_rewrites_page_content_still_cleans_up_after_itself(tagged_pdf):
-    """A redaction rewrites a page and an R4 content mark appends a stream to one — there the
-    output is our own construction, so it is sanitised (M114). This is the half of the decision the
-    corpus does *not* speak to, and it is kept deliberately rather than dropped for symmetry."""
-    from klarpdf.model.page_edits import Redaction
+    """An R4 content mark appends a stream to a page — there the output is our own construction, so
+    it is sanitised (M114). This is the half of the decision the corpus does *not* speak to, and it
+    is kept deliberately rather than dropped for symmetry."""
+    from klarpdf.model.content_marks import Stamp
 
     v = VirtualDocument.from_path(tagged_pdf)
     assert PyMuPDFEngine().save_options(v)["clean"] is CLEAN_COPIED
 
-    v.add_annotation(0, Redaction(rects=((72, 72, 200, 90),)))
-    assert v.has_redactions()
+    v.add_annotation(0, Stamp((72, 72, 200, 90), "DRAFT"))
     assert PyMuPDFEngine().save_options(v)["clean"] is CLEAN_REWRITTEN
 
 
