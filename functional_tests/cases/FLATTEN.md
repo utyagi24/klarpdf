@@ -16,9 +16,8 @@ the bridge. It gives matches, which have a place on the page, and reports, which
 matches. In the bridge, `mark_text` also writes a marked copy, and the cases here do not use that copy.
 
 **The scope table decides what goes and what stays**: the Flatten column of
-[`docs/redaction-scope.md`](../../docs/redaction-scope.md), and the decisions `clean-file`, `flatten-summary` and
-`flatten-confirm`. This is the column in short. Flatten keeps what the page shows on the screen, and removes the rest of
-each field and annotation:
+[`docs/redaction-scope.md`](../../docs/redaction-scope.md), and the decisions that a case names. This is the column in
+short. Flatten keeps what the page shows on the screen, and removes the rest of each field and annotation:
 
 | In the file | In the flattened file |
 | --- | --- |
@@ -49,8 +48,8 @@ title and other details.
 * **In the bridge**, `flatten` writes nothing, and answers with the warning. Call it again with `confirm` as true, and
   it goes on.
 
-The app also asks before it replaces the file that is open, as it does for a save with redaction marks. The table does
-not speak of this. The window then has a third button, which asks for another name.
+The app also asks before it replaces the file that is open, as it does for a save with redaction marks. The window then
+has a third button, which asks for another name.
 
 **What KlarPDF says after.** A summary of everything that Flatten changed. The app shows it as a message. In the bridge
 it is in the reply, which also lists each thing with its page, and each note with its text.
@@ -94,7 +93,7 @@ Scope table: `field-filled`, `field-blank`, `flatten-summary`
 
 ## FLATTEN-02: What fields hold and do not show (app and bridge, not built yet)
 
-Scope table: `field-filled`, `field-blank`, `field-hidden`
+Scope table: `field-filled`, `field-blank`, `field-hidden`, `flatten-what-shows`
 
 1. Open `form-fields.pdf`, and search for "WORD". There are 6 matches and 9 reports.
 2. Flatten it. KlarPDF says that 9 form fields are part of the pages now. 1 field was removed, because no page showed
@@ -127,7 +126,7 @@ Scope table: `comments`, `highlight-marks`, `text-boxes-and-stamps`, `xfa-data`,
 
 ## FLATTEN-04: Annotations of many kinds, and pages of other shapes (app and bridge, not built yet)
 
-Scope table: `text-boxes-and-stamps`, `highlight-marks`, `comments`, `field-filled`, `field-hidden`, `flatten-summary`
+Scope table: `text-boxes-and-stamps`, `highlight-marks`, `comments`, `field-filled`, `field-hidden`, `flatten-summary`, `drawn-shapes`, `flatten-what-shows`
 
 `inspection.pdf` is a report on a crane. The file stores page 2 on its side. The paper of page 3 is larger than the
 page.
@@ -195,7 +194,7 @@ Page 1 of `inspection.pdf` has tags for screen readers: one for each of its thre
 
 ## FLATTEN-08: Another program's redaction marks (app and bridge, not built yet)
 
-Scope table: `unapplied-redactions`, `flatten-confirm`, `flatten-summary`, `text-boxes-and-stamps`
+Scope table: `unapplied-redactions`, `flatten-confirm`, `flatten-summary`, `text-boxes-and-stamps`, `drawn-shapes`
 
 `annotations.pdf` holds 2 redaction marks that another program made and did not apply. The words OUTLINEDWORD and
 FILLEDWORD are under them.
@@ -217,12 +216,12 @@ FILLEDWORD are under them.
 
 ## FLATTEN-09: Your own marks are waiting (app, not built yet)
 
-Scope table: `unapplied-redactions`, `flatten-warning`, `flatten-summary`, `field-filled`, `xfa-data`
+Scope table: `unapplied-redactions`, `flatten-warning`, `flatten-summary`, `field-filled`, `xfa-data`, `export-while-marks-wait`
 
 1. Open `settlement.pdf`, search for "Harkness", and mark all 12 matches.
 2. Choose File ▸ Export ▸ Flattened PDF…, and a new name. There is one question. It speaks of 12 marks. It says that one
-   is inside a longer word, "Harknesses". It names the field "claimant", which is under a mark, as it does for a save. It
-   does not say that the form keeps a second copy of its answers, because Flatten removes that copy.
+   is inside a longer word, "Harknesses". It names the field "claimant", which is under a mark, as it does for a save.
+   It does not say that the form keeps a second copy of its answers, because Flatten removes that copy.
 3. Choose Apply and Save. There is one summary. It says that 12 redaction marks were applied, and everything that
    FLATTEN-03 says.
 4. Search for "Harkness" in the new file. There are no matches, and the 11 reports of FLATTEN-03.
@@ -263,7 +262,7 @@ Scope table: `clean-file`, `earlier-versions`, `unused-objects`, `xfa-data`, `me
 
 ## FLATTEN-12: Changes that are not saved yet (app, not built yet)
 
-Scope table: `field-filled`, `field-hidden`, `text-boxes-and-stamps`
+Scope table: `field-filled`, `field-hidden`, `text-boxes-and-stamps`, `flatten-what-shows`
 
 1. Open `berth-form.pdf`. Make these changes, and do not save:
    * type "Northern Light" in the field "Boat", and choose "One month" for "Length of stay";
@@ -283,7 +282,7 @@ Scope table: `field-filled`, `field-hidden`, `text-boxes-and-stamps`
 
 ## FLATTEN-13: A file with a password (app and bridge, not built yet)
 
-Scope table: `field-filled`
+Scope table: `field-filled`, `lock-kept`
 
 Use a copy of `settlement.pdf` that is protected as in step 1 of REDACT-40.
 
@@ -303,7 +302,7 @@ Scope table: `flatten-summary`
 
 ## FLATTEN-15: The file that is open is replaced (app, not built yet)
 
-Scope table: `clean-file`, `field-filled`
+Scope table: `clean-file`, `field-filled`, `replace-open-file`
 
 1. Open `berth-form.pdf`. Choose File ▸ Export ▸ Flattened PDF…, and choose berth-form.pdf itself. Say that it may be
    replaced.
@@ -319,7 +318,7 @@ Scope table: `clean-file`, `field-filled`
 
 ## FLATTEN-16: A tick reads as a tick (app and bridge, not built yet)
 
-Scope table: `field-filled`
+Scope table: `field-filled`, `signs-read-as-shown`
 
 1. Flatten `inspection.pdf`. On page 1, the box beside "The crane may be used" still shows its tick.
 2. In the app, select everything on page 1 with Ctrl+A, and copy it. In the bridge, call `extract_text` on page 1. The

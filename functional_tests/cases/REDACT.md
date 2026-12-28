@@ -647,7 +647,7 @@ Scope table: `links`, `media`, `earlier-versions`, `unused-objects`, `clean-file
 
 ## REDACT-24: Comments, text boxes, stamps and highlights (app and bridge)
 
-Scope table: `comments`, `text-boxes-and-stamps`, `highlight-marks`, `unapplied-redactions`, `covered-content`, `flatten-before-redaction`, `flatten-warning`
+Scope table: `comments`, `text-boxes-and-stamps`, `highlight-marks`, `unapplied-redactions`, `covered-content`, `flatten-before-redaction`, `flatten-warning`, `drawn-shapes`
 
 1. Open `annotations.pdf`, search for "WORD", and mark all 8 matches. KlarPDF says this before anything is removed:
    * These will be flattened: two text boxes, a stamp, and a filled box over COVEREDWORD.
@@ -915,7 +915,7 @@ Scope table: `highlight-marks`, `text-boxes-and-stamps`
 
 ## REDACT-39: Exports, while marks wait (app)
 
-Scope table: `visible-text`, `field-filled`, `xfa-data`
+Scope table: `visible-text`, `field-filled`, `xfa-data`, `export-while-marks-wait`
 
 Open `settlement.pdf`, search for "Harkness", and mark all 12 matches. Close the panel. Then make each of these from
 the File ▸ Export menu, each to a new file. An export that writes a PDF asks the same question as a save, and has the same
@@ -933,7 +933,7 @@ Edit ▸ Undo. The 12 marks are gone.
 
 ## REDACT-40: A file with a password (app)
 
-Scope table: `visible-text`
+Scope table: `visible-text`, `lock-kept`
 
 1. Open `settlement.pdf`. Choose File ▸ Password Protection…. Choose Add a password, and type "harbour-27" twice. Take the
    tick off "Allow copying text and images", and choose OK. Save, and close the window.
@@ -1030,7 +1030,7 @@ Scope table: `text-boxes-and-stamps`, `field-filled`, `locked-under-marks`
 
 ## REDACT-46: A warning before the file itself is replaced (app)
 
-Scope table: `visible-text`, `earlier-versions`
+Scope table: `visible-text`, `earlier-versions`, `replace-open-file`
 
 1. Open `settlement.pdf`, search for "Harkness", and mark all 12 matches. Close the panel.
 2. Choose File ▸ Save As…, and type a new name. The question about the marks has no warning, and no button Apply and Save
@@ -1191,7 +1191,7 @@ Scope table: `visible-text`, `field-filled`, `standard-marks`, `locked-under-mar
 
 ## REDACT-55: A file with a password (bridge)
 
-Scope table: `visible-text`
+Scope table: `visible-text`, `lock-kept`
 
 Use a copy of `settlement.pdf` that is protected as in step 1 of REDACT-40.
 

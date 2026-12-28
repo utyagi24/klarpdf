@@ -59,22 +59,23 @@ decision, or the index does not list every row in order. The run of the function
 | 18 | `comments` | [Comments and sticky notes, with their pop-ups](#18-comments-and-sticky-notes-with-their-pop-ups) | Annotations |
 | 19 | `text-boxes-and-stamps` | [Text boxes (FreeText) and stamps](#19-text-boxes-freetext-and-stamps) | Annotations |
 | 20 | `highlight-marks` | [Highlight, underline and strike-out marks](#20-highlight-underline-and-strike-out-marks) | Annotations |
-| 21 | `unapplied-redactions` | [Redaction marks from another tool that were never applied](#21-redaction-marks-from-another-tool-that-were-never-applied) | Annotations |
-| 22 | `media` | [Embedded media: video, sound and 3D models](#22-embedded-media-video-sound-and-3d-models) | Annotations |
-| 23 | `field-filled` | [Visible field, filled](#23-visible-field-filled) | Form fields |
-| 24 | `field-blank` | [Visible field, blank](#24-visible-field-blank) | Form fields |
-| 25 | `field-hidden` | [Hidden field: hidden flag, zero size, or off the page](#25-hidden-field-hidden-flag-zero-size-or-off-the-page) | Form fields |
-| 26 | `xfa-data` | [XFA form data, an older form format stored apart from the page](#26-xfa-form-data-an-older-form-format-stored-apart-from-the-page) | Form fields |
-| 27 | `signatures` | [Digital signatures and Reader extensions](#27-digital-signatures-and-reader-extensions) | Form fields |
-| 28 | `bookmarks` | [Bookmarks](#28-bookmarks) | Navigation |
-| 29 | `links` | [Links, and references to other files](#29-links-and-references-to-other-files) | Navigation |
-| 30 | `javascript` | [JavaScript and actions, such as an action when the file opens](#30-javascript-and-actions-such-as-an-action-when-the-file-opens) | Navigation |
-| 31 | `attachments` | [Embedded files and attachments, including attachment annotations](#31-embedded-files-and-attachments-including-attachment-annotations) | File level |
-| 32 | `metadata` | [Metadata: document info (title, author, subject), XMP, and metadata attached to pages, images and fonts](#32-metadata-document-info-title-author-subject-xmp-and-metadata-attached-to-pages-images-and-fonts) | File level |
-| 33 | `search-index` | [Embedded search index](#33-embedded-search-index) | File level |
-| 34 | `app-private-data` | [Private data other apps store (PieceInfo), and review and forms workflow data](#34-private-data-other-apps-store-pieceinfo-and-review-and-forms-workflow-data) | File level |
-| 35 | `earlier-versions` | [Earlier versions kept by incremental saves, and data after the end of the file](#35-earlier-versions-kept-by-incremental-saves-and-data-after-the-end-of-the-file) | File level |
-| 36 | `unused-objects` | [Unused objects left in the file](#36-unused-objects-left-in-the-file) | File level |
+| 21 | `drawn-shapes` | [Drawn shapes added as annotations: lines, boxes, rings and freehand drawings](#21-drawn-shapes-added-as-annotations-lines-boxes-rings-and-freehand-drawings) | Annotations |
+| 22 | `unapplied-redactions` | [Redaction marks from another tool that were never applied](#22-redaction-marks-from-another-tool-that-were-never-applied) | Annotations |
+| 23 | `media` | [Embedded media: video, sound and 3D models](#23-embedded-media-video-sound-and-3d-models) | Annotations |
+| 24 | `field-filled` | [Visible field, filled](#24-visible-field-filled) | Form fields |
+| 25 | `field-blank` | [Visible field, blank](#25-visible-field-blank) | Form fields |
+| 26 | `field-hidden` | [Hidden field: hidden flag, zero size, or off the page](#26-hidden-field-hidden-flag-zero-size-or-off-the-page) | Form fields |
+| 27 | `xfa-data` | [XFA form data, an older form format stored apart from the page](#27-xfa-form-data-an-older-form-format-stored-apart-from-the-page) | Form fields |
+| 28 | `signatures` | [Digital signatures and Reader extensions](#28-digital-signatures-and-reader-extensions) | Form fields |
+| 29 | `bookmarks` | [Bookmarks](#29-bookmarks) | Navigation |
+| 30 | `links` | [Links, and references to other files](#30-links-and-references-to-other-files) | Navigation |
+| 31 | `javascript` | [JavaScript and actions, such as an action when the file opens](#31-javascript-and-actions-such-as-an-action-when-the-file-opens) | Navigation |
+| 32 | `attachments` | [Embedded files and attachments, including attachment annotations](#32-embedded-files-and-attachments-including-attachment-annotations) | File level |
+| 33 | `metadata` | [Metadata: document info (title, author, subject), XMP, and metadata attached to pages, images and fonts](#33-metadata-document-info-title-author-subject-xmp-and-metadata-attached-to-pages-images-and-fonts) | File level |
+| 34 | `search-index` | [Embedded search index](#34-embedded-search-index) | File level |
+| 35 | `app-private-data` | [Private data other apps store (PieceInfo), and review and forms workflow data](#35-private-data-other-apps-store-pieceinfo-and-review-and-forms-workflow-data) | File level |
+| 36 | `earlier-versions` | [Earlier versions kept by incremental saves, and data after the end of the file](#36-earlier-versions-kept-by-incremental-saves-and-data-after-the-end-of-the-file) | File level |
+| 37 | `unused-objects` | [Unused objects left in the file](#37-unused-objects-left-in-the-file) | File level |
 
 ## How to read the table
 
@@ -84,7 +85,7 @@ decision, or the index does not list every row in order. The run of the function
 - **Find:** The search bar. It helps a reader move around the document. In the bridge, this is the search tool.
 - **Find and Redact:** The marking step of text redaction. It works in two parts. First, it runs the search Find uses, and puts a redaction mark on each match that has a place on the page. A match with no place for a mark is reported. Second, it looks for the same words in places that search skips, and reports what it finds there. In the bridge, this is the mark_text tool.
 - **Redact (in the area):** The removal step, shared by region redaction and text redaction. It applies the redaction marks: in the app when the user saves, and in the bridge with the apply_redactions tool. "The area" is each mark: the region the user drew, or the box of each line of a match. Everything at that place is removed, whatever is on top of it.
-- **Flatten:** Draws annotations and form fields into the page content, then removes them as separate objects. What they showed becomes page text. What they did not show, such as the text inside a sticky note, is lost.
+- **Flatten:** Draws annotations and form fields into the page content, then removes them as separate objects. What they showed becomes page text. What they did not show, such as the text inside a sticky note, is lost. It writes a new file, and the file it was given stays as it was. In the app, this is File ▸ Export ▸ Flattened PDF…, and it includes the changes that are not saved yet. In the bridge, this is the flatten tool.
 - **Sanitize:** Works on the whole file, one category at a time. It removes what has no place on the visible page. It first looks through the file and lists only the categories it found, each with a tick box set to its default.
 - **Notes:** Why the row is handled this way, with examples.
 
@@ -94,7 +95,7 @@ decision, or the index does not list every row in order. The run of the function
 - **Match:** The search finds the words here. Find shows them as a result. Find and Redact puts a mark on them.
 - **Match, labelled "…":** A match shown with a label for where it was found: "Hidden text" (row 3), "Covered text" (row 5), "Partly cut off" (row 6), "Screen-reader text" (rows 14 and 15), "Comment", "Text box", "Stamp" or "Form field". Matches on the page that can be seen have no label.
 - **No match:** The search does not look here.
-- **Report:** Find and Redact does not mark the item, but tells the user the words are there. Find does not report. Each report gives the advice for its kind: "Flatten the field" for form data that does not show (row 23), "Draw a region over the picture" for Alt text (row 16), "Edit or delete the comment" for the text of a comment or of a highlight's note (rows 18 and 20), "Draw a region over the word" for a word on the page that only the second reader finds (`second-check`), and "Run Sanitize" for everything else. In the app, a list apart from the marks says these will not be redacted. Where an item has a place on the page, the list outlines that place. The message after the redaction repeats the count and the advice, for example: "Redacted 12 matches. 3 more are still in the file, in places not shown on the page. Run Sanitize to remove them." In the bridge, mark_text's reply lists them apart from the marks, each with its page, its box where it has one, the kind of place it was found, and the advice. They are never counted as matches.
+- **Report:** Find and Redact does not mark the item, but tells the user the words are there. Find does not report. Each report gives the advice for its kind: "Flatten the field" for form data that does not show (row 24), "Draw a region over the picture" for Alt text (row 16), "Edit or delete the comment" for the text of a comment or of a highlight's note (rows 18 and 20), "Draw a region over the word" for a word on the page that only the second reader finds (`second-check`), and "Run Sanitize" for everything else. In the app, a list apart from the marks says these will not be redacted. Where an item has a place on the page, the list outlines that place. The message after the redaction repeats the count and the advice, for example: "Redacted 12 matches. 3 more are still in the file, in places not shown on the page. Run Sanitize to remove them." In the bridge, mark_text's reply lists them apart from the marks, each with its page, its box where it has one, the kind of place it was found, and the advice. They are never counted as matches.
 - **Region only:** Text redaction cannot reach the item, because Find and Redact does not mark it. Only a region the user draws removes it.
 - **Remove:** The item is deleted from the file.
 - **As its kind in Page content:** The item follows the Page content row for its kind (row 12).
@@ -107,10 +108,10 @@ decision, or the index does not list every row in order. The run of the function
 1. **What Find searches.** (`find-searches`) Two kinds of text. The first is the page text a mouse drag can select: text inside the visible page area, in layers that are on, with the ActualText that stands for it (row 14). The second is text a mouse drag cannot select, which Find searches as well: the spelled-out form of an abbreviation (row 15), and the text of comments, text boxes, stamps and filled form fields.
 1. **Hidden and covered text is always found.** (`hidden-text-always-found`) This is the text of rows 3 and 5. Each such result has its label. There is no setting to turn it on or off, so the "Hidden text" tick box in the find bar goes.
 1. **Find and Redact runs the search Find uses.** (`one-search`) So it finds the same matches, hidden text included. It marks each match that has a place on the page, and reports each one that has none, such as a match in a comment's text (row 18). The decisions `gets-a-mark`, `reported-out-of-view` and `reported-no-place` say what has a place.
-1. **Find and Redact also looks where Find does not.** (`extra-look`) It looks for the same words, by the same rules, in places the search skips: text with no letter in the visible area (rows 6 and 7), a layer that is off (row 13), Alt text (row 16), a tag that points at nothing (row 17), form data that does not show (rows 23 and 24), a hidden field (row 25), XFA form data (row 26), bookmarks and the names of places in the file (row 28) and metadata (row 32). What it finds there is only ever reported, never marked. Personal and confidential data rarely ends up there, and marking matches there would make redaction much more complex.
-1. **What gets a mark.** (`gets-a-mark`) In these decisions, the visible area means the part of the page where a viewer can draw: inside the visible page, and not cut off by a clipping path. A match gets a mark when its text has a place in the visible area. This holds even when the reader cannot see the text: when its own colour, size or transparency hides it, as with OCR text over a scan or white text on a white page (rows 2 and 3), or when another object covers it (row 5). It holds as well for the text a form field or a text box shows (rows 19 and 23), and for the letters or drawing that ActualText or a spelled-out form belongs to (rows 14 and 15).
+1. **Find and Redact also looks where Find does not.** (`extra-look`) It looks for the same words, by the same rules, in places the search skips: text with no letter in the visible area (rows 6 and 7), a layer that is off (row 13), Alt text (row 16), a tag that points at nothing (row 17), form data that does not show (rows 24 and 25), a hidden field (row 26), XFA form data (row 27), bookmarks and the names of places in the file (row 29) and metadata (row 33). What it finds there is only ever reported, never marked. Personal and confidential data rarely ends up there, and marking matches there would make redaction much more complex.
+1. **What gets a mark.** (`gets-a-mark`) In these decisions, the visible area means the part of the page where a viewer can draw: inside the visible page, and not cut off by a clipping path. A match gets a mark when its text has a place in the visible area. This holds even when the reader cannot see the text: when its own colour, size or transparency hides it, as with OCR text over a scan or white text on a white page (rows 2 and 3), or when another object covers it (row 5). It holds as well for the text a form field or a text box shows (rows 19 and 24), and for the letters or drawing that ActualText or a spelled-out form belongs to (rows 14 and 15).
 1. **What is reported because it is out of view.** (`reported-out-of-view`) A match is reported when none of its letters lies in the visible area, because a clipping path cuts them all off or they all lie outside the visible page (rows 6 and 7). If any letter lies there, the match gets a mark (`partly-cut-off`).
-1. **What is reported because it has no place for a mark.** (`reported-no-place`) A match is reported when it is in something that is not page content and has no place for a mark: the text of a comment or of a highlight's note (rows 18 and 20), Alt text (row 16), a tag that points at nothing (row 17), form data that does not show (rows 23 and 24), a hidden field (row 25), XFA form data (row 26), a bookmark or the name of a place in the file (row 28) or metadata (row 32). The one exception: content in a layer that is off has a place, but it is reported, because hidden layers are out of scope for text redaction (row 13). Reporting every match in something the user can edit was considered and rejected: it would not make the work simpler to build, it would leave the user to edit each field and text box by hand, and the same word would be removed or only reported depending on where the mark came from.
+1. **What is reported because it has no place for a mark.** (`reported-no-place`) A match is reported when it is in something that is not page content and has no place for a mark: the text of a comment or of a highlight's note (rows 18 and 20), Alt text (row 16), a tag that points at nothing (row 17), form data that does not show (rows 24 and 25), a hidden field (row 26), XFA form data (row 27), a bookmark or the name of a place in the file (row 29) or metadata (row 33). The one exception: content in a layer that is off has a place, but it is reported, because hidden layers are out of scope for text redaction (row 13). Reporting every match in something the user can edit was considered and rejected: it would not make the work simpler to build, it would leave the user to edit each field and text box by hand, and the same word would be removed or only reported depending on where the mark came from.
 1. **Find and Redact marks the matches, and a separate step applies the marks.** (`mark-then-apply`) Keeping the file unchanged between marking and applying is the user's responsibility. In the app, the marks wait on the page, the user removes any they do not want, and saving applies the rest. In the bridge, the agent checks the matches, and no person needs to.
 1. **A mark is the standard kind of PDF mark.** (`standard-marks`) Each match gets a redaction mark, the standard kind of PDF mark that Acrobat also reads. A mark records the exact place, so applying the marks does not search again.
 1. **The bridge has three tools for redaction.** (`bridge-tools`) mark_text takes words, and mark_regions takes areas. The three tools replace redact_text and redact_regions. The old names are retired: an agent that expects the text to be gone must never get a marked copy, with every secret still readable and a box drawn around each one. No tool marks and applies in one call, because the agent's chance to drop a wrong match is between the two calls.
@@ -122,12 +123,12 @@ decision, or the index does not list every row in order. The run of the function
 1. **A second reader looks for the same words.** (`second-check`) Checks about the words happen in the marking step. A second PDF reader reads the same pages for the same words, and a place it finds that the search did not mark becomes a report. Such a word is on the page, so the advice is to draw a region over it. The second reader is PDFium, the PDF engine of Chrome. It comes with the app and with the bridge, so the check runs on every computer.
 1. **A match inside a longer word is flagged on its mark.** (`mark-in-longer-word`) For example, a mark on "Smith" in "Smithsonian".
 1. **A mark that also covers other text is flagged.** (`mark-covers-other-text`) This is visible text outside the match, and the flag names it: for example, a mark that reaches into the next table cell (row 6).
-1. **No text is left under a mark.** (`nothing-left-under-marks`) The apply step runs three checks, and none of them needs the words. This is the first: both readers find no text left under any mark, except the words that the mark itself asks for (row 21).
+1. **No text is left under a mark.** (`nothing-left-under-marks`) The apply step runs three checks, and none of them needs the words. This is the first: both readers find no text left under any mark, except the words that the mark itself asks for (row 22).
 1. **The text outside the marks is unchanged.** (`outside-marks-unchanged`) This is the second check of the apply step.
 1. **Nothing shows through a mark.** (`marks-painted-solid`) This is the third check of the apply step: each marked area is drawn after applying, and every pixel inside the mark's edge is the mark's fill colour, or part of the words it asks for, so no part of a picture or a drawing still shows there.
 1. **The agent looks again at the finished file.** (`agent-looks-again`) To verify, the agent runs mark_text again on the finished file. It should find no marks, except the matches the agent rejected, and the same reports as before.
 1. **When there is nothing to mark, no file is written.** (`nothing-to-mark`) mark_text says that it found nothing, and still lists the reports.
-1. **Every write that removes content makes a clean file.** (`clean-file`) This holds for applying marks, in the app and with apply_redactions, and for Flatten and Sanitize. Each one writes a whole new file, and never adds to the end of the old one. It drops every part of the file that nothing points to any more (garbage collection). It keeps no earlier version, and nothing after the end of the file (rows 35 and 36). The reason: a test with PyMuPDF 1.27.2.3 redacted a word and wrote a whole new file without garbage collection. The page's old content stayed in the file, as a part nothing points to, and it still held the word. With garbage collection, the word was gone. Trimming each embedded font to the letters still in use was considered and not required. A font keeps a letter's shape only when that letter appears nowhere else in the document, and it shows only that the letter was used: not the words, their order or where they were.
+1. **Every write that removes content makes a clean file.** (`clean-file`) This holds for applying marks, in the app and with apply_redactions, and for Flatten and Sanitize. Each one writes a whole new file, and never adds to the end of the old one. It drops every part of the file that nothing points to any more (garbage collection). It keeps no earlier version, and nothing after the end of the file (rows 36 and 37). The reason: a test with PyMuPDF 1.27.2.3 redacted a word and wrote a whole new file without garbage collection. The page's old content stayed in the file, as a part nothing points to, and it still held the word. With garbage collection, the word was gone. Trimming each embedded font to the letters still in use was considered and not required. A font keeps a letter's shape only when that letter appears nowhere else in the document, and it shows only that the letter was used: not the words, their order or where they were.
 1. **The clean file is checked as it was written.** (`clean-file-check`) The checks read the file as written, reopened from disk, not the document still open in memory. One check confirms that the file holds no part that nothing points to, no earlier version and nothing after its end. The text readers cannot see such a part, because they follow what the page points to, so only that check would notice. Unit tests check this, and no case can.
 1. **Each tool's description says that it writes a clean file.** (`clean-file-in-descriptions`) It states the rules of `clean-file`. Unit tests check this, and no case can.
 1. **Partly cut-off text.** (`partly-cut-off`) If any letter of a match lies in the visible area, even a sliver, the match gets a mark, labelled "Partly cut off". Find highlights the whole match, and Find and Redact marks the whole match, cut-off letters included. If no letter does, Find does not match it, and Find and Redact reports it. The rule is the same whether a clipping path cuts the match off (row 6) or the edge of the visible page does (row 7). This needs no threshold. Each letter is measured by the rectangle around its shape, so a letter can count as in the visible area when only its empty middle crosses the edge. That mistake only ever turns a report into a mark.
@@ -135,15 +136,20 @@ decision, or the index does not list every row in order. The run of the function
 1. **The bridge can read where each picture is.** (`bridge-pictures`) A region removes a picture, with its metadata, mask and other versions, only when it covers the whole picture (row 9). Otherwise the picture stays, blanked only inside the region, and a strip of it can still show. An agent cannot read a picture's exact box from the image render_page returns. So a bridge tool reports each picture with its page and its exact box.
 1. **The bridge's search follows Find.** (`bridge-search`) It no longer returns a match with no letter in the visible area, whether it is cut off or outside the visible page. mark_text reports those (rows 6 and 7). A partly cut-off match is a match labelled "Partly cut off", not an invisible one.
 1. **The bridge's extract_text gives what copying gives.** (`extract-text-as-copied`) Its text for a page has the same words, in the same order, as selecting the whole page in the app and copying it. So the Selection line of each row holds for extract_text too.
-1. **extract_text says which tool reads the other words.** (`extract-text-other-words`) The words of a text box or a form field are not in a page's text (rows 19 and 23): the reply names the pages that show such words and the tool that reads them, get_form_fields or get_annotations.
+1. **extract_text says which tool reads the other words.** (`extract-text-other-words`) The words of a text box or a form field are not in a page's text (rows 19 and 24): the reply names the pages that show such words and the tool that reads them, get_form_fields or get_annotations.
 1. **extract_text lists apart the text that does not show.** (`extract-text-hidden`) Text that is cut off or outside the visible page is not in a page's text either (rows 6 and 7). The reply lists that text apart, in hidden_text.
+1. **A letter of a symbol font reads as the sign it shows.** (`signs-read-as-shown`) Some fonts draw a sign in place of each letter. ZapfDingbats, which most forms use for their ticks, draws a tick for "3". So a tick reads as "✓", and not as "3". This holds for Selection, Find and the bridge's extract_text.
 1. **Manual selection.** (`manual-selection`) The user drags across the page to choose text for redaction. It reaches only the page text in the rows marked Yes in the Selection column. That includes a drawing with ActualText, such as a signature, which is marked whole (row 14). It does not reach comments or form fields. For form fields, the user uses Find and Redact. The spelled-out form of an abbreviation goes when a mark touches the abbreviation (row 15). Alt text goes when a mark touches its picture (row 16). A comment the user edits or deletes.
 1. **Reported matches.** (`reports-only`) Find and Redact only reports them, with the advice for their kind (see Report). It does not run Flatten or Sanitize itself.
 1. **Comments, text boxes and form fields are flattened before redaction.** (`flatten-before-redaction`) Redaction never edits them in place, for two reasons. First, the user can already change or delete them by hand, so they do not need Redact for that. Second, a user who chooses Redact anyway wants the result fixed: flattening freezes it, so nobody can change it afterwards. Everything under a mark goes, with no exceptions. So any one a mark overlaps is flattened first, including one with a mark on a match in its own text. Then the redaction runs on page content.
-1. **KlarPDF says first what it will flatten.** (`flatten-warning`) The user always confirms first: a warning names each one that would be flattened. In a form with XFA data, the warning also says that the form keeps a second copy of its answers, and advises Sanitize (row 26). When the marks are applied by Flatten, it leaves this out, because Flatten removes that copy. In the bridge, the reply of mark_text or mark_regions lists each one that applying the marks will flatten, with that warning, and calling apply_redactions counts as agreeing.
+1. **KlarPDF says first what it will flatten.** (`flatten-warning`) The user always confirms first: a warning names each one that would be flattened. In a form with XFA data, the warning also says that the form keeps a second copy of its answers, and advises Sanitize (row 27). When the marks are applied by Flatten, it leaves this out, because Flatten removes that copy. In the bridge, the reply of mark_text or mark_regions lists each one that applying the marks will flatten, with that warning, and calling apply_redactions counts as agreeing.
 1. **Only what is under a mark is flattened.** (`flatten-only-under-marks`) A comment, a text box or a form field in a layer that is off is never flattened: it is reported, and only Sanitize deals with it (row 13).
+1. **Flatten goes by what shows on the screen.** (`flatten-what-shows`) A comment, a text box, a shape or a form field that does not show at all, because it is hidden, has no size or lies outside the page, is removed, and nothing is drawn for it. Of one that shows in part, only that part stays: text that the edge of a field or of the page cuts off is gone. One that shows on the screen and is set not to print becomes part of the page, so from then on it is printed. What is in a layer that is off is not touched (row 13).
 1. **Flatten says what it changed.** (`flatten-summary`) Afterwards, a summary gives the number of each kind: what became part of the pages, such as form fields, highlights and text boxes; what was removed because no page showed it; the notes that were removed, with replies, hidden comments and the notes of other marks; the redaction marks that were applied; the attached files that were moved; the scripts, the XFA data and the signatures that were removed; and what was left in layers that are off, with the advice to run Sanitize. When there was nothing to flatten, it says so, and the new file is still written. In the app, this is a message. In the bridge, it is in flatten's reply, which also lists each one with its page.
-1. **In the bridge, flatten warns first and is then called again.** (`flatten-confirm`) This is for the two cases where the user has to confirm: redaction marks that are not applied (row 21) and a signed file (row 27). The first call writes nothing and gives the warning. Calling flatten again with confirm counts as agreeing.
+1. **In the bridge, flatten warns first and is then called again.** (`flatten-confirm`) This is for the two cases where the user has to confirm: redaction marks that are not applied (row 22) and a signed file (row 28). The first call writes nothing and gives the warning. Calling flatten again with confirm counts as agreeing.
+1. **An export applies the marks that wait on the pages.** (`export-while-marks-wait`) In the app, an export that writes a PDF, Flatten included, asks the same question as a save, and then applies the marks in the new file. The document in the window keeps its marks. An export as a picture asks nothing, and shows each mark as a solid shape.
+1. **The app asks before it replaces the open file.** (`replace-open-file`) This holds for a save that applies marks, and for Flatten. The question says that KlarPDF keeps no copy of the file. It offers to save under another name instead, and Enter chooses that. When the user replaces the file all the same, the window then shows the new file.
+1. **The new file keeps the password and the limits.** (`lock-kept`) This holds for applying marks, Flatten and Sanitize. The new file opens with the same password as the old one, and has the same limits, such as that text may not be copied.
 1. **What is under a redaction mark is locked.** (`locked-under-marks`) A mark covers a place on the page. If a text box moved away from under it, or got other words, the words that were marked could stay in the file. So while a mark touches a text box, its position and its content cannot be changed. The same holds for a form field and its answer, and for a stamp, an image, a drawing and a sticky note. A form field is locked when a mark touches any copy of it, because all copies have the same answer. The marks of another tool lock what is under them too. Removing the mark unlocks the item. The item can still be deleted, because its words go with it. In the app, a message says why the item cannot be changed. In the bridge, fill_form refuses a field that is under a mark, and says so.
 1. **Sanitize works by category, not by search term.** (`sanitize-by-category`) It removes everything in each category the user ticks, whatever the words are. Removing a chosen term is the job of Redact.
 1. **Sanitize looks first and offers defaults.** (`sanitize-looks-first`) Before removing anything, Sanitize looks through the file and lists the categories it found: for example hidden layers, bookmarks, comments, hidden text, metadata. Each comes with a default tick, and the user can change any of them. This is how Acrobat's Sanitize works.
@@ -221,7 +227,7 @@ None.
 - **Redact (in the area):** Remove
 - **Flatten:** —
 - **Sanitize:** Remove the covered object. Acrobat calls this "overlapping objects". It must also catch text covered by an object in another layer, when both layers are on.
-- **Notes:** The object underneath would show if the top one were taken away. The object on top can also be an annotation, such as a filled box drawn as a comment or a filled redaction mark that was never applied (row 21).
+- **Notes:** The object underneath would show if the top one were taken away. The object on top can also be an annotation, such as a filled box drawn as a comment or a filled redaction mark that was never applied (row 22).
 
 #### 6. Text cut off by a clipping path. Examples: a long entry cut off at the edge of a table cell; overflow text in a text box from a design program; text cut away by a tool that "hides" words this way.
 
@@ -403,7 +409,7 @@ None.
 - **Find:** Match, labelled "Text box" or "Stamp"
 - **Find and Redact:** Match, labelled "Text box" or "Stamp". If the plain copy of a text box's text holds a match that the box does not show: a report. The advice is Sanitize.
 - **Redact (in the area):** If the area overlaps it or its text holds a match: flatten it first, after a warning the user confirms. Its text becomes page text. Then redact the area as page content.
-- **Flatten:** Draw into the page. Its text becomes page text.
+- **Flatten:** Draw into the page. Its text becomes page text. Its attached note: as row 18, so it is lost.
 - **Sanitize:** Keep them. What they show is what the reader sees. Remove their attached notes and replies, their author names and their dates. Make the plain copy of a text box's text match what shows.
 - **Notes:** A text box keeps its text twice: once with its formatting, and once as plain text. Only one copy shows, and the two can differ.
 
@@ -418,7 +424,17 @@ None.
 - **Sanitize:** Keep the marks. Remove their notes, author names and dates.
 - **Notes:** The note text attached to a mark behaves exactly like a comment (row 18). This row covers what differs: the coloured mark itself, which lies over page text. Many programs copy the marked words into the note, so a match there often repeats a match on the page.
 
-#### 21. Redaction marks from another tool that were never applied
+#### 21. Drawn shapes added as annotations: lines, boxes, rings and freehand drawings
+
+- **Name:** `drawn-shapes`
+- **Selection:** No. A shape has no text. The words under it are page content, as in row 1, or as in row 5 where the shape covers them.
+- **Find:** Note text: as row 18
+- **Find and Redact:** Note text: as row 18
+- **Redact (in the area):** If the area overlaps it: flatten it first, after a warning the user confirms. Then redact the area as page content, so the shape goes or stays as in row 10.
+- **Flatten:** Draw the shape into the page. Note text: as row 18, so it is lost.
+- **Sanitize:** Keep the shapes. Remove their notes, author names and dates.
+
+#### 22. Redaction marks from another tool that were never applied
 
 - **Name:** `unapplied-redactions`
 - **Selection:** The mark itself has no text to select. The text under it is page content, so it can be selected, and Find matches it. Most viewers draw an unapplied mark as an outline, so the text still shows, as in row 1. Where the mark is drawn filled, the text is covered, as in row 5, and a match there is labelled "Covered text".
@@ -429,7 +445,7 @@ None.
 - **Sanitize:** Warn. The text under them is still in the file.
 - **Notes:** Flattening one as a plain drawing would draw its black box but leave the text under it in the file. It would look redacted and not be. So Flatten applies it instead.
 
-#### 22. Embedded media: video, sound and 3D models
+#### 23. Embedded media: video, sound and 3D models
 
 - **Name:** `media`
 - **Selection:** No
@@ -442,7 +458,7 @@ None.
 
 ### Form fields
 
-#### 23. Visible field, filled
+#### 24. Visible field, filled
 
 - **Name:** `field-filled`
 - **Selection:** No
@@ -458,7 +474,7 @@ None.
 
   The name of a field and its tip are not reported. They say what the form asks for, not what somebody entered.
 - **Redact (in the area):** If a mark overlaps it: flatten every copy of the field first, on every page, after a warning the user confirms. Its value becomes page text. Then redact the area as page content. Any part of the value that does not show in the field is not drawn, so it goes.
-- **Flatten:** Draw what the field shows into the page, then remove the field. It becomes page text. The same goes for every button, also one that is set not to print: what it shows stays on the page, and pressing it does nothing. Everything stored in the field goes with it:
+- **Flatten:** Draw what the field shows into the page, then remove the field. It becomes page text. The same goes for every button: what it shows stays on the page, and pressing it does nothing. Everything stored in the field goes with it:
 
   1. the stored value and any formatted copy of it;
   1. the choice list and the export values;
@@ -485,17 +501,17 @@ None.
   1. A password field shows dots, but some programs store the real text.
   1. A text field can keep a second, formatted copy of its value, as a text box does (row 19).
 
-#### 24. Visible field, blank
+#### 25. Visible field, blank
 
 - **Name:** `field-blank`
 - **Selection:** No
 - **Find:** —
-- **Find and Redact:** If a choice, an export value or a default value holds a match: a report, as row 23. A blank dropdown still holds its whole choice list.
+- **Find and Redact:** If a choice, an export value or a default value holds a match: a report, as row 24. A blank dropdown still holds its whole choice list.
 - **Redact (in the area):** If the area overlaps it: flatten it first, after a warning the user confirms. Then redact the area as page content.
 - **Flatten:** Draw the empty box into the page, then remove the field
-- **Sanitize:** As row 23.
+- **Sanitize:** As row 24.
 
-#### 25. Hidden field: hidden flag, zero size, or off the page
+#### 26. Hidden field: hidden flag, zero size, or off the page
 
 - **Name:** `field-hidden`
 - **Selection:** No
@@ -505,7 +521,7 @@ None.
 - **Flatten:** Remove. It is not shown, so nothing is drawn into the page.
 - **Sanitize:** Remove
 
-#### 26. XFA form data, an older form format stored apart from the page
+#### 27. XFA form data, an older form format stored apart from the page
 
 - **Name:** `xfa-data`
 - **Selection:** No
@@ -516,7 +532,7 @@ None.
 - **Sanitize:** Remove
 - **Notes:** Some forms hold every answer twice: in the ordinary fields, and in this older format. A redaction that flattens a field leaves the XFA copy as it is, so the redacted answer can still be there. Sanitize and Flatten remove it. The warning is needed as well as the report: a region drawn over a field has no words to search for, but the XFA copy still holds the field's answer.
 
-#### 27. Digital signatures and Reader extensions
+#### 28. Digital signatures and Reader extensions
 
 - **Name:** `signatures`
 - **Selection:** No
@@ -529,7 +545,7 @@ None.
 
 ### Navigation
 
-#### 28. Bookmarks
+#### 29. Bookmarks
 
 - **Name:** `bookmarks`
 - **Selection:** No
@@ -538,9 +554,9 @@ None.
 - **Redact (in the area):** —
 - **Flatten:** —
 - **Sanitize:** Remove, or keep as an option
-- **Notes:** Find does not look here, and has no setting for it. Named destinations (the names that links and bookmarks use for a place in the document) and page labels (the names shown in place of page numbers) can also hold words, such as a person's name. They belong to the bookmarks category in Sanitize. Some page-layout programs copy a paragraph's text into the name of a place, so a word redacted on the page can stay there. Links inside the document stay (row 29), and some of them use these names. So when Sanitize removes the names, it first points each such link straight at its page.
+- **Notes:** Find does not look here, and has no setting for it. Named destinations (the names that links and bookmarks use for a place in the document) and page labels (the names shown in place of page numbers) can also hold words, such as a person's name. They belong to the bookmarks category in Sanitize. Some page-layout programs copy a paragraph's text into the name of a place, so a word redacted on the page can stay there. Links inside the document stay (row 30), and some of them use these names. So when Sanitize removes the names, it first points each such link straight at its page.
 
-#### 29. Links, and references to other files
+#### 30. Links, and references to other files
 
 - **Name:** `links`
 - **Selection:** No. The link's words on the page can be selected, but not its web address.
@@ -555,7 +571,7 @@ None.
   1. Links to a file or program on the computer, and references to images kept outside the PDF: remove, ticked by default.
 - **Notes:** A web link's address can differ from the words on the page. A link that says "click here" can point to an internal server, or to an address with a user name or a login token in it. A link to another file, an action that opens a program, and a reference to an image kept outside the PDF all store a path on the author's computer. A path can show folder and user names, and it does not work on anyone else's machine.
 
-#### 30. JavaScript and actions, such as an action when the file opens
+#### 31. JavaScript and actions, such as an action when the file opens
 
 - **Name:** `javascript`
 - **Selection:** No
@@ -567,17 +583,17 @@ None.
 
 ### File level
 
-#### 31. Embedded files and attachments, including attachment annotations
+#### 32. Embedded files and attachments, including attachment annotations
 
 - **Name:** `attachments`
 - **Selection:** No
 - **Find:** —
 - **Find and Redact:** —
 - **Redact (in the area):** —
-- **Flatten:** An attachment annotation: draw into the page whatever showed the attachment, such as its paperclip icon or its file name. What is drawn can no longer be clicked. Move the file to the document's own attachments, so it stays in the PDF and still opens from the Attachments panel. Files attached to the whole document stay.
+- **Flatten:** An attachment annotation: draw into the page whatever showed the attachment, such as its paperclip icon or its file name. What is drawn can no longer be clicked. Move the file to the document's own attachments, so it stays in the PDF and still opens from the Attachments panel. Files attached to the whole document stay. When two files have the same name, both stay.
 - **Sanitize:** Remove
 
-#### 32. Metadata: document info (title, author, subject), XMP, and metadata attached to pages, images and fonts
+#### 33. Metadata: document info (title, author, subject), XMP, and metadata attached to pages, images and fonts
 
 - **Name:** `metadata`
 - **Selection:** No
@@ -588,7 +604,7 @@ None.
 - **Sanitize:** Remove
 - **Notes:** Pages, images and fonts can carry metadata of their own. A JPEG photo can carry camera data, including the GPS position where it was taken. Sanitize removes it from each of them, not only from the document.
 
-#### 33. Embedded search index
+#### 34. Embedded search index
 
 - **Name:** `search-index`
 - **Selection:** No
@@ -598,7 +614,7 @@ None.
 - **Flatten:** —
 - **Sanitize:** Remove
 
-#### 34. Private data other apps store (PieceInfo), and review and forms workflow data
+#### 35. Private data other apps store (PieceInfo), and review and forms workflow data
 
 - **Name:** `app-private-data`
 - **Selection:** No
@@ -609,7 +625,7 @@ None.
 - **Sanitize:** Remove
 - **Notes:** Review and forms workflow data tracks a shared review, or a form sent out to be filled in and collected. Acrobat removes it together with signatures.
 
-#### 35. Earlier versions kept by incremental saves, and data after the end of the file
+#### 36. Earlier versions kept by incremental saves, and data after the end of the file
 
 - **Name:** `earlier-versions`
 - **Selection:** No
@@ -620,7 +636,7 @@ None.
 - **Sanitize:** Same as Redact
 - **Notes:** Some programs leave bytes after the file's last line. A full new file does not copy them.
 
-#### 36. Unused objects left in the file
+#### 37. Unused objects left in the file
 
 - **Name:** `unused-objects`
 - **Selection:** No
