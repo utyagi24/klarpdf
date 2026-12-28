@@ -219,9 +219,10 @@ FILLEDWORD are under them.
 Scope table: `unapplied-redactions`, `flatten-warning`, `flatten-summary`, `field-filled`, `xfa-data`, `export-while-marks-wait`
 
 1. Open `settlement.pdf`, search for "Harkness", and mark all 12 matches.
-2. Choose File ▸ Export ▸ Flattened PDF…, and a new name. There is one question. It speaks of 12 marks. It says that one
-   is inside a longer word, "Harknesses". It names the field "claimant", which is under a mark, as it does for a save.
-   It does not say that the form keeps a second copy of its answers, because Flatten removes that copy.
+2. Choose File ▸ Export ▸ Flattened PDF…, and a new name. One window asks, "Apply redactions?", as for a save. It
+   speaks of 12 marks. It says that one is inside a longer word, "Harknesses". It names the field "claimant", which is
+   under a mark. It leaves out one warning that a save gives here: that the form keeps a second copy of its answers.
+   Flatten removes that copy.
 3. Choose Apply and Save. There is one summary. It says that 12 redaction marks were applied, and everything that
    FLATTEN-03 says.
 4. Search for "Harkness" in the new file. There are no matches, and the 11 reports of FLATTEN-03.
