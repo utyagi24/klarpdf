@@ -40,6 +40,11 @@ def letters_under(path: Path, page: int, shapes: Sequence[Shape]) -> str:
     return "".join(letter for shape in shapes for letter, x, y in letters if _inside(shape, x, y))
 
 
+def letters_on(path: Path, page: int) -> str:
+    """All the letters that page ``page`` of the file draws, without spaces, also those that do not show."""
+    return "".join(letter for letter, _x, _y in _letters(path, path.stat().st_mtime_ns, page))
+
+
 def plain(text: str) -> str:
     """``text`` as ``letters_under`` gives it: without spaces and invisible characters, and with an
     ordinary hyphen for one the file marks as there only because the line ended."""

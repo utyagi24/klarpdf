@@ -11,12 +11,14 @@ shows, each page's turn, each page's shape as shown, and where each bookmark goe
 
 from __future__ import annotations
 
+import ctypes
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 import pypdfium2
+import pypdfium2.raw as pdfium_c
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import ArrayObject, Destination, DictionaryObject, FloatObject, NameObject, TextStringObject
 
@@ -87,6 +89,69 @@ def pdfium(path: Path) -> Reading:
             number = goes_to.get_index() if goes_to else None
             bookmarks.append((bookmark.get_title(), "nowhere" if number is None else labels[number]))
         return Reading("PDFium", labels, turns, shapes, bookmarks)
+
+
+def attached_files(path: Path) -> list[tuple[str, bytes]]:
+    """The files attached to the whole document, as PDFium lists them: the name and the content of each."""
+    with pypdfium2.PdfDocument(path) as doc:
+        files = [doc.get_attachment(number) for number in range(doc.count_attachments())]
+        return [(one.get_name(), bytes(one.get_data())) for one in files]
+
+
+def signatures(path: Path) -> int:
+    """How many signatures PDFium finds in a file."""
+    with pypdfium2.PdfDocument(path) as doc:
+        return int(pdfium_c.FPDF_GetSignatureCount(doc))
+
+
+@dataclass(frozen=True)
+class Tag:
+    """One tag for screen readers that leads to something on page 1."""
+
+    kind: str
+    #: Its description, or "".
+    says: str
+    #: Where the thing is that it leads to: left, bottom, right and top, in points from the bottom left corner.
+    place: tuple[float, ...] | None
+    #: The kind of the annotation it leads to, or None for what the page itself draws.
+    item: str | None
+
+
+def tags(path: Path) -> list[Tag]:
+    """The tags of page 1 that lead to something, in their order. pypdf reads the tags, and PDFium says where the page
+    draws what they lead to."""
+    drawn = _places_by_number(path)
+    found = []
+
+    def walk(tag: DictionaryObject) -> None:
+        kids = tag.get("/K", [])
+        for kid in kids if isinstance(kids, list) else [kids]:
+            one = kid.get_object()
+            if isinstance(one, int):
+                found.append(Tag(tag["/S"], str(tag.get("/Alt", "")), drawn.get(one), None))
+            elif one.get("/Type") == "/OBJR":
+                item = one["/Obj"]
+                place = tuple(float(edge) for edge in item["/Rect"])
+                found.append(Tag(tag["/S"], str(tag.get("/Alt", "")), place, item["/Subtype"][1:]))
+            else:
+                walk(one)
+
+    walk(PdfReader(path).root_object["/StructTreeRoot"])
+    return found
+
+
+def _places_by_number(path: Path) -> dict[int, tuple[float, ...]]:
+    """Where page 1 draws each of its numbered pieces."""
+    places = {}
+    with pypdfium2.PdfDocument(path) as doc:
+        page = doc[0]
+        for n in range(pdfium_c.FPDFPage_CountObjects(page)):
+            piece = pdfium_c.FPDFPage_GetObject(page, n)
+            number = pdfium_c.FPDFPageObj_GetMarkedContentID(piece)
+            edges = [ctypes.c_float() for _ in range(4)]
+            if number >= 0 and pdfium_c.FPDFPageObj_GetBounds(piece, *edges):
+                places[number] = tuple(edge.value for edge in edges)
+    return places
 
 
 def add_redaction_mark(path: Path, out: Path, *, page: int, at: Sequence[float]) -> None:

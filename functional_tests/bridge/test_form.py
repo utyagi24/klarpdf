@@ -187,3 +187,13 @@ def test_a_hidden_field_says_that_it_is_hidden(agent: Agent, copy_pdf: CopyPdf) 
     fields = fields_of(agent, copy_pdf("form-fields.pdf"))
     assert [name for name, field in fields.items() if field["hidden"] is not False] == ["hidden"]
     assert fields["hidden"]["hidden"] is True and fields["hidden"]["value"] == "HIDDENWORD"
+
+
+@pytest.mark.case("FORM-23")
+def test_a_field_on_two_pages_after_a_page_is_moved(agent: Agent, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("berth-form.pdf")
+    moved = path.with_name("moved.pdf")
+    agent.call("organize_pages", path=str(path), pages=[2, 1], out=str(moved))
+    with fitz.open(fill(agent, moved, {"applicant": "Tobias Reed"})) as doc:
+        shown = [shown_on(page, "applicant") for page in doc.pages()]
+        assert [one.words if one else None for one in shown] == ["Tobias Reed"] * 2

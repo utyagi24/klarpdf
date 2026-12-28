@@ -87,6 +87,7 @@ Problems in the case documents and tests: none
 | `letters.py` | Which letters of a page a highlight or a hit's box covers |
 | `form_page.py` | What each field of a form shows and stores, and which rows of a list are marked |
 | `find_expected.py` | What each Find case should find. Both sides check against it, as they should give the same matches |
+| `flatten_expected.py`, `flattened_file.py` | What each Flatten case should say, and how to check the new file |
 | `redact_expected.py` | What each Redaction case should mark, report and leave out. `tests/test_reports.py` checks the core against it until those cases are built |
 | `case_documents.py` | Reads the case documents |
 | `known_defects.py` | Asks GitHub whether the issue of each known defect is open |

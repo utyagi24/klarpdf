@@ -294,3 +294,13 @@ Call `fill_form` on `berth-form.pdf` with each of these `values` and a new file 
 Call `get_form_fields` on `form-fields.pdf`. The page shows nothing beside "A hidden field", but the file has a field there,
 named "hidden". The reply lists it with its answer, HIDDENWORD, and `hidden` is true. For every other field, `hidden` is
 false. The two dropdowns, the list, and the password field, which shows stars, are not hidden.
+
+## FORM-23: A field on two pages, after a page is moved (app and bridge, known defect #689)
+
+In `berth-form.pdf`, "Applicant" is on both pages, and it is one field. In FORM-05, typing in it on one page changes both.
+
+1. Move page 2 above page 1. In the app, drag it in the Pages tab, save, close the window, and open the file again. In the
+   bridge, call `organize_pages` with `pages` [2, 1].
+2. Fill in "Applicant" with "Tobias Reed". In the app, type it on the page that is now first. In the bridge, call
+   `fill_form` with `values` {"applicant": "Tobias Reed"}.
+3. Both pages show "Tobias Reed".

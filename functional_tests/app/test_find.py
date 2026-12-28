@@ -513,6 +513,7 @@ def test_comments_and_the_notes_of_highlights(user: User, copy_pdf: CopyPdf) -> 
     window.click_on_page(1, 200, 700)  # empty
     assert window.open_note() is None, "clicking away closes it"
     assert not window.can_choose("Edit ▸ Undo"), "opening a note changes nothing"
+    no_differences(user.open(copy_pdf("inspection.pdf")).find_bar, expected.FIND_23_RING)
 
 
 @pytest.mark.case("FIND-24")
