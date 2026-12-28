@@ -60,10 +60,6 @@ KEEP: dict[tuple[str, str], str] = {
         "MuPDF reads it: an option of its filter"),
     ("klarpdf/model/redact_page.py", "stroke_path"):
         "a device callback: MuPDF calls it for each line that the page draws",
-    # ---- built before the tools that use it -----------------------------------------------------
-    **dict.fromkeys(
-        [("klarpdf/model/marks_in_file.py", name) for name in ("write_marks", "take_out", "flags_in")],
-        "the bridge's redaction tools use it, from M217.3 on"),
     # ---- read by the MCP SDK --------------------------------------------------------------------
     ("klarpdf/mcp_bridge/server.py", "identifier"):
         "the SDK reads an extension's identifier to advertise it in capabilities.extensions",

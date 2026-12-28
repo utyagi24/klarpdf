@@ -238,7 +238,7 @@ def test_indent_survives_as_the_level_signal(contents_pdf):
 
 @pytest.mark.parametrize("rotation", [0, 90, 180, 270])
 def test_the_rect_is_unrotated_at_every_rotation(tmp_path, rotation):
-    """`search`, `redact_regions` and `clip` all work unrotated, so link rects must too.
+    """`search`, `mark_regions` and `clip` all work unrotated, so link rects must too.
 
     Unlike `get_annotations`, this one **is** a conversion: `page.get_links()` reports in
     *displayed* space, which turns with `/Rotate`, while `annot.rect` does not. The two APIs look

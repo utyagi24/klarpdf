@@ -47,7 +47,7 @@ WRITE_TOOLS = {
     "set_outline",
     "export_images",
 }
-REDACT_TOOLS = {"redact_text", "redact_regions"}
+REDACT_TOOLS = {"mark_text", "mark_regions", "apply_redactions"}
 EXPECTED_TOOLS = READ_TOOLS | WRITE_TOOLS | REDACT_TOOLS
 
 
@@ -205,15 +205,14 @@ _EMPTY_PAGES_CALLS = {
     "delete_pages": {"out": "out.pdf"},
     "rotate": {"degrees": 90, "out": "out.pdf"},
     "export_images": {"out_dir": "."},
-    "redact_text": {"query": "Alpha", "out": "out.pdf"},
+    "mark_text": {"texts": ["Alpha"], "out": "out.pdf"},
     "organize_pages": {"out": "out.pdf"},
 }
 
 
 def test_every_tool_refuses_an_empty_list_of_pages(a_pdf, tmp_path):
     """#503. An empty list names no page. A read gave an empty reply that looked like a document
-    with nothing in it, `delete_pages` and `rotate` wrote a copy that changed nothing, and
-    `redact_text` said its text was not found."""
+    with nothing in it, and `delete_pages` and `rotate` wrote a copy that changed nothing."""
     takes_pages = {tool.name for tool in asyncio.run(server.list_tools())
                    if "pages" in tool.input_schema.get("properties", {})}
     assert takes_pages == set(_EMPTY_PAGES_CALLS)
@@ -292,11 +291,12 @@ def test_the_server_survives_a_failed_call(a_pdf, tmp_path):
 
 def test_every_write_tool_requires_an_explicit_output(a_pdf):
     """The safety model at schema level: no write tool can be called without saying where the
-    result goes, so there is no argument shape that means "in place"."""
+    result goes, so there is no argument shape that means "in place". The redaction tools change a
+    marked copy in place, and no other file (REDACT-49)."""
     required = {
         t.name: set(t.input_schema.get("required", []))
         for t in asyncio.run(server.list_tools())
-        if t.name in WRITE_TOOLS | REDACT_TOOLS
+        if t.name in WRITE_TOOLS
     }
     for name, args in required.items():
         assert {"out", "out_dir"} & args, f"{name} does not require an output path"
@@ -344,62 +344,3 @@ def test_a_refusal_reaches_the_client_as_a_tool_error(a_pdf):
     """The source-protection refusal has to arrive as an error the agent can read, not a crash."""
     with pytest.raises(ToolError, match="refusing to write over the input"):
         call("delete_pages", path=a_pdf, pages=[1], out=a_pdf)
-
-
-# ---- redaction (M41) through the protocol ------------------------------------------
-
-
-def test_redact_text_through_the_server(a_pdf, tmp_path):
-    out = str(tmp_path / "red.pdf")
-    result = payload("redact_text", path=a_pdf, query=A_TEXT[0], out=out)
-    assert result["matches"] == 1
-    assert result["pages_redacted"] == [1]
-    assert "pymupdf" in result["verified_with"]
-
-
-def test_redact_text_takes_several_queries_through_the_server(a_pdf, tmp_path):
-    """M100 across the protocol: one call, one output file, per-query reporting."""
-    out = str(tmp_path / "multi.pdf")
-    result = payload("redact_text", path=a_pdf, queries=[A_TEXT[0], A_TEXT[1]], out=out)
-    assert result["matches"] == 2
-    assert [entry["query"] for entry in result["queries"]] == [A_TEXT[0], A_TEXT[1]]
-    assert all(entry["residual_matches"] == 0 for entry in result["queries"])
-    assert sorted(result["pages_redacted"]) == [1, 2]
-
-
-def test_query_and_queries_are_both_optional_but_not_both_omitted(a_pdf, tmp_path):
-    """Neither can be `required` in the schema, since either one alone is a valid call — so the
-    exactly-one rule is enforced at runtime and has to reach the client as a readable error."""
-    schema = {t.name: t.input_schema for t in asyncio.run(server.list_tools())}["redact_text"]
-    assert set(schema.get("required", [])) == {"path", "out"}
-    assert {"query", "queries"} <= set(schema.get("properties", {}))
-
-    out = str(tmp_path / "neither.pdf")
-    with pytest.raises(ToolError, match="not both/neither"):
-        call("redact_text", path=a_pdf, out=out)
-    with pytest.raises(ToolError, match="not both/neither"):
-        call("redact_text", path=a_pdf, out=out, query=A_TEXT[0], queries=[A_TEXT[1]])
-
-
-def test_redact_regions_through_the_server(a_pdf, tmp_path):
-    hit = payload("search", path=a_pdf, query=A_TEXT[1])["hits"][0]
-    out = str(tmp_path / "reg.pdf")
-    result = payload(
-        "redact_regions", path=a_pdf,
-        regions=[{"page": hit["page"], "boxes": hit["boxes"]}], out=out
-    )
-    assert result["regions"] == 1
-    assert result["source_unchanged"] is True
-
-
-def test_the_verification_verdict_is_in_the_payload(a_pdf, tmp_path):
-    """The caller must be able to read *which* engines checked, not just that it succeeded — the
-    difference between a cross-engine guarantee and a single-engine one."""
-    result = payload("redact_text", path=a_pdf, query=A_TEXT[0], out=str(tmp_path / "v.pdf"))
-    assert isinstance(result["cross_engine_verified"], bool)
-    assert result["verification_note"]
-
-
-def test_redacting_a_missing_string_is_a_tool_error_not_a_silent_copy(a_pdf, tmp_path):
-    with pytest.raises(ToolError, match="was not found"):
-        call("redact_text", path=a_pdf, query="ABSENT-STRING", out=str(tmp_path / "n.pdf"))

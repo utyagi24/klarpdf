@@ -51,6 +51,7 @@ from klarpdf.mcp_bridge.queries import _page_of, open_document, parse_box, requi
 from klarpdf.mcp_bridge.replies import SEARCH_HIT_KEYS
 from klarpdf.mcp_bridge.transforms import _resolve_out, _write
 from klarpdf.model.mark_ids import page_mark_ids
+from klarpdf.model.marks_in_file import is_ours
 from klarpdf.model.markup_palette import (
     color_for_name,
     is_palette_color,
@@ -74,6 +75,7 @@ from klarpdf.model.page_text import PageText
 from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_HIGHLIGHT,
     PDF_ANNOT_POPUP,
+    PDF_ANNOT_REDACT,
     PDF_ANNOT_SQUIGGLY,
     PDF_ANNOT_STRIKE_OUT,
     PDF_ANNOT_UNDERLINE,
@@ -111,12 +113,13 @@ MARK_KEYS = ("type", "page", "boxes", "box", "color", "note")
 # into, not a mark of their own: reporting one would double-count its parent.
 _NOT_MARKUP = {PDF_ANNOT_WIDGET, PDF_ANNOT_POPUP}
 
-# Text markup stores its geometry as **quad points**, one quad per line covered, and its `/Rect` is
-# a padded bounding box around them — measured, ~5pt wider on each side than the quads it contains.
+# Text markup and redaction marks store their geometry as **quad points**, one quad per line covered.
+# The `/Rect` is a padded bounding box around them — measured, ~5pt wider on each side than the quads it contains.
 # Reporting the rect would hand a caller boxes that are visibly too big and, fed to
-# `redact_regions`, would delete a strip of whatever sits alongside. So markup is always read from
+# `mark_regions`, would delete a strip of whatever sits alongside. So markup is always read from
 # its quads; only the types that have no quads fall back to the rect.
 _QUAD_TYPES = {
+    PDF_ANNOT_REDACT,
     PDF_ANNOT_HIGHLIGHT,
     PDF_ANNOT_UNDERLINE,
     PDF_ANNOT_STRIKE_OUT,
@@ -236,7 +239,7 @@ def _describe(annot: fitz.Annot, page1: int, text: PageText, mark_id: str, shows
     """One raw annotation → the JSON an agent reads.
 
     ``boxes`` is the field that has to be right: it is in the same **unrotated page-point space**
-    that ``search`` reports and ``redact_regions`` consumes, so a caller can filter this list and
+    that ``search`` reports and ``mark_regions`` consumes, so a caller can filter this list and
     pass what survives straight into a redaction without touching the numbers. That space is not a
     conversion this function performs — PyMuPDF stores annotation geometry unrotated and reports it
     unrotated, at every ``/Rotate`` (measured across 0/90/180/270), exactly as ``search_for`` does.
@@ -296,7 +299,8 @@ def _describe(annot: fitz.Annot, page1: int, text: PageText, mark_id: str, shows
         # the mark at all. They differ in both directions, which is why both are reported: a
         # foreign highlight is editable-but-not-mine (the app adopts it on double-click, M68),
         # while a sticky note is neither.
-        "mine": author == KLARPDF_AUTHOR,
+        # A redaction mark has no author, and a sign of its own.
+        "mine": author == KLARPDF_AUTHOR or is_ours(annot.parent.parent, annot.xref),
         "editable": parse_annotation(annot) is not None,
     }
     if shows and "".join(shows.split()) != "".join(described["note"].split()):   # a box breaks its lines anywhere
@@ -417,7 +421,7 @@ def _resolve_color(raw: object, mark_type: str) -> tuple[float, float, float] | 
 
 def _mark_boxes(mark: dict[str, object]) -> list[Box]:
     """The boxes of one requested mark, validated. Accepts ``box`` or ``boxes``, as
-    ``redact_regions`` does — a ``search`` hit carries ``boxes`` and goes back in whole."""
+    ``mark_regions`` does — a ``search`` hit carries ``boxes`` and goes back in whole."""
     if "box" in mark and "boxes" in mark:
         raise ValueError(f"a mark takes 'box' or 'boxes', not both; got {mark!r}")
     if "box" not in mark and "boxes" not in mark:
@@ -491,8 +495,7 @@ def annotate(
 
     Each mark is ``{"type", "page", "boxes"}`` plus an optional ``color`` and ``note``. Every mark
     for the document goes in **one call**, because every call writes a file: three calls to lay
-    three kinds of mark would leave two intermediates, which is the sprawl ``redact_text``'s
-    ``queries`` exists to avoid.
+    three kinds of mark would leave two intermediates.
 
     **A mark merges with what is already on the page rather than stacking on it.** This is
     ``merge_markup``, the same function the app's own markup tools call, so a mark written here and

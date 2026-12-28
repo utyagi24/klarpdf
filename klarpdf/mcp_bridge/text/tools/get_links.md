@@ -24,7 +24,7 @@ is the only tool that sees them.
 
 Nothing is deduplicated: an entry linked on both its photograph and its caption is two rows,
 the photograph's with `text: null`. `rect` is unrotated with a top-left origin, at every
-page rotation, so it feeds `redact_regions` untouched.
+page rotation, so it feeds `mark_regions` untouched.
 
 `kinds` filters before the caps (`["uri"]` for external, `["goto", "named"]` for every
 internal jump), `pages` narrows to a range. The reply **paginates**: when `more_available` is true, call
@@ -51,7 +51,7 @@ links" from a reply that says there are more. Field contract in `klarpdf://docs/
 - `links` (array of objects): the links, in page order. Each one has:
   - `page` (integer): the 1-based page the link's rectangle sits *on*, never where it goes.
   - `rect` (array of numbers): `[x0, y0, x1, y1]` in the same **unrotated page points** `search`
-    reports, `render_page`'s `clip` takes and `redact_regions` consumes, so a link feeds any of them
+    reports, `render_page`'s `clip` takes and `mark_regions` consumes, so a link feeds any of them
     with no arithmetic. `rect[0]` is the indent, and the indent is often the outline level — see
     below.
 

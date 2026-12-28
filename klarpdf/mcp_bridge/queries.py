@@ -116,6 +116,12 @@ def _page_of(vdoc: VirtualDocument, index0: int) -> fitz.Page:
     return vdoc.page_of(ref)
 
 
+def _file_of(vdoc: VirtualDocument) -> fitz.Document:
+    """The file itself, as PyMuPDF has it."""
+    file: fitz.Document = _page_of(vdoc, 0).parent
+    return file
+
+
 _NO_PAGES = (
     "`pages` is an empty list, so it names no page. Name at least one page, or leave `pages` out "
     "to use every page."
@@ -133,8 +139,8 @@ def resolve_pages(
 
     An empty list is an error too, with the message ``when_empty`` (M199, #503). It names no page,
     and every tool that took one did nothing and said nothing: a read found no marks on a file with
-    160, `delete_pages` and `rotate` wrote a copy that changed nothing, and `redact_text` said its
-    text was not found. A tool whose list cannot be left out passes a message of its own.
+    160, and `delete_pages` and `rotate` wrote a copy that changed nothing. A tool whose list cannot
+    be left out passes a message of its own.
     """
     count = vdoc.page_count
     if pages is None:
@@ -155,10 +161,8 @@ def resolve_pages(
 def parse_box(entry: object) -> Box:
     """A caller's ``[x0, y0, x1, y1]`` as a box, or a ``ValueError`` saying what is wrong with it.
 
-    Shared by ``annotate`` and ``redact_regions``, which read a box the same way. It has to be a list,
-    not just anything that can be looped over: ``redact_regions`` read the string ``"1234"`` as four
-    numbers, one per character, and redacted the box ``(1, 2, 3, 4)``. It also answered ``5`` and
-    ``["a", 1, 2, 3]`` with Python's own error, where ``annotate`` said what a box is (M174.2).
+    Shared by ``annotate`` and ``mark_regions``. It has to be a list, not just anything that can be
+    looped over: the string ``"1234"`` was once read as four numbers, one per character (M174.2).
     """
     if not isinstance(entry, (list, tuple)):
         raise ValueError(f"box must be four numbers; got {entry!r}")
@@ -167,67 +171,30 @@ def parse_box(entry: object) -> Box:
     except (TypeError, ValueError):
         raise ValueError(f"box must be four numbers; got {entry!r}") from None
     if len(values) != 4:
-        raise ValueError(f"box must be [x0, y0, x1, y1]; got {list(entry)!r}")
+        raise ValueError(f"box must be four numbers, [x0, y0, x1, y1]; got {list(entry)!r}")
     x0, y0, x1, y1 = values
     if x0 >= x1 or y0 >= y1:
         raise ValueError(f"box {values} is empty or inverted")
     return (x0, y0, x1, y1)
 
 
-def _whole_page(page: fitz.Page) -> fitz.Rect:
-    """All of ``page`` (its ``/MediaBox``), in the coordinates ``search`` reports boxes in.
+def require_on_page(vdoc: VirtualDocument, index0: int, box: Box) -> None:
+    """Refuse ``box`` if no part of it lies on the page at ``index0`` (M199, #502).
 
-    A file can show only part of a page. The rest still holds whatever was drawn there, and other
-    programs read text from it (TC-045, #526). Those coordinates start at the top-left of the part
-    shown, so the rest lies at negative numbers or beyond its width and height.
-
-    PyMuPDF gives ``mediabox`` as the file has it, and ``cropbox`` measured down from the top of
-    the media box. Neither turns with ``/Rotate``. ``page.mediabox * page.transformation_matrix *
-    page.derotation_matrix`` looks like the same answer, and is wrong on a turned page whose shown
-    part is smaller than the page. Measured on twelve shapes: three pairs of boxes, each at four
-    rotations (M199).
-    """
-    media, crop = page.mediabox, page.cropbox
-    # `0.0 - crop.y0`, not `-crop.y0`: the minus sign alone gives -0.0, and a message prints "-0".
-    return fitz.Rect(media.x0 - crop.x0, 0.0 - crop.y0, media.x1 - crop.x0, media.height - crop.y0)
-
-
-def require_on_page(vdoc: VirtualDocument, index0: int, box: Box, *, whole_page: bool = False) -> None:
-    """Refuse ``box`` if no part of it lies on the page at ``index0`` (M199, #502, #520).
-
-    Shared by ``annotate`` and ``redact_regions``. Both accepted such a box and reported success:
-    ``annotate`` wrote a mark nobody could see, and ``redact_regions`` listed the page under
-    ``pages_redacted`` with nothing removed. A box that is partly on the page is allowed, because
-    its part on the page is marked or removed. A box that only touches an edge covers nothing on
-    the page, so it is refused too.
-
-    ``annotate`` measures the part a viewer shows, because a mark anywhere else cannot be seen.
-    ``redact_regions`` passes ``whole_page``: text outside the part shown is still in the file, and
-    a redaction must be able to remove it. Measuring the part shown refused that (TC-045, P1).
-    With ``whole_page``, a box beyond even the whole page is allowed when text lies under it: a
-    page can draw text there, ``search`` finds it, and a redaction removes it (M200).
+    ``annotate`` accepted such a box, wrote a mark nobody could see, and reported success. A box that
+    is partly on the page is allowed. A box that only touches an edge covers nothing on the page, so
+    it is refused too. The page is the part of it that a viewer shows.
     """
     page = _page_of(vdoc, index0)
-    shown, whole = fitz.Rect(shown_area(page)), _whole_page(page)
-    bounds = whole if whole_page else shown
+    left, top, right, bottom = shown_area(page)
     x0, y0, x1, y1 = box
-    off_page = x1 <= bounds.x0 or x0 >= bounds.x1 or y1 <= bounds.y0 or y0 >= bounds.y1
-    if off_page and whole_page and PageText(page, hidden=True).text_under(box).strip():
-        return
-    if off_page:
-        shows_part = shown != whole
+    if x1 <= left or x0 >= right or y1 <= top or y0 >= bottom:
         raise ValueError(
             f"box {list(box)} lies wholly outside page {index0 + 1}, which is "
-            f"[{bounds.x0:g}, {bounds.y0:g}, {bounds.x1:g}, {bounds.y1:g}] in points. Boxes "
-            "measure from the top-left of "
-            + ("the part of the page a viewer shows" if shows_part else "the page")
-            + (f" without its {page.rotation}° rotation" if page.rotation else "")
-            + ", as `search` reports them."
-            + (" A mark outside that part could not be seen." if shows_part and not whole_page else "")
-            # TC-048 N5: the rule is "unless text lies under it", and the message says so.
-            + (" A box beyond the page is accepted only when text lies under it, and none does."
-               if whole_page else "")
-            + " Nothing was written."
+            f"[{left:g}, {top:g}, {right:g}, {bottom:g}] in points. Boxes measure from the top-left of the part of "
+            "the page a viewer shows"
+            + (f", without its {page.rotation}° rotation" if page.rotation else "")
+            + ", as `search` reports them. A mark outside that part could not be seen. Nothing was written."
         )
 
 
@@ -314,7 +281,7 @@ def _page_sizes(vdoc: VirtualDocument) -> list[PageSize]:
 
     ``rotation`` is reported, and is part of what makes two geometries distinct, because
     ``width_pt``/``height_pt`` are the **displayed** dimensions while ``clip`` and
-    ``redact_regions`` take **unrotated** ones. Without it a natively-landscape page and a
+    ``mark_regions`` take **unrotated** ones. Without it a natively-landscape page and a
     portrait page turned 90° are the same row, so a caller computing a box from these numbers has
     no way to know which convention it is in (TC-008). Reporting the angle is what lets them tell:
     a non-zero rotation means box coordinates are not in the space these dimensions describe.
@@ -443,7 +410,7 @@ def _describe_link(
 
     **The rect is derotated, and that is not cosmetic** (M138.1). ``page.get_links()`` reports a
     link's rectangle in *displayed* space — the space that turns with ``/Rotate`` — while
-    ``search``, ``redact_regions``, ``clip`` and ``annot.rect`` all work in the **unrotated** one.
+    ``search``, ``mark_regions``, ``clip`` and ``annot.rect`` all work in the **unrotated** one.
     Links are the odd one out: an annotation's own ``rect`` comes back unrotated at every angle
     (`annotations.py:_describe` pins it), so the two APIs that look like siblings disagree, and
     assuming they agreed was wrong at 90°, 180° and 270° alike.
@@ -453,7 +420,7 @@ def _describe_link(
     270°. ``* page.derotation_matrix`` returns the original quadruple at all four angles.
 
     Two things were broken by it, one loud and one silent. A caller feeding a link's rect to
-    `redact_regions` — "redact every external link on this page", the tool's own privacy use
+    `mark_regions` — "redact every external link on this page", the tool's own privacy use
     case — would have cleared a band somewhere else on the page. And ``text`` came back **null on
     every rotated page**, because :class:`PageText` indexes ``get_text("words")`` in unrotated
     space, so no word centre could ever fall inside a rotated rectangle. Both are fixed by the one
@@ -700,11 +667,11 @@ def search(
     may. ``match_case`` keeps the matches with the same capitals.
 
     A phrase that wraps a line break is one hit with a box on **each** line, so a count is a count of
-    occurrences. Every box matters, because ``redact_text`` has to clear all of them. The ``snippet``
+    occurrences. Every box matters, because a mark has to cover all of them. The ``snippet``
     joins the lines, so a wrapped match reads as the whole phrase.
 
     **It finds what the find bar finds** (M213.4), so a match with no letter in the part of the page a viewer
-    shows is left out: wholly cut off, or outside the page. ``redact_text`` still removes those.
+    shows is left out: wholly cut off, or outside the page. ``mark_text`` reports those.
 
     Each hit's ``label`` says where it is, when it is not ordinary text the reader can see: in a comment, a text
     box, a stamp or a form field, or hidden, covered, partly cut off, or given only to screen readers. A caller has

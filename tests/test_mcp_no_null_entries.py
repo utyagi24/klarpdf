@@ -110,6 +110,11 @@ def _edited(src: str, out: str) -> object:
     return annotation_edits.edit_annotations(marked, [{"id": mark, "color": "green", "note": "n"}], out)
 
 
+def _redacted(src: str, out: str) -> object:
+    redaction.mark_text(src, ["secret"], out)
+    return redaction.apply_redactions(out)
+
+
 _TOOLS: dict[str, Callable[[str, str], object]] = {
     "set_outline": lambda src, out: T.set_outline(
         src, [{"level": 1, "title": "Two", "page": 2, "top": 50}], out, replace_outline=True
@@ -122,8 +127,9 @@ _TOOLS: dict[str, Callable[[str, str], object]] = {
     "fill_form": lambda src, out: T.fill_form(src, {"name": ""}, out),
     "annotate": _annotated,
     "edit_annotations": _edited,
-    "redact_text": lambda src, out: redaction.redact_text(src, "secret", out),
-    "redact_regions": lambda src, out: redaction.redact_regions(src, [{"page": 1, "box": [72, 88, 200, 104]}], out),
+    "mark_text": lambda src, out: redaction.mark_text(src, ["secret"], out),
+    "mark_regions": lambda src, out: redaction.mark_regions(src, [{"page": 1, "box": [72, 88, 200, 104]}], out),
+    "apply_redactions": _redacted,
 }
 
 

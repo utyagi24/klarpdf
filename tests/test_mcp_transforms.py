@@ -773,7 +773,7 @@ def test_no_transform_here_appends_to_its_input(a_pdf, b_pdf, tmp_path):
         "merge": lambda o: T.merge([a_pdf, b_pdf], o),
         "fill_form": lambda o: T.fill_form(a_pdf, {"name": "typed"}, o),
         "flatten": lambda o: T.flatten(a_pdf, o),
-        "redact_text": lambda o: redaction.redact_text(a_pdf, "ALPHA-one-A1", o),
+        "mark_text": lambda o: redaction.mark_text(a_pdf, ["ALPHA-one-A1"], o),
     }
     for name, run in writes.items():
         out_path = str(tmp_path / f"{name}.pdf")

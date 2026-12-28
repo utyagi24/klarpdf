@@ -1,6 +1,6 @@
 """M106 — an unrecognised argument name is an error, not a silent no-op.
 
-TC-009 found the worst defect this series has produced: `redact_text` was called with `querys`
+TC-009 found the worst defect this series has produced: `redact_text`, as it was then, was called with `querys`
 instead of `queries`, dropped the key, redacted only the other query, and reported
 `residual_matches: 0`, `residual_literal: 0`, `cross_engine_verified: true` — an unqualified
 success on a file that still held the PII. Every safety signal M95–M103 added read clean, correctly,
@@ -30,7 +30,8 @@ from klarpdf.mcp_bridge.strict_args import rejection_message, suggestions, unkno
 # here would drift the moment a tool is added.
 from tests.test_mcp_server import EXPECTED_TOOLS
 
-REDACT_TEXT_PARAMS = [
+#: The parameters of the tool that TC-009 called. It is gone since M217, and any list would do here.
+PARAMS = [
     "path",
     "out",
     "query",
@@ -65,11 +66,11 @@ def error_text(result) -> str:
 
 def test_unknown_parameters_keeps_the_order_the_caller_sent():
     given = ["path", "zzz", "out", "aaa"]
-    assert unknown_parameters(REDACT_TEXT_PARAMS, given) == ["zzz", "aaa"]
+    assert unknown_parameters(PARAMS, given) == ["zzz", "aaa"]
 
 
 def test_a_fully_correct_argument_list_has_no_unknowns():
-    assert unknown_parameters(REDACT_TEXT_PARAMS, REDACT_TEXT_PARAMS) == []
+    assert unknown_parameters(PARAMS, PARAMS) == []
 
 
 @pytest.mark.parametrize(
@@ -87,7 +88,7 @@ def test_a_fully_correct_argument_list_has_no_unknowns():
     ],
 )
 def test_a_near_miss_is_answered_with_a_did_you_mean(typo, expected):
-    message = rejection_message("redact_text", REDACT_TEXT_PARAMS, [typo])
+    message = rejection_message("a_tool", PARAMS, [typo])
     assert "Did you mean" in message
     for name in expected:
         assert repr(name) in message
@@ -106,14 +107,14 @@ def test_a_near_miss_is_answered_with_a_did_you_mean(typo, expected):
 def test_a_case_variant_of_a_real_name_still_gets_a_hint(shouted, expected):
     """Case-sensitive distance is dominated by the case difference, so an all-caps but otherwise
     correct name fell outside the cutoff and was rejected with nothing to act on."""
-    assert suggestions(shouted, REDACT_TEXT_PARAMS) == [expected]
+    assert suggestions(shouted, PARAMS) == [expected]
 
 
 def test_case_folding_does_not_make_the_matcher_guess_more():
     """The rows that should stay quiet must stay quiet. Folding can only add matches — every
     accepted name is already lowercase — but that is worth pinning rather than reasoning about."""
     for semantic_alias in ("case_sensitive", "out_path", "dry_run"):
-        assert suggestions(semantic_alias, REDACT_TEXT_PARAMS) == []
+        assert suggestions(semantic_alias, PARAMS) == []
 
 
 def test_a_case_variant_is_rejected_and_not_quietly_accepted(a_pdf, tmp_path):
@@ -121,7 +122,7 @@ def test_a_case_variant_is_rejected_and_not_quietly_accepted(a_pdf, tmp_path):
     as `pages` would be the same species of leniency that made TC-009 possible."""
     out = str(tmp_path / "shouted.pdf")
     message = error_text(
-        call("redact_text", {"path": a_pdf, "out": out, "query": "ALPHA-zero-A0", "PAGES": [1]})
+        call("mark_text", {"path": a_pdf, "out": out, "texts": ["ALPHA-zero-A0"], "PAGES": [1]})
     )
     assert "'PAGES'" in message and "'pages'" in message
     assert not os.path.exists(out)
@@ -134,41 +135,33 @@ def test_an_invented_name_gets_no_suggestion_rather_than_a_wrong_one():
     quiet — the accepted list is printed either way, so silence still leaves a complete answer.
     """
     for invented in ("dry_run", "out_path"):
-        message = rejection_message("redact_text", REDACT_TEXT_PARAMS, [invented])
+        message = rejection_message("a_tool", PARAMS, [invented])
         assert "Did you mean" not in message
         assert "accepts:" in message
 
 
 def test_the_message_names_every_unknown_and_says_nothing_happened():
-    message = rejection_message("redact_text", REDACT_TEXT_PARAMS, ["dry_run", "wholewords"])
+    message = rejection_message("a_tool", PARAMS, ["dry_run", "wholewords"])
     assert "parameters" in message  # plural
     assert "'dry_run'" in message and "'wholewords'" in message
     assert "nothing was written" in message
 
 
 def test_the_accepted_list_stays_in_signature_order_not_alphabetical():
-    message = rejection_message("redact_text", REDACT_TEXT_PARAMS, ["zzz"])
+    message = rejection_message("a_tool", PARAMS, ["zzz"])
     assert "accepts: path, out, query, queries" in message
 
 
 # ---- the seam ----------------------------------------------------------------
 
 
-def test_the_original_tc009_call_is_rejected_and_writes_nothing(a_pdf, tmp_path):
-    out = str(tmp_path / "redacted.pdf")
-    result = call(
-        "redact_text",
-        {
-            "path": a_pdf,
-            "out": out,
-            "query": "ALPHA-zero-A0",
-            "querys": ["ALPHA-one-A1"],
-            "whole_words": True,
-        },
-    )
-    message = error_text(result)
-    assert "'querys'" in message
-    assert "'queries'" in message
+def test_a_call_with_a_misspelt_name_is_rejected_and_writes_nothing(a_pdf, tmp_path):
+    """TC-009's call, with the names that the tool has today."""
+    out = str(tmp_path / "marked.pdf")
+    arguments = {"path": a_pdf, "out": out, "texts": ["ALPHA-zero-A0"], "text": ["ALPHA-one-A1"], "whole_words": True}
+    message = error_text(call("mark_text", arguments))
+    assert "'text'" in message
+    assert "'texts'" in message
     assert not os.path.exists(out), "the rejected call still wrote a file"
 
 
@@ -177,13 +170,13 @@ def test_an_invented_dry_run_does_not_perform_a_real_write(a_pdf, tmp_path):
     it failed to prevent. It reported success and wrote the file."""
     out = str(tmp_path / "dry.pdf")
     message = error_text(
-        call("redact_text", {"path": a_pdf, "out": out, "query": "ALPHA-zero-A0", "dry_run": True})
+        call("mark_text", {"path": a_pdf, "out": out, "texts": ["ALPHA-zero-A0"], "dry_run": True})
     )
     assert "'dry_run'" in message
     assert not os.path.exists(out)
 
 
-def test_the_guard_covers_every_tool_not_just_the_redactors():
+def test_the_guard_covers_every_tool():
     """PLAN.md §M106: the fix is one check over all of them, not an argument list per tool.
 
     An unknown name is caught before any argument validation, so no tool needs valid arguments
@@ -210,12 +203,12 @@ def test_a_correctly_spelled_call_is_untouched(a_pdf):
 def test_the_guard_runs_above_argument_validation():
     """The unknown name is reported even when a required argument is also missing.
 
-    This is what pins the fix to the right layer: `path` and `out` are absent, so pydantic would
+    This is what pins the fix to the right layer: `path` and `texts` are absent, so pydantic would
     have raised first if the check had ended up below it — and that error would not mention the
     typo at all.
     """
-    message = error_text(call("redact_text", {"querys": ["x"]}))
-    assert "'querys'" in message
+    message = error_text(call("mark_text", {"text": ["x"]}))
+    assert "'text'" in message
 
 
 def test_a_tool_the_config_withheld_still_reports_as_an_unknown_tool():
@@ -224,7 +217,7 @@ def test_a_tool_the_config_withheld_still_reports_as_an_unknown_tool():
     from klarpdf.mcp_bridge.config import Config
 
     read_only = create_server(Config(read_only=True))
-    result = call("redact_text", {"nope": 1}, target=read_only)
+    result = call("mark_text", {"nope": 1}, target=read_only)
     assert result.is_error
     assert "accepts:" not in result.content[0].text
 

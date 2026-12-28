@@ -14,6 +14,7 @@ import pytest
 
 from klarpdf.mcp_bridge.queries import search
 from klarpdf.model.find_text import Search
+from klarpdf.model.page_parts import PageParts
 from tests.conftest import angled_doc
 
 
@@ -73,9 +74,9 @@ def test_each_of_two_angled_words_is_whole(angled_pdf):
 
 
 def test_a_match_names_the_word_it_was_cut_from(angled_pdf):
-    """``redact_text`` reports a match inside a longer word by that word. For "SAMP" it read every
-    word the box touched, from three lines."""
-    (found,) = Search("SAMP").on(fitz.open(angled_pdf)[0])
+    """A mark on part of a word says which word. For "SAMP", the bridge read every word the box touched, from three
+    lines."""
+    (found,) = Search("SAMP").among(PageParts(fitz.open(angled_pdf)[0]))
     assert found.words == "SAMPLE"
 
 
@@ -84,7 +85,7 @@ def test_the_boxes_are_the_ones_search_for_gives(angled_pdf):
     doc = fitz.open(angled_pdf)
     for page in doc.pages():
         for term in ("Smith", "SAMPLE", "quick brown fox", "a"):
-            found = Search(term).on(page)
+            found = Search(term).among(PageParts(page))
             quads = page.search_for(term, quads=True)
             assert [v for match in found for box in match.boxes for v in box] == pytest.approx(
                 [v for quad in quads for v in quad.rect], abs=0.01)

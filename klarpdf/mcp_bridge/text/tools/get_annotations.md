@@ -11,9 +11,9 @@ Reads **everyone's** marks, not just this app's. `mine` says whether KlarPDF wro
 `editable` whether it opens as an editable mark in the app rather than being displayed
 as-is. Use it to read a colleague's review, or to check your own `annotate` call landed.
 
-`boxes` is in the same **unrotated page-point** space `search` reports and `redact_regions`
+`boxes` is in the same **unrotated page-point** space `search` reports and `mark_regions`
 consumes, so a filtered list goes straight into a redaction untouched — read, filter on
-`color_name`, pass the survivors to `redact_regions`. A mark spanning two lines has one box
+`color_name`, pass the survivors to `mark_regions`. A mark spanning two lines has one box
 per line, all of them its own. Coordinates run from the **top-left**, y downward; the PDF
 format measures from the bottom-left, so a box from a raw PDF read needs
 `y' = page_height - y`. `snippet` and `text_length` give the text each mark covers.
@@ -97,7 +97,8 @@ on the page, it is in this list.
 
 Two flags separate the cases, and they differ in both directions:
 
-* **`mine`** — KlarPDF wrote this mark (its PDF author tag says so).
+* **`mine`** — KlarPDF wrote this mark: its author tag says so, or the sign that `mark_text` and
+  `mark_regions` give each mark.
 * **`editable`** — the mark round-trips as an editable object in the app. A foreign highlight is
   `editable: true, mine: false`: the app adopts it when you double-click it. A sticky note is
   `false` on both — displayed, movable, deletable, but not editable in place.
@@ -175,13 +176,13 @@ report a filtered result from a reply whose `more_available` is `true`.
 ## `boxes` and the redaction hand-off
 
 `boxes` is in **unrotated page points** — the same space `search` reports hits in and
-`redact_regions` and `clip` consume — at every page rotation. So a filtered list goes straight on:
+`mark_regions` and `clip` consume — at every page rotation. So a filtered list goes straight on:
 
-    get_annotations → keep the ones you want → redact_regions([{page, boxes}, …])
+    get_annotations → keep the ones you want → mark_regions([entry, …]) → apply_redactions
 
-Text markup carries **one box per line** it covers, so a highlight over a phrase that wraps has two,
-and both belong to that one mark. Pass all of a mark's boxes or you will redact half of it. For
-types with no line geometry — a sticky note, a rectangle, a text box — `boxes` is the single
+Text markup and redaction marks carry **one box per line** they cover, so a highlight over a phrase that
+wraps has two, and both belong to that one mark. Pass all of a mark's boxes or you will redact half of
+it. An entry can go into `mark_regions` just as it is. For types with no line geometry — a sticky note, a rectangle, a text box — `boxes` is the single
 annotation rectangle.
 
 The boxes come from the annotation's quad points, not its `/Rect`, which is padded a few points

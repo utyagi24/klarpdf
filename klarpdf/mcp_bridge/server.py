@@ -261,9 +261,9 @@ def create_server(config: Config | None = None) -> MCPServer:
         extensions=[strict],
         instructions=_instructions(general, cfg.read_only),
         # Since mcp 2.1 the SDK logs each refused call at INFO on stderr, with the refusal's text,
-        # and a client may keep a server's stderr in a file. For a `redact_text` that matched
-        # nothing, that text is the string the user wanted removed. At WARNING the bridge's stderr
-        # stays as empty as it was on 2.0.0 (M162, owner's call).
+        # and a client may keep a server's stderr in a file. That text can hold what the user wants
+        # removed. At WARNING the bridge's stderr stays as empty as it was on 2.0.0 (M162, owner's
+        # call).
         log_level="WARNING",
     )
     # Safe before a single tool is registered: `bind` stores the reference and nothing else, and
@@ -380,7 +380,7 @@ def create_server(config: Config | None = None) -> MCPServer:
 
         Called at each exit of `create_server` rather than here, because it has to run after tool
         registration: under `--read-only` the redactors are never registered, and advertising
-        `klarpdf://docs/redact_text` there would list a resource whose read fails. Listing a
+        `klarpdf://docs/mark_text` there would list a resource whose read fails. Listing a
         resource that cannot be read is worse than not listing it.
         """
         for name, text in texts.items():
@@ -746,44 +746,66 @@ def create_server(config: Config | None = None) -> MCPServer:
             check(path), edits, check(out), password=password, overwrite=overwrite
         ))
 
-    # ---- redaction: destructive, and verified before success is reported ----
+    # ---- redaction: mark first, then apply. Only `apply_redactions` removes anything, and it checks the new file ----
 
-    # The description: text/tools/redact_text.md
+    # The description: text/tools/mark_text.md
     @register_tool()
-    def redact_text(
+    def mark_text(
         path: str,
-        out: str,
-        query: str | None = None,
-        queries: list[str] | None = None,
+        texts: list[str],
+        out: str | None = None,
         match_case: bool = False,
         whole_words: bool = False,
         pages: list[int] | None = None,
         password: str | None = None,
         overwrite: bool = False,
     ) -> dict[str, Any]:
-        return _sent(redaction.redact_text(
+        return _sent(redaction.mark_text(
             check(path),
-            query,
-            check(out),
-            queries=queries,
+            texts,
+            None if out is None else check(out),
             match_case=match_case,
             whole_words=whole_words,
             pages=pages,
             password=password,
             overwrite=overwrite,
+            max_chars=limits.max_redaction_chars,
         ))
 
-    # The description: text/tools/redact_regions.md
+    # The description: text/tools/mark_regions.md
     @register_tool()
-    def redact_regions(
+    def mark_regions(
         path: str,
         regions: list[dict[str, object]],
-        out: str,
+        out: str | None = None,
         password: str | None = None,
         overwrite: bool = False,
     ) -> dict[str, Any]:
-        return _sent(redaction.redact_regions(
-            check(path), regions, check(out), password=password, overwrite=overwrite
+        return _sent(redaction.mark_regions(
+            check(path),
+            regions,
+            None if out is None else check(out),
+            password=password,
+            overwrite=overwrite,
+            max_chars=limits.max_redaction_chars,
+        ))
+
+    # The description: text/tools/apply_redactions.md
+    @register_tool()
+    def apply_redactions(
+        path: str,
+        out: str | None = None,
+        reject: list[str] | None = None,
+        password: str | None = None,
+        overwrite: bool = False,
+    ) -> dict[str, Any]:
+        return _sent(redaction.apply_redactions(
+            check(path),
+            None if out is None else check(out),
+            reject=reject,
+            password=password,
+            overwrite=overwrite,
+            max_chars=limits.max_redaction_chars,
         ))
 
     # Only here, with every tool registered. The `--read-only` build above leaves out the write

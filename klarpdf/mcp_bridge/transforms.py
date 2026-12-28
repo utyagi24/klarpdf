@@ -38,9 +38,12 @@ import tempfile
 from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, TypedDict
 
-from klarpdf.mcp_bridge.queries import open_document, resolve_pages
+from klarpdf.mcp_bridge.queries import _file_of, open_document, resolve_pages
 from klarpdf.model.edit_engine import PyMuPDFEngine
+from klarpdf.model.marks_in_file import marks_in
+from klarpdf.model.page_letters import box_outline
 from klarpdf.model.pymupdf_constants import PDF_WIDGET_TYPE_RADIOBUTTON, PDF_WIDGET_TYPE_TEXT
+from klarpdf.model.redaction_marks import Outlines
 from klarpdf.model.virtual_document import PasswordRequired, VirtualDocument
 from klarpdf.util.atomic import atomic_replace
 from klarpdf.util.paths import normalize_path
@@ -65,6 +68,7 @@ if TYPE_CHECKING:  # named in annotations only; the module is imported where it 
     from klarpdf.model.form_choices import Choices
     from klarpdf.model.page_edits import FormField
     from klarpdf.model.toc_remap import TocEntry
+    from klarpdf.model.tuples import Quad
 
 
 class _OutlineIn(TypedDict):
@@ -102,8 +106,8 @@ def _resolve_out(out: str, *, sources: list[str], overwrite: bool) -> str:
     for source in sources:
         if key == normalize_path(source):
             raise ValueError(
-                f"refusing to write over the input document ({source!r}) — "
-                "transforms always write to a new file"
+                f"refusing to write over the input document ({source!r}), which is never changed. "
+                "Give `out` another name."
             )
     if os.path.exists(absolute) and not overwrite:
         raise ValueError(f"{out!r} already exists; pass overwrite=true to replace it")
@@ -475,6 +479,7 @@ def fill_form(
             raise ValueError(
                 f"no such form field(s): {unknown} — the document has {sorted(known)}"
             )
+        _refuse_marked(vdoc, [field for field in fields if field.name in values])
         for name, value in _answers(fields, values).items():
             # `null` empties the field (M199, #519). The core reads None as "drop the change made
             # to this field", and the app's undo relies on that. Passed through, it kept the old
@@ -497,6 +502,22 @@ def fill_form(
             xfa["warnings"] = warnings
         reply: FillFormReply = {**_result(target, vdoc, path), "filled": sorted(values), **xfa}
         return reply
+
+
+def _refuse_marked(vdoc: VirtualDocument, fields: Iterable[FormField]) -> None:
+    """Refuse a change to ``fields`` when a redaction mark is on one of them (M217.3). The mark is for the answer that
+    the field has now, and part of a new one could show beside the mark. The app does the same (M216.8)."""
+    marks: dict[int, list[Quad]] = {}
+    for mark in marks_in(_file_of(vdoc)):
+        marks.setdefault(mark.page, []).extend(mark.outlines)
+    under = [f"{field.name!r} has a redaction mark on it, on page {field.page_index + 1}" for field in fields
+             if Outlines(marks.get(field.page_index, ())).any_over(box_outline(field.rect))]
+    if under:
+        raise ValueError(
+            f"The form field {'; '.join(dict.fromkeys(under))}. Its answer cannot change, because the mark may not "
+            "cover all of the new one. Apply the marks first with `apply_redactions`, or delete that mark with "
+            "`edit_annotations`. Nothing was written."
+        )
 
 
 # Values a caller may reasonably write for a button instead of naming its export state. The point of
@@ -666,11 +687,20 @@ def flatten(
     The text layer survives; what goes away is the ability to edit or un-fill any of it. This is the
     "final copy" operation — a filled form nobody can change back, a marked-up review nobody can
     peel the markup off.
+
+    It refuses a file with redaction marks that are not applied, until M218 decides what it does with
+    them (M217.3). It drew the outlines into the page and took the marks away, and the words stayed in
+    the file.
     """
     from klarpdf.model.export import export_flattened_pdf
 
     target = _resolve_out(out, sources=[path], overwrite=overwrite)
     with open_document(path, password) as vdoc:
+        if marks := marks_in(_file_of(vdoc)):
+            raise ValueError(
+                f"The file has {len(marks)} redaction marks that are not applied, and the words under them are still "
+                "in it. `apply_redactions` applies them. Flatten the file after that. Nothing was written."
+            )
         _write(vdoc, target, writer=export_flattened_pdf)
         reply: FlattenReply = {**_result(target, vdoc, path), "flattened": True}
         return reply

@@ -9,8 +9,8 @@ occurrence with `page`, a `snippet` of the surrounding text, and `boxes`, the re
 occupies in page points.
 
 Use this to locate content before extracting it, and to check what a phrase matches before
-acting on it: the snippet tells you a search for "Smith" also caught "Smithsonian". Always run
-it before `redact_text`.
+acting on it: the snippet tells you a search for "Smith" also caught "Smithsonian". To redact,
+use `mark_text`: it searches the same way, and also in places this tool does not look.
 
 The query is one phrase: its words together, in order. "fast car" does not match "fast" or
 "car" alone. With `whole_words` off (the default), either end may sit inside a longer word:
@@ -28,13 +28,12 @@ Each hit has a `label`: `null` for ordinary text the reader sees. `Hidden text`,
 text` and `Partly cut off` do not show, or not all of them, though other programs read them.
 Tell the user, because sensitive values hide there. `Comment`, `Text box`, `Stamp`, `Form
 field` and `Screen-reader text` say where else a hit is. Text wholly cut off or outside the
-page is not found. `redact_text` removes it, but leaves comments.
+page is not found. `mark_text` reports it.
 
 `boxes` is normally one rectangle. A phrase that wraps a line break occupies one on
 **each** line, and all of them come back under the one hit, so `count` counts occurrences
-rather than fragments. Redact every box of a hit: clearing only the first leaves the tail
-of the phrase legible. Handing hits to `redact_regions` is covered in
-`klarpdf://docs/search`.
+rather than fragments. A hit can go into `mark_regions` or `annotate` just as it is.
+`klarpdf://docs/search` has the details.
 
 # Parameters
 
@@ -54,7 +53,7 @@ of the phrase legible. Handing hits to `redact_regions` is covered in
   - `snippet` (string): the text around the match. It shows what the query actually caught.
   - `boxes` (array of arrays of numbers): the rectangles the match covers, `[x0, y0, x1, y1]` in
     unrotated page points from the top-left. A match that wraps a line has a box on each line. See
-    *Feeding hits straight to `redact_regions`* below.
+    *Feeding hits straight to `mark_regions`* below.
   - `label` (string or null): where the match is, when it is not ordinary text the reader sees:
     `Hidden text`, `Covered text`, `Partly cut off`, `Screen-reader text`, `Comment`, `Text box`,
     `Stamp` or `Form field`. `null` for ordinary text. See *What each label means* below.
@@ -70,13 +69,12 @@ of the phrase legible. Handing hits to `redact_regions` is covered in
 
 # Reference
 
-## Feeding hits straight to `redact_regions`
+## Feeding hits straight to `mark_regions`
 
 `boxes` is normally a single rectangle. A phrase that wraps a line break occupies one on **each**
 line, the way a find bar highlights a wrapped match, and all of them come back under the one hit —
-so `count` counts occurrences, not fragments. Redact every box of a hit: clearing only the first
-leaves the tail of the phrase legible. Passing the whole hit to `redact_regions` as
-`{"page": hit["page"], "boxes": hit["boxes"]}` does that for you.
+so `count` counts occurrences, not fragments. Mark every box of a hit: with only the first, the tail
+of the phrase stays legible. Passing the whole hit to `mark_regions`, just as it is, does that for you.
 
 ## What each label means
 
@@ -95,19 +93,20 @@ and paste, an indexer, another PDF library. `render_page` does not show them.
 The others say what the match is in:
 
 - `Comment`: the text of a sticky note, or of a note on a highlight or another mark. The page does not show
-  it. Its boxes are the note's icon, or the words the mark is on. `redact_text` and `redact_regions` do not
-  remove it: delete the mark with `edit_annotations`.
+  it. Its boxes are the note's icon, or the words the mark is on. `mark_text` puts no mark on it, and reports
+  it. To remove only the comment, delete it with `edit_annotations`. A region on its boxes removes the
+  comment and all else that is under it.
 - `Text box`, `Stamp`, `Form field`: words the reader sees, drawn by a mark or a field and not by the page.
 - `Screen-reader text`: words a tag gives in place of what the page draws. See the next part.
 
 A hit has one label. What it is in comes first: a covered word in a stamp is labelled `Stamp`.
 
-**Text wholly cut off or outside the page is not found here.** `redact_text` finds and removes it, and says so
-in `warnings`. `extract_text` lists it in `hidden_text`, apart from the page's `text`. Text in a layer that is
-off is not found either.
+**Text wholly cut off or outside the page is not found here**, and neither is text in a layer that is off.
+`mark_text` reports both, because they stay in the file. `extract_text` lists the first in `hidden_text`,
+apart from the page's `text`.
 
-Redacting text that does not show draws a black box where it was, as every redaction does. So a box shows on
-the page where nothing showed before.
+Redacting text that does not show leaves a black shape where it was, as every redaction does. So a shape shows
+on the page where nothing showed before.
 
 ## Words a tag gives screen readers
 

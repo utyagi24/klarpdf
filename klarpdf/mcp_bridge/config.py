@@ -106,6 +106,14 @@ leaves less room for candidates instead of producing a longer reply. The largest
 10 KB.
 """
 
+DEFAULT_MAX_REDACTION_CHARS = 60_000
+"""How many characters the lists of a redaction tool's reply may have together (M217.3).
+
+A search for "the" in a report of 30 pages makes 4,164 marks. In one reply they are about 690,000
+characters. The reply lists the first ones and says how many there are, and `get_annotations` gives
+the rest.
+"""
+
 ENV_ALLOW_ROOTS = "KLARPDF_MCP_ALLOW_ROOTS"
 ENV_READ_ONLY = "KLARPDF_MCP_READ_ONLY"
 
@@ -189,6 +197,7 @@ class Limits:
     max_table_chars: int = DEFAULT_MAX_TABLE_CHARS
     max_heading_candidates: int = DEFAULT_MAX_HEADING_CANDIDATES
     max_heading_chars: int = DEFAULT_MAX_HEADING_CHARS
+    max_redaction_chars: int = DEFAULT_MAX_REDACTION_CHARS
 
 
 @dataclass(frozen=True)

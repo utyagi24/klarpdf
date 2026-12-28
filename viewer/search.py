@@ -10,7 +10,7 @@ is the M47 doc-wide hit list
 (:mod:`ui.redact_panel`, M216.4).
 
 **The matches come from the core's search**, :class:`klarpdf.model.find_text.Search` (M213), which the
-bridge's ``search`` and ``redact_text`` use too. It gives each match its boxes, its line and its
+bridge's ``search`` and ``mark_text`` use too. It gives each match its boxes, its line and its
 label. Live typing is debounced (``SEARCH_DEBOUNCE_MS``, M78.7).
 
 **The find bar looks through what the reader sees** (M213.3): the page's text, text boxes, stamps,

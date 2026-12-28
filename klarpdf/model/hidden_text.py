@@ -4,9 +4,8 @@ PyMuPDF's text readings leave out two kinds of text. Both are still in the file.
 them, Poppler's ``pdftotext`` reads them, and so does any program that indexes the file:
 
 * **Text outside the visible area.** A page can show only part of itself (its ``/CropBox``). The
-  rest still holds whatever was drawn there. TC-045 found ``search``, ``extract_text`` and
-  ``redact_text`` blind to it, so a redaction ``search`` checked could look clean while the text
-  was still in the file.
+  rest still holds whatever was drawn there. TC-045 found the bridge's tools blind to it, so a
+  redaction could look clean while the text was still in the file.
 * **Text cut off on the page.** A page can draw text inside a clipping region that cuts it away. The
   Alphabet 10-K in the test corpus draws "Cash equivalents" in a column narrower than the words. The
   page shows "sh equivalents", PyMuPDF reads "sh equivalents", and Poppler reads "Cash".
@@ -62,31 +61,14 @@ COVERED: MatchReason = "covered"
 NO_INK: HiddenReason = "no_visible_ink"
 
 
-class Hidden(NamedTuple):
-    """Why a match cannot be seen, and whether part of it shows."""
-
-    #: Why the reader cannot see it, or all of it.
-    reason: MatchReason
-    #: Part of the match shows and the rest does not: it crosses the edge of the part of the page a
-    #: viewer shows, the page cuts part of it off (TC-048 N1), or part of it is drawn with no visible
-    #: ink (#536).
-    partly: bool
-
-
 #: ``extract_text``'s reading, with each character's box drawn round its ink (TC-049 N2).
 _INK_FLAGS = fitz.TEXTFLAGS_TEXT | fitz.TEXT_ACCURATE_BBOXES
 
 
-def all_text(page: fitz.Page, *, drawn: bool = False) -> str:
-    """Every character ``page`` draws, as ``page.get_text("text")`` reads the ones it shows.
-
-    What a redaction's checks read (M200). They compare the text before and after, and text a
-    viewer does not show must count: other programs read it.
-
-    ``drawn`` reads the letters the page draws where a tag gives other words for them (M213, #579).
-    """
-    flags = fitz.TEXTFLAGS_TEXT | (fitz.TEXT_IGNORE_ACTUALTEXT if drawn else 0)
-    return str(page.get_text("text", textpage=read_page(page, flags)))
+def all_text(page: fitz.Page) -> str:
+    """Every character ``page`` draws, as ``page.get_text("text")`` reads the ones it shows. Text a viewer does not show
+    counts too: other programs read it."""
+    return str(page.get_text("text", textpage=read_page(page, fitz.TEXTFLAGS_TEXT)))
 
 
 def _key(box: Box) -> tuple[float, ...]:

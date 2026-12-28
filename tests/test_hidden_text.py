@@ -18,13 +18,13 @@ from klarpdf.model.hidden_text import (
     COVERED,
     NO_INK,
     OUTSIDE,
-    Hidden,
     HiddenRun,
     all_text,
     hidden_lines,
 )
 from klarpdf.model.letters_shown import LettersShown
 from klarpdf.model.page_letters import PageLetters
+from klarpdf.model.page_parts import PageParts
 from klarpdf.model.page_text import PageText, shown_area
 from tests.conftest import clipped_doc, covered_doc, cropped_doc, grounded_doc, record_drawings
 
@@ -37,12 +37,7 @@ def _reopened(doc: fitz.Document) -> fitz.Document:
 
 
 def _hidden(page: fitz.Page, terms: list[str], frame=None) -> dict[str, list]:
-    return {term: [found.hidden for found in Search(term).on(page, frame)] for term in terms}
-
-
-def _reasons(page: fitz.Page, terms: list[str], frame=None) -> dict[str, list]:
-    return {term: [hidden and hidden.reason for hidden in found]
-            for term, found in _hidden(page, terms, frame).items()}
+    return {term: [found.hidden for found in Search(term).among(PageParts(page), frame)] for term in terms}
 
 
 def test_pymupdfs_ordinary_reading_leaves_hidden_text_out():
@@ -62,7 +57,7 @@ def test_a_match_outside_the_part_shown_says_so(rotation):
     """At every rotation, and on a part shown that does not start at the page's corner. Text
     beyond the whole page (its media box) is outside too."""
     page = cropped_doc(rotation=rotation)[0]
-    assert _reasons(page, ["alpha", "bravo", "charlie", "delta"]) == {
+    assert _hidden(page, ["alpha", "bravo", "charlie", "delta"]) == {
         "alpha": [None], "bravo": [OUTSIDE], "charlie": [OUTSIDE], "delta": [OUTSIDE]}
 
 
@@ -70,7 +65,7 @@ def test_boxes_are_where_the_ordinary_reading_puts_them():
     """A box for hidden text is in the coordinates of the part shown, so it is negative to the left
     of it. A shown match's box does not move."""
     page = cropped_doc()[0]
-    ((shown,), (left,)) = (Search(term).on(page)[0].boxes for term in ("alpha", "bravo"))
+    ((shown,), (left,)) = (Search(term).among(PageParts(page))[0].boxes for term in ("alpha", "bravo"))
     (ordinary,) = page.search_for("alpha")
     assert shown == pytest.approx(tuple(ordinary))
     assert left[0] < 0 and left[1] < 0
@@ -86,15 +81,15 @@ def test_a_word_across_the_edge_is_shown_up_to_its_last_character_inside():
     page.set_cropbox(fitz.Rect(0, 0, 300, 400))
     page = _reopened(doc)[0]
     assert page.get_text().split() == ["ABC"]
-    assert _reasons(page, ["ABC", "CDE"]) == {"ABC": [None], "CDE": [OUTSIDE]}
+    assert _hidden(page, ["ABC", "CDE"]) == {"ABC": [None], "CDE": [OUTSIDE]}
     assert hidden_lines(page, page.get_text()) == [HiddenRun("DEFGHIJ", OUTSIDE, "ABCDEFGHIJ")]
 
 
 def test_a_crop_not_yet_saved_is_a_smaller_part_shown():
     """The app's crop (M48) shows less than the file does until it is saved."""
     page = cropped_doc("[0 0 612 792]")[0]
-    assert _reasons(page, ["alpha", "bravo"]) == {"alpha": [None], "bravo": [None]}
-    assert _reasons(page, ["alpha", "bravo"], frame=(100, 150, 400, 550)) == {
+    assert _hidden(page, ["alpha", "bravo"]) == {"alpha": [None], "bravo": [None]}
+    assert _hidden(page, ["alpha", "bravo"], frame=(100, 150, 400, 550)) == {
         "alpha": [None], "bravo": [OUTSIDE]}
 
 
@@ -132,29 +127,29 @@ def test_a_match_partly_shown_says_so():
     """TC-048 N1. "Straddleword" crossed the edge of the part shown, and the page showed "Straddle",
     but the match was reported as wholly hidden. A match is partly shown when the ordinary reading
     has any of its characters."""
-    assert _hidden(clipped_doc()[0], ["Cash"]) == {"Cash": [Hidden(CLIPPED, partly=True)]}   # "sh" shows
-    assert _hidden(cropped_doc()[0], ["bravo"]) == {"bravo": [Hidden(OUTSIDE, partly=False)]}
+    assert _hidden(clipped_doc()[0], ["Cash"]) == {"Cash": [CLIPPED]}   # "sh" shows
+    assert _hidden(cropped_doc()[0], ["bravo"]) == {"bravo": [OUTSIDE]}
     doc = fitz.open()
     page = doc.new_page(width=612, height=792)
     page.insert_text((270, 100), "ABCDEFGHIJ", fontsize=20, fontname="cour")   # 12 pt a letter
     page.set_cropbox(fitz.Rect(0, 0, 300, 400))
     page = _reopened(doc)[0]
     assert _hidden(page, ["CDE", "FGH"]) == {
-        "CDE": [Hidden(OUTSIDE, partly=True)],    # "C", across the edge, shows
-        "FGH": [Hidden(OUTSIDE, partly=False)],
+        "CDE": [OUTSIDE],    # "C", across the edge, shows
+        "FGH": [OUTSIDE],
     }
 
 
 def test_a_match_partly_inside_a_crop_not_yet_saved_says_so():
     page = cropped_doc("[0 0 612 792]")[0]   # "Shown alpha" at x 150; "Shown" ends near x 184
     assert _hidden(page, ["Shown", "alpha"], frame=(100, 150, 170, 550)) == {
-        "Shown": [Hidden(OUTSIDE, partly=True)], "alpha": [Hidden(OUTSIDE, partly=False)]}
+        "Shown": [OUTSIDE], "alpha": [OUTSIDE]}
 
 
 def test_a_wholly_white_match_is_wholly_hidden():
     doc = fitz.open()
     doc.new_page().insert_text((72, 140), "Pale words", fontsize=11, color=(1, 1, 1))
-    assert _hidden(_reopened(doc)[0], ["Pale"]) == {"Pale": [Hidden(NO_INK, partly=False)]}
+    assert _hidden(_reopened(doc)[0], ["Pale"]) == {"Pale": [NO_INK]}
 
 
 # ---- text drawn so that nothing shows, letter by letter (M201) ----------------------------------
@@ -177,14 +172,14 @@ def test_text_under_a_box_or_a_picture_is_not_shown(rotation):
     drawn before it, shows."""
     assert _hidden(covered_doc(rotation)[0], _COVERED) == {
         "Shown": [None],
-        "Whitecovered": [Hidden(COVERED, partly=False)],
-        "Greycovered": [Hidden(COVERED, partly=False)],
-        "Imagecovered": [Hidden(COVERED, partly=False)],
-        "Halfwhite": [Hidden(COVERED, partly=True)],   # "Half" shows
-        "Visibleword Whiteword": [Hidden(NO_INK, partly=True)],
+        "Whitecovered": [COVERED],
+        "Greycovered": [COVERED],
+        "Imagecovered": [COVERED],
+        "Halfwhite": [COVERED],   # "Half" shows
+        "Visibleword Whiteword": [NO_INK],
         "Onbanner": [None],
         "Onground": [None],
-        "Onblack": [Hidden(NO_INK, partly=False)],
+        "Onblack": [NO_INK],
     }
 
 
@@ -196,7 +191,7 @@ def test_a_word_part_black_and_part_white_is_partly_shown():
     page.insert_text((72 + fitz.get_text_length("Black", fontsize=12), 100), "white", fontsize=12,
                      color=(1, 1, 1))
     page = _reopened(doc)[0]
-    assert _hidden(page, ["Blackwhite"]) == {"Blackwhite": [Hidden(NO_INK, partly=True)]}
+    assert _hidden(page, ["Blackwhite"]) == {"Blackwhite": [NO_INK]}
 
 
 def test_a_word_is_covered_only_when_it_would_show_without_what_is_over_it():
@@ -224,7 +219,7 @@ def test_a_word_is_covered_only_when_it_would_show_without_what_is_over_it():
             for box, ink, text in ((black, white, "Mid"), (grey, black, "Newest")):
                 page.draw_rect(area + (0, 50, 0, 50), color=None, fill=box)
                 page.insert_text((72, y + 50), text, fontsize=12, color=ink)
-    assert _reasons(_reopened(doc)[0], ["Painted", "Scanned", "Pale", "Onwhite", "Onblack", "Mid", "Newest"]) == {
+    assert _hidden(_reopened(doc)[0], ["Painted", "Scanned", "Pale", "Onwhite", "Onblack", "Mid", "Newest"]) == {
         "Painted": [COVERED], "Scanned": [None], "Pale": [NO_INK], "Onwhite": [NO_INK], "Onblack": [COVERED],
         "Mid": [COVERED], "Newest": [None]}
 
@@ -238,7 +233,7 @@ def test_a_word_under_the_letters_of_a_watermark_is_covered():
     page.insert_text((101, 200), "Small", fontsize=5)
     page.insert_text((60, 300), "I", fontsize=400, fontname="hebo", color=red)
     page.insert_text((101, 250), "Same", fontsize=5, color=red)
-    assert _reasons(_reopened(doc)[0], ["Small", "Same"]) == {"Small": [COVERED], "Same": [NO_INK]}
+    assert _hidden(_reopened(doc)[0], ["Small", "Same"]) == {"Small": [COVERED], "Same": [NO_INK]}
 
 
 def test_plain_text_on_the_page_is_not_drawn(monkeypatch):
@@ -262,7 +257,7 @@ def test_a_word_almost_wholly_above_the_page_is_outside_it():
     page.insert_text((72, 0.06), "the", fontsize=12)
     page = _reopened(doc)[0]
     assert page.get_text().split() == ["the"]
-    assert _hidden(page, ["the"]) == {"the": [Hidden(OUTSIDE, partly=True)]}
+    assert _hidden(page, ["the"]) == {"the": [OUTSIDE]}
 
 
 def test_a_letter_with_no_width_is_neither_shown_nor_hidden():
@@ -274,7 +269,7 @@ def test_a_letter_with_no_width_is_neither_shown_nor_hidden():
     x0, y0, _x1, y1 = letters.boxes[start]
     letters.boxes[start] = (x0, y0, x0, y1)
     match = range(start, start + len("Whitecovered"))
-    assert LettersShown(letters).hidden(match) == Hidden(COVERED, partly=False)
+    assert LettersShown(letters).hidden(match) == COVERED
 
 
 def test_a_page_with_a_ground_under_its_text_is_drawn_once_at_its_own_size(monkeypatch):
@@ -285,7 +280,7 @@ def test_a_page_with_a_ground_under_its_text_is_drawn_once_at_its_own_size(monke
     at 288 dpi, and it does not show (M205.2)."""
     zooms = record_drawings(monkeypatch)
     found = _hidden(grounded_doc()[0], ["c"])["c"]
-    assert found == [None] * 15 + [Hidden(NO_INK, partly=False)]
+    assert found == [None] * 15 + [NO_INK]
     assert zooms == [1.0, 4.0]
 
 
@@ -295,7 +290,7 @@ def test_a_page_too_large_to_draw_whole_is_judged_at_288_dpi_alone(monkeypatch):
     for each match, as before M205.2. The answers are the same."""
     zooms = record_drawings(monkeypatch)
     found = _hidden(grounded_doc(3000, 3000)[0], ["c"])["c"]
-    assert found == [None] * 15 + [Hidden(NO_INK, partly=False)]
+    assert found == [None] * 15 + [NO_INK]
     assert zooms == [4.0] * 16
 
 
@@ -325,7 +320,7 @@ def test_a_letter_over_the_edge_is_judged_on_the_page_only():
     page.draw_rect(page.rect, color=None, fill=(1, 1, 1))
     page.insert_text((72, 6), "Topwhite", fontsize=12, color=(1, 1, 1))
     page.insert_text((72, 795), "Bottomblack line of black text", fontsize=12)
-    assert _hidden(_reopened(doc)[0], ["Topwhite"]) == {"Topwhite": [Hidden(OUTSIDE, partly=False)]}
+    assert _hidden(_reopened(doc)[0], ["Topwhite"]) == {"Topwhite": [OUTSIDE]}
 
 
 def _below_the_edge() -> fitz.Document:
@@ -347,5 +342,5 @@ def test_text_whose_ink_is_wholly_outside_is_outside_though_its_boxes_reach_in()
                                                      flags=fitz.TEXTFLAGS_WORDS & ~fitz.TEXT_MEDIABOX_CLIP)
               if w[4] == "wrapend"}
     assert top < 400   # the fixture is the shape it claims: the box reaches inside
-    assert _reasons(page, ["wrapend"]) == {"wrapend": [OUTSIDE]}
+    assert _hidden(page, ["wrapend"]) == {"wrapend": [OUTSIDE]}
     assert hidden_lines(page, page.get_text()) == [HiddenRun("wrapend here", OUTSIDE, "wrapend here")]

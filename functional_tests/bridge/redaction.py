@@ -87,8 +87,9 @@ class Applied:
     rejected: dict[str, str]
     #: How many drawn shapes were left whole.
     left_whole: int
-    flattened: list[str]
-    removed: list[str]
+    #: What was made a part of the page, and what was removed: the kind, the text and the pages of each.
+    flattened: list[dict[str, Any]]
+    removed: list[dict[str, Any]]
     #: The programs that checked the new file.
     checked_with: list[str]
 
@@ -156,8 +157,8 @@ def _marked(reply: dict[str, Any]) -> Marked:
                                  one["reports"], _left_out(one.get("left_out")))
              for one in reply.get("texts", [])}
     marks = [mark for one in texts.values() for mark in one.marks] or [_listed(mark) for mark in reply.get("marks", [])]
-    warnings = [Warned(one["kind"], (one["about"],), tuple(one["pages"]), one["marks"])
-                for one in reply["when_applied"]]
+    warnings = [Warned(kind["kind"], (one["about"],), tuple(one["pages"]), one["marks"])
+                for kind in reply["when_applied"] for one in kind["found"]]
     return Marked(texts, marks, reply["marks_in_copy"], reply["marks_before"], warnings, reply.get("not_found", []),
                   reply.get("pages_searched", []), reply["note"])
 

@@ -9,6 +9,9 @@ Write a copy with annotations and form fields baked into the page content.
 The text layer survives; what goes away is the ability to edit or un-fill any of it. Use it
 for a final copy — a filled form nobody can change back.
 
+A file with redaction marks that are not applied is refused. Flattening them would only draw their
+outlines on the page, and the words under them would stay. Use `apply_redactions` first.
+
 # Parameters
 
 - `path` (string, required): the PDF to flatten. It is never changed.

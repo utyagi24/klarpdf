@@ -98,10 +98,13 @@
       "name": "export_images"
     },
     {
-      "name": "redact_text"
+      "name": "mark_text"
     },
     {
-      "name": "redact_regions"
+      "name": "mark_regions"
+    },
+    {
+      "name": "apply_redactions"
     }
   ],
   "compatibility": {

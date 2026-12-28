@@ -597,7 +597,7 @@ def _inside_any(line: _Line, boxes: list[fitz.Rect]) -> bool:
 
 def _to_unrotated(page: fitz.Page, rect: fitz.Rect) -> list[float]:
     """The finder works in the page as displayed; every other box this bridge reports (``search``,
-    ``get_links``, ``clip``, ``redact_regions``) is unrotated. Converted at the boundary, once."""
+    ``get_links``, ``clip``, ``mark_regions``) is unrotated. Converted at the boundary, once."""
     box = fitz.Rect(rect) * page.derotation_matrix if page.rotation else fitz.Rect(rect)
     box.normalize()
     return [round(v, 1) for v in (box.x0, box.y0, box.x1, box.y1)]

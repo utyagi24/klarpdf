@@ -1,7 +1,7 @@
 """Where a word ends, the case filter, and a phrase over a line break, in the core's search
-(:mod:`klarpdf.model.find_text`), which the find bar, ``search`` and ``redact_text`` all use.
+(:mod:`klarpdf.model.find_text`), which the app and the bridge both use.
 
-Two defects are pinned here, found when `redact_text` was asked for a phrase and left it in the
+Two defects are pinned here, found when a redaction was asked for a phrase and left it in the
 file (TC-001): a match before a full stop was dropped, because the full stop was read as more word,
 and a case-sensitive phrase lost its matches over a line break. So the fixtures are explicit about
 *where* a word sits: at a sentence end, before a delimiter, or across a wrap.
@@ -15,6 +15,7 @@ import pymupdf as fitz
 import pytest
 
 from klarpdf.model.find_text import Search
+from klarpdf.model.page_parts import PageParts
 from klarpdf.model.page_text import PageText
 
 # One line per boundary a whole-word match has to survive. The last is the control: an ordinary
@@ -34,7 +35,7 @@ BOUNDARIES = [
 
 def _hits(page, query: str, *, match_case: bool = False) -> list[int]:
     """How many lines each whole-word match of ``query`` is on."""
-    return [len(found.boxes) for found in Search(query, match_case=match_case, whole_words=True).on(page)]
+    return [len(found.boxes) for found in Search(query, match_case=match_case, whole_words=True).among(PageParts(page))]
 
 
 @pytest.fixture

@@ -130,9 +130,9 @@ async def run(server_path: str) -> int:
                     else "no image block",
                 )
 
-                res = await session.read_resource("klarpdf://docs/redact_text")
+                res = await session.read_resource("klarpdf://docs/mark_text")
                 body = "".join(getattr(c, "text", "") for c in res.contents)
-                check("klarpdf://docs/redact_text", len(body) > 500, f"{len(body)} chars")
+                check("klarpdf://docs/mark_text", len(body) > 500, f"{len(body)} chars")
 
                 out = work / "rotated.pdf"
                 await session.call_tool(

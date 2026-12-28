@@ -228,20 +228,20 @@ one. If it is newer than the pin in `requirements-core.in`, bump it as §1 says,
 **Prereqs:** on an up-to-date `main`, working tree clean, headless suite green
 (`.\.venv\Scripts\python.exe -m pytest` — offscreen), **and the `audit` workflow green on `main`**:
 
-> **Expect 9 skips on Windows under PowerShell** (measured 2026-09-29, v0.20.0: `2991 passed, 9
-> skipped`). The two beyond the seven explained below are `tests/test_installer.py`'s `#!/bin/sh`
+> **Expect 6 skips on Windows under PowerShell.** That is 9 (measured 2026-09-29, v0.20.0: `2991 passed, 9
+> skipped`) less three tests that needed Poppler. They are gone since M216.4 and M217.3. At the next release,
+> write down the number you see. Of the 9, the two beyond the seven explained below are `tests/test_installer.py`'s `#!/bin/sh`
 > stand-in servers, which Windows `CreateProcess` cannot run, so they skip on Windows by design
 > (M136; `CLAUDE.md` §How we work, *a test that executes a fixture is POSIX-only*). They arrived on
 > 2026-09-06 and this count was not updated, so the v0.20.0 release run found 9 against a written 7.
-> By the same reasoning Git Bash should show **5**, but that has not been measured since they were
-> added. The rest of this note is the history of the 7.
+> By the same reasoning Git Bash should show **5**, with the gone tests or without them, because it has
+> Poppler. That has not been measured. The rest of this note is the history of the 7.
 >
 > **Expect 7 skips on Windows, not 1.** This line used to say "1 expected skip = the Poppler
 > `pdftotext` cross-check" and had drifted: there are **four** Poppler-gated tests now, not one, plus
 > three platform-conditional ones. A releaser with the wrong baseline cannot tell a normal run from a
 > broken environment, which is the only reason the number is written down at all. The seven are —
-> **4** gated on `pdftotext` (`test_mcp_redaction.py` ×2, `test_redaction.py`, and `test_search_redact.py`, which is gone
-> since M216.4),
+> **4** gated on `pdftotext` (`test_mcp_redaction.py` ×2, `test_redaction.py`, and `test_search_redact.py`),
 > **2** POSIX symlink-semantics tests, and **1** off-Windows mutex no-op. All seven **run in Linux CI**
 > (which installs `poppler-utils`), and `test.yml` fails the build if anything skips there for a
 > reason not on its allowlist. Conversely `tests/test_app_mutex.py`'s two Windows-kernel
@@ -479,7 +479,7 @@ a new `uv` / Claude Desktop major version.
 | # | Matrix item | How it is checked | Where |
 |---|---|---|---|
 | 1 | Tool round-trips preserve OCR text / TOC / form fields | `tests/test_mcp_transforms.py` — the same invariants as `test_materialize.py`, same fixtures | **automated**, every PR |
-| 2 | Redaction is leak-free, cross-engine | `tests/test_mcp_redaction.py` + `test_redaction.py::…poppler_cross_engine`; `test.yml` asserts the Poppler test **did not skip** | **automated**, every PR |
+| 2 | Redaction leaves nothing behind, in two PDF programs | The functional cases of the group `REDACT`, on Linux and on Windows, and `tests/test_redacted_copy.py`. KlarPDF and PDFium both read the new file | **automated**, every PR |
 | 3 | No outbound connection, no listening port | `tests/test_mcp_no_qt.py` — the child runs every tool with `socket.connect`/`bind` poisoned | **automated**, every PR |
 | 4 | No Qt on the server path | same file — a fresh interpreter, **every registered tool** exercised (pinned to the registry, so a new tool cannot escape the guard), then `PySide6`/`shiboken6` and every module of the app's own code asserted absent. Has negative controls | **automated**, every PR |
 | 5 | Source left byte-identical by every write tool | `tests/test_mcp_transforms.py`, parametrised over every write tool | **automated**, every PR |
@@ -543,9 +543,7 @@ py -3.12 -m venv $env:TEMP\klarpdf-mcp-check
 & $env:TEMP\klarpdf-mcp-check\Scripts\python.exe -m pytest tests\test_mcp_*.py
 ```
 
-Expect green, with **one skip**: the Poppler cross-engine redaction check, because `pdftotext` is
-not on a stock Windows PATH. That skip is exactly why `test.yml` installs `poppler-utils` and
-asserts the test ran on Linux — between the two platforms it is never skipped everywhere.
+Expect green. No test of the bridge needs Poppler since M217.3.
 
 ### 8 — Claude Code, and the one-time local setup
 
@@ -593,14 +591,14 @@ Needs Node (for `npx @anthropic-ai/mcpb`) and, on the *installing* machine,
    number written here can. This line said 16 for three tools longer than it was true, then 19 from
    v0.17.1 to v0.21.0, through a release that had 23. Row 8's stdio check had the same fault until
    v0.21.0 (`tools/mcp_stdio_check.py` now reads the manifest).
-3. Call `get_info` on a real PDF, then `redact_text` on a throwaway copy, and check the reply
-   carries `cross_engine_verified` (`true` only if Poppler is installed on that machine).
+3. Call `get_info` on a real PDF, then `mark_text` on a throwaway copy, and `apply_redactions` on the
+   marked copy. Check that the last reply has `checked_with` with KlarPDF and PDFium.
 4. Confirm the input file is **byte-identical** afterwards. Hash it before and after rather than
    trusting the timestamp — the whole guarantee is that a write tool never touches its input:
 
    ```powershell
    $h = (Get-FileHash .\throwaway.pdf -Algorithm SHA256).Hash
-   # ... run redact_text against it from Desktop, writing to a NEW out path ...
+   # ... run mark_text against it from Desktop, writing to a NEW out path, and apply the marks ...
    if ((Get-FileHash .\throwaway.pdf -Algorithm SHA256).Hash -eq $h) { "unchanged" } else { "CHANGED" }
    ```
 
