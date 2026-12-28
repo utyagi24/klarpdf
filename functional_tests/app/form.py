@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pymupdf as fitz
@@ -48,7 +49,7 @@ class Form:
             page = self._page(position)
             shown = shown_on(page, name)
             if shown is not None:
-                return shown
+                return replace(shown, page=position)   # a page that was moved has another number in the file
         raise AssertionError(f"no page has a field {name!r}")
 
     def shows(self, name: str, page: int | None = None) -> str:

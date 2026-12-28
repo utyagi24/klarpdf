@@ -190,6 +190,10 @@ FIND_23 = (
     Row("MARKEDWORD"),
     Row("REMARKWORD", 1, COMMENT, covers="MARKEDWORD", text="Check the REMARKWORD here."),
 )
+#: In inspection.pdf: the note on a ring drawn by hand around some words.
+FIND_23_RING = (
+    Row("half the load", 1, COMMENT, covers="The crane may be used", text="Only with half the load."),
+)
 #: The labels of the two matches of "ECHOWORD". Both cover the underlined word.
 FIND_23_ECHO = [None, COMMENT]
 

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pymupdf as fitz
 
-from functional_tests.letters import Shape, plain
+from functional_tests.letters import Shape, opened, plain
 from functional_tests.redact_expected import REMOVALS, Removal
 
 #: How much a pixel may differ, of 255. The edge of a letter can come out a little lighter.
@@ -36,7 +36,7 @@ def wrong_in(removal: Removal, before: Path, after: Path, marks: Mapping[int, Se
         wrong += [f"page {number} still reads {words!r}" for words in removal.gone
                   for number, on_page in enumerate(text, start=1) if plain(words) in on_page]
         for number in range(1, len(old) + 1) if removal.rest_looks_the_same else ():
-            changed = _changed(old[number - 1], new[number - 1], marks.get(number, ()))
+            changed = changed_beside(old[number - 1], new[number - 1], marks.get(number, ()))
             if changed is not None:
                 wrong.append(f"page {number} looks different beside the marks, at {_whole(changed)}")
         for number, shapes in marks.items():
@@ -102,7 +102,7 @@ def _all_black(page: fitz.Page, shape: Shape) -> bool:
     return True
 
 
-def _changed(old: fitz.Page, new: fitz.Page, marks: Sequence[Shape]) -> fitz.Rect | None:
+def changed_beside(old: fitz.Page, new: fitz.Page, marks: Sequence[Shape]) -> fitz.Rect | None:
     """The box around all that looks different on the page now, leaving out the boxes around the marks and a few points
     beside them. A letter goes as a whole, also where a part of it is beside the mark."""
     pictures = []
@@ -160,7 +160,7 @@ def black_all_over(path: Path, page: int, box: Sequence[float]) -> bool:
 
 def every_part(path: Path) -> bytes:
     """All that the file holds, as a program for repairing PDFs shows it: every object, and every stream unpacked."""
-    with fitz.open(path) as doc:
+    with opened(path) as doc:
         return b"".join(doc.xref_object(n).encode() + (doc.xref_stream(n) or b"" if doc.xref_is_stream(n) else b"")
                         for n in range(1, doc.xref_length()))
 

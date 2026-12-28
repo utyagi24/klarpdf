@@ -385,7 +385,7 @@ its blue tag. The words before it are cut short with "…" where there is no roo
 
 ## FIND-23: Comments, and the notes of highlights (app and bridge)
 
-Scope table: `comments`, `highlight-marks`, `find-searches`
+Scope table: `comments`, `highlight-marks`, `drawn-shapes`, `find-searches`
 
 Open `annotations.pdf`. Search for each word:
 
@@ -406,6 +406,10 @@ of the page. Edit ▸ Undo cannot be chosen, because opening a note changes noth
 
 In the bridge, the hit's box is the sticky note's icon, or the marked words when the note belongs to a
 highlight or an underline.
+
+Then open `inspection.pdf`, and search for "half the load". It is in the note on the red ring, a shape that somebody drew by
+hand around "The crane may be used". There is 1 match, with the label Comment. Its text is "Only with half the load." The
+app highlights the ring, and the hit's box in the bridge is the box around it.
 
 ## FIND-24: Text boxes, stamps, and marks that cover text (app and bridge)
 

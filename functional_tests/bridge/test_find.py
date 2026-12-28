@@ -229,6 +229,7 @@ def test_comments_and_the_notes_of_highlights(agent: Agent, copy_pdf: CopyPdf) -
     echoes = [(hit.covers, hit.label) for hit in find(agent, path, "ECHOWORD")]
     if echoes != [("ECHOWORD", label) for label in expected.FIND_23_ECHO]:
         wrong.append(f"ECHOWORD: {echoes}")
+    wrong += differences(agent, copy_pdf("inspection.pdf"), expected.FIND_23_RING)
     assert not wrong, "\n" + "\n".join(wrong)
 
 

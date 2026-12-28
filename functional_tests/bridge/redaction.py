@@ -157,10 +157,14 @@ def _marked(reply: dict[str, Any]) -> Marked:
                                  one["reports"], _left_out(one.get("left_out")))
              for one in reply.get("texts", [])}
     marks = [mark for one in texts.values() for mark in one.marks] or [_listed(mark) for mark in reply.get("marks", [])]
-    warnings = [Warned(kind["kind"], (one["about"],), tuple(one["pages"]), one["marks"])
-                for kind in reply["when_applied"] for one in kind["found"]]
-    return Marked(texts, marks, reply["marks_in_copy"], reply["marks_before"], warnings, reply.get("not_found", []),
-                  reply.get("pages_searched", []), reply["note"])
+    return Marked(texts, marks, reply["marks_in_copy"], reply["marks_before"], warned(reply["when_applied"]),
+                  reply.get("not_found", []), reply.get("pages_searched", []), reply["note"])
+
+
+def warned(kinds: list[dict[str, Any]]) -> list[Warned]:
+    """What KlarPDF says before anything is removed, as a reply lists it."""
+    return [Warned(kind["kind"], (one["about"],), tuple(one["pages"]), one["marks"])
+            for kind in kinds for one in kind["found"]]
 
 
 def _listed(mark: dict[str, Any]) -> Listed:

@@ -137,6 +137,21 @@ def test_type_tick_and_undo(user: User, copy_pdf: CopyPdf) -> None:
     assert (after["boat"].shows, after["applicant"].shows) == ("Meridian Dawn", "")
 
 
+@pytest.mark.case("FORM-23")
+def test_a_field_on_two_pages_after_a_page_is_moved(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("berth-form.pdf")
+    window = user.open(path)
+    window.choose("View ▸ Sidebar")
+    window.click_page(2)
+    window.drag_selected_pages(onto=window, above=1)
+    window.save()
+    window.choose("File ▸ Close")
+    window, form = open_form(user, path)
+    form.replace("applicant", "Tobias Reed")
+    window.press("Return")
+    assert [form.shows("applicant", page) for page in (1, 2)] == ["Tobias Reed"] * 2
+
+
 @pytest.mark.case("FORM-06")
 def test_click_in_a_field_and_leave_it(user: User, copy_pdf: CopyPdf) -> None:
     for file, fields in (("berth-form.pdf", {"fee": "$1,200.00", "remarks": "Two masts.\nArrives after dark."}),
