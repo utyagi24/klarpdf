@@ -161,8 +161,9 @@ milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what 
 
 - **M217** · In progress · **The bridge's redaction tools** — `mark_text`, `mark_regions` and
   `apply_redactions` in place of `redact_text` and `redact_regions`, and a way to read where each
-  picture is. In five parts. Four are done: M217.1, the test cases and their code, M217.2, marks in a
-  file, M217.3, the three tools, and M217.4, where each picture is. *Bridge.*
+  picture is. In six parts. Five are done: M217.1, the test cases and their code, M217.2, marks in a
+  file, M217.3, the three tools, M217.4, where each picture is, and M217.5, Poppler goes from the tests
+  and from CI. M217.6 is left: the old redaction code in the core goes. *Bridge and core.*
   [`M217.md`](docs/milestones/M217.md).
 - **M218** · Not started · **Flatten, as the table says**. *Core, app and bridge.*
   [`M218.md`](docs/milestones/M218.md).

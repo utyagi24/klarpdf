@@ -5,15 +5,11 @@ undo/redo, and bakes in at materialise), but at save it runs PyMuPDF's destructi
 ``apply_redactions`` on the output copy — the content under the box is *physically gone*, not just
 covered. The shared read-only sources are never touched.
 
-The security-critical assertions verify the saved output has **no recoverable text** under the box,
-cross-checked with Poppler's ``pdftotext`` (a different engine than the PyMuPDF writer) when it is
-available on the machine running the suite.
+The security-critical assertions verify the saved output has **no recoverable text** under the box. Each save
+also checks its own file with PDFium, a different engine than the PyMuPDF writer (``test_redacted_copy.py``).
 """
 
 from __future__ import annotations
-
-import shutil
-import subprocess
 
 import pymupdf as fitz
 import pytest
@@ -171,18 +167,3 @@ def test_reload_from_file_is_point_of_no_return(vdoc, tmp_path):
     src = vdoc.sources[vdoc.origin_source_id]
     assert SECRET not in src[0].get_text()                # gone from the in-memory source too
     assert PUBLIC in src[0].get_text()                    # untouched content remains
-
-
-@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="Poppler pdftotext not installed")
-def test_redaction_leak_check_poppler_cross_engine(vdoc, tmp_path):
-    """Cross-check the removal with a *different* engine (Poppler) than the PyMuPDF writer, so the
-    'text is gone' claim doesn't rest on the same library that performed the redaction."""
-    vdoc.add_annotation(0, Redaction((_word_box(vdoc, 0, SECRET),)))
-    out = _materialize(vdoc, tmp_path)
-    # Scope to the redacted page only (-f/-l), so SECRET on the *other* (unredacted) page — which
-    # mirrors the page-scoped get_text() assertion above — doesn't mask a real leak.
-    result = subprocess.run(
-        ["pdftotext", "-f", "1", "-l", "1", out, "-"], capture_output=True, text=True, check=True
-    )
-    assert SECRET not in result.stdout  # provably gone, per Poppler
-    assert PUBLIC in result.stdout      # untouched text still extractable

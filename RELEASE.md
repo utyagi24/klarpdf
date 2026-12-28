@@ -228,37 +228,19 @@ one. If it is newer than the pin in `requirements-core.in`, bump it as §1 says,
 **Prereqs:** on an up-to-date `main`, working tree clean, headless suite green
 (`.\.venv\Scripts\python.exe -m pytest` — offscreen), **and the `audit` workflow green on `main`**:
 
-> **Expect 6 skips on Windows under PowerShell.** That is 9 (measured 2026-09-29, v0.20.0: `2991 passed, 9
-> skipped`) less three tests that needed Poppler. They are gone since M216.4 and M217.3. At the next release,
-> write down the number you see. Of the 9, the two beyond the seven explained below are `tests/test_installer.py`'s `#!/bin/sh`
-> stand-in servers, which Windows `CreateProcess` cannot run, so they skip on Windows by design
-> (M136; `CLAUDE.md` §How we work, *a test that executes a fixture is POSIX-only*). They arrived on
-> 2026-09-06 and this count was not updated, so the v0.20.0 release run found 9 against a written 7.
-> By the same reasoning Git Bash should show **5**, with the gone tests or without them, because it has
-> Poppler. That has not been measured. The rest of this note is the history of the 7.
+> **Some tests skip on Windows. Read the reasons, not the number.** The summary at the end of the run
+> names each skipped test with its reason (M125). It is the same in PowerShell and in Git Bash. These
+> are expected, and all of them run in CI on Linux:
 >
-> **Expect 7 skips on Windows, not 1.** This line used to say "1 expected skip = the Poppler
-> `pdftotext` cross-check" and had drifted: there are **four** Poppler-gated tests now, not one, plus
-> three platform-conditional ones. A releaser with the wrong baseline cannot tell a normal run from a
-> broken environment, which is the only reason the number is written down at all. The seven are —
-> **4** gated on `pdftotext` (`test_mcp_redaction.py` ×2, `test_redaction.py`, and `test_search_redact.py`),
-> **2** POSIX symlink-semantics tests, and **1** off-Windows mutex no-op. All seven **run in Linux CI**
-> (which installs `poppler-utils`), and `test.yml` fails the build if anything skips there for a
-> reason not on its allowlist. Conversely `tests/test_app_mutex.py`'s two Windows-kernel
-> cases skip in CI and run **only here**, so this manual run is their sole coverage.
+> * *POSIX symlink semantics*: two tests of the bridge.
+> * *off-Windows it must be an inert no-op*: one test in `tests/test_app_mutex.py`.
+> * *the stand-in server is a /bin/sh script*: two tests in `tests/test_installer.py`. Windows cannot run
+>   such a script (M136).
+> * *the gates are bash scripts*: tests in `tests/test_ci_gates.py` (M193).
 >
-> **Seven is the PowerShell number. Under Git Bash you get three, and that is also correct** —
-> measured 2026-08-27 on the same commit: `2394 passed, 7 skipped` from PowerShell, `3 skipped` from
-> Git Bash. Git for Windows ships a `pdftotext` at `/mingw64/bin` that PowerShell's `PATH` does not
-> carry, so the **four** Poppler-gated tests *run* there and only the three platform-conditional ones
-> remain. (CI's `windows` job reports other skips: since M210.3 it leaves out the bridge's tests, the
-> two symlink tests among them. So this manual run is also the only one on Windows for the bridge
-> tests that need a package its lock does not have.) So the rule is
-> **7 under PowerShell, 3 under Git Bash, and the difference is exactly the four Poppler tests**;
-> anything else means a broken environment, investigate before tagging. The reconciliation behind
-> this is in `docs/closed-follow-ups.md` ("Redaction's Poppler-gated tests skip locally on
-> Windows"); it had not reached this runbook, so a releaser in Git Bash was being told to go hunting
-> for a fault that was not there.
+> A skip with any other reason means a broken environment. Investigate it before tagging. The two tests of
+> the Windows kernel object in `tests/test_app_mutex.py` must run here. This run is also the only one on
+> Windows for the bridge's tests that need a package its lock does not have, since M210.3.
 ```sh
 gh run list --workflow=audit.yml --limit 3      # main must be green before you tag
 ```
@@ -543,7 +525,7 @@ py -3.12 -m venv $env:TEMP\klarpdf-mcp-check
 & $env:TEMP\klarpdf-mcp-check\Scripts\python.exe -m pytest tests\test_mcp_*.py
 ```
 
-Expect green. No test of the bridge needs Poppler since M217.3.
+Expect green.
 
 ### 8 — Claude Code, and the one-time local setup
 

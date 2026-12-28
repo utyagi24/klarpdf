@@ -13,10 +13,9 @@ often does. Each page has a bookmark with its name, such as "Page 3".
 A page's **turn** is how far it is rotated clockwise from how its content was drawn: 0, 90, 180 or
 270 degrees. Page 6 starts with a turn of 90.
 
-**Other PDF programs.** PAGES-09 has its saved file read by two programs that share no PDF code
-with KlarPDF: Poppler, the PDF code behind most Linux PDF readers, and pypdf, a Python library that
-reads PDFs. They show whether another reader sees the same file. Where Poppler is not installed, as
-on Windows, only pypdf reads the file, and the run says so.
+**Other PDF programs.** PAGES-09 has its saved file read by two programs that KlarPDF does not write
+with: PDFium, the PDF engine of Chrome, and pypdf, a Python library that reads PDFs. They show whether
+another reader sees the same file.
 
 Organizing pages has been in the app and the bridge for a long time, so these cases start with hard
 ones (decision 12 in [M212](../../docs/milestones/M212.md)). They were written for M212. The rest of
@@ -135,7 +134,7 @@ Make a copy of `six-pages.pdf` called `other.pdf`. Open both, and show the sideb
    `six-pages.pdf`, and drop it below the last page. The order is now 1, 5, 2, 3, 6, 4.
 5. Save `six-pages.pdf` with Ctrl+S.
 
-You should see the saved file read the same way by KlarPDF, Poppler and pypdf:
+You should see the saved file read the same way by KlarPDF, PDFium and pypdf:
 
 * The pages in this order: 1, 5, 2, 3, 6, 4.
 * The turns: 0, 0, 0, 90, 90, 0. Page 3 keeps the turn you gave it, and page 6 keeps its own.

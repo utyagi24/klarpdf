@@ -1,10 +1,9 @@
-"""A saved file as two other PDF programs read it: Poppler and pypdf (M212, decision 17).
+"""A saved file as two other PDF programs read it: PDFium and pypdf (M212, decision 17; M217.5).
 
-Neither shares PDF code with KlarPDF, which reads and writes with PyMuPDF. So when both read a saved
-file as KlarPDF does, another reader sees the same file. Poppler is the PDF code behind most Linux
-PDF readers; its command-line tools are used here. pypdf is a Python library, in the development
-lock. No new install is needed (the owner, 2026-12-22): Poppler is on GitHub's Linux machine and in
-WSL, and not on GitHub's Windows machine, where only pypdf reads the file.
+KlarPDF writes with PyMuPDF, and neither of the two shares code with it. So when both read a saved
+file as KlarPDF does, another reader sees the same file. PDFium is the PDF engine of Chrome. KlarPDF
+has it already, to check a redaction. pypdf is a Python library, in the development lock. So both are
+there on every system.
 
 Each reader gives the same four things ``saved_file.py`` gives for KlarPDF: the label each page
 shows, each page's turn, each page's shape as shown, and where each bookmark goes.
@@ -13,13 +12,11 @@ shows, each page's turn, each page's shape as shown, and where each bookmark goe
 from __future__ import annotations
 
 import re
-import shutil
-import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from xml.etree import ElementTree
 
+import pypdfium2
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import ArrayObject, Destination, DictionaryObject, FloatObject, NameObject, TextStringObject
 
@@ -76,36 +73,20 @@ def pypdf(path: Path) -> Reading:
     return Reading("pypdf", labels, turns, shapes, walk(list(reader.outline)))
 
 
-def poppler_installed() -> bool:
-    """Whether Poppler's three tools used here are on PATH."""
-    return all(shutil.which(tool) for tool in ("pdfinfo", "pdftotext", "pdftohtml"))
-
-
-def _run(*command: str) -> str:
-    return subprocess.run(command, capture_output=True, text=True, check=True, encoding="utf-8").stdout
-
-
-def poppler(path: Path) -> Reading:
-    """The file as Poppler reads it: ``pdfinfo`` for each page's size and turn, ``pdftotext`` for
-    each page's text, and ``pdftohtml -xml`` for the bookmarks."""
-    info = _run("pdfinfo", "-f", "1", "-l", "9999", str(path))
-    sizes = {int(n): (float(w), float(h))
-             for n, w, h in re.findall(r"^Page +(\d+) size: +([\d.]+) x ([\d.]+)", info, re.MULTILINE)}
-    rots = {int(n): int(r) for n, r in re.findall(r"^Page +(\d+) rot: +(\d+)", info, re.MULTILINE)}
-    pages = re.search(r"^Pages: +(\d+)", info, re.MULTILINE)
-    assert pages is not None, f"pdfinfo gave no page count: {info}"
-    count = int(pages[1])
-    labels = [_label(_run("pdftotext", "-f", str(n), "-l", str(n), str(path), "-")) for n in range(1, count + 1)]
-    turns = [rots[n] for n in range(1, count + 1)]
-    shapes = [_shape(*sizes[n], rots[n]) for n in range(1, count + 1)]
-    xml = _run("pdftohtml", "-xml", "-i", "-q", "-stdout", str(path))
-    outline = ElementTree.fromstring(xml).find("outline")
-    bookmarks = []
-    if outline is not None:
-        for item in outline.iter("item"):
-            number = int(item.get("page", "0"))
-            bookmarks.append(((item.text or "").strip(), labels[number - 1] if 1 <= number <= count else "nowhere"))
-    return Reading("Poppler", labels, turns, shapes, bookmarks)
+def pdfium(path: Path) -> Reading:
+    """The file as PDFium reads it. It works for one thread at a time, and a case that asks for this does no search in
+    KlarPDF meanwhile."""
+    with pypdfium2.PdfDocument(path) as doc:
+        pages = [doc[number] for number in range(len(doc))]
+        labels = [_label(page.get_textpage().get_text_range()) for page in pages]
+        turns = [page.get_rotation() for page in pages]
+        shapes = ["wide" if page.get_width() > page.get_height() else "tall" for page in pages]   # as it is shown
+        bookmarks = []
+        for bookmark in doc.get_toc():
+            goes_to = bookmark.get_dest()
+            number = goes_to.get_index() if goes_to else None
+            bookmarks.append((bookmark.get_title(), "nowhere" if number is None else labels[number]))
+        return Reading("PDFium", labels, turns, shapes, bookmarks)
 
 
 def add_redaction_mark(path: Path, out: Path, *, page: int, at: Sequence[float]) -> None:
