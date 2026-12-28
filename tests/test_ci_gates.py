@@ -166,8 +166,8 @@ def test_the_gate_skips_only_what_it_should(tmp_path, kind, in_pr, since, option
     ({APP: "code\n"}, {CASES: BASE}, "success", "run", "run"),
 ], ids=["new-case", "scope", "mark-taken-off", "cases-since-a-pass", "cases-since-a-failure", "case-removed-since"])
 def test_the_functional_job_checks_the_documents_alone(tmp_path, in_pr, since, previous, linux, windows):
-    """The case documents and the scope table need no case to run, unless a heading that was there has changed: its marks
-    say what a failing case means."""
+    """The case documents and the scope table need no case to run, unless a heading that was there has changed: its
+    marks say what a failing case means."""
     pr = PullRequest(tmp_path, [])
     pr.commit(in_pr)
     before = ""
