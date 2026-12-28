@@ -256,23 +256,6 @@ def test_the_append_writes_with_the_keywords_it_names(plain_pdf, tmp_path):
 # ---- the whitelist -----------------------------------------------------------
 
 
-def test_a_redaction_is_never_appended(plain_pdf, tmp_path):
-    """The reason the predicate is a whitelist. An append leaves the previous revision in the file,
-    so appending over a redaction would leave the removed content sitting in it — and the write
-    also runs below the ``garbage=1`` orphan floor ``test_redaction_orphans.py`` pins, which is a
-    second, independent reason. The output must therefore be a rewrite, and the proof is that the
-    source's bytes are *not* what it starts with."""
-    assert GARBAGE_APPEND < 1  # below the floor: the exclusion is not a nicety
-    vdoc = VirtualDocument.from_path(plain_pdf)
-    vdoc.add_annotation(0, Redaction(((72, 60, 200, 80),)))
-
-    assert not PyMuPDFEngine().appends(vdoc)
-
-    out = _save(vdoc, tmp_path)
-    source = pathlib.Path(plain_pdf).read_bytes()
-    assert pathlib.Path(out).read_bytes()[: len(source)] != source
-
-
 @pytest.mark.parametrize(
     "name, edit",
     [

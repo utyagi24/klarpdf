@@ -764,8 +764,8 @@ stored in the model, applied only at materialize, on the output copy:**
   Sources stay read-only.
 - **Save (`klarpdf/model/edit_engine.py`):** after `insert_pdf` copies each page, a post-copy pass applies
   that page's edits to the **output** page — `add_highlight_annot` / `add_freetext_annot`, set
-  `widget.field_value`, and `add_redact_annot` → `apply_redactions`. Materialize remains the only
-  write; sources are never touched.
+  `widget.field_value`. A document with redaction marks is written by `RedactedCopy`
+  (`klarpdf/model/redacted_copy.py`), and the engine refuses it. Sources are never touched.
 - **Preview (viewer):** highlight / text-box / redaction draw as Qt overlay items — the exact
   pattern already in `viewer/text_selection.py` and `viewer/search.py`. Form-field **values** need
   appearance fidelity, so a page that has edits renders from a throwaway in-memory single-page copy

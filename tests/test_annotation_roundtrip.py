@@ -19,10 +19,8 @@ from klarpdf.model.page_edits import (
     _SHAPE_RECT_GROWTH,
     KLARPDF_AUTHOR,
     Highlight,
-    Redaction,
     Shape,
     TextBox,
-    read_klarpdf_annotations,
     strip_klarpdf_annotations,
 )
 from klarpdf.model.virtual_document import VirtualDocument
@@ -236,23 +234,6 @@ def test_strip_klarpdf_annotations_leaves_foreign(tmp_path):
     remaining = [(a.type[1], a.info.get("title")) for a in page.annots()]
     doc.close()
     assert remaining == [("FreeText", "other")]
-
-
-# ---- redaction stays a point of no return -----------------------------------
-
-
-def test_redaction_does_not_round_trip(text_pdf, tmp_path):
-    v1 = VirtualDocument.from_path(text_pdf)
-    v1.add_annotation(0, Redaction(((72, 88, 300, 104),)))
-    out = _materialize(v1, tmp_path)
-
-    reopened = VirtualDocument.from_path(out)
-    # No Redaction descriptor comes back (it was consumed destructively) and nothing else is
-    # invented; the milestone keeps a redaction irreversible.
-    assert not any(isinstance(a, Redaction) for a in reopened.page_annotations(0))
-    with fitz.open(out) as doc:
-        page = doc[0]
-        assert read_klarpdf_annotations(page) == reopened.page_annotations(0)
 
 
 # ---- reload_from_file (redaction commit + revert) seeds annotations ----------

@@ -159,12 +159,6 @@ comes first: it sets up functional tests for every milestone. M181 comes after M
 M180 name the old redaction tools, and each is updated when it is built. Design: one file for each
 milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
 
-- **M217** · In progress · **The bridge's redaction tools** — `mark_text`, `mark_regions` and
-  `apply_redactions` in place of `redact_text` and `redact_regions`, and a way to read where each
-  picture is. In six parts. Five are done: M217.1, the test cases and their code, M217.2, marks in a
-  file, M217.3, the three tools, M217.4, where each picture is, and M217.5, Poppler goes from the tests
-  and from CI. M217.6 is left: the old redaction code in the core goes. *Bridge and core.*
-  [`M217.md`](docs/milestones/M217.md).
 - **M218** · Not started · **Flatten, as the table says**. *Core, app and bridge.*
   [`M218.md`](docs/milestones/M218.md).
 - **M219** · Not started · **Sanitize** — a new command that looks first, then removes the kinds of
@@ -178,6 +172,9 @@ M214.4. M216 and M217 show them. [M215](docs/milestones/M215.md), marks in the c
 them safely, in seven parts, M215.1 to M215.7. M216 and M217 use them. [M216](docs/milestones/M216.md), Find and Redact
 in the app, in twelve parts, M216.1 to M216.12: a panel beside the page with the matches, the marks and what stays in the
 file, what KlarPDF says before and after it applies the marks, and a lock on what is under a mark.
+[M217](docs/milestones/M217.md), the bridge's redaction tools, in six parts, M217.1 to M217.6: `mark_text`,
+`mark_regions` and `apply_redactions` in place of `redact_text` and `redact_regions`, and `get_pictures`, which says
+where each picture is.
 
 ### 2026-12-19 · M212 · Functional tests in the development process · Done
 

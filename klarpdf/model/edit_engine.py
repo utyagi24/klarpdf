@@ -68,8 +68,8 @@ GARBAGE_DEDUP = GARBAGE_GRAFT
 
 
 #: Sanitise content streams on the way out — re-parse every stream and re-emit every operator.
-#: **Only for a write that rewrote page content itself** (M114): `apply_redactions` rewrites a page,
-#: `bake()` draws annotations into one, `rewrite_images` re-encodes what a page draws. There the
+#: **Only for a write that rewrote page content itself** (M114): a stamp adds to a page, `bake()`
+#: draws annotations into one, `rewrite_images` re-encodes what a page draws. There the
 #: cost buys something — the output is our own construction, and cleaning it is tidying up after
 #: ourselves.
 #:
@@ -99,10 +99,9 @@ CLEAN_COPIED = False
 #: collecting means renumbering, and an append that renumbered the objects it did not write would
 #: invalidate every offset in the revision below it.
 #:
-#: **This sits below the orphan floor** that :data:`GARBAGE_COPY` and
-#: ``tests/test_redaction_orphans.py`` exist to hold: level 1 is what deletes an image a redaction
-#: detached from its page, and at level 0 that picture is still in the file. The floor is not
-#: lowered — the append route is simply never taken by a save that redacts anything, which
+#: **This sits below the orphan floor** that :data:`GARBAGE_COPY` holds: level 1 is what deletes an
+#: image a redaction detached from its page, and at level 0 that picture is still in the file. The
+#: floor is not lowered — the append route is simply never taken by a save that redacts anything, which
 #: :meth:`~model.virtual_document.VirtualDocument.edits_are_additive` refuses on the separate and
 #: stronger ground that an append leaves the *whole* previous revision recoverable. Redaction is
 #: therefore excluded twice over, and the two exclusions are independent on purpose.
@@ -299,25 +298,20 @@ class PyMuPDFEngine:
         **The floor matters more than the ceiling.** Level 1 is what deletes an image a redaction
         detached from its page — below it the orphaned object stays in the file, recoverable by
         anything that walks objects rather than pages. :data:`GARBAGE_COPY` sits above that floor,
-        and ``tests/test_redaction_orphans.py`` pins it, because the redaction verification itself
-        structurally cannot see this: it re-reads the output and checks the *text* with two engines,
-        and an orphaned picture of a secret is not text to either.
+        and the checks of a redacted file refuse one with a part that nothing uses
+        (:mod:`klarpdf.model.redaction_checks`).
 
         **``clean`` follows a different question, asked of the same model** (M114). The route says
         *who copied the objects*; sanitising content streams turns on *whether this write rewrote
         page content at all* — and those are not the same split, which is why this is a second
-        decision rather than a second use of the first. A redaction rewrites a page
-        (``apply_redactions``) and an R4 content mark appends a stream to one, so those writes clean
-        up after themselves; a save that merely copies pages through does not, and cleaning there
-        costs time, costs bytes and reorders the text a second engine extracts
-        (:data:`CLEAN_REWRITTEN`). Both sub-questions are already answered by the model — the same
-        ``has_redactions`` / ``has_content_marks`` pair that decides whether a save is a
-        point of no return in ``MainWindow._write_to``.
+        decision rather than a second use of the first. An R4 content mark appends a stream to a
+        page, so that write cleans up after itself; a save that merely copies pages through does not,
+        and cleaning there costs time, costs bytes and reorders the text a second engine extracts
+        (:data:`CLEAN_REWRITTEN`).
         """
-        rewrites_content = vdoc.has_redactions() or vdoc.has_content_marks()
         return write_options(
             GARBAGE_COPY if vdoc.page_set_unchanged() else GARBAGE_GRAFT,
-            clean=CLEAN_REWRITTEN if rewrites_content else CLEAN_COPIED,
+            clean=CLEAN_REWRITTEN if vdoc.has_content_marks() else CLEAN_COPIED,
         )
 
     def save_keywords(self, vdoc: VirtualDocument) -> SaveKeywords:
@@ -479,19 +473,22 @@ class PyMuPDFEngine:
 
     def render_output(self, vdoc: VirtualDocument) -> fitz.Document:
         """The edits-applied output document, built **in memory and not saved** — page ``i``
-        corresponds to ``ordered[i]`` with rotation / redactions / annotations / form fills already
-        applied. Same build as :meth:`materialize`, so what gets rendered (print / preview /
-        print-to-PDF) matches exactly what a Save would write. The caller owns the returned document
-        and must close it.
+        corresponds to ``ordered[i]`` with rotation / annotations / form fills already applied. Same
+        build as :meth:`materialize`, so what gets rendered (print / preview / print-to-PDF) matches
+        exactly what a Save would write. The caller owns the returned document and must close it.
 
-        Rendering off this throwaway copy keeps the destructive ``apply_redactions`` away from the
-        shared sources and the undo stack: printing a *pending* redaction shows it removed without
-        turning the print into a point of no return.
+        It refuses a document with marks for redaction, and so does :meth:`materialize`. Print those
+        with :func:`~klarpdf.model.redacted_copy.as_saved`.
         """
         return self._build_output(vdoc)
 
     def _build_output(self, vdoc: VirtualDocument) -> fitz.Document:
         """Build the materialised output document (open, unsaved). Shared by save + render.
+
+        **A document with marks for redaction is refused** (M217.6). Only
+        :class:`~klarpdf.model.redacted_copy.RedactedCopy` applies them, and checks the file. Without
+        this, a new caller that forgets it would write a file with the marks gone and the words still
+        there.
 
         Two routes, chosen by :meth:`~model.virtual_document.VirtualDocument.page_set_unchanged`:
 
@@ -526,6 +523,8 @@ class PyMuPDFEngine:
         inside an emptied copy of the same file (:func:`_empty_locked_origin`), then both are
         written with ``PDF_ENCRYPT_KEEP``.
         """
+        if vdoc.has_redactions():
+            raise ValueError("this document has redaction marks that are not applied: write it with RedactedCopy")
         if vdoc.page_set_unchanged():
             return self._edit_origin_copy(vdoc)
         return self._graft_output(vdoc)
@@ -604,9 +603,6 @@ class PyMuPDFEngine:
         # edit / removal applied), so strip the copies and re-add from the model — the model is the
         # single source of truth. Stripping runs on *every* page (even one with no model
         # annotations) so a removed mark is actually dropped; foreign annotations are preserved.
-        # Then redactions run first as a destructive pass (apply_redactions rewrites the page and
-        # would otherwise strip overlapping annotations); the non-destructive highlight/text-box
-        # overlays go on top afterwards.
         #
         # An **appending** save is the exception, and only because it has a proof the other routes
         # do not: nothing was removed, so the copies on the page are still the model's own marks,
@@ -624,7 +620,6 @@ class PyMuPDFEngine:
         )
         from klarpdf.model.page_edits import (
             apply_annotations,
-            apply_redactions,
             strip_klarpdf_annotations,
         )
 
@@ -666,11 +661,8 @@ class PyMuPDFEngine:
             if ref.annotations:
                 apply_foreign_edits(out[i], ref.annotations)
             if ref.annotations:
-                apply_redactions(out[i], ref.annotations)
-                # R4 content marks sit between the two annotation passes: after redaction (which
-                # rewrites the content stream and would erase a stamp drawn under it) and before
-                # the overlays (which stay annotations, so they float above page content — a
-                # stamp included, exactly as they do above the page's own ink).
+                # R4 content marks come before the overlays, which stay annotations, so they float
+                # above page content — a stamp included, exactly as they do above the page's own ink.
                 apply_content_marks(out[i], ref.annotations)
                 apply_annotations(out[i], to_draw)
 
