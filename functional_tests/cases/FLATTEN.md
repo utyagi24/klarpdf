@@ -45,8 +45,8 @@ title and other details.
 
 * **In the app**, a window asks. The buttons are Flatten and Save, and Cancel. When marks are waiting, the first is
   Apply and Save, as for every other export. Cancel writes nothing.
-* **In the bridge**, `flatten` writes nothing, and answers with the warning. Call it again with `confirm` as true, and
-  it goes on.
+* **In the bridge**, `flatten` without `confirm` writes nothing, and answers with the warning. With `confirm` as true,
+  it goes on. KlarPDF does not remember earlier calls.
 
 The app also asks before it replaces the file that is open, as it does for a save with redaction marks. The window then
 has a third button, which asks for another name.
