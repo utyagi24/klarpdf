@@ -3,11 +3,8 @@
 Distinct from Save / Save As, which write the **editable** document (annotations stay annotations,
 our marks round-trip on reopen — M31). Export writes a locked / derived artifact:
 
-* **Flattened PDF** (M31.5): every annotation and form widget is baked into page **content** via
-  PyMuPDF ``Document.bake()`` — the text layer is **preserved** (body text *and* the baked
-  annotation text stay real, searchable text; nothing is rasterised), but the marks are now page
-  content, not editable annotations, so they can't be moved / removed / re-edited in any tool. It is
-  the opt-out counterpart to M31's round-trip: Save As stays editable, Export → PDF locks.
+* **Flattened PDF** (M31.5, M218): what a page shows of its form fields, text boxes and other items becomes a part of
+  the page, with its text. Nobody can change it any more (:mod:`klarpdf.model.flattened_copy`).
 * **Images** (M36): the selected page(s) → PNG / JPEG at a chosen DPI, one file per page.
 * **Selected pages as PDF** (M51): the selected page(s) → a new PDF, extracted **object-level**
   through the ordinary materialise path — so unlike the other formats it stays *editable* (a
@@ -50,43 +47,27 @@ from klarpdf.model.edit_engine import (
     PyMuPDFEngine,
     write_options,
 )
+from klarpdf.model.flattened_copy import Flattened, FlattenedCopy
 from klarpdf.model.redacted_copy import as_saved
 from klarpdf.model.virtual_document import VirtualDocument
 
 _JPEG_EXTS = (".jpg", ".jpeg")
 
 
-def export_flattened_pdf(vdoc: VirtualDocument, out_path: str) -> None:
-    """Write ``vdoc`` to ``out_path`` as a **flattened** PDF.
+def export_flattened_pdf(vdoc: VirtualDocument, out_path: str) -> Flattened:
+    """Write ``vdoc``, as it is now, to ``out_path`` as a **flattened** PDF
+    (:class:`~klarpdf.model.flattened_copy.FlattenedCopy`). Gives what was changed.
 
-    Builds the edits-applied output (exactly what a Save would write), then ``Document.bake()``
-    turns every annotation and form widget into permanent page content — text-preserving, not
-    rasterised — and saves. The result is a locked copy: the marks are page content, no longer
-    editable annotations.
-
-    Written with the shared option set at the **deduplicating** level (M111). A Save leaves a copy
-    of the origin as packed as it arrived (M110) — but ``bake()`` is not a copy, it is a rewrite
-    *this* export performs, and it duplicates streams the way the graft does: every widget of a form
-    becomes page content, and a form's widgets share appearance streams. Measured, level 4 is
-    removing our own mess rather than tidying the user's file — ``f8949.pdf`` flattens to 46,680 B
-    against 81,578, ``ssa-1-bk.pdf`` to 107,676 against 144,709 — which is the same argument that
-    keeps it on the graft route. Before M111 this carried its own copy of the option literal and so
-    never got M93's ``use_objstms``.
-
-    The copy keeps the document's lock, its passwords and limits, as a Save does (M202, #539). It
-    wrote no lock at all before, so a locked file's flattened copy opened for anyone.
-    """
-    engine = PyMuPDFEngine()
-    out = engine.render_output(vdoc)
+    A document with redaction marks is refused, its own and those that the file holds. The reader has to agree before
+    they are applied, and this asks nobody."""
+    copy = FlattenedCopy(vdoc)
     try:
-        out.bake()  # annotations + form widgets → permanent page content (text layer preserved)
-        out.save(
-            out_path,
-            **write_options(GARBAGE_DEDUP, clean=CLEAN_REWRITTEN),
-            **engine.lock_keywords(vdoc),
-        )
+        if copy.marks:
+            raise ValueError(f"The file has {copy.marks} redaction marks that are not applied. The words under them "
+                             "are still in it. KlarPDF cannot flatten such a file yet. Nothing was written.")
+        return copy.write(out_path)
     finally:
-        out.close()
+        copy.close()
 
 
 def export_selected_pages(vdoc: VirtualDocument, page_indices: Iterable[int], out_path: str) -> None:

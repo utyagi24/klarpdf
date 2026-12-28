@@ -224,6 +224,7 @@ class Applying:
         self._give_own_pieces()
         for xref in self.gone:
             self._doc.update_object(xref, "<<>>")   # when it is deleted, MuPDF writes an error to the console at a save
+        _put_lists_in_place(self._doc)
         still: dict[int, set[int]] = {}
         if self._replaced or self._words_gone:
             still = forget_undrawn(self._doc, self._replaced)
@@ -435,6 +436,22 @@ def moved(shape: Quad, move: fitz.Matrix) -> Quad:
 def _rounded(shape: Quad) -> Quad:
     ul, ur, ll, lr = ((round(x, 6), round(y, 6)) for x, y in shape)
     return ul, ur, ll, lr
+
+
+def _put_lists_in_place(doc: fitz.Document) -> None:
+    """Each compressed part of a file says how it was compressed. When it does so with a list in a part of its own,
+    MuPDF writes something else there at the save. Nothing points to the list then, and it is still in the file. So the
+    list is written where it is used."""
+    pdf = _mupdf.pdf_document_from_fz_document(doc.this)
+    keys = [_mupdf.pdf_new_name(key) for key in ("Filter", "DecodeParms")]
+    for number in range(1, doc.xref_length()):
+        if not _mupdf.pdf_obj_num_is_stream(pdf, number):
+            continue
+        part = _mupdf.pdf_load_object(pdf, number)
+        for key in keys:
+            says = _mupdf.pdf_dict_get(part, key)
+            if _mupdf.pdf_is_indirect(says) and _mupdf.pdf_is_array(says):
+                _mupdf.pdf_dict_put(part, key, _mupdf.pdf_copy_array(says))
 
 
 def links_under(page: fitz.Page, areas: Sequence[Area]) -> Iterator[tuple[Any, int]]:

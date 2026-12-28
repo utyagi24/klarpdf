@@ -24,6 +24,7 @@ import pytest
 from klarpdf.mcp_bridge import annotations as annotation_tools
 from klarpdf.mcp_bridge import queries
 from klarpdf.mcp_bridge import transforms as T
+from klarpdf.mcp_bridge.flattening import flatten
 from tests.conftest import A_TEXT, B_TEXT
 
 
@@ -371,23 +372,6 @@ def _xfa_datasets(path: str) -> bytes:
         doc.close()
 
 
-# ---- flatten ------------------------------------------------------------------------------
-
-
-def test_flatten_bakes_the_field_away_but_keeps_the_text(a_pdf, out):
-    filled = os.path.join(os.path.dirname(out), "filled.pdf")
-    T.fill_form(a_pdf, {"name": "BAKED-VALUE"}, filled)
-    T.flatten(filled, out)
-
-    doc = fitz.open(out)
-    try:
-        assert [w for page in doc for w in page.widgets()] == []  # no editable widgets left
-        assert "BAKED-VALUE" in doc[0].get_text("text")  # the value is now page content
-        assert A_TEXT[0] in doc[0].get_text("text")  # the original text layer survives
-    finally:
-        doc.close()
-
-
 # ---- export_images ---------------------------------------------------------------------------
 
 
@@ -481,7 +465,7 @@ ALL_TRANSFORMS = [
     ("organize_pages", lambda src, out: T.organize_pages(src, [3, 2, 1], out)),
     ("rotate", lambda src, out: T.rotate(src, 90, out)),
     ("fill_form", lambda src, out: T.fill_form(src, {"name": "x"}, out)),
-    ("flatten", T.flatten),
+    ("flatten", flatten),
 ]
 
 
@@ -772,7 +756,7 @@ def test_no_transform_here_appends_to_its_input(a_pdf, b_pdf, tmp_path):
         "rotate": lambda o: T.rotate(a_pdf, 90, o),
         "merge": lambda o: T.merge([a_pdf, b_pdf], o),
         "fill_form": lambda o: T.fill_form(a_pdf, {"name": "typed"}, o),
-        "flatten": lambda o: T.flatten(a_pdf, o),
+        "flatten": lambda o: flatten(a_pdf, o),
         "mark_text": lambda o: redaction.mark_text(a_pdf, ["ALPHA-one-A1"], o),
     }
     for name, run in writes.items():

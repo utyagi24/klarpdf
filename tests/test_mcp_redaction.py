@@ -10,7 +10,7 @@ import pymupdf as fitz
 import pytest
 
 from klarpdf.mcp_bridge.annotations import get_annotations
-from klarpdf.mcp_bridge.redaction import _Lists, apply_redactions, mark_regions, mark_text
+from klarpdf.mcp_bridge.redaction import Lists, apply_redactions, mark_regions, mark_text
 from klarpdf.mcp_bridge.text_files import tool_texts
 from klarpdf.model import redacted_copy
 from klarpdf.model.apply_marks import Applied
@@ -135,7 +135,7 @@ def test_get_annotations_lists_a_redaction_mark(tmp_path):
 def test_one_long_list_leaves_room_for_the_others():
     """60 characters for three lists: the short one stays whole, and the long ones share the rest."""
     reply: dict = {}
-    lists = _Lists(60)
+    lists = Lists(60)
     long, short, longer = ["a" * 6] * 9, ["b" * 6], ["c" * 6] * 90   # 10 characters each, with the marks around them
     for entries, name in ((long, "long"), (short, "short"), (longer, "longer")):
         lists.add(entries, reply, name)

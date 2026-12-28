@@ -21,10 +21,10 @@ from typing import TYPE_CHECKING, Literal, NamedTuple, get_args
 
 import pymupdf as fitz
 
-from klarpdf.model.apply_marks import of_kind
 from klarpdf.model.crops import from_file
 from klarpdf.model.find_text import ReadPage
 from klarpdf.model.mark_ids import new_mark_id, page_mark_ids
+from klarpdf.model.page_items import of_kind
 from klarpdf.model.page_letters import SAME_PLACE, union
 from klarpdf.model.page_parts import PageParts
 from klarpdf.model.redact_page import moved

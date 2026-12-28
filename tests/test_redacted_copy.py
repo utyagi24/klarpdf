@@ -162,8 +162,16 @@ def test_the_file_is_clean(write, found, tmp_path):
               "permissions": fitz.PDF_PERM_PRINT}),
 ])
 def test_a_redacted_copy(pages, lock, tmp_path):
+    """One part of the file has the list of how it was compressed in another part. MuPDF does not write that list where
+    it is used, and leaves it behind."""
     source, out = tmp_path / "source.pdf", tmp_path / "out.pdf"
     doc = two_pages()
+    packed, how = doc.get_new_xref(), doc.get_new_xref()
+    doc.update_object(how, "[/FlateDecode]")
+    doc.update_object(packed, "<<>>")
+    doc.update_stream(packed, b"kept " * 99)
+    doc.xref_set_key(packed, "Filter", f"{how} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "PieceInfo", f"<</Test<</Private {packed} 0 R>>>>")
     doc[0].add_redact_annot((19, 90, 38, 105))   # "one"
     doc.save(source, **(lock or {}))
     vdoc = VirtualDocument.from_path(str(source), lambda _path, _again: "open")

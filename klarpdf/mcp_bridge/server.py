@@ -46,7 +46,7 @@ from mcp.server.mcpserver import Image
 from mcp.server.mcpserver.exceptions import ResourceError, ToolError
 from mcp_types import CallToolRequestParams, CallToolResult, TextContent
 
-from klarpdf.mcp_bridge import annotation_edits, headings, queries, redaction, tables, transforms
+from klarpdf.mcp_bridge import annotation_edits, flattening, headings, queries, redaction, tables, transforms
 from klarpdf.mcp_bridge import annotations as annotation_tools
 from klarpdf.mcp_bridge.config import Config, PathNotAllowed, PathPolicy
 from klarpdf.mcp_bridge.environment import environment
@@ -689,10 +689,19 @@ def create_server(config: Config | None = None) -> MCPServer:
     # The description: text/tools/flatten.md
     @register_tool()
     def flatten(
-        path: str, out: str, password: str | None = None, overwrite: bool = False
+        path: str,
+        out: str,
+        confirm: bool = False,
+        password: str | None = None,
+        overwrite: bool = False,
     ) -> dict[str, Any]:
-        return _sent(transforms.flatten(
-            check(path), check(out), password=password, overwrite=overwrite
+        return _sent(flattening.flatten(
+            check(path),
+            check(out),
+            confirm=confirm,
+            password=password,
+            overwrite=overwrite,
+            max_chars=limits.max_redaction_chars,
         ))
 
     # The description: text/tools/export_images.md

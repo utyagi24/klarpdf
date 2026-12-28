@@ -69,7 +69,7 @@ replacing one is intended). The one exception is a marked copy, below.
 Every write keeps the file's passwords and limits, given either password.
 
 A tool that leaves every page in place — `fill_form`, `flatten`, `set_outline`, the redactions —
-keeps everything the document holds, including its accessibility structure tree. A tool that moves
+keeps all it is not meant to remove, including the accessibility structure tree. A tool that moves
 pages — `organize_pages`, `delete_pages`, `split`, `merge` — builds a new document. Text,
 annotations, form fields, bookmarks and internal links come with the pages. The structure tree,
 Reader Extensions and the `/Names` tree do not: a tagged form reordered is no longer tagged. Say so

@@ -395,6 +395,9 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
 - **MuPDF keeps an open page in memory, with the comments and fields it had** (M216.2). Python can hold a page open long
   after the code is done with it. Code that changes a page's list of them (`/Annots`) itself then still sees the old
   ones, in some runs only. Call `pdf_sync_open_pages` after the change. To test such code, keep the pages open.
+- **MuPDF reads the signs of the font ZapfDingbats as letters** (M218.2). Most forms draw their ticks with it. A tick
+  reads as "3", or as a character that nobody can print, depending on the file. `read_page` and `PageLetters` give the
+  sign that shows, such as "✓". Any other reading, such as `page.get_text`, does not.
 - **MuPDF gives the letters in the order the file draws them, and starts a new line where the file goes
   back** (M224.4, #629). A file can draw most letters of a line, and then the ones between them. So
   `get_text` and `search_for` read "Your policy" as "Yo", "po cy", "ur" and "li". Read a page's letters

@@ -109,7 +109,7 @@ Source / Donate… — which is handed to your own browser.
 
 **Export, print & images**
 - **Print** with your annotations, form values and redactions baked in.
-- **Export → PDF (flatten)** — bakes annotations + form widgets into the page, text-preserving.
+- **Export → Flattened PDF** — a final copy that nobody can edit: what the pages show of form fields, text boxes, highlights, stamps and drawings becomes a part of the page, and its text can still be copied. Comments, hidden fields, scripts and stored answers are not in the new file.
 - **Import** a PNG/JPEG as a page; **export** pages as PNG/JPEG at a chosen DPI; **Reduced-Size PDF** for email.
 
 **Files, security & Windows**

@@ -26,6 +26,7 @@ from typing import NotRequired, TypedDict
 # Imported when the code runs, not for type checking only: tests/test_mcp_replies.py reads these
 # types with `typing.get_type_hints`, which needs every name they use.
 from klarpdf.model.find_text import Label
+from klarpdf.model.flattened_copy import FlatKind
 from klarpdf.model.hidden_text import HiddenReason
 from klarpdf.model.redaction_warnings import Kind as WarningKind
 from klarpdf.model.reports import Kind as ReportKind
@@ -317,8 +318,42 @@ class RotateReply(WriteReply):
     degrees: int
 
 
-class FlattenReply(WriteReply):
-    flattened: bool
+class ThingFlattened(TypedDict):
+    """A form field, a comment or another item that ``flatten`` changed or left."""
+
+    kind: FlatKind
+    text: str
+    pages: list[int]
+
+
+class FlattenReply(TypedDict):
+    """What is not required depends on ``written``."""
+
+    written: bool
+    note: str
+    out: str | None
+    source: str
+    source_unchanged: bool
+    when_flattened: NotRequired[list[WhenApplied]]
+    pages: NotRequired[int]
+    bytes: NotRequired[int]
+    flattened: NotRequired[list[ThingFlattened]]
+    flattened_not_listed: NotRequired[int]
+    unseen: NotRequired[list[ThingFlattened]]
+    unseen_not_listed: NotRequired[int]
+    in_layers_off: NotRequired[list[ThingFlattened]]
+    in_layers_off_not_listed: NotRequired[int]
+    notes_removed: NotRequired[list[ThingFlattened]]
+    notes_removed_not_listed: NotRequired[int]
+    files_moved: NotRequired[list[ThingFlattened]]
+    files_moved_not_listed: NotRequired[int]
+    scripts_removed: NotRequired[list[ThingFlattened]]
+    scripts_removed_not_listed: NotRequired[int]
+    second_copy_removed: NotRequired[bool]
+    signatures_removed: NotRequired[list[str]]
+    applied: NotRequired[int]
+    left_whole: NotRequired[list[ShapeLeftWhole]]
+    left_whole_not_listed: NotRequired[int]
 
 
 class XfaInfo(TypedDict):

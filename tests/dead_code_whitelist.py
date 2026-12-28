@@ -39,6 +39,10 @@ KEEP: dict[tuple[str, str], str] = {
         [("klarpdf/model/letters_shown.py", name) for name in ("end_mask", "begin_tile")],
         "a device callback: MuPDF calls it at that point of the page's drawing"),
     **dict.fromkeys(
+        [("klarpdf/model/signs.py", name) for name in (
+            "fill_text", "stroke_text", "clip_text", "clip_stroke_text", "ignore_text")],
+        "a device callback: MuPDF calls it for each piece of text on the page"),
+    **dict.fromkeys(
         [("klarpdf/model/tag_words.py", name) for name in (
             "begin_structure", "end_structure", "begin_metatext", "end_metatext", "fill_text", "stroke_text",
             "ignore_text", "clip_text", "fill_path", "stroke_path", "fill_image_mask", "fill_shade")],

@@ -130,7 +130,7 @@ redacted file, in the same place, when you give no `out`. So at the end there ar
 original, as it was, and the redacted one.
 
 `organize_pages`, `rotate` and the other tools keep the marks. `render_page` shows them.
-`fill_form` does not change a field that is under a mark, and `flatten` refuses a file with marks.
+`fill_form` does not change a field that is under a mark. `flatten` applies the marks, and asks first.
 
 ## The kinds of report
 
