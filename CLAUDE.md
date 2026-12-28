@@ -177,8 +177,8 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   session that changes a feature reviews that feature's cases and updates them, as it does its unit
   tests. For a feature that has been there for some time, start with hard cases: values past the
   limits, and steps combined. Run the groups a change touches with `invoke functional --group PAGES`.
-  The run does the app's cases first, then the bridge's. CI runs every group on every pull request, on
-  Linux and on Windows, and a failure blocks the merge (M222). Cases marked *by hand* are advisory. How to write and run them:
+  The run does the app's cases first, then the bridge's. CI runs every group on every pull request
+  that changes more than documents, on Linux and on Windows, and a failure blocks the merge (M222, M230). Cases marked *by hand* are advisory. How to write and run them:
   `functional_tests/README.md`. The decisions: `docs/milestones/M212.md` and `docs/milestones/M222.md`.
 - **A functional case says what the reader should get, also where KlarPDF gets it wrong today** (owner,
   2026-12-24, M226). Never write the case or its test to match a wrong result, and never leave out what

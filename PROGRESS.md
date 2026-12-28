@@ -98,6 +98,11 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-28 · M230 · A change to the case documents runs no functional case · Done
+
+Done: [M230](docs/milestones/M230.md). A pull request that changes only the case documents or the scope table gets a check of
+these documents, and no case runs.
+
 ### 2026-12-27 · M229 · A name for each decision of the scope table · Done
 
 Done: [M229](docs/milestones/M229.md). The functional tests' run lists the decisions and the rows that no case names.
