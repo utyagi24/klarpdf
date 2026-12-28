@@ -311,7 +311,7 @@ None.
 - **Find:** As its kind in Page content
 - **Find and Redact:** As its kind in Page content
 - **Redact (in the area):** As its kind in Page content
-- **Flatten:** —
+- **Flatten:** What Flatten draws for a comment or form field in this layer stays in the layer. Nothing else in the layer changes.
 - **Sanitize:** As its kind in Page content
 - **Notes:** A layer is a named group of page content that a viewer can show or hide. The content in it has its own font, size, colour and position. The layer only decides whether it is shown, so turning a layer on can change how the page looks. A layer can be on for the screen and off for printing, or the other way round. A viewer can also let the reader switch layers on and off. So "on" means on as the file opens on screen. Annotations and form fields can belong to a layer too, so a layer holds more than page content. They follow their own rows in this table while the layer is on.
 
@@ -390,7 +390,7 @@ None.
   1. the author's name, on a comment or on any other mark, once for each name;
   1. the text of a comment that is set not to show.
 - **Redact (in the area):** If a mark overlaps it: flatten it first, after a warning the user confirms. Flattening removes the note and its icon. Then redact the area as page content.
-- **Flatten:** Remove the note and its icon. Nothing is drawn into the page. Flatten's message says how many notes it removed.
+- **Flatten:** Remove the note and its icon. Nothing is drawn into the page. Flatten's message says how many notes it removed. It also counts replies, hidden comments, and the notes attached to other marks (rows 19 and 20).
 - **Sanitize:** Delete all, with their icons. Nothing is drawn into the page. No marker is left there, because an icon with no note only tells the reader that a note was there. Ticked by default.
 - **Notes:** A comment that is kept still holds its author's name and the dates it was made and last changed.
 
@@ -401,7 +401,7 @@ None.
 - **Find:** Match, labelled "Text box" or "Stamp"
 - **Find and Redact:** Match, labelled "Text box" or "Stamp". If the plain copy of a text box's text holds a match that the box does not show: a report. The advice is Sanitize.
 - **Redact (in the area):** If the area overlaps it or its text holds a match: flatten it first, after a warning the user confirms. Its text becomes page text. Then redact the area as page content.
-- **Flatten:** Draw into the page. Its text becomes page text.
+- **Flatten:** Draw into the page. Its text becomes page text. If it does not show, because it is hidden or outside the page, remove it, and draw nothing. The same goes for every other annotation.
 - **Sanitize:** Keep them. What they show is what the reader sees. Remove their attached notes and replies, their author names and their dates. Make the plain copy of a text box's text match what shows.
 - **Notes:** A text box keeps its text twice: once with its formatting, and once as plain text. Only one copy shows, and the two can differ.
 
@@ -423,7 +423,7 @@ None.
 - **Find:** —
 - **Find and Redact:** Report a match in the words that a mark asks for as a comment. Applying the marks prints these words on the page.
 - **Redact (in the area):** Apply them, with the marks Find and Redact made. In the bridge, apply_redactions applies every redaction mark in the file. The marking step says how many the file held before. Each mark is painted in the colour it asks for. The words it asks for, such as "Exemption 6", are printed on it, as large as it asks for, or smaller when there is no room. A mark that asks for no colour is black, so that a reader sees where something is gone, and its words are white. When a mark holds a drawing to put in its place, that is drawn, and not the words.
-- **Flatten:** Warn first that Flatten will apply the redaction marks, and run it only after the user confirms. Then apply them: remove everything under each mark, and draw its fill and the words it asks for. A mark is never drawn into the page as a plain box.
+- **Flatten:** Warn first that Flatten will apply the redaction marks, and run it only after the user confirms. Then apply them: remove everything under each mark, and draw its fill and the words it asks for. A mark is never drawn into the page as a plain box. In the bridge, flatten cannot ask first. So it refuses the file, and names apply_redactions.
 - **Sanitize:** Warn. The text under them is still in the file.
 - **Notes:** Flattening one as a plain drawing would draw its black box but leave the text under it in the file. It would look redacted and not be. So Flatten applies it instead.
 
@@ -521,7 +521,7 @@ None.
 - **Find:** —
 - **Find and Redact:** —
 - **Redact (in the area):** Any redaction in a signed file breaks the signature. Warn first, then remove the signatures and Reader extensions. Draw each signature's visible picture into the page, as for other form fields.
-- **Flatten:** Breaks the signature too: warn first, then as Redact.
+- **Flatten:** Breaks the signature too: warn first, then as Redact. In the bridge, flatten cannot ask first. It writes the new file, and its reply names who signed. The file it was given keeps its signature.
 - **Sanitize:** Remove, after a warning like Acrobat's.
 - **Notes:** A digital signature seals the exact bytes of the file and holds the signer's certificate, often with a name and an email address. Any change to the file makes it invalid, and viewers then show it as broken. Reader extensions let the free Adobe Reader fill in or save a form. They are sealed the same way and break the same way.
 
@@ -572,7 +572,7 @@ None.
 - **Find:** —
 - **Find and Redact:** —
 - **Redact (in the area):** —
-- **Flatten:** An attachment annotation: draw into the page whatever showed the attachment, such as its paperclip icon or its file name. What is drawn can no longer be clicked. Move the file to the document's own attachments, so it stays in the PDF and still opens from the Attachments panel. Files attached to the whole document stay.
+- **Flatten:** An attachment annotation: draw into the page whatever showed the attachment, such as its paperclip icon or its file name. What is drawn can no longer be clicked. Move the file to the document's own attachments, so it stays in the PDF and still opens from the Attachments panel. When the document already has an attached file with that name, both stay. Files attached to the whole document stay.
 - **Sanitize:** Remove
 
 #### 32. Metadata: document info (title, author, subject), XMP, and metadata attached to pages, images and fonts

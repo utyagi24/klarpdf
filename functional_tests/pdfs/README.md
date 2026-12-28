@@ -3,8 +3,8 @@
 The cases in [`../cases/`](../cases/) use these files. We make them ourselves, with
 [`make_pdfs.py`](make_pdfs.py), [`documents.py`](documents.py), [`settlement.py`](settlement.py),
 [`overlaps.py`](overlaps.py), [`pieces.py`](pieces.py), [`survey.py`](survey.py),
-[`downwards.py`](downwards.py), [`released.py`](released.py) and [`berth_form.py`](berth_form.py), and keep them here
-(M212):
+[`downwards.py`](downwards.py), [`released.py`](released.py), [`berth_form.py`](berth_form.py) and
+[`inspection.py`](inspection.py), and keep them here (M212):
 
 * **Only files we make.** A document such as a company's annual report is not ours to publish. Once
   added, it stays in the repository's history for good. A case can name a public document as an extra
@@ -254,6 +254,46 @@ in. [`berth_form.py`](berth_form.py) makes it.
 | Flag of the boat, on page 2 | flag | Four rows of a list of 14 countries: Latvia, Netherlands, Norway and Poland. Norway is white on blue | The code NO. Each country has its two letters as code |
 | How to pay, on page 2 | payment | Three round buttons, Cash, Card and Cheque. Cash has a dot | Cash. It is one field with three radio buttons |
 | Been here before, on page 2 | before | Two empty tick boxes, Yes and No. A ticked one shows a cross | No answer. It is one field with two tick boxes |
+
+## inspection.pdf
+
+Made for M218, for the cases in [`FLATTEN.md`](../cases/FLATTEN.md). Three pages, US Letter: a report on a harbour crane, with
+what people add to a report before they send it on. [`inspection.py`](inspection.py) makes it. The file certificate.txt is
+attached to the whole document.
+
+**Page 1: the report.** It is tagged for screen readers.
+
+| What | What the page shows | What the file holds |
+| --- | --- | --- |
+| Field "inspector" | Nora Lindqvist | The same. Its tag says "Inspector" |
+| Field "next" | An empty box | No answer |
+| Field "usable" | A tick | The same. Its tag says "The crane may be used" |
+| Field "signature" | An empty box. KlarPDF shows a small red "SIGN" there | A field for a signature. Nobody has signed |
+| Field "case_id" | Nothing | CASE-0609-B. The field has no size |
+| Field "discount" | Nothing | Ask for ten percent off. The field is to the right of the page |
+| A highlight | "The left brake is worn" in yellow | The note "Worse than last year." |
+| A sticky note, and a reply to it | An icon, left of the second sentence | "Does the insurer need a copy?" and "Yes, by Friday." |
+| A drawn ring | A red ring around "The crane may be used" | The note "Only with half the load." |
+| A text box | "Seen by the insurer, 12 June" in red | The same |
+| An attached file | A paperclip | load-test.csv, with 2 lines |
+
+**Page 2: a list of parts.** The file stores the page turned a quarter turn, and it looks upright.
+
+* A field "supplier" with "Ashdown Marine", and a button, "Clear the form". The button shows on the screen, and is not set
+  to be printed.
+* A text box "Delivery in week 27", a highlight on "Hoist rope, 40 metres", and a red line. None has a note.
+* A paperclip. Its file is named load-test.csv too, and has 3 lines.
+
+**Page 3: a plan.** Its paper is 60 points wider than the page.
+
+| Text | Where it is | What the page shows |
+| --- | --- | --- |
+| Keep ten metres clear here | A text box, in the layer "Remarks of the engineer", which is on | All of it |
+| The insurer has not been told | A text box, in the layer "For the office only", which is off | Nothing |
+| Tell them after the repair. | A sticky note, in the layer that is off | Nothing |
+| Repair: 9,400 | A field "price", in the layer that is off | Nothing |
+| Turning circle, 14 metres | A text box, half of it past the right edge | It is cut off within its last word |
+| Old plan | A text box to the right of the page | Nothing |
 
 ## The PDFs for the scope table
 

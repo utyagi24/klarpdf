@@ -24,6 +24,7 @@ from documents import add_content as _add_content
 from documents import add_tags as _tag
 from documents import annual_report, draw_lines, scanned_letter, tables, wrap
 from downwards import downwards
+from inspection import inspection
 from overlaps import overlaps
 from pieces import pieces
 from released import released
@@ -755,6 +756,7 @@ _FILES: dict[str, Callable[[Path], None]] = {
     "survey.pdf": survey,
     "downwards.pdf": lambda path: _save(downwards(), path),
     "released.pdf": lambda path: _save(released(), path),
+    "inspection.pdf": lambda path: _save(inspection(), path),
 }
 
 
