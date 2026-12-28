@@ -6,6 +6,9 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **The Flattened PDF export drops the file's password and limits** (M111, 2026-08-21) — it keeps them since M202.1
+  ([#539](https://github.com/utyagi24/klarpdf/issues/539)). Checked again on 2026-12-27, in the core and in the bridge.
+  `tests/test_lock_kept.py` has a test for it, and FLATTEN-13 is its case.
 - **`redact_text`'s warning names one word per page** (TC-051, note 1, 2026-12-06) — the tool and its warning are gone
   since M217.3, 2026-12-27. `mark_text` lists every match with its page and its label, such as `Covered text`.
 - **TC-050's first note: a thin black strip where text outside the page was removed** (2026-12-06) — cannot happen since

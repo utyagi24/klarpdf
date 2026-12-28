@@ -159,8 +159,8 @@ comes first: it sets up functional tests for every milestone. M181 comes after M
 M180 name the old redaction tools, and each is updated when it is built. Design: one file for each
 milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
 
-- **M218** · Not started · **Flatten, as the table says**. *Core, app and bridge.*
-  [`M218.md`](docs/milestones/M218.md).
+- **M218** · In progress · **Flatten, as the table says**. In three parts. M218.1 is the test cases, then their code.
+  *Core, app and bridge.* [`M218.md`](docs/milestones/M218.md).
 - **M219** · Not started · **Sanitize** — a new command that looks first, then removes the kinds of
   hidden data the reader leaves ticked, with a bridge tool too. Find and Redact advises "Run Sanitize" since M216, so a
   release before this one needs other words there. *Core, app and bridge.*
@@ -1385,17 +1385,8 @@ raising a question again.
   rather than silence ("the duplicate scan was skipped on a very large document"), which makes it a
   milestone rather than a constant. **Workaround meanwhile:** any structural edit collapses the
   graph through `insert_pdf` — one page deleted takes that file from 48,877 objects to **2,178**,
-  after which flatten costs 1.19 s. `klarpdf/model/export.py`.
-
-- **The Flattened-PDF export drops the document's encryption in silence** — noticed 2026-08-21 while
-  building M111, not a regression from it: `export_flattened_pdf` has never passed encryption
-  keywords, so flattening an owner-password-restricted form yields an unrestricted copy. It is the
-  export half of what TC-002 found in the *save* path (M93), and the same argument applies — an
-  advisory restriction that disappears without a word is worse than one that was never there. Not
-  folded into M111, whose scope is the cleanup options and the reported baseline, and not obviously
-  a bug either: an export is a derived artifact and a locked-content copy may legitimately want its
-  own protection settings. Needs a decision (carry through / drop with a warning / offer the
-  choice), then a milestone. `klarpdf/model/export.py:export_flattened_pdf`.
+  after which flatten costs 1.19 s. `klarpdf/model/export.py`. M218.2 settles this for Flatten. Reduced Size PDF stays
+  open here.
 
 - **An XFA form's `datasets` packet is still not written, by choice.** M94 reports the mismatch —
   `fill_form` returns `xfa: {present, dynamic, datasets_updated: false}` and a warning — because the

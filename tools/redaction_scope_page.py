@@ -4,11 +4,12 @@ Usage: python tools/redaction_scope_page.py OUT.html
        python tools/redaction_scope_page.py --index
 
 The Markdown file is the source. This script reads its shape, checks it, and writes the page from
-tools/redaction_scope_page.html. It fails, and writes nothing, if a row's number is out of order, the
-lasting name of a row or a decision is missing, malformed or used twice, a column other than Notes is
-missing or out of order, a "row N" in the text points past the last row, a name in backticks belongs to
-nothing, or the index at the top of the file does not list every row in order. --index prints the index
-as it should be, to paste over the old one after a row is added, removed or renamed.
+tools/redaction_scope_page.html. It fails, and writes nothing, if a number is out of order, a decision
+stands under no heading, the lasting name of a row or a decision is missing, malformed or used twice, a
+column other than Notes is missing or out of order, a "row N" in the text points past the last row, a
+name in backticks belongs to nothing, or the index at the top of the file does not list every row in
+order. --index prints the index as it should be, to paste over the old one after a row is added, removed
+or renamed.
 
 The page has a filter box, a box per column to hide it, and the column headings and the first two
 columns stay in view while the table scrolls.
@@ -30,7 +31,7 @@ TEMPLATE = Path(__file__).with_name("redaction_scope_page.html")
 COLUMNS = ["Selection", "Find", "Find and Redact", "Redact (in the area)", "Flatten", "Sanitize", "Notes"]
 
 BULLET = re.compile(r"^- \*\*(?P<key>.+?):\*\* (?P<text>.*)$")
-DECISION = re.compile(r"^1\. \*\*(?P<title>.+?)\*\* \(`(?P<name>[^`]*)`\) (?P<text>.+)$")
+DECISION = re.compile(r"^(?P<n>\d+)\. \*\*(?P<title>.+?[^.])\*\* \(`(?P<name>[^`]*)`\) - (?P<text>.+)$")
 ROW = re.compile(r"^#### (?P<n>\d+)\. (?P<item>.+)$")
 #: The lasting name of a row or a decision: what a test case points at, because numbers change.
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -61,6 +62,8 @@ class Decision:
     title: str
     name: str
     text: str
+    #: The heading it stands under.
+    group: str = ""
 
 
 @dataclass
@@ -90,8 +93,7 @@ def parse(text: str) -> tuple[Scope, list[str]]:
             continue
         if line.startswith("### "):
             subsection = line[4:]
-            if section == "The table":
-                group, row = subsection, None
+            group, row = (subsection if section == "The table" else ""), None
             continue
         if section == "Rows":
             if match := INDEX_ROW.match(line):
@@ -103,9 +105,17 @@ def parse(text: str) -> tuple[Scope, list[str]]:
         elif section == "Decisions":
             if match := DECISION.match(line):
                 decisions = scope.made if subsection == "Made" else scope.still_open
-                decisions.append(Decision(match["title"], match["name"], match["text"]))
-            elif line.startswith("1. "):
-                errors.append(f"line {lineno}: a decision reads `1. **Title.** (`its-name`) Text`: {line[:60]!r}")
+                decisions.append(Decision(match["title"], match["name"], match["text"], group))
+                if subsection == "Made":
+                    first = [d.group for d in scope.made].count(group) == 1
+                    if not group:
+                        errors.append(f"line {lineno}: the decision {match['name']!r} stands under no heading")
+                    if int(match["n"]) != (expected := len(scope.made) if first else 1):
+                        errors.append(f"line {lineno}: the number of {match['name']!r} should be {expected}")
+            elif line.startswith("#### "):
+                group = line[5:]
+            elif re.match(r"\d+\. ", line):
+                errors.append(f"line {lineno}: a decision reads `1. **Title** (`its-name`) - Text`: {line[:60]!r}")
         elif section == "The table":
             if match := ROW.match(line):
                 row = Row(group, int(match["n"]), match["item"])
@@ -240,7 +250,13 @@ def page(scope: Scope) -> str:
         return "".join(fmt.format(esc(a), esc(b)) for a, b in items)
 
     def listed(decisions: list[Decision]) -> str:
-        return "".join(f"<li><b>{esc(d.title)}</b> <code>{esc(d.name)}</code> {esc(d.text)}</li>" for d in decisions)
+        out: list[str] = []
+        for number, d in enumerate(decisions, 1):
+            if number == 1 or d.group != decisions[number - 2].group:
+                heading = f"<h4>{esc(d.group)}</h4>" if d.group else ""
+                out.append(f'{"</ol>" if out else ""}{heading}<ol start="{number}">')
+            out.append(f"<li><b>{esc(d.title)}</b> (<code>{esc(d.name)}</code>) - {esc(d.text)}</li>")
+        return "".join(out) + "</ol>" if out else "<p>None.</p>"
 
     return (
         TEMPLATE.read_text(encoding="utf-8")
@@ -250,7 +266,7 @@ def page(scope: Scope) -> str:
         .replace("{{LEGEND}}", pairs(scope.columns_legend, "<dt>{}</dt><dd>{}</dd>"))
         .replace("{{VALUES}}", pairs(scope.values_legend, "<dt>{}</dt><dd>{}</dd>"))
         .replace("{{MADE}}", listed(scope.made))
-        .replace("{{DECISIONS}}", listed(scope.still_open) or "<li>None.</li>")
+        .replace("{{DECISIONS}}", listed(scope.still_open))
         .replace("{{COUNT}}", str(len(scope.rows)))
         .replace("{{GROUPS}}", str(len({r.group for r in scope.rows})))
     )
