@@ -48,9 +48,6 @@ title and other details.
 * **In the bridge**, `flatten` without `confirm` writes nothing, and answers with the warning. With `confirm` as true,
   it goes on. KlarPDF does not remember earlier calls.
 
-The app also asks before it replaces the file that is open, as it does for a save with redaction marks. The window then
-has a third button, which asks for another name.
-
 **What KlarPDF says after.** A summary of everything that Flatten changed. The app shows it as a message. In the bridge
 it is in the reply, which also lists each thing with its page, and each note with its text.
 
@@ -303,19 +300,14 @@ Scope table: `flatten-summary`
 
 ## FLATTEN-15: The file that is open is replaced (app, not built yet)
 
-Scope table: `clean-file`, `field-filled`, `replace-open-file`
+Scope table: `clean-file`, `field-filled`, `flatten-open-file`
 
-1. Open `berth-form.pdf`. Choose File ▸ Export ▸ Flattened PDF…, and choose berth-form.pdf itself. Say that it may be
-   replaced.
-2. KlarPDF asks first, as in REDACT-46. It says that berth-form.pdf is replaced, that nobody can fill in the form
-   afterwards, and that KlarPDF keeps no copy of it. The buttons are Flatten and Save, Flatten and Save As…, and Cancel.
-   Enter would choose Flatten and Save As….
-3. Choose Cancel. The file is unchanged.
-4. Do it again, and choose Flatten and Save As…. The name in the window that opens is "berth-form (flattened).pdf".
-   Leave it. The new file is there, and berth-form.pdf is unchanged. The window still has berth-form.pdf, and you can
-   fill it in.
-5. Do it once more, and choose Flatten and Save. The message comes as in FLATTEN-01. The window then shows the new file,
-   so no field can be filled in. KlarPDF does not say that another program changed the file. Edit ▸ Undo is greyed out.
+1. Open `berth-form.pdf`. Choose File ▸ Export ▸ Flattened PDF…. The name in the window that opens is "berth-form
+   (flattened).pdf". Choose berth-form.pdf itself instead. The computer asks whether to replace the file. Say no, and
+   cancel. The file is unchanged, and you can still fill in the form.
+2. Do it again, and this time say yes. KlarPDF asks nothing more. The message comes as in FLATTEN-01.
+3. The window now shows the new file, so no field can be filled in. KlarPDF does not say that another program changed
+   the file. Edit ▸ Undo is greyed out.
 
 ## FLATTEN-16: A tick reads as a tick (app and bridge, not built yet)
 
