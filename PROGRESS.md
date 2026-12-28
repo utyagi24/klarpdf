@@ -159,8 +159,8 @@ comes first: it sets up functional tests for every milestone. M181 comes after M
 M180 name the old redaction tools, and each is updated when it is built. Design: one file for each
 milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
 
-- **M218** · In progress · **Flatten, as the table says**. In three parts. M218.1 is the test cases, then their code.
-  *Core, app and bridge.* [`M218.md`](docs/milestones/M218.md).
+- **M218** · In progress · **Flatten, as the table says**. In four parts. M218.1 is the test cases, then their code. M218.4
+  lets the other two exports to PDF keep the redaction marks. *Core, app and bridge.* [`M218.md`](docs/milestones/M218.md).
 - **M219** · Not started · **Sanitize** — a new command that looks first, then removes the kinds of
   hidden data the reader leaves ticked, with a bridge tool too. Find and Redact advises "Run Sanitize" since M216, so a
   release before this one needs other words there. *Core, app and bridge.*
