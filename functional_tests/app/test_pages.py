@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import pymupdf as fitz
 import pytest
@@ -28,9 +27,6 @@ from functional_tests.saved_file import (
     text_boxes,
     turns,
 )
-
-if TYPE_CHECKING:
-    from functional_tests.other_readers import Reading
 
 ALL = ["Page 1", "Page 2", "Page 3", "Page 4", "Page 5", "Page 6"]
 
@@ -160,9 +156,7 @@ def test_how_a_drag_looks(user: User, copy_pdf: Callable[..., Path]) -> None:
 
 
 @pytest.mark.case("PAGES-09")
-def test_other_programs_read_the_file_after_many_page_edits(
-    user: User, copy_pdf: Callable[..., Path], other_programs: Callable[[Path], list[Reading]]
-) -> None:
+def test_other_programs_read_the_file_after_many_page_edits(user: User, copy_pdf: Callable[..., Path]) -> None:
     path = copy_pdf("six-pages.pdf")
     window = user.open(path)
     other_window = user.open(copy_pdf("six-pages.pdf", as_name="other.pdf"))
@@ -185,7 +179,8 @@ def test_other_programs_read_the_file_after_many_page_edits(
 
     order = ["Page 1", "Page 5", "Page 2", "Page 3", "Page 6", "Page 4"]
     differences = []
-    for reading in [other_readers.klarpdf(path), *other_programs(path)]:
+    for read in (other_readers.klarpdf, other_readers.pdfium, other_readers.pypdf):
+        reading = read(path)
         named = {title for title, _page in reading.bookmarks}
         astray = [(title, page) for title, page in reading.bookmarks if title != page]
         for what, seen, expected in [

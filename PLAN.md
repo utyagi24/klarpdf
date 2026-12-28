@@ -658,7 +658,7 @@ with a form field of the **same name** (to test duplicate-name handling). Merge 
 position, reorder, delete a page, Save As `out.pdf`. Then:
 
 - **OCR text survives moved pages:** `fitz` `doc[i].get_text("text")` non-empty/correct, and
-  cross-check with Poppler `pdftotext out.pdf -` (different engine than the writer). In-app:
+  cross-check with PDFium (different engine than the writer). In-app:
   drag-select a moved page's text and confirm the clipboard.
 - **Outline preserved + correct targets:** `doc.get_toc(simple=False)` titles intact, each
   entry's page = its **new** index, bookmarks to the deleted page are gone (no dangling/`-1`);
@@ -942,7 +942,7 @@ no longer equally weighted:
    **destructive-redaction + cross-engine leak-verified** half. The 2026-08 sweep found the niche
    still open and the stakes higher: `redact_mcp`, the one PDF-redaction MCP server in the wild,
    applies a **visual overlay only with no leak verification** — precisely the false-secure output
-   M41's `fitz` + Poppler cross-check exists to catch. The gap did not close; it grew a hazard.
+   the check with a second engine exists to catch. The gap did not close; it grew a hazard.
 2. **Keep big PDFs out of context — real, but materially weaker than when written.** Native reading
    loads the whole file into the context window (bounded at ~600 pages / 32 MB on the API, 100 pages
    on 200k-context models; 20 pages per `Read` in Claude Code). Tool-mediated access still lets an
@@ -1104,25 +1104,15 @@ bugs cannot happen.
   name rather than writing nothing and reporting success; `organize_pages` refuses a page the document
   does not have, and its reply names the pages it copied and left out; `delete_pages` refuses to empty a document; an out-of-range page
   number is refused rather than clamped.
-- **Redaction stays a point of no return** — destructive `apply_redactions` + the existing
-  `fitz`+Poppler leak verification before the tool reports success. Landed at M41 in
-  `klarpdf/mcp_bridge/redaction.py`, with two consequences worth stating because they are what separate this
-  from `redact_mcp`'s visual overlay:
-  - **A failed verification deletes the output and raises.** A caller must never be handed a path to
-    a file that looks redacted and is not, so the tool's success is a claim about a file that was
-    re-read, not about a function that returned.
-  - **Verification counts occurrences, it does not test for presence** — and the difference is not
-    pedantry, it was a real bug caught by a test. Redacting the standalone "Smith" out of "Smith and
-    Smithsonian" leaves a page that still *contains* the substring "Smith"; a presence check calls
-    that a leak and destroys a good output. The rule is
-    `occurrences_after <= occurrences_before − boxes_that_covered_it`, per page and per engine,
-    which is exact in both directions: unrelated surviving text cannot trip it, and it still catches
-    two boxes covering the same word when only one was removed — which a presence check would pass.
-  - **The report says which engines actually ran.** Poppler is not installed everywhere, and
-    `cross_engine_verified: false` plus an explicit note is the honest answer; the tool never claims
-    a cross-engine check it did not perform (§Honesty principle). An **encrypted** output is
-    unlocked for verification with the same password — a check that silently cannot read the file
-    must not be mistaken for a check that found nothing.
+- **Redaction stays a point of no return, and it is two steps** ([M217](docs/milestones/M217.md)).
+  `mark_text` and `mark_regions` write marks into a copy, and `apply_redactions` removes what is under
+  them. It then checks the file it wrote, with KlarPDF and with PDFium
+  (`klarpdf/model/redacted_copy.py`), and says so in the reply.
+  - **A failed check leaves no new file, and raises.** A caller must never be handed a path to a file that
+    looks redacted and is not. So the tool's success is a claim about a file that was read again, not about
+    a function that returned.
+  - **The checks look under the marks, and count no words.** Until M217, each program's count of a word
+    before and after was compared. That refused a right redaction where a line was printed twice.
 - **Path scoping.** A configurable allowlist of roots the server may read/write (an MCP tool runs with
   the host's file access); refuse paths outside it. Landed at M43 as `--allow-root DIR` (repeatable)
   / `KLARPDF_MCP_ALLOW_ROOTS`, in `klarpdf/mcp_bridge/config.py:PathPolicy`. **Unrestricted by default, and

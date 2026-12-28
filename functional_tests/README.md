@@ -49,7 +49,6 @@ Passes now, though marked not built yet: none
 Known defects: TEXT-07 (app) #582, TEXT-07 (bridge) #582
 Passes now, though marked a known defect, which fails the run: none
 No test yet: none
-Read by other PDF programs: PAGES-09 (app): pypdf and Poppler
 In the scope table, and named by no case:
   Flatten, for FLATTEN cases: layer-off, tags-to-nothing, …
   Decisions: extract-text-hidden, …
@@ -168,10 +167,9 @@ def test_rotate_a_page_then_drag_it_with_another(user: User, copy_pdf: Callable[
   in. `user.watch.save_to(path)` types the name.
 * **A redacted file** is read with [`redacted_file.py`](redacted_file.py): each mark is black, and the rest of the page
   looks as it did.
-* **Other PDF programs.** A case can have a saved file read by Poppler and by pypdf, which share no
-  PDF code with KlarPDF, through the `other_programs` fixture and
-  [`other_readers.py`](other_readers.py). It is a case of its own, PAGES-09, not a step in every
-  case (decision 17). Where Poppler is not installed, only pypdf reads, and the report says so.
+* **Other PDF programs.** A case can have a saved file read by PDFium, the PDF engine of Chrome, and by
+  pypdf, with [`other_readers.py`](other_readers.py). KlarPDF writes with neither. It is a case of its
+  own, PAGES-09, not a step in every case (decision 17).
 * **A window nobody expects**, such as a warning, is closed at once, and the case fails with its
   text. So a run cannot hang on one. A case that runs longer than five minutes stops the run, which
   then prints where it was stuck.

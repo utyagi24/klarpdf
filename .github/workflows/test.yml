@@ -1,10 +1,7 @@
 # Headless test suite (pytest) on every push to main + PR.
 #
-# Runs on Linux with **poppler-utils** installed, so the Poppler cross-engine redaction leak check
-# (tests/test_redaction.py::test_redaction_leak_check_poppler_cross_engine) actually RUNS instead of
-# skipping the way it does on a stock Windows/WSL shell with no pdftotext on PATH. The suite is
-# offscreen (tests/conftest.py sets QT_QPA_PLATFORM=offscreen), so no display/xvfb is needed - only
-# the Qt offscreen runtime libs.
+# The suite is offscreen (tests/conftest.py sets QT_QPA_PLATFORM=offscreen), so no display/xvfb is
+# needed - only the Qt offscreen runtime libs.
 #
 # This is the project's first CI that runs the tests: release.yml only builds, audit.yml only scans.
 name: test
@@ -66,12 +63,12 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install system deps (Poppler for the cross-engine check; Qt offscreen runtime)
+      - name: Install system deps (Qt offscreen runtime)
         if: steps.gate.outputs.skip != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            poppler-utils libegl1 libgl1 libxkbcommon0 libdbus-1-3 libglib2.0-0 fontconfig
+            libegl1 libgl1 libxkbcommon0 libdbus-1-3 libglib2.0-0 fontconfig
 
       - name: Install Python deps (cross-platform dev lock, no hashes)
         if: steps.gate.outputs.skip != 'true'
@@ -102,10 +99,10 @@ jobs:
       # rots the moment a test is renamed and says nothing about a new one. Anything skipping for a
       # reason not listed here fails the build.
       #
-      # It started life naming a single Poppler test while four were gated on `pdftotext`, so three
-      # could have gone quiet in CI without failing anything. Generalising it removes that whole class
-      # of gap: a missing dependency, a new `importorskip`, an environment probe that stops matching
-      # — all of them now have to be justified here or they break the build.
+      # It started life naming a single test while four needed the same program, so three could have
+      # gone quiet in CI without failing anything. Generalising it removes that whole class of gap: a
+      # missing dependency, a new `importorskip`, an environment probe that stops matching — all of
+      # them now have to be justified here or they break the build.
       - name: Assert only the expected tests skipped (nothing went quiet)
         if: steps.gate.outputs.skip != 'true'
         run: |
@@ -115,8 +112,8 @@ jobs:
           # The only skips this Linux runner may legitimately produce. Both are the Windows kernel
           # mutex, which genuinely cannot run here (tests/test_app_mutex.py) -- they are covered on a
           # developer's Windows machine instead. Everything else in the suite must RUN in CI: the
-          # POSIX symlink tests, the off-Windows no-op, and the four Poppler cross-engine checks all
-          # do, and each is a check whose whole value is that it ran.
+          # POSIX symlink tests and the off-Windows no-op do, and each is a check whose whole value
+          # is that it ran.
           ALLOWED_REASONS = {"the mutex is a Windows kernel object"}
 
           root = ET.parse("junit.xml").getroot()
@@ -139,7 +136,7 @@ jobs:
 
           # A scan for skips also passes when there is nothing left to skip, so pin one test by name:
           # if it is renamed or deleted the guard must fail loudly instead of quietly proving nothing.
-          CANARY = "test_redaction_leak_check_poppler_cross_engine"
+          CANARY = "test_no_file_is_left_when_a_check_finds_something"   # of a redaction
           if not any(t.get("name") == CANARY for t in root.iter("testcase")):
               raise SystemExit(
                   f"{CANARY} is not in the results -- renamed or removed? Update this guard with it, "
@@ -407,9 +404,8 @@ jobs:
           pip install pytest        # the runner itself; deliberately not in the bridge's own lock
           python -c "import pymupdf; print('bridge engine ->', pymupdf.__doc__.splitlines()[0])"
 
-      # No Poppler here, like the `windows` job below: the four pdftotext-gated tests run on Linux,
-      # and this job exists for what Linux cannot answer. Since M210.3 it is the only job that runs
-      # the bridge's tests on Windows: the `windows` job leaves them out.
+      # Since M210.3 this is the only job that runs the bridge's tests on Windows: the `windows` job
+      # leaves them out.
       - name: Run the bridge suite against its own dependencies
         if: steps.gate.outputs.skip != 'true'
         run: pytest -q tests/test_mcp_*.py
@@ -527,9 +523,6 @@ jobs:
         if: steps.gate.outputs.skip != 'true'
         run: pip install -r requirements-dev.txt
 
-      # Deliberately NO Poppler here. The four `pdftotext`-gated tests already run on Linux, and this
-      # job exists for what Linux CANNOT run. Installing it would buy a duplicate of covered ground and
-      # slow every PR; the allowlist below is what states that choice rather than leaving it implied.
       - name: Run the headless suite
         if: steps.gate.outputs.skip != 'true'
         # As in `pytest`, without the bridge's tests (M210.3). `bridge-windows` runs those on this same
@@ -559,11 +552,9 @@ jobs:
           python - <<'PY'
           import xml.etree.ElementTree as ET
 
-          # Legitimate skips on a Windows runner: the POSIX-only tests, and Poppler, which this job
-          # deliberately does not install (see above). Everything else must run.
+          # Legitimate skips on a Windows runner: the POSIX-only tests. Everything else must run.
           ALLOWED_REASONS = {
               "off-Windows it must be an inert no-op",
-              "Poppler pdftotext not installed",
               # M136. Two tests in tests/test_installer.py stand a shell script in for the server to
               # check how `validate` reads its stdout. CreateProcess cannot run one (WinError 193),
               # and the logic under test has no platform branch. Allowed rather than fixed because
@@ -616,9 +607,8 @@ jobs:
                   "all. If one was renamed, update MUST_RUN in this step."
               )
           # Name what was skipped and why. This runner's skip count is NOT the same as a developer's
-          # Windows box: the hosted image happens to carry `pdftotext`, so the Poppler-gated tests
-          # RUN here and skip locally, and this job leaves out the bridge's tests and their skips.
-          # Printing them turns that surprise into a fact the log states.
+          # Windows box, because this job leaves out the bridge's tests and their skips. Printing them
+          # turns that surprise into a fact the log states.
           accepted = [
               (case.get("classname", ""), case.get("name", ""), (skip.get("message") or "").strip())
               for case in root.iter("testcase")

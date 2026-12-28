@@ -57,10 +57,9 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
 
     **Why this is not just `-rs`.** pytest's own short summary prints `path:line: reason`, which
     tells a reader where to look rather than what did not run — they still have to open the file to
-    learn the test's name. That matters here more than it usually would, because the skip count is
-    genuinely confusing: it differs by platform (5 tests are platform-locked and can only ever run on
-    one OS) *and* by shell on the same machine, since `pdftotext` sits on Git Bash's PATH but not
-    PowerShell's. "7 skipped" on its own is a puzzle; "7 skipped, and here they are" is a report.
+    learn the test's name. That matters here more than it usually would, because the skip count differs
+    by platform: some tests can only ever run on one OS. "7 skipped" on its own is a puzzle; "7 skipped,
+    and here they are" is a report.
 
     The names carry the answer now — a `_windows_only` or `_posix_only` suffix says why a skip was
     inevitable rather than suspicious — so printing them is what makes the naming convention visible

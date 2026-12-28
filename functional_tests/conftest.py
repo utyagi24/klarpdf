@@ -26,15 +26,12 @@ import shutil
 import time
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeVar
+from typing import TypeVar
 
 import pytest
 
 from functional_tests.case_documents import GROUP_OF_COLUMN, SURFACES, not_named, read_all
 from functional_tests.known_defects import check, on_github
-
-if TYPE_CHECKING:
-    from functional_tests.other_readers import Reading
 
 _T = TypeVar("_T")
 
@@ -74,8 +71,6 @@ class _Run:
         self.start_up: dict[str, float] = {}
         #: Seconds each surface took in all: its cases, their fixtures and its start.
         self.spent: dict[str, float] = {}
-        #: Which other PDF programs read a test's saved file, by the test's id (decision 17).
-        self.read_by: dict[str, str] = {}
         #: The issues of known defects that GitHub said nothing about.
         self.not_asked: list[int] = []
         self.started = time.monotonic()
@@ -202,8 +197,6 @@ class _Run:
             write(f"GitHub did not say whether these issues are open: {_numbers(self.not_asked)}")
         listed("No test yet", [f"{c.name} ({s})" for c in chosen for s in self.surfaces
                                if c.runs_on(s) and (s, c.name) not in tested])
-        listed("Read by other PDF programs", [f"{self.tests[i][1]} ({self.tests[i][0]}): {programs}"
-                                              for i, programs in self.read_by.items()])
         self._write_what_no_case_names(write)
         if self.problems:
             write("Problems, which fail the run:", red=True)
@@ -279,27 +272,6 @@ def copy_pdf(tmp_path: Path) -> Callable[..., Path]:
         return target
 
     return copy
-
-
-@pytest.fixture
-def other_programs(request: pytest.FixtureRequest) -> Callable[[Path], list[Reading]]:
-    """Read a saved file with the other PDF programs installed here: pypdf always, and Poppler where
-    it is installed (decision 17). The report says which read each case, so a missing Poppler shows.
-    """
-    from functional_tests import other_readers
-
-    run = request.config.pluginmanager.get_plugin(_PLUGIN)
-
-    def read(path: Path) -> list[Reading]:
-        readings = [other_readers.pypdf(path)]
-        if other_readers.poppler_installed():
-            readings.append(other_readers.poppler(path))
-            run.read_by[request.node.nodeid] = "pypdf and Poppler"
-        else:
-            run.read_by[request.node.nodeid] = "pypdf only, as Poppler is not installed here"
-        return readings
-
-    return read
 
 
 def only(found: Sequence[_T], what: str) -> _T:

@@ -147,9 +147,8 @@ Notes:
 - The commands call `.venv\Scripts\python.exe` rather than activating the venv, because PowerShell's
   default execution policy refuses to run `Activate.ps1`. Activating works too once the policy
   allows it.
-- About nine tests are skipped, and the summary names each one with its reason. They are the
-  checks against Poppler's `pdftotext` (Windows has no Poppler) and the tests of POSIX behaviour
-  (symlinks, `/bin/sh` stand-ins). The Linux CI job runs them all.
+- Some tests are skipped, and the summary names each one with its reason. They are the tests of POSIX
+  behaviour (symlinks, `/bin/sh` stand-ins, bash scripts). The Linux CI job runs them all.
 - Do not recompile the dev lock here. `invoke lock-dev` refuses to run on Windows, because the lock
   is compiled on Linux (`RELEASE.md` §1).
 
