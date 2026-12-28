@@ -21,8 +21,9 @@ invoke functional --surface app --show     # the app's windows on screen, to wat
 Or with pytest itself: `pytest functional_tests --group PAGES --surface app`. The ordinary test run
 never reaches this folder, and none of `tests/conftest.py` applies here.
 
-CI runs every group on every pull request and on every push to `main`, on Linux and on Windows
-([M222](../docs/milestones/M222.md)). The checks are `functional` and `functional-windows`, from the
+CI runs every group on every pull request and on every push to `main` that changes more than documents, on Linux and on
+Windows ([M222](../docs/milestones/M222.md)). When only the case documents or the scope table changed, it checks these
+documents and runs no case ([M230](../docs/milestones/M230.md)). The checks are `functional` and `functional-windows`, from the
 `functional` workflow. A failure blocks the merge. To run one group on GitHub, start it from the Actions tab or with
 `gh workflow run functional.yml --ref <branch> -f group=PAGES`.
 

@@ -6,6 +6,7 @@
 #     bash .github/scripts/test_gate.sh bridge    # the bridge jobs
 #     bash .github/scripts/test_gate.sh installer # the installer jobs, asked from `installer-gate` (M221)
 #     bash .github/scripts/test_gate.sh functional # the functional tests (M222)
+#     bash .github/scripts/test_gate.sh functional-windows # the same on Windows
 # and skips its tests when it writes `skip=true` to $GITHUB_OUTPUT. A skipped job still reports
 # success, so the required checks are satisfied (PLAN.md §Public-release readiness, G7).
 #
@@ -27,8 +28,13 @@
 #           reads when it starts and the tests check (M179).
 #   bridge  the files that could change what the bridge does; see the `bridge` job for why each.
 #   installer  install.py, and what goes into the wheel it installs.
-#   functional  every file except Markdown and the unit tests in tests/, and the Markdown the run reads: the
-#           bridge's text, the case documents and the scope table.
+#   functional  every file except Markdown and the unit tests in tests/, and the bridge's text.
+#
+# The functional tests also read two kinds of Markdown: the case documents and the scope table (M230). A change
+# to them can break the tie between a case, its test and the rules it names. Finding that takes a second and runs
+# no case. So when nothing else changed, `functional` writes `documents=true`, and the job does only that check.
+# Windows skips, because the documents read the same there. A heading that was there before and has changed is
+# different: its marks, such as "known defect #633", decide what a failing case means. Then every case runs.
 #
 # A previous run on an older `main` counts as a pass (owner, 2026-12-01): a pull request is tested
 # merged into the current `main`, but `main` runs the full tests itself after every merge.
@@ -40,18 +46,21 @@
 
 set -u
 
-kind=${1:?usage: test_gate.sh full|bridge|installer|functional}
+kind=${1:?usage: test_gate.sh full|bridge|installer|functional|functional-windows}
 BRIDGE_FILES='^(klarpdf/|packaging/mcp/mcpb/|tests/(test_mcp_|conftest\.py$)|requirements-(core|mcp)\.(in|txt)$|pyproject\.toml$|\.github/workflows/test\.yml$|\.github/scripts/test_gate\.sh$)'
 INSTALLER_FILES='^(klarpdf/|packaging/mcp/installer/|pyproject\.toml$|LICENSE$|THIRD_PARTY_LICENSES$|\.github/workflows/test\.yml$|\.github/scripts/test_gate\.sh$)'
-FUNCTIONAL_TEXT='^(klarpdf/mcp_bridge/text/|functional_tests/cases/|docs/redaction-scope\.md$)'
+CASE_DOCUMENTS='^(functional_tests/cases/|docs/redaction-scope\.md$)'
 
-# Does a newline-separated list of files hold something this job tests?
+# Does a newline-separated list of files hold something this job tests? The files are those that changed between
+# the two commits (or trees) that follow.
 tested() {
     case "$kind" in
         full) printf '%s\n' "$1" | grep -qvE '\.md$' || printf '%s\n' "$1" | grep -qE '^klarpdf/mcp_bridge/text/' ;;
         bridge) printf '%s\n' "$1" | grep -qE "$BRIDGE_FILES" ;;
         installer) printf '%s\n' "$1" | grep -qE "$INSTALLER_FILES" ;;
-        functional) printf '%s\n' "$1" | grep -qvE '\.md$|^tests/' || printf '%s\n' "$1" | grep -qE "$FUNCTIONAL_TEXT" ;;
+        functional|functional-windows)
+            printf '%s\n' "$1" | grep -qvE '\.md$|^tests/' || printf '%s\n' "$1" | grep -qE '^klarpdf/mcp_bridge/text/' \
+                || git diff -U0 --no-renames "$2" "$3" -- functional_tests/cases | grep -qE '^-## ' ;;
         *) echo "unknown kind: $kind" >&2; exit 2 ;;
     esac
 }
@@ -62,13 +71,22 @@ decide() {
     exit 0
 }
 
+# None of these files is something this job tests. The case documents still get their check.
+not_needed() {
+    if [ "$kind" = functional ] && printf '%s\n' "$1" | grep -qE "$CASE_DOCUMENTS"; then
+        echo "documents=true" >> "$GITHUB_OUTPUT"
+        decide false "only the case documents or the scope table changed: checking them, and running no case."
+    fi
+    decide true "$2"
+}
+
 changed=$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")   # 3 dots = diff vs the merge base
 echo "Changed in this pull request:"; printf '%s\n' "$changed"
 if [ -z "$changed" ]; then
     decide false "no changed files, which is unexpected: running."
 fi
-if ! tested "$changed"; then
-    decide true "nothing in this pull request is something this job tests: reporting it as evaluated."
+if ! tested "$changed" "$(git merge-base "${BASE_SHA}" "${HEAD_SHA}")" "${HEAD_SHA}"; then
+    not_needed "$changed" "nothing in this pull request is something this job tests: reporting it as evaluated."
 fi
 
 if [ -z "${BEFORE_SHA:-}" ]; then
@@ -92,7 +110,7 @@ if [ $? -gt 1 ]; then
 fi
 since=$({ git diff --name-only "${merged%%$'\n'*}" "${HEAD_SHA}"; printf '%s\n' "$merged" | tail -n +2; } | sort -u)
 echo "Changed by the pull request since its previous commit, ${BEFORE_SHA}:"; printf '%s\n' "${since:-nothing}"
-if [ -n "$since" ] && tested "$since"; then
+if [ -n "$since" ] && tested "$since" "${merged%%$'\n'*}" "${HEAD_SHA}"; then
     decide false "something this job tests changed since the previous commit: running."
 fi
 
@@ -103,4 +121,4 @@ echo "\"${CHECK_NAME}\" on the previous commit: ${previous:-no result}"
 if [ "$previous" != success ]; then
     decide false "this job did not pass on the previous commit: running."
 fi
-decide true "the pull request changed nothing this job tests since its previous commit, where this job passed: reporting it as evaluated."
+not_needed "$since" "the pull request changed nothing this job tests since its previous commit, where this job passed: reporting it as evaluated."

@@ -13,13 +13,12 @@ name: functional
 on:
   push:
     branches: ["main"]
-    # As in test.yml: everything except Markdown, and then the Markdown this run reads.
+    # As in test.yml: everything except Markdown, and then the bridge's text. The pull request has checked the case
+    # documents and the scope table (M230).
     paths:
       - "**"
       - "!**.md"
       - "klarpdf/mcp_bridge/text/**"
-      - "functional_tests/cases/**"
-      - "docs/redaction-scope.md"
   # No path filter, as in test.yml: a required check must report on every pull request. The first step
   # decides whether there is something to test.
   pull_request:
@@ -93,10 +92,13 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}   # to read the issues of the known defects
+          DOCUMENTS_ONLY: ${{ steps.gate.outputs.documents }}
         run: |
           options=()
           if [ -n "$GROUP" ]; then options+=(--group "$GROUP"); fi
           if [ -n "$SURFACE" ] && [ "$SURFACE" != both ]; then options+=(--surface "$SURFACE"); fi
+          # Only documents changed: check that they fit each other and the tests, and run no case (M230).
+          if [ "$DOCUMENTS_ONLY" = true ]; then options+=(--collect-only -q); fi
           python -m pytest functional_tests "${options[@]}"
 
   functional-windows:
@@ -119,7 +121,7 @@ jobs:
           CHECK_NAME: functional-windows
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/test_gate.sh functional
+        run: bash .github/scripts/test_gate.sh functional-windows
 
       - uses: actions/setup-python@v6
         if: steps.gate.outputs.skip != 'true'

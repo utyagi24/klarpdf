@@ -6,7 +6,8 @@ For the installer jobs, a job of its own runs it (M221). The script decides whet
 are needed. A job skips when nothing it tests changed in the whole pull request, or when the pull
 request changed nothing it tests since its previous commit and the job passed there (M193). Code that
 came in with a merge of `main` does not count (M210.2). The bridge's text, `klarpdf/mcp_bridge/text/`,
-is Markdown but counts as code: the server reads it and the tests check it (M179.5).
+is Markdown but counts as code: the server reads it and the tests check it (M179.5). When only the
+functional tests' case documents or the scope table changed, their job on Linux checks those, and runs no case (M230).
 
 These tests run the script in a small git repository of their own, with a stand-in for `gh`, so they
 check what it decides, not how it is written. Then they check that every gated job calls it the
@@ -39,7 +40,7 @@ class PullRequest:
     def __init__(self, folder: Path, in_pr: list[str]):
         self.folder = folder
         self.git("init", "-q", "-b", "main")
-        self.commit({file: BASE for file in (CODE, DOC, TEXT, APP)})
+        self.commit({**{file: BASE for file in (CODE, DOC, TEXT, APP)}, CASES: BASE + HEADING})
         self.git("switch", "-q", "-c", "feature")
         if in_pr:
             self.commit({file: BASE + "the pull request's\n" for file in in_pr})
@@ -63,8 +64,12 @@ class PullRequest:
         self.git("switch", "-q", "feature")
 
     def skips(self, kind: str, before: str = "", previous: str = "success") -> bool:
-        """Whether the gate tells a job of ``kind`` to skip. ``before`` is the pull request's previous
-        commit, empty on its first run, and ``previous`` is how this job ended there."""
+        """Whether the gate tells a job of ``kind`` to skip."""
+        return self.decision(kind, before, previous) == "skip"
+
+    def decision(self, kind: str, before: str = "", previous: str = "success") -> str:
+        """What the gate tells a job of ``kind`` to do: "skip", "run", or "documents" to check only those. ``before``
+        is the pull request's previous commit, empty on its first run, and ``previous`` is how this job ended there."""
         output = self.folder / ".git" / "output"
         output.write_text("", encoding="utf-8")
         subprocess.run(
@@ -75,8 +80,7 @@ class PullRequest:
                  "CHECK_NAME": "pytest", "GH_REPO": "owner/repo", "GITHUB_OUTPUT": str(output)},
         )
         result = output.read_text(encoding="utf-8").strip()
-        assert result in ("skip=true", "skip=false"), result
-        return result == "skip=true"
+        return {"skip=true": "skip", "skip=false": "run", "documents=true\nskip=false": "documents"}[result]
 
 
 GIT_ENV = {
@@ -93,6 +97,8 @@ needs_bash = pytest.mark.skipif(
 
 CODE, DOC, TEXT = "klarpdf/mcp_bridge/server.py", "README.md", "klarpdf/mcp_bridge/text/tools/merge.md"
 APP = "main_window.py"
+CASES, SCOPE = "functional_tests/cases/PAGES.md", "docs/redaction-scope.md"
+HEADING = "## PAGES-01: Turning a page (app, known defect #633)\n"
 
 
 @needs_bash
@@ -117,9 +123,7 @@ APP = "main_window.py"
         ("installer", ["packaging/mcp/installer/install.py"], None, {}, False),
         ("functional", [DOC, "tests/test_editing.py"], None, {}, True),
         ("functional", [APP], None, {}, False),
-        ("functional", [TEXT], None, {}, False),                # the run reads these three
-        ("functional", ["functional_tests/cases/PAGES.md"], None, {}, False),
-        ("functional", ["docs/redaction-scope.md"], None, {}, False),
+        ("functional", [TEXT], None, {}, False),
         # A later commit (M193): skip only when nothing tested changed since a commit that passed.
         ("full", [CODE, DOC], [DOC], {}, True),
         ("full", [CODE, DOC], [DOC], {"previous": "failure"}, False),
@@ -138,7 +142,7 @@ APP = "main_window.py"
         "readme", "plan-and-milestone", "bridge-readme", "tool-text", "server-text", "readme-and-text",
         "code", "nothing", "bridge-untouched", "bridge-code", "bridge-gate-script",
         "bridge-fixtures", "installer-untouched", "installer-wheel", "installer-itself",
-        "functional-untouched", "functional-code", "functional-bridge-text", "functional-cases", "functional-scope",
+        "functional-untouched", "functional-code", "functional-bridge-text",
         "docs-since-a-pass", "docs-since-a-failure", "docs-since-no-result", "docs-since-a-cancel",
         "code-since", "text-since", "previous-commit-gone", "nothing-since",
         "bridge-app-since-a-pass", "bridge-app-since-a-failure", "bridge-code-since", "bridge-nothing-since",
@@ -150,6 +154,27 @@ def test_the_gate_skips_only_what_it_should(tmp_path, kind, in_pr, since, option
         options = {"before": pr.git("rev-parse", "HEAD"), **options}
         pr.commit({file: BASE + "a later commit's\n" for file in since})
     assert pr.skips(kind, **options) is skips
+
+
+@needs_bash
+@pytest.mark.parametrize(("in_pr", "since", "previous", "linux", "windows"), [
+    ({CASES: BASE + HEADING + "## PAGES-02: A new case (app)\n"}, None, "", "documents", "skip"),
+    ({SCOPE: "a rule\n"}, None, "", "documents", "skip"),
+    ({CASES: BASE + HEADING.replace(", known defect #633", "")}, None, "", "run", "run"),
+    ({APP: "code\n"}, {CASES: "another line\n" + HEADING}, "success", "documents", "skip"),
+    ({APP: "code\n"}, {CASES: "another line\n" + HEADING}, "failure", "run", "run"),
+    ({APP: "code\n"}, {CASES: BASE}, "success", "run", "run"),
+], ids=["new-case", "scope", "mark-taken-off", "cases-since-a-pass", "cases-since-a-failure", "case-removed-since"])
+def test_the_functional_job_checks_the_documents_alone(tmp_path, in_pr, since, previous, linux, windows):
+    """The case documents and the scope table need no case to run, unless a heading that was there has changed: its
+    marks say what a failing case means."""
+    pr = PullRequest(tmp_path, [])
+    pr.commit(in_pr)
+    before = ""
+    if since is not None:
+        before = pr.git("rev-parse", "HEAD")
+        pr.commit(since)
+    assert [pr.decision(kind, before, previous) for kind in ("functional", "functional-windows")] == [linux, windows]
 
 
 def _merge_main(pr: PullRequest, resolved: dict[str, str]) -> str:
@@ -216,7 +241,7 @@ GATED_JOBS = {
     "bridge-windows": ("bridge-windows", "bridge"),
     "bridge-pyver": ('"bridge-pyver (${{ matrix.python-version }})"', "bridge"),
     "functional": ("functional", "functional"),
-    "functional-windows": ("functional-windows", "functional"),
+    "functional-windows": ("functional-windows", "functional-windows"),
 }
 """Each gated job, the name GitHub gives its check, and what it tests. A job's gate reads that check
 on the previous commit, so a wrong name would never find a pass and would only run more often."""
@@ -229,7 +254,7 @@ def test_every_gated_job_runs_the_gate_with_its_own_check_name():
         step = re.search(r"- name: Does this job need to run\?\n(.*?)\n        run: (.*?)\n", job.group(2), re.S)
         if step:
             check = re.search(r"CHECK_NAME: (.*)", step.group(1))
-            kind = re.fullmatch(r"bash \.github/scripts/test_gate\.sh (\w+)", step.group(2))
+            kind = re.fullmatch(r"bash \.github/scripts/test_gate\.sh ([\w-]+)", step.group(2))
             assert check and kind, job.group(1)
             assert "BEFORE_SHA: ${{ github.event.before }}" in step.group(1), job.group(1)
             found[job.group(1)] = (check.group(1).strip(), kind.group(1))
@@ -250,7 +275,7 @@ def test_the_gates_may_read_check_results(path):
 
 @pytest.mark.parametrize(("path", "brought_back"), [
     (WORKFLOW, ["klarpdf/mcp_bridge/text/**"]),
-    (FUNCTIONAL, ["klarpdf/mcp_bridge/text/**", "functional_tests/cases/**", "docs/redaction-scope.md"]),
+    (FUNCTIONAL, ["klarpdf/mcp_bridge/text/**"]),
 ], ids=["test", "functional"])
 def test_a_push_to_main_runs_for_the_markdown_its_tests_read(path, brought_back):
     """GitHub applies the patterns in order, and a later one overrides an earlier one: run for
