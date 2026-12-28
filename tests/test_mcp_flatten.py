@@ -11,14 +11,13 @@ from klarpdf.mcp_bridge.flattening import flatten
 from klarpdf.mcp_bridge.redaction import mark_text
 from klarpdf.model import flattened_copy
 from klarpdf.model.redaction_checks import Fault
-from tests.built_pdf import PDFS
-from tests.test_flattened_copy import sealed  # noqa: F401 — a fixture
+from tests.built_pdf import PDFS, sealed_pdf
 
 SETTLEMENT, INSPECTION = (str(PDFS / name) for name in ("settlement.pdf", "inspection.pdf"))
 
 
-def test_the_user_agrees_that_the_seal_for_adobe_reader_goes(sealed, tmp_path):  # noqa: F811 — the fixture
-    out = str(tmp_path / "flat.pdf")
+def test_the_user_agrees_that_the_seal_for_adobe_reader_goes(tmp_path):
+    sealed, out = sealed_pdf(tmp_path), str(tmp_path / "flat.pdf")
     asked = flatten(sealed, out)
     [one] = asked["when_flattened"]
     assert not asked["written"] and one["kind"] == "Signature" and "Adobe" in one["found"][0]["about"]

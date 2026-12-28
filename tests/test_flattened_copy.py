@@ -18,7 +18,7 @@ from klarpdf.model.flattened_copy import Flattened, FlattenedCopy, NotClean, Thi
 from klarpdf.model.page_edits import Highlight
 from klarpdf.model.redaction_checks import Fault
 from klarpdf.model.virtual_document import VirtualDocument
-from tests.built_pdf import PDFS, File, everything, letters, same
+from tests.built_pdf import PDFS, File, everything, letters, same, sealed_pdf
 from tests.test_apply_marks import SAYS, add, item, number_of, on_page
 
 
@@ -155,18 +155,8 @@ def test_a_script_can_be_in_the_field_above_or_come_second():
     assert [thing.text for thing in said.scripts] == ["above", "second"]
 
 
-@pytest.fixture
-def sealed(tmp_path):
-    """A file with extensions for Adobe Reader, which no test PDF of the functional cases has."""
-    doc = File().pages(b"BT /C 9 Tf 9 9 Td (page) Tj ET")
-    doc.xref_set_key(doc.pdf_catalog(), "Perms", "<</UR3<</Type/Sig/Contents<5345414C>>>>>")
-    path = str(tmp_path / "sealed.pdf")
-    doc.save(path)
-    return path
-
-
-def test_the_seal_for_adobe_reader_goes(sealed, tmp_path):
-    copy = FlattenedCopy(VirtualDocument.from_path(sealed))
+def test_the_seal_for_adobe_reader_goes(tmp_path):
+    copy = FlattenedCopy(VirtualDocument.from_path(sealed_pdf(tmp_path)))
     assert copy.asks_first and copy.applied.reader_extensions
     out = str(tmp_path / "flat.pdf")
     assert copy.write(out) == Flattened(reader_extensions=True)
