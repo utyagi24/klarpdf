@@ -30,6 +30,7 @@ from klarpdf.model import export
 from klarpdf.model.edit_engine import PyMuPDFEngine
 from klarpdf.model.pdf_lock import limits_value
 from klarpdf.model.virtual_document import VirtualDocument
+from tests.built_pdf import flatten_to
 from tests.conftest import LOCK_LIMITS, lock_entries, write_locked_pdf
 
 AES256, AES128, RC4 = fitz.PDF_ENCRYPT_AES_256, fitz.PDF_ENCRYPT_AES_128, fitz.PDF_ENCRYPT_RC4_128
@@ -185,7 +186,7 @@ def test_new_limits_keep_both_passwords_of_an_aes_256_file(tmp_path, kind, op, c
         vdoc.move_pages([1], 0)
         PyMuPDFEngine().materialize(vdoc, out)
     else:
-        export.export_flattened_pdf(vdoc, out)
+        flatten_to(vdoc, out)
 
     before, after = lock_entries(path), lock_entries(out)
     for key in ("O", "U", "OE", "UE", "R"):

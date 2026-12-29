@@ -75,7 +75,7 @@ A line that would say 0 is not there.
 
 [`pdfs/README.md`](../pdfs/README.md) says what each test PDF holds.
 
-## FLATTEN-01: A filled form (app and bridge, not built yet in the app)
+## FLATTEN-01: A filled form (app and bridge)
 
 Scope table: `field-filled`, `field-blank`, `flatten-summary`
 
@@ -88,7 +88,7 @@ Scope table: `field-filled`, `field-blank`, `flatten-summary`
 4. Select "Eleanor Whitcombe" on page 1, and copy it. You get the name.
 5. Search again for the three words of step 1. There are no matches and no reports.
 
-## FLATTEN-02: What fields hold and do not show (app and bridge, not built yet in the app)
+## FLATTEN-02: What fields hold and do not show (app and bridge)
 
 Scope table: `field-filled`, `field-blank`, `field-hidden`, `flatten-what-shows`
 
@@ -102,7 +102,7 @@ Scope table: `field-filled`, `field-blank`, `field-hidden`, `flatten-what-shows`
 5. Look through every part of the file. It does not hold NAMEWORD or TIPWORD, the name and the tip of a field, and it
    does not hold SECRETWORD or OVERFLOWWORD.
 
-## FLATTEN-03: Notes, a highlight and a text box in an agreement (app and bridge, not built yet in the app)
+## FLATTEN-03: Notes, a highlight and a text box in an agreement (app and bridge)
 
 Scope table: `comments`, `highlight-marks`, `text-boxes-and-stamps`, `xfa-data`, `field-hidden`, `flatten-summary`
 
@@ -121,7 +121,7 @@ Scope table: `comments`, `highlight-marks`, `text-boxes-and-stamps`, `xfa-data`,
    The other 13 are gone. They were in fields, in comments, in the old copy of the text box's text, and in the older
    copy of the form's answers.
 
-## FLATTEN-04: Annotations of many kinds, and pages of other shapes (app and bridge, not built yet in the app)
+## FLATTEN-04: Annotations of many kinds, and pages of other shapes (app and bridge)
 
 Scope table: `text-boxes-and-stamps`, `highlight-marks`, `comments`, `field-filled`, `field-hidden`, `flatten-summary`, `drawn-shapes`, `flatten-what-shows`
 
@@ -148,7 +148,7 @@ page.
 6. Flatten `overlaps.pdf`. In it, some boxes hide what is under them, and some can be seen through. All 4 pages look the
    same as before. Search for "The rent is". There are 9 matches, as before.
 
-## FLATTEN-05: Files attached to a page (app and bridge, not built yet in the app)
+## FLATTEN-05: Files attached to a page (app and bridge)
 
 Scope table: `attachments`
 
@@ -160,7 +160,7 @@ differ. One more file, certificate.txt, is attached to the whole document.
 3. Open the new file in another PDF program, and look at its list of attached files. It has three: certificate.txt, and
    two of load-test.csv. Save each one. Of the two, one has 2 lines, and the other has 3 and ends with "6 t,slipped".
 
-## FLATTEN-06: Layers that are on, and layers that are off (app and bridge, not built yet in the app)
+## FLATTEN-06: Layers that are on, and layers that are off (app and bridge)
 
 Scope table: `layer-off`, `layer-on`
 
@@ -176,7 +176,7 @@ Scope table: `layer-off`, `layer-on`
 5. Flatten `layers.pdf`. KlarPDF says that nothing in the file had to be flattened, and that 1 text box and 1 note are
    still in a layer that is off. Search for "WORD". There are 5 matches and 4 reports, as before.
 
-## FLATTEN-07: Tags for screen readers (app and bridge, not built yet in the app)
+## FLATTEN-07: Tags for screen readers (app and bridge)
 
 Scope table: `tags-to-nothing`
 
@@ -189,7 +189,7 @@ Page 1 of `inspection.pdf` has tags for screen readers: one for each of its thre
 3. The tag of the sticky note is gone. The three sentences have their tags as before.
 4. No tag leads to a field or to an annotation that is no longer in the file.
 
-## FLATTEN-08: Another program's redaction marks (app and bridge, not built yet in the app)
+## FLATTEN-08: Another program's redaction marks (app and bridge)
 
 Scope table: `unapplied-redactions`, `flatten-confirm`, `flatten-summary`, `text-boxes-and-stamps`, `drawn-shapes`
 
@@ -205,13 +205,13 @@ FILLEDWORD are under them.
    the file is written.
 3. There is one summary. It says that 2 redaction marks were applied. A highlight, an underline, 2 text boxes, a stamp
    and a drawn shape are part of the pages now. 5 notes were removed. The fifth is on the stamp, and a viewer shows it
-   when you point at the stamp.
+   when you point at the stamp. It does not say that KlarPDF looks for words again, because you searched for none.
 4. In the new file, OUTLINEDWORD and FILLEDWORD are under black shapes. Search for "WORD". There are 6 matches, and none
    is one of the two. There are no reports. COVEREDWORD is still a match, labelled "Covered text", because a filled box
    is not a redaction mark.
 5. The file that you flattened still has its 2 marks.
 
-## FLATTEN-09: Your own marks are waiting (app, not built yet)
+## FLATTEN-09: Your own marks are waiting (app)
 
 Scope table: `unapplied-redactions`, `flatten-warning`, `flatten-summary`, `field-filled`, `xfa-data`, `export-while-marks-wait`
 
@@ -219,13 +219,13 @@ Scope table: `unapplied-redactions`, `flatten-warning`, `flatten-summary`, `fiel
 2. Choose File ▸ Export ▸ Flattened PDF…, and a new name. One window asks, "Apply redactions?", as for a save. It
    speaks of 12 marks. It says that one is inside a longer word, "Harknesses". It names the field "claimant", which is
    under a mark. It leaves out one warning that a save gives here: that the form keeps a second copy of its answers.
-   Flatten removes that copy.
+   Flatten removes that copy. It says too that the document in this window keeps its marks.
 3. Choose Apply and Save. There is one summary. It says that 12 redaction marks were applied, and everything that
    FLATTEN-03 says.
 4. Search for "Harkness" in the new file. There are no matches, and the 11 reports of FLATTEN-03.
 5. The document in the window still has its 12 marks, and its fields can be filled in.
 
-## FLATTEN-10: A signed file (app and bridge, not built yet in the app)
+## FLATTEN-10: A signed file (app and bridge)
 
 Scope table: `signatures`, `flatten-confirm`, `flatten-summary`
 
@@ -244,7 +244,7 @@ Scope table: `signatures`, `flatten-confirm`, `flatten-summary`
 5. Look through every part of the new file. It does not hold the signer's email address, edda.varn@harbour.example.
 6. Open `survey.pdf` in the other program. It says that the signature is valid, as before.
 
-## FLATTEN-11: What stays, and nothing old is left (app and bridge, not built yet in the app)
+## FLATTEN-11: What stays, and nothing old is left (app and bridge)
 
 Scope table: `clean-file`, `earlier-versions`, `unused-objects`, `xfa-data`, `media`, `links`, `javascript`, `attachments`
 
@@ -258,18 +258,20 @@ Scope table: `clean-file`, `earlier-versions`, `unused-objects`, `xfa-data`, `me
    which nothing in the file used, XFAWORD or VIDEOWORD. It still holds SCRIPTWORD, LINKWORD, INSIDEWORD, INDEXWORD and
    PRIVATEWORD.
 
-## FLATTEN-12: Changes that are not saved yet (app, not built yet)
+## FLATTEN-12: Changes that are not saved yet (app)
 
 Scope table: `field-filled`, `field-hidden`, `text-boxes-and-stamps`, `flatten-what-shows`
 
 1. Open `berth-form.pdf`. Make these changes, and do not save:
-   * type "Northern Light" in the field "Boat", and choose "One month" for "Length of stay";
+   * choose "One month" for "Length of stay";
    * on page 2, add a text box with "Paid at the counter" in an empty place;
    * turn page 2 with Edit ▸ Rotate Right, and drag it above page 1;
    * choose Tools ▸ Crop Pages, drag over the upper part of the page with "Application for a berth", down to just below
-     "Rapeseed oil", and choose This Page.
-2. Flatten it. KlarPDF says that 11 form fields and 1 text box are part of the pages now. 6 fields were removed, because
-   no page showed them. They are in the part that you cropped.
+     "Rapeseed oil", and choose This Page;
+   * type "Northern Light" in the field "Boat", and do not press Enter.
+2. Flatten it. Type the name of the new file without ".pdf", which KlarPDF adds. KlarPDF says that 11 form fields and 1
+   text box are part of the pages now. 6 fields were removed, because no page showed them. They are in the part that you
+   cropped.
 3. The new file has the turned page first. Both pages look as they do in the window. The cropped page shows "Northern
    Light" and "One month".
 4. Search for "Paid at the counter". There is 1 match, with no label. Search for "NW1", the answer beside "Postcode".
@@ -278,7 +280,7 @@ Scope table: `field-filled`, `field-hidden`, `text-boxes-and-stamps`, `flatten-w
 5. In the window, all your changes are still there, and still not saved. You can move the text box. Choose Tools ▸
    Remove Crop on the cropped page. The field "Postcode" is there, and can be filled in.
 
-## FLATTEN-13: A file with a password (app and bridge, not built yet in the app)
+## FLATTEN-13: A file with a password (app and bridge)
 
 Scope table: `field-filled`, `lock-kept`
 
@@ -289,7 +291,7 @@ Use a copy of `settlement.pdf` that is protected as in step 1 of REDACT-40.
 3. The new file asks for a password too, and opens with "harbour-27". Copying text is still not allowed. No field can be
    filled in. KlarPDF said the same as in FLATTEN-03.
 
-## FLATTEN-14: Nothing to flatten (app and bridge, not built yet in the app)
+## FLATTEN-14: Nothing to flatten (app and bridge)
 
 Scope table: `flatten-summary`
 
@@ -298,7 +300,7 @@ Scope table: `flatten-summary`
 2. Flatten `berth-form.pdf`, and flatten the new file again. The second time, KlarPDF says that nothing had to be
    flattened. The pages look the same.
 
-## FLATTEN-15: The file that is open is replaced (app, not built yet)
+## FLATTEN-15: The file that is open is replaced (app)
 
 Scope table: `clean-file`, `field-filled`, `flatten-open-file`
 
@@ -309,13 +311,10 @@ Scope table: `clean-file`, `field-filled`, `flatten-open-file`
 3. The window now shows the new file, so no field can be filled in. KlarPDF does not say that another program changed
    the file. Edit ▸ Undo is greyed out.
 
-## FLATTEN-16: A tick reads as a tick (app and bridge, not built yet in the app)
+## FLATTEN-16: A tick reads as a tick (app and bridge)
 
 Scope table: `field-filled`, `signs-read-as-shown`
 
 1. Flatten `inspection.pdf`. On page 1, the box beside "The crane may be used" still shows its tick.
 2. In the app, select everything on page 1 with Ctrl+A, and copy it. In the bridge, call `extract_text` on page 1. The
    text has a "✓" for the tick, and no "3" in its place.
-
-Today the tick reads as "3". The letters of the font that draws it, ZapfDingbats, are pictures, and its picture for "3"
-is a tick.

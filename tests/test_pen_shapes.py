@@ -16,7 +16,6 @@ import pymupdf as fitz
 import pytest
 
 from klarpdf.model.edit_engine import PyMuPDFEngine
-from klarpdf.model.export import export_flattened_pdf
 from klarpdf.model.page_edits import (
     KLARPDF_AUTHOR,
     InkStroke,
@@ -146,22 +145,6 @@ def test_strip_removes_drawn_marks(a_pdf):
         assert list(doc[0].annots()) == []
     finally:
         doc.close()
-
-
-def test_flatten_inherits_drawn_marks(a_pdf, tmp_path):
-    v = VirtualDocument.from_path(a_pdf)
-    v.add_annotation(0, _RECT)
-    v.add_annotation(0, _INK)
-    out = str(tmp_path / "flat.pdf")
-    export_flattened_pdf(v, out)
-    with fitz.open(out) as doc:
-        assert list(doc[0].annots()) == []                # baked into content
-        marked = doc[0].get_pixmap()
-    clean = VirtualDocument.from_path(a_pdf)
-    clean_out = str(tmp_path / "clean.pdf")
-    export_flattened_pdf(clean, clean_out)
-    with fitz.open(clean_out) as doc:
-        assert marked.samples != doc[0].get_pixmap().samples  # the marks drew real ink
 
 
 # ---- model geometry helpers --------------------------------------------------

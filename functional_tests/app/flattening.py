@@ -33,7 +33,7 @@ def flatten(window: Window, to: Path | None = None, asks: str | None = None, *, 
     title of a question that comes next, which is agreed to. ``replaces``: the file is there, and may be replaced. Gives
     the new file, the message, and what was asked."""
     watch = window.user.watch
-    out = to or window.path.with_name(f"{window.path.stem} (flattened).pdf")
+    out = to.with_suffix(".pdf") if to else window.path.with_name(f"{window.path.stem} (flattened).pdf")
     watch.save_to(to)
     if replaces:
         watch.answer("Yes", "already exists")

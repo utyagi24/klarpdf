@@ -734,7 +734,7 @@ def test_exports_while_marks_wait(user: User, copy_pdf: CopyPdf, tmp_path: Path)
         first()
         user.watch.save_to(out)
         said = user.watch.read(QUESTION, "Apply and Save")
-        user.watch.read("Redactions applied", "Close")
+        user.watch.read("File flattened" if item == "Flattened PDF…" else "Redactions applied", "Close")
         then()
         window.choose(f"File ▸ Export ▸ {item}")
         assert waiting(window) == 12 and fingerprint(path) == before

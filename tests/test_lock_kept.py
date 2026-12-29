@@ -24,6 +24,7 @@ import pytest
 from klarpdf.model import export
 from klarpdf.model.edit_engine import PyMuPDFEngine
 from klarpdf.model.virtual_document import PageRef, VirtualDocument
+from tests.built_pdf import flatten_to
 from tests.conftest import LOCK_LIMITS, lock_entries, write_idless_pdf, write_locked_pdf
 
 AES256, AES128, RC4 = fitz.PDF_ENCRYPT_AES_256, fitz.PDF_ENCRYPT_AES_128, fitz.PDF_ENCRYPT_RC4_128
@@ -70,7 +71,7 @@ def _save(op, vdoc, out, tmp_path):
         vdoc.insert_pages(1, [PageRef(source, 0)])
         engine.materialize(vdoc, out)
     elif op == "export-flattened":
-        export.export_flattened_pdf(vdoc, out)
+        flatten_to(vdoc, out)
     elif op == "export-selected-pages":
         export.export_selected_pages(vdoc, [0, 2], out)
     elif op == "export-reduced-size":
