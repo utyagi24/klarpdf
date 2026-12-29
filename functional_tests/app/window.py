@@ -145,8 +145,9 @@ class _OneBox:
     title: str
     text: str
     button: str
-    #: What the window said.
+    #: What the window said, and what was in the box.
     says: str = ""
+    suggested: str = ""
 
     def give(self, dialog: QWidget) -> bool:
         buttons = [b for b in dialog.findChildren(QPushButton) if b.text().replace("&", "") == self.button]
@@ -154,6 +155,7 @@ class _OneBox:
         if self.title not in dialog.windowTitle() or not buttons or len(boxes) != 1:
             return False
         self.says = "\n".join(label.text() for label in dialog.findChildren(QLabel) if label.isVisible())
+        self.suggested = boxes[0].text()
         if self.text:
             boxes[0].selectAll()
             QTest.keyClicks(boxes[0], self.text)

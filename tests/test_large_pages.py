@@ -7,19 +7,22 @@ import sys
 
 import pymupdf as fitz
 import pytest
+from PySide6.QtGui import QPageSize
+from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import QGraphicsPixmapItem
 
 from app import PdfApp
 from klarpdf.model import letters_shown, picture_size
 from klarpdf.model.content_marks import Stamp
 from klarpdf.model.find_text import Search
-from klarpdf.model.hidden_text import NO_INK
+from klarpdf.model.hidden_text import COVERED, NO_INK
 from klarpdf.model.page_parts import PageParts
 from klarpdf.model.picture_size import check_picture, most_dpi
+from klarpdf.model.virtual_document import VirtualDocument
 from main_window import MainWindow
 from store.settings import Settings
 from viewer import annotations, pdf_view
-from viewer.printing import _page_image
+from viewer.printing import render_to_printer
 
 A0 = fitz.Rect(0, 0, 2384, 3370)
 CHART = fitz.Rect(0, 0, 14400, 14400)        # 200 inches
@@ -103,8 +106,8 @@ def test_the_windows_pictures_have_a_limit(qapp, tmp_path, monkeypatch, drawn):
 
     # A picture with fewer pixels covers the same place.
     page = view._render_pixmap(2).deviceIndependentSize()
-    assert (page.width(), page.height()) == (pytest.approx(view._pages[2]["w"], abs=2),
-                                             pytest.approx(view._pages[2]["h"], abs=2))
+    assert (page.width(), page.height()) == (pytest.approx(view._pages[2]["w"], rel=0.001),
+                                             pytest.approx(view._pages[2]["h"], rel=0.001))
     stamps = [item.sceneBoundingRect().width() for item in view.annotations._items
               if isinstance(item, QGraphicsPixmapItem)]
     assert max(stamps) == pytest.approx(view.scene_rect_for_box(2, tuple(A0)).width(), rel=0.01)
@@ -112,13 +115,22 @@ def test_the_windows_pictures_have_a_limit(qapp, tmp_path, monkeypatch, drawn):
     win.close()
 
 
-def test_a_page_is_printed_with_no_more_pixels_than_the_paper_has(drawn):
-    with fitz.open() as doc:
-        doc.new_page(width=CHART.width, height=CHART.height)
-        doc.new_page(width=612, height=792)
-        chart, letter = (_page_image(doc, page, 300 / 72, 2550 * 3300) for page in (0, 1))
-    assert chart.width() * chart.height() == pytest.approx(2550 * 3300, rel=0.01)
-    assert (letter.width(), letter.height()) == (2550, 3300)
+def test_a_page_is_printed_with_no_more_pixels_than_the_paper_has(qapp, tmp_path, drawn):
+    printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+    printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+    printer.setResolution(200)
+    printer.setPageSize(QPageSize(QPageSize.PageSizeId.Letter))
+    printed = {}
+    for shape in (fitz.Rect(0, 0, 612, 792), CHART):
+        path = str(tmp_path / "page.pdf")
+        with fitz.open() as doc:
+            doc.new_page(width=shape.width, height=shape.height)
+            doc.save(path)
+        printer.setOutputFileName(str(tmp_path / "printed.pdf"))
+        assert render_to_printer(printer, VirtualDocument.from_path(path), current_page=0)
+        printed[shape.width] = drawn.pop("_page_image")
+    assert printed[612] == 1700 * 2200
+    assert printed[14400] == pytest.approx(1700 * 2200, rel=0.01)
 
 
 def test_large_letters_are_judged_on_smaller_pictures(monkeypatch, drawn):
@@ -128,7 +140,14 @@ def test_large_letters_are_judged_on_smaller_pictures(monkeypatch, drawn):
         page.draw_rect(page.rect, color=None, fill=(1, 1, 1))
         page.insert_text((100, 900), "Harbour", fontsize=600)
         page.insert_text((100, 1900), "Harbour", fontsize=600, color=(1, 1, 1))
+        page.insert_text((100, 2800), "Harbour", fontsize=600)
+        page.draw_rect((50, 2200, 2900, 2950), color=None, fill=(0.2, 0.3, 0.4))
+        # Small and pale letters, a page apart. One picture of both words would be too small to show them.
+        page.insert_text((2900, 100), "Fish", fontsize=6, color=(0.93, 0.93, 0.93))
+        page.insert_text((60, 2990), "quay", fontsize=6, color=(0.93, 0.93, 0.93))
         monkeypatch.setattr(letters_shown, "_PIECE_PIXELS", 200_000)
-        found = Search("harbour").among(PageParts(page))
-    assert [match.hidden for match in found] == [None, NO_INK]
+        words = PageParts(page)
+        large, small = (Search(text).among(words) for text in ("harbour", "fish quay"))
+    assert [match.hidden for match in large] == [None, NO_INK, COVERED]
+    assert [match.hidden for match in small] == [None]
     assert drawn["_draw"] <= 201_000

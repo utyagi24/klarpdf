@@ -25,7 +25,7 @@ These work, because the pictures are smaller:
 ## EXPORT-02: A page 200 inches wide as a picture (app)
 
 Open `harbour-chart.pdf`, go to page 2, and choose File ▸ Export ▸ Image…. The window asks for the resolution, and says "at
-most 59 for a page this large". Type 36, click OK, and save the picture as `chart.png`. It is 7,200 × 7,200 pixels.
+most 59 for a page this large". It suggests 59. Type 36, click OK, and save the picture as `chart.png`. It is 7,200 × 7,200 pixels.
 
 Go to page 1, and choose File ▸ Export ▸ Image… again. Now the window names no limit. Leave 150, click OK, and save the
 picture as `cover.png`. It is 1,275 × 1,650 pixels.
