@@ -98,6 +98,11 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-28 · M232 · A limit on the size of a picture of a page · Done
+
+Done: [M232](docs/milestones/M232.md). A very large page, a high resolution or a watermark can no longer use up the
+computer's memory (#691).
+
 ### 2026-12-28 · M231 · Find and Redact clears results that are no longer right · Done
 
 Done: [M231](docs/milestones/M231.md). After a change to the document, the rows and their numbers go from the panel, and

@@ -8,7 +8,9 @@ Render one page (1-based) to a PNG image at `dpi` (default 150).
 
 For what the text layer cannot tell you: scanned pages, figures, tables whose structure
 matters, signatures, stamps, and any question about layout or appearance. Higher `dpi` costs
-proportionally more — 150 reads body text comfortably, 300 is for fine print.
+proportionally more — 150 reads body text comfortably, 300 is for fine print. A picture has at
+most 140 million pixels, such as an A0 page at 300 dpi. Past that, the tool refuses and names the
+dpi that works.
 
 `clip` renders just one region: `[x0, y0, x1, y1]` in page points, the same coordinates
 `search` reports hits in — so you can pass a hit's box straight back to see the actual

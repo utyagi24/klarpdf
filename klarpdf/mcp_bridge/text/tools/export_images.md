@@ -7,7 +7,8 @@ Rasterise pages to image files.
 Rasterise `pages` (1-based; omit for all) to image files in `out_dir`, as png or jpg.
 
 Use `render_page` instead when you want to *look* at a page — that hands the image back
-inline. This one is for when the image files are the deliverable.
+inline. This one is for when the image files are the deliverable. A picture has at most 140
+million pixels. Past that, nothing is written, and the error names the dpi that works.
 
 `clip` crops every exported page to the same `[x0, y0, x1, y1]` region in page points — for
 cutting one card, figure or signature out as a file. It is checked against each page

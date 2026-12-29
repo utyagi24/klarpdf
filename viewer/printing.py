@@ -84,14 +84,14 @@ def render_to_printer(
             return False
         try:
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
-            zoom = min(printer.resolution(), _MAX_RENDER_DPI) / 72.0
+            dpi = min(printer.resolution(), _MAX_RENDER_DPI)
             area = QRectF(printer.pageLayout().paintRectPixels(printer.resolution()))
-            paper = printer.pageLayout().fullRectPixels(printer.resolution())
+            paper = printer.pageLayout().fullRectPixels(dpi)
             most = min(paper.width() * paper.height(), MOST_PIXELS)
             for i, index in enumerate(pages):
                 if i:
                     printer.newPage()
-                _draw_centered(painter, area, _page_image(rendered, index, zoom, most))
+                _draw_centered(painter, area, _page_image(rendered, index, dpi / 72.0, most))
         finally:
             painter.end()
         return True

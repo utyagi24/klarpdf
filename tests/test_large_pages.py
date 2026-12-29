@@ -118,7 +118,7 @@ def test_the_windows_pictures_have_a_limit(qapp, tmp_path, monkeypatch, drawn):
 def test_a_page_is_printed_with_no_more_pixels_than_the_paper_has(qapp, tmp_path, drawn):
     printer = QPrinter(QPrinter.PrinterMode.HighResolution)
     printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
-    printer.setResolution(200)
+    printer.setResolution(600)   # an ordinary page is drawn at 300 at the most
     printer.setPageSize(QPageSize(QPageSize.PageSizeId.Letter))
     printed = {}
     for shape in (fitz.Rect(0, 0, 612, 792), CHART):
@@ -129,8 +129,8 @@ def test_a_page_is_printed_with_no_more_pixels_than_the_paper_has(qapp, tmp_path
         printer.setOutputFileName(str(tmp_path / "printed.pdf"))
         assert render_to_printer(printer, VirtualDocument.from_path(path), current_page=0)
         printed[shape.width] = drawn.pop("_page_image")
-    assert printed[612] == 1700 * 2200
-    assert printed[14400] == pytest.approx(1700 * 2200, rel=0.01)
+    assert printed[612] == 2550 * 3300
+    assert printed[14400] == pytest.approx(2550 * 3300, rel=0.01)
 
 
 def test_large_letters_are_judged_on_smaller_pictures(monkeypatch, drawn):
