@@ -35,6 +35,7 @@ from typing import Any, NamedTuple, TypeVar
 
 import pymupdf as fitz
 
+from klarpdf.model.signs import with_signs_as_shown
 from klarpdf.model.tuples import Box, Point, Quad, Word
 
 _SNIPPET_WORDS = 4   # context words kept either side of a mark in a snippet
@@ -69,9 +70,13 @@ def read_page(page: fitz.Page, flags: int, *, everything: bool = True) -> fitz.T
     set, such as ``fitz.TEXTFLAGS_TEXT``. Without ``everything`` it is the ordinary reading. Pass it
     to ``page.get_text`` or ``page.search_for`` as ``textpage``.
     """
-    if not everything:
-        return with_downward_text_right(page.get_textpage(flags=flags))
-    return with_downward_text_right(page.get_textpage(clip=_everywhere(), flags=flags & ~_DROPS_HIDDEN))
+    if everything:
+        textpage = page.get_textpage(clip=_everywhere(), flags=flags & ~_DROPS_HIDDEN)
+    else:
+        textpage = page.get_textpage(flags=flags)
+    unturned = fitz.JM_matrix_from_py(page.derotation_matrix)
+    return with_downward_text_right(with_signs_as_shown(
+        textpage, lambda device: fitz.mupdf.fz_run_page(page.this, device, unturned, fitz.mupdf.FzCookie())))
 
 
 def with_downward_text_right(textpage: fitz.TextPage) -> fitz.TextPage:

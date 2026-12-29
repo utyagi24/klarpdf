@@ -83,7 +83,7 @@ And for all the marks together:
 | Picture description | A mark touches a picture that has a description for screen readers. It gives the old description. The new one will be "Picture, partly redacted" |
 | Picture on other pages | A mark touches a picture, and other pages show the same picture with no mark on it. It names those pages. It finds only a picture that the file stores once and uses again, and not a second copy or a similar picture |
 | Second copy of the answers | A form field under a mark belongs to a form that keeps its answers in an older format too. The advice is Sanitize |
-| Signature | The file is signed. Removing anything breaks the signature, so it will be removed |
+| Signature | The file is signed. Any change to the file breaks the signature, so it will be removed |
 | Marks that were there before | How many redaction marks the file already held, such as those of another program. They are applied too, each in its own colour and with the words that it asks for |
 
 **What it says after.** How many marks it applied, and which drawn shapes it left whole. KlarPDF cannot cut a drawn line
@@ -1120,7 +1120,7 @@ Scope table: `unapplied-redactions`, `reject-marks`
 Scope table: `outside-visible-area`
 
 Each of these is refused, and the message says what is wrong. No file is new, and no file has changed. For the last
-three, first mark "Harkness" in a copy of `settlement.pdf`.
+two, first mark "Harkness" in a copy of `settlement.pdf`.
 
 | The call | The message says |
 | --- | --- |
@@ -1132,7 +1132,6 @@ three, first mark "Harkness" in a copy of `settlement.pdf`.
 | `mark_regions` on page 3 of `page-content.pdf`, with the box 620, 100, 780, 200 | The box is outside the page. Text can be there, and Sanitize removes it |
 | `apply_redactions`, with an ID in `reject` that no mark has | Which ID it is |
 | `apply_redactions`, with the IDs of all 12 marks in `reject` | Nothing would be redacted |
-| `flatten` on the marked copy | The file has redaction marks that are not applied. `apply_redactions` applies them |
 
 ## REDACT-52: Thousands of marks (bridge)
 

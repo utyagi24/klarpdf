@@ -20,6 +20,7 @@ import pytest
 
 from klarpdf.mcp_bridge import annotation_edits, annotations, redaction
 from klarpdf.mcp_bridge import transforms as T
+from klarpdf.mcp_bridge.flattening import flatten
 from klarpdf.model.edit_engine import PyMuPDFEngine
 from klarpdf.model.virtual_document import VirtualDocument
 
@@ -123,7 +124,7 @@ _TOOLS: dict[str, Callable[[str, str], object]] = {
     "delete_pages": lambda src, out: T.delete_pages(src, [2], out),
     "merge": lambda src, out: T.merge([src, src], out),
     "rotate": lambda src, out: T.rotate(src, 90, out),
-    "flatten": T.flatten,
+    "flatten": flatten,
     "fill_form": lambda src, out: T.fill_form(src, {"name": ""}, out),
     "annotate": _annotated,
     "edit_annotations": _edited,

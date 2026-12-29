@@ -1,13 +1,16 @@
-"""Makes comments, text boxes and form fields part of the page (M215.4).
+"""Makes text boxes, form fields and other items part of the page (M215.4).
 
-A redaction cuts what a page draws, and never edits a text box or a form field in place. So one that lies under a mark
-is flattened first (``docs/redaction-scope.md``, "Comments, text boxes and form fields are flattened before
-redaction"): what it shows is drawn into the page, and the item goes, with all that it stores.
+What an item shows is drawn into the page, and the item goes, with all that it stores. Two commands need this. A
+redaction cuts what a page draws, and never edits a text box or a form field in place, so it does this first with those
+under a mark (``docs/redaction-scope.md``, ``flatten-before-redaction``). Flatten does it with the whole file
+(:mod:`klarpdf.model.flattened_copy`).
 
 **What it shows.** An item has a picture of itself in the file, and a viewer draws that. The picture can hold letters
 that run on past the edge of a field, where nobody sees them. Those are left out.
 
 **Tags.** A tag that stood for the item stands for what is drawn in its place (row ``tags-to-nothing``).
+
+**Layers.** What is drawn for an item in a layer is in that layer too (row ``layer-on``).
 """
 
 from __future__ import annotations
@@ -30,40 +33,41 @@ _mupdf = fitz.mupdf
 # ---- what an item shows ----------------------------------------------------------------------------
 
 
-def draw_into(page: fitz.Page, parts: Sequence[Part]) -> None:
-    """Draw what each of ``parts``, the items on ``page``, shows into the page. :func:`take_off` then takes them off."""
+def draw_into(page: fitz.Page, parts: Sequence[Part]) -> list[Part]:
+    """Draw what each of ``parts``, the items on ``page``, shows into the page. :func:`take_off` then takes them off.
+    Gives those that something was drawn for."""
     doc = page.parent
     pdf = _mupdf.pdf_document_from_fz_document(doc.this)
     own = _mupdf.pdf_new_indirect(pdf, page.xref, 0)
-    instructions = []
-    drawings = []
-    for part in parts:
-        if (drawing := _what_shows(page, own, part)) is None:
-            continue
-        drawings.append(drawing)
-        piece = _tag_with_page(pdf, own, part.object)
-        start, end = ("", "") if piece is None else (f"/Span <</MCID {piece}>> BDC ", " EMC")
-        instructions.append((f"{start}q {_placed(part)} cm /", f" Do Q{end}"))
-    if not drawings:
-        return
+    drawn = [(part, drawing) for part in parts if (drawing := _what_shows(page, own, part)) is not None]
+    if not drawn:
+        return []
     # Other pages can have the same lists of names, and do not draw this.
     resources = _copy(pdf, _mupdf.pdf_dict_get_inheritable(own, _mupdf.pdf_new_name("Resources")))
-    names = _copy(pdf, _mupdf.pdf_dict_gets(resources, "XObject"))
-    _mupdf.pdf_dict_puts(resources, "XObject", names)
-    _mupdf.pdf_dict_puts(own, "Resources", resources)
+    drawings, layers = (_copy(pdf, _mupdf.pdf_dict_gets(resources, key)) for key in ("XObject", "Properties"))
     written = []
-    for drawing, (before, after) in zip(drawings, instructions, strict=True):
-        name = _free_name(names)
-        _mupdf.pdf_dict_puts(names, name, drawing)
-        written.append(before + name + after)
+    for part, drawing in drawn:
+        shown = f"q {_placed(part)} cm /{_add_name(drawings, drawing)} Do Q"
+        if (piece := _tag_with_page(pdf, own, part.object)) is not None:
+            shown = f"/Span <</MCID {piece}>> BDC {shown} EMC"
+        layer = _mupdf.pdf_dict_gets(part.object, "OC")
+        if _mupdf.pdf_is_dict(layer):
+            number = layer if _mupdf.pdf_is_indirect(layer) else _mupdf.pdf_add_object(pdf, layer)
+            shown = f"/OC /{_add_name(layers, number)} BDC {shown} EMC"
+        written.append(shown)
+    _mupdf.pdf_dict_puts(resources, "XObject", drawings)
+    if _mupdf.pdf_dict_len(layers):
+        _mupdf.pdf_dict_puts(resources, "Properties", layers)
+    _mupdf.pdf_dict_puts(own, "Resources", resources)
     page.wrap_contents()   # what the page's own instructions set and leave open ends with them
     contents = _mupdf.pdf_dict_gets(own, "Contents")
     all_of_it = _mupdf.pdf_new_array(pdf, 2)   # another page can have the same list
-    for one in _items(contents) if _mupdf.pdf_is_array(contents) else [contents]:
+    for one in items_of(contents) if _mupdf.pdf_is_array(contents) else [contents]:
         if not _mupdf.pdf_is_null(one):
             _mupdf.pdf_array_push(all_of_it, one)
     _mupdf.pdf_array_push(all_of_it, _instructions(doc, pdf, "\n".join(written)))
     _mupdf.pdf_dict_puts(own, "Contents", all_of_it)
+    return [part for part, _drawing in drawn]
 
 
 def _what_shows(page: fitz.Page, own: Any, part: Part) -> Any:
@@ -104,10 +108,12 @@ def _copy(pdf: Any, names: Any) -> Any:
     return _mupdf.pdf_copy_dict(names) if _mupdf.pdf_is_dict(names) else _mupdf.pdf_new_dict(pdf, 1)
 
 
-def _free_name(names: Any) -> str:
+def _add_name(names: Any, what: Any) -> str:
+    """Add ``what`` to a page's list of ``names``, and give its new name."""
     number = _mupdf.pdf_dict_len(names)
     while not _mupdf.pdf_is_null(_mupdf.pdf_dict_gets(names, f"Flat{number}")):
         number += 1
+    _mupdf.pdf_dict_puts(names, f"Flat{number}", what)
     return f"Flat{number}"
 
 
@@ -119,7 +125,8 @@ def _instructions(doc: fitz.Document, pdf: Any, text: str) -> Any:
     return _mupdf.pdf_new_indirect(pdf, xref, 0)
 
 
-def _items(array: Any) -> Iterator[Any]:
+def items_of(array: Any) -> Iterator[Any]:
+    """What is in one of the file's lists."""
     yield from (_mupdf.pdf_array_get(array, n) for n in range(_mupdf.pdf_array_len(array)))
 
 
@@ -151,7 +158,7 @@ def _tag_with_page(pdf: Any, own: Any, item: Any) -> int | None:
     parts = _mupdf.pdf_dict_gets(tag, "K")
     if not _mupdf.pdf_is_array(parts):
         _mupdf.pdf_dict_puts(tag, "K", stands_for)
-    for n, part in enumerate(_items(parts)):
+    for n, part in enumerate(items_of(parts)):
         if place_of(_mupdf.pdf_dict_gets(part, "Obj")) == place_of(item):
             _mupdf.pdf_array_put(parts, n, stands_for)
     return piece
@@ -188,8 +195,8 @@ def take_off(items: Any, places: set[int]) -> None:
 
 def fields_of(holder: Any, key: str = "Fields") -> Iterator[Any]:
     """The form fields in ``holder``, the form itself or a field. A field that others are in is not one of them."""
-    for field in _items(_mupdf.pdf_dict_gets(holder, key)):
-        kids = list(_items(_mupdf.pdf_dict_gets(field, "Kids")))
+    for field in items_of(_mupdf.pdf_dict_gets(holder, key)):
+        kids = list(items_of(_mupdf.pdf_dict_gets(field, "Kids")))
         if any(not _mupdf.pdf_is_null(_mupdf.pdf_dict_gets(kid, "T")) for kid in kids):
             yield from fields_of(field, "Kids")
         else:

@@ -47,6 +47,8 @@ class RedactedCopy:
     def __init__(self, vdoc: VirtualDocument) -> None:
         self._vdoc = vdoc.without_redactions()
         self._marks = {number: areas for number, ref in enumerate(vdoc.ordered) if (areas := areas_on(ref))}
+        #: How many of the marks are the document's own, and not in the file yet.
+        self.own_marks = sum(isinstance(edit, Redaction) for ref in vdoc.ordered for edit in ref.annotations)
         #: The copy itself.
         self.doc = PyMuPDFEngine().render_output(self._vdoc)
         #: What the redaction does besides removing what is under the marks.

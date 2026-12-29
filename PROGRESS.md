@@ -1374,24 +1374,12 @@ raising a question again.
   ceiling (`>=1.27.2.3,<1.28`), or telling README readers to install from the lock. Not decided —
   recorded so the argument starts from here. See `PLAN.md` §M115.
 
-- **The two exports still pay M110's quadratic cleanup, so an object-heavy document takes minutes**
-  — measured 2026-08-22 on `dhariwal_ipo.pdf` (572 pp, **48,877 objects**) after M110/M111, when the
-  owner asked what the fix does *not* cover. Every Save path on that file is now ~1.9 s and every
-  structural edit ~2.0 s, but **Export ▸ Flattened PDF takes 287 s and Export ▸ Reduced Size PDF
-  248 s**, because M111 keeps `GARBAGE_DEDUP` in both — correctly, since `bake()` and
-  `rewrite_images` create the duplicates themselves, but the design assumed the scan was affordable
-  and on this graph it is not. The bridge's `flatten` tool has the same cost; every other bridge
-  write goes through `materialize` and is fast. **What it buys, measured:** flatten at level 4 is
-  8,851,615 B against 9,311,219 at level 2 — **250 s for 4.9%**. That is a poor trade for flatten,
-  where nobody asked for a smaller file, and a harsh one even for Reduced-Size, where they did but
-  get no progress bar and no way to cancel. The fix is the object-count guard that was **rejected
-  for Save** (§M110) — and the asymmetry is the point: on a Save it would buy size nobody asked for,
-  while here it withholds an optimisation whose cost the caller cannot see. So it needs disclosure
-  rather than silence ("the duplicate scan was skipped on a very large document"), which makes it a
-  milestone rather than a constant. **Workaround meanwhile:** any structural edit collapses the
-  graph through `insert_pdf` — one page deleted takes that file from 48,877 objects to **2,178**,
-  after which flatten costs 1.19 s. `klarpdf/model/export.py`. M218.2 settles this for Flatten. Reduced Size PDF stays
-  open here.
+- **Export ▸ Reduced Size PDF takes minutes on a file with very many parts.** Measured on 2026-08-22 on a file of
+  572 pages and **48,877 objects**: 248 s, against 1.9 s for a save. The time goes into the search for equal parts
+  (`GARBAGE_DEDUP`, M111), which compares each part with every other. The reader sees no progress and cannot cancel.
+  Leaving the search out of a very large file would solve it. That needs a word to the reader, because the file is then
+  larger than it could be. **Until then**, deleting one page first takes that file from 48,877 objects to 2,178.
+  `klarpdf/model/export.py`. Flattened PDF had the same problem until M218.2 (`docs/milestones/M218.md`).
 
 - **An XFA form's `datasets` packet is still not written, by choice.** M94 reports the mismatch —
   `fill_form` returns `xfa: {present, dynamic, datasets_updated: false}` and a warning — because the

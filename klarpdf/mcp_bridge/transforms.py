@@ -53,7 +53,6 @@ if TYPE_CHECKING:  # named in annotations only; the module is imported where it 
         DeleteReply,
         ExportImagesReply,
         FillFormReply,
-        FlattenReply,
         LevelChange,
         MergeReply,
         OrganizeReply,
@@ -120,7 +119,7 @@ def _resolve_out(out: str, *, sources: list[str], overwrite: bool) -> str:
 def _write(vdoc: VirtualDocument, out: str, writer: Callable[[VirtualDocument, str], object] | None = None) -> None:
     """Materialise ``vdoc`` to ``out`` via a sibling temp file, then rename it into place.
 
-    ``writer(vdoc, tmp)`` overrides the default materialise for the derived exports (flatten).
+    ``writer(vdoc, tmp)`` overrides the default materialise, as ``flatten`` and the redactions need.
 
     The rename goes through :func:`util.atomic.atomic_replace` (M38.5), the same helper the GUI's
     Save and Export use: on Windows the rename needs exclusive access to both paths, and an
@@ -677,33 +676,6 @@ def _describe_xfa(vdoc: VirtualDocument) -> _XfaReport:
         "xfa": {"present": True, "dynamic": xfa["dynamic"], "datasets_updated": False},
         "warnings": [warning],
     }
-
-
-def flatten(
-    path: str, out: str, *, password: str | None = None, overwrite: bool = False
-) -> FlattenReply:
-    """Write a copy whose annotations and form fields are **baked into the page content**.
-
-    The text layer survives; what goes away is the ability to edit or un-fill any of it. This is the
-    "final copy" operation — a filled form nobody can change back, a marked-up review nobody can
-    peel the markup off.
-
-    It refuses a file with redaction marks that are not applied, until M218 decides what it does with
-    them (M217.3). It drew the outlines into the page and took the marks away, and the words stayed in
-    the file.
-    """
-    from klarpdf.model.export import export_flattened_pdf
-
-    target = _resolve_out(out, sources=[path], overwrite=overwrite)
-    with open_document(path, password) as vdoc:
-        if marks := marks_in(_file_of(vdoc)):
-            raise ValueError(
-                f"The file has {len(marks)} redaction marks that are not applied, and the words under them are still "
-                "in it. `apply_redactions` applies them. Flatten the file after that. Nothing was written."
-            )
-        _write(vdoc, target, writer=export_flattened_pdf)
-        reply: FlattenReply = {**_result(target, vdoc, path), "flattened": True}
-        return reply
 
 
 def set_outline(

@@ -25,8 +25,19 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import pymupdf as fitz
 
 from klarpdf.model.crops import from_file
-from klarpdf.model.flatten import draw_into, fields_of, forget_fields, take_off
+from klarpdf.model.flatten import draw_into, forget_fields, items_of, take_off
 from klarpdf.model.mark_words import Looks, colour_of, own_drawing
+from klarpdf.model.page_items import (
+    break_seals,
+    field_name,
+    form_of,
+    is_sealed,
+    kind_of,
+    list_of,
+    number_items,
+    of_kind,
+    signers,
+)
 from klarpdf.model.page_parts import parts_of
 from klarpdf.model.pymupdf_constants import (
     PDF_ANNOT_FILE_ATTACHMENT,
@@ -42,7 +53,7 @@ from klarpdf.model.redaction_marks import overlap
 from klarpdf.model.shared_drawings import place_of
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Mapping, Sequence
 
     from klarpdf.model.page_parts import Part
     from klarpdf.model.tuples import Box
@@ -51,8 +62,6 @@ _mupdf = fitz.mupdf
 #: The items that go and leave nothing on the page.
 _NOT_DRAWN = frozenset((PDF_ANNOT_TEXT, PDF_ANNOT_FILE_ATTACHMENT, PDF_ANNOT_REDACT, PDF_ANNOT_HIGHLIGHT,
                         PDF_ANNOT_UNDERLINE, PDF_ANNOT_SQUIGGLY, PDF_ANNOT_STRIKE_OUT))
-#: Where the file keeps what belongs to its signatures: what they allow, and the certificates to check them with.
-_OF_SIGNATURES = ("Perms", "DSS")
 
 
 class Item(NamedTuple):
@@ -128,9 +137,7 @@ class _Items:
 
     def __init__(self, doc: fitz.Document, marks: Mapping[int, Sequence[Area]]) -> None:
         self._doc = doc
-        self._pdf = _mupdf.pdf_document_from_fz_document(doc.this)
-        self._catalog = _mupdf.pdf_dict_gets(_mupdf.pdf_trailer(self._pdf), "Root")
-        self._form = _mupdf.pdf_dict_gets(self._catalog, "AcroForm")
+        self._form = form_of(doc)
         self.areas, self.marks_in_file = all_marks(doc, marks)
         #: The fields that go, each with the pages it is on and whether it shows on one.
         self._fields: dict[str, tuple[list[int], list[bool]]] = {}
@@ -142,29 +149,16 @@ class _Items:
         #: The numbers of the items that went.
         self.gone: set[int] = set()
 
-    def _number_items(self) -> None:
-        """Give a number to each item that is written in its page itself. MuPDF works on a copy of one with none."""
-        for number in range(self._doc.page_count):
-            items = _list_of(self._doc, number)
-            for n in range(_mupdf.pdf_array_len(items)):
-                item = _mupdf.pdf_array_get(items, n)
-                if _mupdf.pdf_is_dict(item) and not _mupdf.pdf_is_indirect(item):
-                    _mupdf.pdf_array_put(items, n, _mupdf.pdf_add_object(self._pdf, item))
-        _mupdf.pdf_sync_open_pages(self._pdf)   # a page that is open has the items as they were
-
     def settle(self) -> None:
         """Draw into the pages what is to stay of the items, and take the items out of the file."""
-        self._number_items()
+        number_items(self._doc)
         for number in self.areas:
             for part in of_kind(self._doc, number, "Widget"):
                 if self._touched(number, part):
-                    self._fields[_field_name(part.object)] = [], []
+                    self._fields[field_name(part.object)] = [], []
         self.answers_kept = bool(self._fields) and not _mupdf.pdf_is_null(_mupdf.pdf_dict_gets(self._form, "XFA"))
-        signatures = {_field_name(field): answer for field in fields_of(self._form)
-                      if _mupdf.pdf_to_name(_mupdf.pdf_dict_get_inheritable(field, _mupdf.pdf_new_name("FT"))) == "Sig"
-                      and _mupdf.pdf_is_dict(answer := _mupdf.pdf_dict_gets(field, "V"))}
-        self.signed_by = tuple(_mupdf.pdf_to_text_string(_mupdf.pdf_dict_gets(answer, "Name"))
-                               for answer in signatures.values())
+        signatures = signers(self._doc)
+        self.signed_by = tuple(signatures.values())
         self._fields |= {name: ([], []) for name in signatures}
         for number in range(self._doc.page_count):
             if number in self.areas or self._fields:
@@ -173,16 +167,9 @@ class _Items:
             if name not in signatures:
                 item = Item("Widget", name, tuple(dict.fromkeys(pages)))
                 (self.flattened if any(shown) else self.removed).append(item)
-        forget_fields(self._form, lambda field: _field_name(field) in self._fields)
-        self._break_seals()
-
-    def _break_seals(self) -> None:
-        permits = _mupdf.pdf_dict_gets(self._catalog, "Perms")
-        self.reader_extensions = any(_mupdf.pdf_is_dict(_mupdf.pdf_dict_gets(permits, key)) for key in ("UR", "UR3"))
-        for key in _OF_SIGNATURES:
-            _mupdf.pdf_dict_dels(self._catalog, key)
-        if _mupdf.pdf_is_dict(self._form):
-            _mupdf.pdf_dict_dels(self._form, "SigFlags")
+        forget_fields(self._form, lambda field: field_name(field) in self._fields)
+        self.reader_extensions = is_sealed(self._doc)
+        break_seals(self._doc)
 
     def _settle_page(self, number: int) -> None:
         page = self._doc[number]
@@ -196,15 +183,15 @@ class _Items:
             if shows:
                 drawn.append(part)
             if part.kind == "field":
-                pages, shown = self._fields[_field_name(part.object)]
+                pages, shown = self._fields[field_name(part.object)]
                 pages.append(number)
                 shown.append(shows)
             elif kind_of(part) != "Redact":
                 (self.flattened if shows else self.removed).append(item_of(part))
         draw_into(page, drawn)
         places = {place_of(part.object) for part in going}
-        items = _list_of(self._doc, number)
-        everything = [_mupdf.pdf_array_get(items, n) for n in range(_mupdf.pdf_array_len(items))]
+        items = list_of(self._doc, number)
+        everything = [*items_of(items)]
         while more := [one for one in everything if place_of(one) not in places and _goes_with(one, places)]:
             places.update(map(place_of, more))
             replies = {place_of(one) for one in more}
@@ -214,7 +201,7 @@ class _Items:
 
     def _goes(self, number: int, part: Part) -> bool:
         if part.kind == "field":
-            return _field_name(part.object) in self._fields
+            return field_name(part.object) in self._fields
         return kind_of(part) == "Redact" or self._touched(number, part)
 
     def _touched(self, number: int, part: Part) -> bool:
@@ -222,32 +209,9 @@ class _Items:
         return any(overlap(shape, area.outline) for _box, shape in part.shapes() for area in self.areas.get(number, ()))
 
 
-def _list_of(doc: fitz.Document, number: int) -> Any:
-    """The list of the items on page ``number``."""
-    pdf = _mupdf.pdf_document_from_fz_document(doc.this)
-    return _mupdf.pdf_dict_gets(_mupdf.pdf_new_indirect(pdf, doc.page_xref(number), 0), "Annots")
-
-
-def of_kind(doc: fitz.Document, number: int, kind: str) -> Iterator[Part]:
-    """The items on page ``number`` that are of this ``kind``. A page with none is not opened."""
-    items = _list_of(doc, number)
-    if any(_mupdf.pdf_to_name(_mupdf.pdf_dict_gets(_mupdf.pdf_array_get(items, n), "Subtype")) == kind
-           for n in range(_mupdf.pdf_array_len(items))):
-        yield from (part for part in parts_of(doc[number]) if part.annot is not None and kind_of(part) == kind)
-
-
-def kind_of(part: Part) -> str:
-    return str(_mupdf.pdf_to_name(_mupdf.pdf_dict_gets(part.object, "Subtype")))
-
-
 def item_of(part: Part) -> Item:
     """How :class:`Applied` names ``part``, unless it is a form field."""
     return Item(kind_of(part), part.text("Contents"), (part.page.number or 0,))
-
-
-def _field_name(field: Any) -> str:
-    """The full name of a field. The copies of one field have the same."""
-    return _mupdf.pdf_load_field_name(field) or f"#{_mupdf.pdf_to_num(field)}"
 
 
 def _goes_with(item: Any, places: set[int]) -> bool:

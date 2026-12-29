@@ -68,6 +68,15 @@ def written_down(content):
     return doc
 
 
+def sealed_pdf(folder):
+    """The path of a file with extensions for Adobe Reader, which no test PDF of the functional cases has."""
+    doc = File().pages(b"BT /C 9 Tf 9 9 Td (page) Tj ET")
+    doc.xref_set_key(doc.pdf_catalog(), "Perms", "<</UR3<</Type/Sig/Contents<5345414C>>>>>")
+    path = str(folder / "sealed.pdf")
+    doc.save(path)
+    return path
+
+
 def noted(doc):
     """What a program can note about a drawing that it makes. A copy of the drawing points to the same part of the file.
     When a save goes wrong, nothing points to it."""

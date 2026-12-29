@@ -39,10 +39,12 @@ MEANS: dict[Kind, str] = {
     "Picture on other pages": "These pages show the same picture, and no mark is on it there.",
     "Second copy of the answers": "The form keeps its answers in an older format too, and they stay there. Run "
                                   "Sanitize to remove them.",
-    "Signature": "Removing anything breaks the signature, so it goes.",
+    "Signature": "Any change to the file breaks the signature, so it goes.",
     "Marks that were there before": "The file held these redaction marks already. They are applied too, each in its "
                                     "own colour and with the words that it asks for.",
 }
+#: What the reader calls the seal of the extensions for Adobe Reader.
+ADOBES_SEAL = "Adobe’s, which lets Adobe Reader save the form"
 #: What the reader calls each of the PDF's own kinds of item.
 ITEMS = {
     "Caret": "insertion mark", "Circle": "oval", "FileAttachment": "attached file", "FreeText": "text box",
@@ -118,7 +120,7 @@ def _about_all(applied: Applied, numbers: Sequence[int]) -> Iterator[Warned]:
     for name in applied.signed_by:
         yield Warned("Signature", name)
     if applied.reader_extensions:
-        yield Warned("Signature", "Adobe’s, which lets Adobe Reader save the form")
+        yield Warned("Signature", ADOBES_SEAL)
     if applied.marks_in_file:
         yield Warned("Marks that were there before", f"{applied.marks_in_file} marks")
 

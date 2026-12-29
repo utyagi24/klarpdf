@@ -21,6 +21,7 @@ import pymupdf as fitz
 
 from klarpdf.model.line_in_pieces import added_space, in_one_piece, may_be_in_pieces
 from klarpdf.model.page_text import box_outline, read_page, with_downward_text_right
+from klarpdf.model.signs import with_signs_as_shown
 from klarpdf.model.text_over_text import LEVEL, as_seen, on_another_line
 
 if TYPE_CHECKING:  # named in annotations only
@@ -254,7 +255,7 @@ def _read_part(part: Part, flags: int, *, everything: bool) -> fitz.TextPage:
     device = _mupdf.fz_new_stext_device(textpage, options)
     part.draw(device)
     _mupdf.fz_close_device(device)
-    return with_downward_text_right(fitz.TextPage(textpage))
+    return with_downward_text_right(with_signs_as_shown(fitz.TextPage(textpage), part.draw))
 
 
 class _Read:

@@ -20,9 +20,10 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 import pymupdf as fitz
 
-from klarpdf.model.apply_marks import item_of, kind_of
+from klarpdf.model.apply_marks import item_of
 from klarpdf.model.crops import from_file
 from klarpdf.model.mark_words import PutIn
+from klarpdf.model.page_items import kind_of
 from klarpdf.model.page_letters import box_outline, drawn_letters, drawn_text
 from klarpdf.model.page_parts import Part, parts_of
 from klarpdf.model.page_text import shown_area
@@ -104,6 +105,16 @@ def faults_in(data: bytes, password: str | None, before: fitz.Document, areas: M
                 faults += (Fault(what, number) for what in _read_by(second, page, outlines, marks.read_by_the_second()))
             faults += (Fault(what, number) for what in _text(page, old, outlines, removed, words))
         return faults
+    finally:
+        doc.close()
+
+
+def faults_in_file(data: bytes, password: str | None) -> list[Fault]:
+    """What is wrong with the file that ``data`` was read from, apart from its pages: is it a clean one?"""
+    doc = fitz.open(stream=data, filetype="pdf")
+    try:
+        doc.authenticate(password or "")
+        return [Fault(what) for what in _in_file(doc, data)]
     finally:
         doc.close()
 

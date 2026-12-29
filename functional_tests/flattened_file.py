@@ -20,7 +20,7 @@ from functional_tests.letters import letters_on, opened, plain
 from functional_tests.redacted_file import black_all_over, changed_beside, every_part
 
 _KIND = {fitz.PDF_ANNOT_WIDGET: FORM_FIELD, fitz.PDF_ANNOT_FREE_TEXT: TEXT_BOX, fitz.PDF_ANNOT_TEXT: NOTE}
-#: The font that draws a tick calls it "3", until KlarPDF writes that it is a tick (FLATTEN-16).
+#: The font draws a tick for the letter "3", and MuPDF reads the "3". KlarPDF reads the tick (FLATTEN-16).
 _TICK = ("3", "\N{CHECK MARK}")
 
 

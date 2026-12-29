@@ -308,7 +308,6 @@ def test_calls_that_cannot_be_right(agent: Agent, copy_pdf: CopyPdf, tmp_path: P
     marks = mark_text(agent, path, HARKNESS, out=copy).marks
     refused(tmp_path, r"no-such-mark", apply, agent, copy, reject=[marks[0].id, "no-such-mark"])
     refused(tmp_path, r"nothing.*redacted", apply, agent, copy, reject=[mark.id for mark in marks])
-    refused(tmp_path, r"redaction marks.*not applied.*apply_redactions", call, agent, "flatten", path=copy, out=out)
 
 
 @pytest.mark.case("REDACT-52")

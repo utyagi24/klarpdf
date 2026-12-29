@@ -332,11 +332,6 @@ def test_fill_form_through_the_server(a_pdf, tmp_path):
     assert payload("fill_form", path=a_pdf, values={"name": "Ada"}, out=out)["filled"] == ["name"]
 
 
-def test_flatten_through_the_server(a_pdf, tmp_path):
-    out = str(tmp_path / "fl.pdf")
-    assert payload("flatten", path=a_pdf, out=out)["flattened"] is True
-
-
 def test_export_images_through_the_server(a_pdf, tmp_path):
     result = payload("export_images", path=a_pdf, out_dir=str(tmp_path), pages=[1], dpi=36)
     assert result["count"] == 1

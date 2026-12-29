@@ -61,7 +61,7 @@ if TYPE_CHECKING:  # named in annotations only
         ReportEntry,
         WhenApplied,
     )
-    from klarpdf.model.apply_marks import Item
+    from klarpdf.model.apply_marks import Applied, Item
     from klarpdf.model.marks_in_file import MarkInFile
     from klarpdf.model.redaction_warnings import Flags
     from klarpdf.model.reports import LeftOut, Report
@@ -107,7 +107,7 @@ def mark_text(
         copy, ids = _marked(vdoc, target, marks, password) if marks else (_Copy.of(vdoc), {})
     entries = [_about_text(one, marks, ids, copy) for one in found]
     not_checked = sorted({page + 1 for one in found for page in one.not_checked})
-    lists = _Lists(max_chars)
+    lists = Lists(max_chars)
     for one in entries:
         lists.add(one["marks"], one, "marks_not_listed")
         lists.add(one["reports"], one, "reports_not_listed")
@@ -161,9 +161,9 @@ def mark_regions(
             on_page = Marking(ReadPage(PageParts(_page_of(vdoc, page))))
             words[page] = [on_page.words_under(mark) for mark in some]
         copy, ids = _marked(vdoc, target, marks, password)
-    entries: list[MarkedArea] = [{"id": ids[page][n], "page": page + 1, "text": _short(words[page][n]),
+    entries: list[MarkedArea] = [{"id": ids[page][n], "page": page + 1, "text": short(words[page][n]),
                                   **_place(marks[page][n].outlines)} for page, n in placed]
-    lists = _Lists(max_chars)
+    lists = Lists(max_chars)
     reply: MarkRegionsReply = {
         "out": target,
         "note": "",
@@ -212,14 +212,14 @@ def apply_redactions(
     reply: ApplyReply = {
         "out": target,
         "applied": len(held) - len(left_alone),
-        "rejected": [{"id": mark.id, "page": mark.page + 1, "text": _short(text)}
+        "rejected": [{"id": mark.id, "page": mark.page + 1, "text": short(text)}
                      for mark, text in zip(left_alone, words, strict=True)],
-        "left_whole": [{"page": page + 1, "box": _outward(box_outline(box))} for page, box in applied.left_whole],
+        "left_whole": [{"page": page + 1, "box": outward(box_outline(box))} for page, box in applied.left_whole],
         "flattened": [_item(item) for item in applied.flattened],
         "removed": [_item(item) for item in applied.removed],
         "checked_with": ["KlarPDF", "PDFium"],
     }
-    lists = _Lists(max_chars)
+    lists = Lists(max_chars)
     lists.add(reply["rejected"], reply, "rejected_not_listed")
     lists.add(reply["left_whole"], reply, "left_whole_not_listed")
     lists.add(reply["flattened"], reply, "flattened_not_listed")
@@ -260,7 +260,7 @@ def get_pictures(
                 continue
             others = [*pages_of[xref]] if xref else [number + 1]
             others.remove(number + 1)
-            entry: PictureEntry = {"page": number + 1, "box": _outward(outline), "same_picture_on": sorted(set(others))}
+            entry: PictureEntry = {"page": number + 1, "box": outward(outline), "same_picture_on": sorted(set(others))}
             if tilted := _place([outline]).get("outlines"):
                 entry["outlines"] = tilted
             entries.append(entry)
@@ -447,13 +447,10 @@ class _Copy(NamedTuple):
         copy.close()
         # In a marked copy, those that KlarPDF wrote are not marks that were there before.
         applied = copy.applied._replace(marks_in_file=sum(not mark.ours for mark in marks))
-        kinds: dict[str, WhenApplied] = {}
-        for one in warnings(applied, flags, range(1, vdoc.page_count + 1)):
-            kind = kinds.setdefault(one.kind, {"kind": one.kind, "means": MEANS[one.kind], "found": []})
-            kind["found"].append({"about": _short(one.about), "pages": [*one.pages], "marks": one.marks})
-        return cls(marks, {mark.id: flag for mark, flag in zip(marks, flags, strict=True)}, [*kinds.values()])
+        return cls(marks, {mark.id: flag for mark, flag in zip(marks, flags, strict=True)},
+                   what_it_does(applied, flags, vdoc.page_count))
 
-    def when_applied(self, lists: _Lists) -> list[WhenApplied]:
+    def when_applied(self, lists: Lists) -> list[WhenApplied]:
         for one in self.applying:
             lists.add(one["found"], one, "not_listed")
         return self.applying
@@ -483,6 +480,15 @@ def _marked(vdoc: VirtualDocument, target: str, marks: Mapping[int, Sequence[Mar
 # ---- the replies -------------------------------------------------------------------------------------
 
 
+def what_it_does(applied: Applied, flags: Iterable[Flags], pages: int) -> list[WhenApplied]:
+    """What applying the marks of a file with this many ``pages`` does, besides removing what is under them."""
+    kinds: dict[str, WhenApplied] = {}
+    for one in warnings(applied, flags, range(1, pages + 1)):
+        kind = kinds.setdefault(one.kind, {"kind": one.kind, "means": MEANS[one.kind], "found": []})
+        kind["found"].append({"about": short(one.about), "pages": [*one.pages], "marks": one.marks})
+    return [*kinds.values()]
+
+
 def _about_text(found: _Found, marks: Mapping[int, Sequence[Mark]], ids: Mapping[int, Sequence[str]],
                 copy: _Copy) -> MarkedText:
     """What the reply has for one text. ``marks`` are all the new marks of ``copy``, and ``ids`` are their IDs."""
@@ -495,7 +501,7 @@ def _about_text(found: _Found, marks: Mapping[int, Sequence[Mark]], ids: Mapping
         if mark.inside:
             entry["inside"] = mark.inside
         if also := copy.flags[mark_id].also_covers:   # what no other mark of the copy is for
-            entry["also_covers"] = [*map(_short, also)]
+            entry["also_covers"] = [*map(short, also)]
         entries.append(entry)
     about: MarkedText = {"text": found.text, "count": len(entries), "marks": entries, "already_marked": found.already,
                          "reports": [_report(one) for one in found.reports]}
@@ -505,18 +511,18 @@ def _about_text(found: _Found, marks: Mapping[int, Sequence[Mark]], ids: Mapping
 
 
 def _report(report: Report) -> ReportEntry:
-    return {"kind": report.kind, "page": None if report.page is None else report.page + 1, "text": _short(report.text),
+    return {"kind": report.kind, "page": None if report.page is None else report.page + 1, "text": short(report.text),
             "advice": report.advice, **_place(report.outlines or tuple(map(box_outline, report.boxes)))}
 
 
 def _left_out(left_out: Sequence[tuple[int | None, LeftOut]]) -> LeftOutByOptions:
     return {"count": len(left_out),
-            "words": [*dict.fromkeys(_short(word) for _page, one in left_out for word in one.words)],
+            "words": [*dict.fromkeys(short(word) for _page, one in left_out for word in one.words)],
             "pages": sorted({page + 1 for page, _one in left_out if page is not None})}
 
 
 def _item(item: Item) -> ItemTaken:
-    return {"kind": ITEMS.get(item.kind, "comment"), "text": _short(item.text), "pages": [n + 1 for n in item.pages]}
+    return {"kind": ITEMS.get(item.kind, "comment"), "text": short(item.text), "pages": [n + 1 for n in item.pages]}
 
 
 def _marked_note(marked: int, listed: int) -> str:
@@ -530,13 +536,13 @@ def _marked_note(marked: int, listed: int) -> str:
 
 def _place(outlines: Sequence[Quad]) -> Place:
     """The boxes of ``outlines``, and the shapes themselves when one is tilted."""
-    place: Place = {"boxes": [_outward(outline) for outline in outlines]}
+    place: Place = {"boxes": [outward(outline) for outline in outlines]}
     if any(is_tilted(outline, _around(outline)) for outline in outlines):
         place["outlines"] = [[[round(x, 2), round(y, 2)] for x, y in (ul, ur, lr, ll)] for ul, ur, ll, lr in outlines]
     return place
 
 
-def _outward(outline: Quad) -> list[float]:
+def outward(outline: Quad) -> list[float]:
     """The upright box around ``outline``. It is rounded outward, so that no strip of what is there stays outside."""
     x0, y0, x1, y1 = _around(outline)
     return [math.floor(x0 * 100) / 100, math.floor(y0 * 100) / 100,
@@ -547,11 +553,12 @@ def _around(outline: Quad) -> Box:
     return union((x, y, x, y) for x, y in outline)
 
 
-def _short(text: str) -> str:
+def short(text: str) -> str:
+    """The start of a long ``text``."""
     return text if len(text) <= _LONGEST else text[:_LONGEST] + " […]"
 
 
-class _Lists:
+class Lists:
     """The lists of a reply, which together may have ``room`` characters. Each gets the same room, and what a short one
     does not need goes to the longer ones. So one long list never leaves the others out."""
 
