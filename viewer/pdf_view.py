@@ -56,12 +56,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from klarpdf.model import picture_size
 from klarpdf.model.crops import show_whole
 from klarpdf.model.form_fields import NewField
+from klarpdf.model.picture_size import zoom_within
 from klarpdf.model.tuples import Box, Point
 from klarpdf.model.virtual_document import VirtualDocument
 from viewer.pieces import TILE, Sizer, Tiles
-from viewer.pixmap_cache import pixmap_cache
+from viewer.pixmap_cache import MOST_HELPER_PIXELS, pixmap_cache
 from viewer.redaction_lock import RedactionLock
 from viewer.resize_handles import cursor_for
 from viewer.tools import ArmedTool, InteractionMode
@@ -2290,12 +2292,15 @@ class PdfView(QGraphicsView):
             source = self._dlists.get(index, page)
             # Rasterise at **device** resolution (M88.2) — zoom × logicalDpi/72 × devicePixelRatio.
             ds = self.device_scale
+            zoom = zoom_within(clip or page.rect, ds, picture_size.MOST_PIXELS)
             # Timed from here, not from the top: building the render copy above happens once per
             # source, and a redraw at another size costs only what follows (M152.1).
             started = time.perf_counter()
-            pm = source.get_pixmap(matrix=fitz.Matrix(ds, ds), clip=clip, alpha=False)
+            pm = source.get_pixmap(matrix=fitz.Matrix(zoom, zoom), clip=clip, alpha=False)
             img = QImage(pm.samples, pm.width, pm.height, pm.stride, QImage.Format.Format_RGB888)
             pixmap = self._to_pixmap(img.copy(), total)  # the copy detaches from pm.samples
+            if zoom < ds:   # fewer pixels for the same place on the screen (M232)
+                pixmap.setDevicePixelRatio(self._dpr * zoom / ds)
             self._draw_rate[index] = (time.perf_counter() - started) / max(1, pm.width * pm.height)
         except Exception:  # noqa: BLE001 — a page that cannot be drawn stays blank
             return None

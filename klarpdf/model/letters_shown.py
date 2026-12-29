@@ -59,6 +59,9 @@ _ZOOM = 4
 #: 12.6 MB. Every page up to A1 fits. A larger page is judged at :data:`_ZOOM` alone: drawn whole at its
 #: own size, a page 200 inches square took 1.2 GB (TC-055 P1).
 _PAGE_SIZE_PIXELS = 2048 * 2048
+#: The most pixels a piece of the page at :data:`_ZOOM` may hold, 60 MB. An A3 page fits. Words that reach over more are
+#: judged letter by letter. A single letter that is larger still is drawn smaller: it has pixels enough (M232).
+_PIECE_PIXELS = 20_000_000
 #: The height of each band of the drawing log's index, in points.
 _LOG_BAND = 48.0
 #: The calls that paint, in PyMuPDF's drawing log and in :class:`_Without`. Both count them alike, so a
@@ -409,17 +412,20 @@ class _Drawing:
             return []
         area = (min(p[0] for _i, p in rest), min(p[1] for _i, p in rest),
                 max(p[2] for _i, p in rest), max(p[3] for _i, p in rest))
-        piece = self._piece(area)
-        return [i for i, pixels in rest if not piece.varies(pixels)]
+        smaller = _too_large_by(area)
+        if smaller > 1 and len(rest) > 1:
+            return [i for one in rest for i in self.flat([one])]
+        piece = self._piece(area, smaller)
+        return [i for i, pixels in rest if not piece.varies(_inside(pixels, smaller))]
 
     def differs(self, other: _Drawing, pixels: _Pixels | None) -> bool:
         """Do the two drawings differ, in some colour by :data:`_CONTRAST` or more, in ``pixels``?"""
         assert pixels is not None
         if self._whole and other._whole:   # as in _varies_at_page_size: it can only say that they differ
-            inside = _at_page_size(pixels)
-            if self._whole.differs(other._whole, inside):
+            if self._whole.differs(other._whole, _inside(pixels, _ZOOM)):
                 return True
-        return self._piece(pixels).differs(other._piece(pixels), pixels)
+        smaller = _too_large_by(pixels)
+        return self._piece(pixels, smaller).differs(other._piece(pixels, smaller), _inside(pixels, smaller))
 
     @cached_property
     def _whole(self) -> _Piece | None:
@@ -438,13 +444,13 @@ class _Drawing:
         print can show as one flat grey. "About" is reasoning, so it was checked: on 1,441,539 matches in the
         test corpus, the answers were the same as with 288 dpi alone (M205.2).
         """
-        return self._whole is not None and self._whole.varies(_at_page_size(pixels))
+        return self._whole is not None and self._whole.varies(_inside(pixels, _ZOOM))
 
-    def _piece(self, area: _Pixels) -> _Piece:
+    def _piece(self, area: _Pixels, smaller: int) -> _Piece:
         x0, y0, x1, y1 = area   # a quarter of a whole number is exact, so these are the pixels asked for
-        return self._draw(_ZOOM, fitz.Rect(x0 / _ZOOM, y0 / _ZOOM, x1 / _ZOOM, y1 / _ZOOM))
+        return self._draw(_ZOOM / smaller, fitz.Rect(x0 / _ZOOM, y0 / _ZOOM, x1 / _ZOOM, y1 / _ZOOM))
 
-    def _draw(self, zoom: int, clip: fitz.Rect) -> _Piece:
+    def _draw(self, zoom: float, clip: fitz.Rect) -> _Piece:
         drawn = self._drawing.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False, clip=clip & self._rect)
         return _Piece(drawn.samples, drawn.stride, (drawn.x, drawn.y, drawn.x + drawn.width, drawn.y + drawn.height))
 
@@ -489,10 +495,15 @@ class _Piece:
         return False
 
 
-def _at_page_size(pixels: _Pixels) -> _Pixels:
-    """The pixels of the page at its own size that lie wholly inside ``pixels``."""
+def _inside(pixels: _Pixels, smaller: int) -> _Pixels:
+    """The pixels of a drawing ``smaller`` times smaller than :data:`_ZOOM` that lie wholly inside ``pixels``."""
     x0, y0, x1, y1 = pixels
-    return (-(-x0 // _ZOOM), -(-y0 // _ZOOM), x1 // _ZOOM, y1 // _ZOOM)
+    return (-(-x0 // smaller), -(-y0 // smaller), x1 // smaller, y1 // smaller)
+
+
+def _too_large_by(area: _Pixels) -> int:
+    """How many times smaller ``area`` is drawn, so that it has at most :data:`_PIECE_PIXELS`. 1 for most."""
+    return math.ceil(math.sqrt((area[2] - area[0]) * (area[3] - area[1]) / _PIECE_PIXELS)) or 1
 
 
 class _Without(_mupdf.FzDevice2):  # type: ignore[name-defined]  # MuPDF's classes have no types

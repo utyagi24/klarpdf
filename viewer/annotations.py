@@ -857,9 +857,10 @@ class AnnotationOverlay:
         finally:
             art.close()
         self._mark_pixmaps[key] = pixmap
-        while len(self._mark_pixmaps) > _MARK_PIXMAP_CACHE or (
-                len(self._mark_pixmaps) > 1 and sum(map(pixmap_bytes, self._mark_pixmaps.values())) > _MARK_PIXMAP_BYTES):
-            self._mark_pixmaps.popitem(last=False)
+        kept = self._mark_pixmaps
+        while len(kept) > _MARK_PIXMAP_CACHE or (
+                len(kept) > 1 and sum(map(pixmap_bytes, kept.values())) > _MARK_PIXMAP_BYTES):
+            kept.popitem(last=False)
         return pixmap
 
     def _paint_redaction(self, scene: QGraphicsScene, page_index: int, annot: Redaction) -> None:

@@ -475,9 +475,9 @@ class ThumbnailPanel(QListWidget):
         # CropBox, not MediaBox: it is what get_pixmap renders (equal for the normal page; a
         # pre-cropped source otherwise gets scaled to the wrong width). A crop *override* never
         # reaches this fast path — it counts as an edit, so those pages render from the bake.
-        cropbox = page.cropbox
-        displayed = (cropbox.height, cropbox.width) if final_rot % 180 else (cropbox.width, cropbox.height)
-        zoom = _thumb_zoom(*displayed)
+        # `page.rect` is the CropBox as displayed, and has the page's own scale in it, as the picture has (M232).
+        wide, high = page.rect.width, page.rect.height
+        zoom = _thumb_zoom(high, wide) if (final_rot - page.rotation) % 180 else _thumb_zoom(wide, high)
         try:
             pm = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
             img = QImage(pm.samples, pm.width, pm.height, pm.stride, QImage.Format.Format_RGB888)

@@ -48,6 +48,7 @@ from klarpdf.model.edit_engine import (
     write_options,
 )
 from klarpdf.model.flattened_copy import Flattened, FlattenedCopy
+from klarpdf.model.picture_size import check_picture
 from klarpdf.model.redacted_copy import as_saved
 from klarpdf.model.virtual_document import VirtualDocument
 
