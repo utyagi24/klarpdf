@@ -439,3 +439,11 @@ PAGEWORD is on page 1. The other words are elsewhere in the file:
 | INDEXWORD, PRIVATEWORD | Search data, and another program's data |
 | EARLIERWORD | An earlier version of page 1 |
 | UNUSEDWORD | A part of the file that nothing uses |
+
+## harbour-chart.pdf
+
+Made for M232, for the cases in [`EXPORT.md`](../cases/EXPORT.md). Two pages.
+
+* Page 1 is a cover, US Letter, with "Harbour chart" at the top.
+* Page 2 is a chart, 200 inches wide and 200 inches high. It has a pale line for each 10 inches, "Harbour chart" in letters
+  that are more than a foot high, a dark blue coastline, and "Berth 4" in letters of ordinary size, just past the middle.

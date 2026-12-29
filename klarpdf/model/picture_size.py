@@ -1,8 +1,8 @@
 """How large a picture of a page may be (M232, #691).
 
 Drawing a page takes memory for each pixel of the picture: 3 bytes to draw it, and 3 to 6 more to write it to a file or
-to show it. A page can be 200 inches wide, and a file can say that it is much larger. An ordinary page can be asked for at
-any number of dots per inch. So the size is worked out first, and a picture that is too large is never begun.
+to show it. A page can be 200 inches wide, and a file can say that it is much larger. An ordinary page can be asked for
+at any number of dots per inch. So the size is worked out first, and a picture that is too large is never begun.
 """
 
 from __future__ import annotations
@@ -31,10 +31,9 @@ def zoom_within(shape: fitz.Rect, zoom: float, most: int) -> float:
     wide, high = _pixels(shape, zoom)
     if wide * high <= most:
         return zoom
-    # One pixel less each way, because of the rounding. A side that is a pixel or two wide leaves the other one all.
     fits = math.sqrt(most / (shape.width * shape.height))
-    while math.prod(_pixels(shape, fits)) > most:
-        fits *= 0.99
+    while math.prod(_pixels(shape, fits)) > most:   # because a part of a pixel counts as a whole one
+        fits *= 0.9995
     return fits
 
 

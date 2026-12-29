@@ -137,20 +137,26 @@ class _FileName:
         return True
 
 
-@dataclass(frozen=True)
+@dataclass
 class _OneBox:
-    """A window with one box to type in, such as the one that asks for a password."""
+    """A window with one box to type in, such as the one that asks for a password. With no text, what is in the box
+    stays."""
 
     title: str
     text: str
     button: str
+    #: What the window said.
+    says: str = ""
 
     def give(self, dialog: QWidget) -> bool:
         buttons = [b for b in dialog.findChildren(QPushButton) if b.text().replace("&", "") == self.button]
         boxes = [box for box in dialog.findChildren(QLineEdit) if box.isVisible()]
         if self.title not in dialog.windowTitle() or not buttons or len(boxes) != 1:
             return False
-        QTest.keyClicks(boxes[0], self.text)
+        self.says = "\n".join(label.text() for label in dialog.findChildren(QLabel) if label.isVisible())
+        if self.text:
+            boxes[0].selectAll()
+            QTest.keyClicks(boxes[0], self.text)
         QTest.mouseClick(buttons[0], Qt.MouseButton.LeftButton)
         return True
 
@@ -251,9 +257,12 @@ class DialogWatch:
         rows = {name.replace("_", " "): values for name, values in fields.items()}
         self._answers.append(_Answer(button, title=title, fields=rows, tick=tick, untick=untick))
 
-    def type_in(self, title: str, text: str, button: str) -> None:
-        """Expect the next step to open the window named ``title``, with one box, and type ``text`` in it."""
-        self._answers.append(_OneBox(title, text, button))
+    def type_in(self, title: str, text: str, button: str) -> _OneBox:
+        """Expect the next step to open the window named ``title``, with one box, and type ``text`` in it. What the
+        window said is in the answer afterwards."""
+        answer = _OneBox(title, text, button)
+        self._answers.append(answer)
+        return answer
 
     def save_to(self, path: Path | None) -> None:
         """Expect the next step to ask where to save a file, and give ``path``, or leave the name that it suggests."""

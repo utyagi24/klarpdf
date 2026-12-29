@@ -21,6 +21,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, TypedDict, TypeVar, cast
 
+import pymupdf as fitz
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
@@ -3300,8 +3301,8 @@ class MainWindow(QMainWindow):
         indices = self.thumbs.selected_rows() or [self.view.current_page]
         # The largest picture that is made takes about 1 GB (M232). A page 200 inches wide has fewer dots for each inch.
         refs = [self.vdoc.ordered[index] for index in indices]
-        most = most_dpi(fitz.Rect(ref.crop_override) if ref.crop_override else self.vdoc.page_of(ref).rect
-                        for ref in refs)
+        most = max(1, most_dpi(fitz.Rect(ref.crop_override) if ref.crop_override else self.vdoc.page_of(ref).rect
+                               for ref in refs))
         label = "Resolution (DPI):" if most >= 600 else f"Resolution (DPI), at most {most} for a page this large:"
         dpi, ok = QInputDialog.getInt(self, "Export Image", label, min(150, most), min(36, most), min(600, most), 1)
         if not ok:

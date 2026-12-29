@@ -734,7 +734,24 @@ def whole_file(path: Path) -> None:
 
 
 #: Each file, and what makes it.
+def harbour_chart(path: Path) -> None:
+    """A cover, and a chart 200 inches wide and 200 inches high. That is the largest page that PDF 1.3 allows."""
+    doc = fitz.open()
+    _label(doc.new_page(width=_WIDTH, height=_HEIGHT), [("Harbour chart", 28), ("The chart is on page 2.", 14)], 0)
+    side = 200 * 72
+    chart = doc.new_page(width=side, height=side)
+    for at in range(720, side, 720):   # a line for each 10 inches
+        chart.draw_line((at, 0), (at, side), color=(0.7, 0.8, 0.9), width=4)
+        chart.draw_line((0, at), (side, at), color=(0.7, 0.8, 0.9), width=4)
+    coast = [(0, 9000), (4000, 8200), (7000, 9600), (10500, 8800), (side, 9900)]
+    chart.draw_polyline(coast, color=(0.1, 0.3, 0.5), width=60)
+    chart.insert_text((900, 2400), "Harbour chart", fontsize=1200)
+    chart.insert_text((7230, 7260), "Berth 4", fontsize=10)
+    doc.save(path, garbage=4, deflate=True)
+
+
 _FILES: dict[str, Callable[[Path], None]] = {
+    "harbour-chart.pdf": harbour_chart,
     "six-pages.pdf": six_pages,
     "phrases.pdf": phrases,
     "words.pdf": words,
