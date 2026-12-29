@@ -2794,11 +2794,12 @@ class PdfView(QGraphicsView):
         low = round(_MIN_ZOOM * self._logical_dpi / 72.0 * self._dpr, 4)
         if low * 2 > self.device_scale:
             return None
+        page, clip, total = self._render_target(index)
+        low = zoom_within(clip or page.rect, low, MOST_HELPER_PIXELS)   # a page can be thousands of inches wide
         key = (index, low, self._pixmap_key(index)[2])
         pixmap = self._cache.get(key)
         if pixmap is None:
             try:
-                page, clip, total = self._render_target(index)
                 source = self._dlists.get(index, page)
                 pm = source.get_pixmap(matrix=fitz.Matrix(low, low), clip=clip, alpha=False)
                 img = QImage(pm.samples, pm.width, pm.height, pm.stride, QImage.Format.Format_RGB888)

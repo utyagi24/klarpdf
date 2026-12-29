@@ -23,6 +23,8 @@ from PySide6.QtGui import QImage, QPainter
 from PySide6.QtPrintSupport import QAbstractPrintDialog, QPrintDialog, QPrinter
 from PySide6.QtWidgets import QDialog, QMessageBox, QWidget
 
+from klarpdf.model import picture_size
+from klarpdf.model.picture_size import zoom_within
 from klarpdf.model.redacted_copy import as_saved
 
 if TYPE_CHECKING:  # named in annotations only
@@ -97,9 +99,10 @@ def render_to_printer(
 
 
 def _page_image(doc: fitz.Document, index: int, zoom: float) -> QImage:
-    """Rasterise ``doc[index]`` at ``zoom`` (1.0 == 72 dpi). The doc is the edits-applied render
-    output, so rotation and every page edit are already baked into the page."""
+    """Rasterise ``doc[index]`` at ``zoom`` (1.0 == 72 dpi), or less for a page too large for that. The doc is the
+    edits-applied render output, so rotation and every page edit are already baked into the page."""
     page = doc[index]
+    zoom = zoom_within(page.rect, zoom, picture_size.MOST_PIXELS)
     pm = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
     # .copy() detaches from the PyMuPDF sample buffer, which is freed when pm goes out of scope.
     return QImage(pm.samples, pm.width, pm.height, pm.stride, QImage.Format.Format_RGB888).copy()

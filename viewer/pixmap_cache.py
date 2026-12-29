@@ -54,6 +54,10 @@ RETAIN_PAGES = 24
 # tighter of the two. Owner policy: 1 GB is the ceiling, not the target.
 BYTE_CEILING = 1024 * _MB
 
+#: The most pixels in a picture that is only a help on the screen: a quick one of a whole page, or that of a stamp or a
+#: watermark (M232). It is stretched to its place, so a smaller one is less sharp and no smaller. 80 MB at 4 bytes each.
+MOST_HELPER_PIXELS = 20_000_000
+
 #: What a view keys its pictures on. The store takes any key; each view uses one kind.
 _K = TypeVar("_K", bound=Hashable)
 

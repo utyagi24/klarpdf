@@ -63,6 +63,9 @@ _ACCENT = QColor(0, 120, 215)  # drop-marker + count-badge colour
 # pixmap down, so resizing stays sharp and cheap (no re-render).
 _THUMB_MIN_W = 110
 _THUMB_MAX_W = 240
+# The list shows a thumbnail at most 1.4 times as high as the widest one, on a screen of up to 3 pixels to the point.
+# So more pixels than this never show. A page 200 inches high and 2 points wide would have 1.7 million (M232).
+_THUMB_MAX_H = round(1.4 * _THUMB_MAX_W * 3)
 _SIDEBAR_W = 210      # default sidebar width (a comfortable mid-size thumbnail)
 _SIDEBAR_CHROME = 36  # scrollbar + frame + the 2*spacing margin, added around the thumbnail width
 # Custom drag payload so a drop knows the source document + rows even across windows; the plain
@@ -81,6 +84,11 @@ _WHEEL_NOTCH = 120
 # intermediate fractions, not only on thumbnail boundaries) while keeping the page the legible unit.
 # See `ThumbnailPanel.wheelEvent` for why the step is a fraction of the pitch and not a pixel count.
 _NOTCH_PER_THUMB = 3
+
+
+def _thumb_zoom(wide: float, high: float) -> float:
+    """How much smaller a thumbnail is than its page, whose size on the screen this is."""
+    return min(_THUMB_MAX_W / max(1.0, wide), _THUMB_MAX_H / max(1.0, high))
 
 
 def _paint_marks(image: QImage, areas: Iterable[Area], to_image: fitz.Matrix) -> None:
@@ -449,7 +457,7 @@ class ThumbnailPanel(QListWidget):
         if baked is not None:
             try:
                 page = baked[index]  # page i == ordered[i], with rotation + every edit baked in
-                zoom = _THUMB_MAX_W / max(1.0, page.rect.width)
+                zoom = _thumb_zoom(page.rect.width, page.rect.height)
                 pm = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
                 img = QImage(pm.samples, pm.width, pm.height, pm.stride, QImage.Format.Format_RGB888).copy()
                 _paint_marks(img, areas_on(ref), page.rotation_matrix * fitz.Matrix(zoom, zoom))
@@ -468,8 +476,8 @@ class ThumbnailPanel(QListWidget):
         # pre-cropped source otherwise gets scaled to the wrong width). A crop *override* never
         # reaches this fast path — it counts as an edit, so those pages render from the bake.
         cropbox = page.cropbox
-        displayed_w = cropbox.height if final_rot % 180 else cropbox.width
-        zoom = _THUMB_MAX_W / max(1.0, displayed_w)
+        displayed = (cropbox.height, cropbox.width) if final_rot % 180 else (cropbox.width, cropbox.height)
+        zoom = _thumb_zoom(*displayed)
         try:
             pm = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
             img = QImage(pm.samples, pm.width, pm.height, pm.stride, QImage.Format.Format_RGB888)
@@ -495,7 +503,8 @@ class ThumbnailPanel(QListWidget):
         else:
             w, h = page.cropbox.width, page.cropbox.height
         disp_w, disp_h = (h, w) if final_rot % 180 else (w, h)
-        return _THUMB_MAX_W, max(1, round(_THUMB_MAX_W * disp_h / max(1.0, disp_w)))
+        zoom = _thumb_zoom(disp_w, disp_h)
+        return max(1, round(zoom * disp_w)), max(1, round(zoom * disp_h))
 
     def _placeholder_icon(self, index: int) -> QIcon:
         """A cheap blank-page icon at the correct size, shown until the real thumbnail is rendered."""
