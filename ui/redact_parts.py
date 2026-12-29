@@ -65,8 +65,6 @@ class Group:
     heading: str
     places: Sequence[Place] = ()
     button: str = ""
-    #: The document has changed since. The rows are grey.
-    outdated: bool = False
 
     def with_button(self) -> list[Place]:
         """The places that the button is for. A report can get no mark."""
@@ -82,10 +80,9 @@ class _Row(QTreeWidgetItem):
         self.is_heading = is_heading
         self._shown: tuple[object, ...] = ()
 
-    def show(self, text: str, tip: str, button: str, *, ticked: bool | None, outdated: bool,
-             said: Said | None = None) -> None:
+    def show(self, text: str, tip: str, button: str, *, ticked: bool | None, said: Said | None = None) -> None:
         """``text`` is what a screen reader says, and what shows of a heading. ``said`` is what shows of a place."""
-        shown = (text, tip, button, ticked, outdated)
+        shown = (text, tip, button, ticked)
         if shown == self._shown:
             return
         self._shown = shown
@@ -94,9 +91,7 @@ class _Row(QTreeWidgetItem):
         self.setToolTip(0, tip)
         self.setText(1, button)
         self.setData(1, Qt.ItemDataRole.AccessibleTextRole, "Remove the mark" if button == REMOVE else button)
-        flags = Qt.ItemFlag.ItemIsSelectable
-        if not outdated:
-            flags |= Qt.ItemFlag.ItemIsEnabled
+        flags = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
         if ticked is not None:
             flags |= Qt.ItemFlag.ItemIsUserCheckable
             self.setCheckState(0, Qt.CheckState.Checked if ticked else Qt.CheckState.Unchecked)
@@ -168,8 +163,7 @@ class PlaceTree(QTreeWidget):
                 self.insertTopLevelItem(number, heading)
                 heading.setExpanded(True)
             heading.places = group.with_button() if group.button else []
-            heading.show(group.heading, group.heading, group.button if heading.places else "", ticked=None,
-                         outdated=group.outdated)
+            heading.show(group.heading, group.heading, group.button if heading.places else "", ticked=None)
             heading.setSizeHint(0, QSize(0, len(group.heading.splitlines()) * self.fontMetrics().lineSpacing() + 6))
             parent = heading
         rows = self._rows.setdefault(group.key, [])
@@ -188,7 +182,7 @@ class PlaceTree(QTreeWidget):
             said, tip = said_of(place)
             lines = [f"{said.where}  {said.words}", *filter(None, (said.about(),))]
             row.show("\n".join(lines), "\n".join(tip), group.button if id(place) in with_button else "",
-                     ticked=place.ticked if self._with_ticks else None, outdated=group.outdated, said=said)
+                     ticked=place.ticked if self._with_ticks else None, said=said)
             row.setSizeHint(0, QSize(0, len(lines) * high + 6))
         parent.addChildren(new)
 
@@ -293,9 +287,9 @@ def groups_of_what_stays(asked: Searched, found: Found, *, is_last: bool = False
     for kind, places, button in kinds:
         there = [place for place in places if not place.marked]
         if there:
-            groups.append(Group((asked, kind), f"{name}\n{kind} ({len(there)})", there, button, found.outdated))
+            groups.append(Group((asked, kind), f"{name}\n{kind} ({len(there)})", there, button))
     if was_saved and found.done and not groups:
-        groups.append(Group((asked, "nothing"), f"{name}\nnothing is left", outdated=found.outdated))
+        groups.append(Group((asked, "nothing"), f"{name}\nnothing is left"))
     return groups
 
 
@@ -305,7 +299,7 @@ def shapes_left_whole(after_save: Found) -> list[Group]:
         return []
     return [Group("left whole", f"{count(many, 'drawn shape')} {'was' if many == 1 else 'were'} left whole, because "
                                 f"{'it crosses' if many == 1 else 'they cross'} the edge of a mark",
-                  after_save.reports, outdated=after_save.outdated)]
+                  after_save.reports)]
 
 
 def said_of_marks(done: Done) -> str:

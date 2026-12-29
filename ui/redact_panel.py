@@ -275,16 +275,16 @@ class RedactPanel(QDockWidget):
     def _show_change(self) -> None:
         finds = self.finds
         self._changed_row.setVisible(finds.is_outdated() and not finds.is_running())
-        self._changed.setText("KlarPDF could not read all of the document. There can be more than what is listed here."
+        self._changed.setText("KlarPDF could not read all of the document, so it does not list what it found."
                               if finds.failed else
                               "The document has changed, so KlarPDF has to look for the words again.")
 
     def _show_search(self) -> None:
         finds = self.finds
-        found = finds.of(finds.last)
+        found = finds.up_to_date(finds.last)
         self._about.setVisible(not finds.shown() and finds.after_save is None)
         matches = [match for match in found.matches if not match.marked] if found is not None else []
-        self._matches.show_groups([Group("matches", "", matches, outdated=found is not None and found.outdated)])
+        self._matches.show_groups([Group("matches", "", matches)])
         self._found.setText(self._about_matches(found))
         self._found.setVisible(bool(self._found.text()))
         said, others = not_included([place.left_out for place in found.left_out if not place.marked]
@@ -296,21 +296,22 @@ class RedactPanel(QDockWidget):
         for thing in (self._matches, self._all_button, self._none_button):
             thing.setVisible(bool(matches))
         for button in (self._all_button, self._none_button):
-            button.setEnabled(found is not None and found.done and not found.outdated)
+            button.setEnabled(found is not None and found.done)
         self._mark_button.setVisible(found is not None)
         self._allow_marking()
 
     def _allow_marking(self) -> None:
-        found = self.finds.of(self.finds.last)
-        self._mark_button.setEnabled(found is not None and found.done and not found.outdated
-                                     and bool(self.finds.to_mark()))
+        found = self.finds.up_to_date(self.finds.last)
+        self._mark_button.setEnabled(found is not None and found.done and bool(self.finds.to_mark()))
 
     def _about_matches(self, found: Found | None) -> str:
-        if found is None:
+        if self.finds.last is None:
             return "Press Enter or click Search." if self.words.text().split() else ""
+        if found is None:
+            return ""   # Look Again is there
         many = len(found.matches)
         if not found.done:
-            return "" if found.outdated else f"Searching… {count(many, 'match')} so far"
+            return f"Searching… {count(many, 'match')} so far"
         if many:
             marked = sum(match.marked for match in found.matches)
             under = ("" if not marked else f", {marked} of them under a mark" if marked < many else
@@ -328,7 +329,7 @@ class RedactPanel(QDockWidget):
             are = "is a picture" if len(self._pictures) == 1 else "are pictures"
             said.append(f"{pages_named(self._pictures).capitalize()} {are}, with no text in the file. KlarPDF cannot "
                         "find words there. To remove something, choose Tools ▸ Redact, and drag over it.")
-        there = filter(None, map(self.finds.of, self.finds.shown()))
+        there = filter(None, map(self.finds.up_to_date, self.finds.shown()))
         said.append(not_checked(sorted({page for found in there for page in found.not_checked})))
         return said
 
@@ -346,16 +347,19 @@ class RedactPanel(QDockWidget):
 
     def _show_what_stays(self) -> None:
         finds = self.finds
-        groups = shapes_left_whole(finds.after_save) if finds.after_save is not None else []
+        after_save = finds.after_save
+        groups = shapes_left_whole(after_save) if after_save is not None and not after_save.outdated else []
         for asked in finds.shown():
-            found = finds.of(asked)
+            found = finds.up_to_date(asked)
             if found is not None:
                 groups += groups_of_what_stays(asked, found, is_last=asked == finds.last,
                                                was_saved=asked in finds.saved)
         last = finds.of(finds.last)
         self._looking.setVisible(finds.is_running() and (last is None or last.done))
         self._looking.setText("Looking for the words again…")
-        self._stays_part.heading.setText(f"Stays in the file ({sum(len(group.places) for group in groups)})")
+        # With no number until the words are looked for again: "(0)" would say that nothing stays.
+        many = f" ({sum(len(group.places) for group in groups)})" if self._changed_row.isHidden() else ""
+        self._stays_part.heading.setText(f"Stays in the file{many}")
         self._stays.show_groups(groups)
         self._stays.setVisible(bool(groups))
 

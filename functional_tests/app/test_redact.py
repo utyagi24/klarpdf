@@ -229,6 +229,18 @@ def test_what_is_changed_and_not_saved(user: User, copy_pdf: CopyPdf) -> None:
     panel.open()
     wrong = differences(panel, Search("cropped", "heron", five, None, (outside,)))
 
+    found = [row.page for row in panel.matches()], panel.sections()
+    assert found == ([9, 9, 17, 21, 28], {MARKS: 0, STAYS: 1})
+    window.go_to_page(4)
+    window.choose("Tools ▸ Remove Crop")
+    assert has_no_results(panel)
+    window.choose("Edit ▸ Undo")
+    assert ([row.page for row in panel.matches()], panel.sections()) == found and "changed" not in panel.says()
+    window.choose("Edit ▸ Redo")
+    panel.click("Look Again")
+    assert [row.page for row in panel.matches()] == [4, 9, 9, 17, 21, 28] and panel.sections()[STAYS] == 0
+    window.choose("Edit ▸ Undo")
+
     panel.close()
     user.watch.fill_in("Document Properties", "OK", **{"Title:": ("The heron survey",)})
     window.choose("File ▸ Properties…")
@@ -342,6 +354,14 @@ def panel_shapes(window: Window) -> list[object]:
     return [*window.panel.highlights(), *window.panel.outlines()]
 
 
+def has_no_results(panel: RedactPanel) -> bool:
+    """Whether the panel says that the document has changed, and shows nothing that was found before."""
+    says = panel.says()
+    assert "changed" in says and not re.search(r"\d+ match|No match|does not hold|not included|Press Enter", says), says
+    buttons = [name for name in ("Mark for Redaction", "Select All", "Select None") if panel.can_click(name)]
+    return not buttons and not panel.shows(MATCHES) and not panel.shows(STAYS) and STAYS not in panel.sections()
+
+
 @pytest.mark.case("REDACT-32")
 def test_a_region_over_a_report_and_a_change(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
     window = user.open(copy_pdf("settlement.pdf"))
@@ -362,10 +382,7 @@ def test_a_region_over_a_report_and_a_change(user: User, copy_pdf: CopyPdf, tmp_
     window.go_to_page(1)
     noted = line_at(window.path, 1, "the dates given there")
     window.right_click_on_page(1, noted.x0 + 10, middle(noted)[1], "Delete Highlight by J. Abara")
-    assert "changed" in panel.says() and not panel_shapes(window)
-    assert panel.is_grey(MATCHES) and panel.is_grey(STAYS) and not panel.is_grey(MARKS)
-    assert not any(panel.tags(STAYS))
-    assert not any(panel.can_click(name) for name in ("Mark for Redaction", "Select All", "Select None"))
+    assert has_no_results(panel) and panel.sections() == {MARKS: 1} and not panel_shapes(window)
     panel.click("Look Again")
     assert "changed" not in panel.says()
     assert (len(panel.matches()), len(panel.reports("Harkness")), panel.sections()[MARKS]) == (12, 23, 1)
@@ -458,11 +475,10 @@ def test_marks_taken_away_in_the_panel(user: User, copy_pdf: CopyPdf, tmp_path: 
     window.choose("Tools \u25b8 Highlight")
     select(window, 1, "The Trust admits no fault.")
     panel.open()
-    assert panel.is_grey(STAYS) and not panel.is_grey(MARKS) and "changed" in panel.says()
-    assert panel.sections()[MARKS] == 13
+    assert has_no_results(panel) and panel.sections() == {MARKS: 13}
     panel.press_enter()
     window.step_done()
-    assert not panel.is_grey(STAYS) and panel.stays()["Harkness"].counts() == {NOT_POSSIBLE: 24}
+    assert panel.stays()["Harkness"].counts() == {NOT_POSSIBLE: 24}
 
     out = path.with_name("settlement-redacted.pdf")
     assert marks_in(panel.apply_and_save_as(out)) == 13

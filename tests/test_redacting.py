@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import pymupdf as fitz
 import pytest
-from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QLabel, QListWidget, QMessageBox
 
@@ -144,7 +143,7 @@ def test_what_ends_the_message(win, out):
     assert panel._applied.isVisibleTo(panel) and groups(panel._stays) == still
     win._add_annotation(1, Highlight((MARK,)))
     assert not panel._applied.isVisibleTo(panel) and not panel.finds._items
-    assert all(not row.flags() & Qt.ItemFlag.ItemIsEnabled for row in panel._stays._rows["left whole"])
+    assert groups(panel._stays) == {} and panel._stays_part.heading.text() == "Stays in the file"
 
 
 def test_a_save_that_closes_the_window_has_its_message_in_a_window(win, out, agree, monkeypatch):

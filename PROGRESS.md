@@ -98,6 +98,11 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-28 · M231 · Find and Redact clears results that are no longer right · Done
+
+Done: [M231](docs/milestones/M231.md). After a change to the document, the rows and their numbers go from the panel, and
+Look Again brings the new ones.
+
 ### 2026-12-28 · M230 · A change to the case documents runs no functional case · Done
 
 Done: [M230](docs/milestones/M230.md). A pull request that changes only the case documents or the scope table gets a check of

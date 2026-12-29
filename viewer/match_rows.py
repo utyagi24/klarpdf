@@ -22,8 +22,6 @@ SAID = Qt.ItemDataRole.UserRole + 1
 
 #: The colours of a tag and of the words in it, by whether the letters of the list are light, as in a dark theme.
 TAGS = {False: (QColor("#cfe4f5"), QColor("#174a6e")), True: (QColor("#1f4a68"), QColor("#d6eaf8"))}
-#: A tag in a row that is grey, on a light or a dark list.
-_GREY_TAG = QColor(128, 128, 128, 46)
 #: How much of the list's own colour lies over letters that are grey, of 255.
 _VEIL = 90
 #: What a row has between its two lines: Qt draws "\n" as a space. Then where the second line begins.
@@ -107,7 +105,7 @@ class MatchRows(QStyledItemDelegate):
         painter.save()
         painter.setClipRect(option.rect, Qt.ClipOperation.IntersectClip)
         state, on = option.state, QStyle.StateFlag
-        if state & on.State_Enabled and not state & (on.State_Selected | on.State_MouseOver):
+        if not state & (on.State_Selected | on.State_MouseOver):
             veil = option.palette.color(QPalette.ColorRole.Base)
             veil.setAlpha(_VEIL)
             painter.fillRect(QRectF(area.x(), top, letters.horizontalAdvance(said.where), high), veil)
@@ -123,8 +121,6 @@ class MatchRows(QStyledItemDelegate):
     def _draw_tag(painter: QPainter, option: QStyleOptionViewItem, label: str, left: float, top: float) -> None:
         colours = option.palette
         ground, ink = TAGS[colours.color(QPalette.ColorGroup.Active, QPalette.ColorRole.Text).lightnessF() > 0.5]
-        if not option.state & QStyle.StateFlag.State_Enabled:
-            ground, ink = _GREY_TAG, colours.color(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text)
         tag = QRectF(left, top + 0.5, _wide(option, label), QFontMetricsF(option.font).height())
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
