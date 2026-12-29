@@ -247,6 +247,7 @@ def test_reduced_export_cancelled_at_the_options_dialog_writes_nothing(
 def test_overwriting_the_original_needs_the_quality_loss_confirm(
     app, image_pdf, monkeypatch
 ):
+    """Cancel leaves the file as it is. The case REDACT-58 says yes."""
     win = MainWindow(app, image_pdf, app.settings)
     original_size = os.path.getsize(image_pdf)
     _accept_dialog_with(monkeypatch, 72, 30)
@@ -263,13 +264,3 @@ def test_overwriting_the_original_needs_the_quality_loss_confirm(
     win._export_reduced_pdf()
     assert len(prompts) == 1 and "permanently lost" in prompts[0]  # the honest wording
     assert os.path.getsize(image_pdf) == original_size             # cancel → untouched
-
-    monkeypatch.setattr(
-        mw.QMessageBox, "warning",
-        staticmethod(lambda *a, **k: QMessageBox.StandardButton.Save),
-    )
-    monkeypatch.setattr(
-        mw.QMessageBox, "information", staticmethod(lambda *a, **k: None)
-    )
-    win._export_reduced_pdf()
-    assert os.path.getsize(image_pdf) < original_size  # confirmed → original replaced, smaller
