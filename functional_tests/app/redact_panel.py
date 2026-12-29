@@ -285,12 +285,6 @@ class RedactPanel:
 
     # ---- working with the rows ---------------------------------------------------------------
 
-    def is_grey(self, name: str) -> bool:
-        """Whether the rows of a list are grey, and cannot be clicked."""
-        enabled = {bool(row.flags() & Qt.ItemFlag.ItemIsEnabled) for row in self._rows(name)}
-        assert len(enabled) == 1, f"some rows of {name} are grey, and some are not"
-        return not enabled.pop()
-
     def tags(self, name: str) -> list[bool]:
         """Whether each row of a list has a blue tag."""
         rows = self._list(name)

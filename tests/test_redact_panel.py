@@ -265,7 +265,7 @@ def test_what_stops_a_search(win, panel, path, monkeypatch, stop):
 
 
 def test_a_file_that_is_read_again(win, panel, path, tmp_path, monkeypatch):
-    """Another program can change it. So the lists turn grey, and Look Again makes each search again."""
+    """Another program can change it. So the lists go, and Look Again makes each search again."""
     panel.show_done(Done(1, 0, (), ()), show=True)
     for words in ("gamma", "alpha"):
         panel.words.setText(words)
@@ -278,7 +278,7 @@ def test_a_file_that_is_read_again(win, panel, path, tmp_path, monkeypatch):
     shutil.copyfile(tmp_path / "other.pdf", path)
     win._reset_to_file(path)
     assert panel._changed_row.isVisible() and not panel._applied.isVisible()
-    assert not any(row.flags() & Qt.ItemFlag.ItemIsEnabled for rows in panel._stays._rows.values() for row in rows)
+    assert not panel._stays._rows and panel._stays_part.heading.text() == "Stays in the file"
     panel._again_button.click()
     assert not panel._changed_row.isVisible()
     while panel.finds.is_running():

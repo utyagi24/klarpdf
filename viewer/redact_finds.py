@@ -176,6 +176,11 @@ class RedactFinds:
         """What a search found, if it was made in this window."""
         return self._found.get(asked) if asked is not None else None
 
+    def up_to_date(self, asked: Searched | None) -> Found | None:
+        """What a search found, if the document is still the same. After Undo, it can be so again."""
+        found = self.of(asked)
+        return found if found is not None and not found.outdated else None
+
     def is_running(self) -> bool:
         return bool(self._to_do)
 
