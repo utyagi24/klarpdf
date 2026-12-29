@@ -107,8 +107,8 @@ section only.**
    * Then it says how many matches there are, and how many of them are under a mark already, such as "12 matches, 11 of
      them under a mark". It also says how many the options leave out, and the words they are in.
    * The list has each match that is not under a mark. Each has a tick box, its page and the words around it. A second
-     line gives the match's label, such as "Covered text", and what KlarPDF says about its mark, such as "Inside a
-     longer word: Harknesses". The label is in a small blue tag, in this list and in the two others, so that nobody takes
+     line gives the match's labels, such as "Covered text", and what KlarPDF says about its mark, such as "Inside a
+     longer word: Harknesses". Each label is in a small blue tag, in this list and in the two others, so that nobody takes
      it for text of the file. Each match in the list is highlighted on its page.
    * **Mark for Redaction** puts a mark on each match that is ticked. The match then moves from this list to Marks.
 2. **Marks** has every mark in the document. Its heading has the number, such as "Marks (12)".
@@ -207,7 +207,7 @@ KlarPDF knows a marked copy by a sign that it leaves on its own marks. Applying 
 **The reply of `mark_text`** says that nothing is removed yet. For each text you asked for, it has these:
 
 * **The marks.** Each has an ID that stays the same, its page, its place, and the words with those around them. It also
-  has the match's label, and what KlarPDF says about that mark. A match that is under a mark already gets no second one.
+  has the match's labels, and what KlarPDF says about that mark. A match that is under a mark already gets no second one.
   The reply says how many of these there are.
 * **The reports**, each with its kind, its page, its place and the advice. A report that lies wholly under a mark is not
   there, because it goes.
@@ -1270,3 +1270,11 @@ Scope table: `unapplied-redactions`, `mark-then-apply`, `export-while-marks-wait
 9. In the same window, select pages 2 and 3 again, and choose Selected Pages as PDF…. Choose settlement.pdf, say that it
    may be replaced, and choose Save Without Redacting. KlarPDF asks as in step 8. Choose Reload. The window shows the new
    file: 2 pages, and no marks.
+
+## REDACT-59: Matches with two labels (app and bridge)
+
+Scope table: `more-than-one-label`, `text-boxes-and-stamps`, `field-filled`, `actualtext`, `covered-content`, `hidden-text`, `clipped-text`
+
+1. Open `two-labels.pdf`, and search for "quay". You should see 6 matches and no report. All but the first have two
+   labels, the same as in FIND-50. In the panel, each label is in a blue tag of its own.
+2. In the app, mark all 6. In Marks, the rows have the same labels.

@@ -92,13 +92,10 @@ LABEL_SENTENCES: dict[Label, str] = {
     "Text box": "This is in a text box.",
     "Stamp": "This is in a stamp.",
     "Form field": "This is in a form field.",
-    "Cut off": "The file holds this text, but the page cuts it off.",
-    "Outside the page": "The file holds this text, but it lies outside the part of the page a viewer shows.",
 }
 #: The labels of text the reader does not see, or not all of it, and how the count sums them up.
 _UNSEEN: dict[Label, str] = {
-    "Hidden text": "hidden", "Covered text": "covered", "Partly cut off": "partly cut off", "Cut off": "cut off",
-    "Outside the page": "outside the page"}
+    "Hidden text": "hidden", "Covered text": "covered", "Partly cut off": "partly cut off"}
 
 #: Live search-as-you-type is coalesced over this idle gap (ms). Read at call time so tests can
 #: set it to 0 for a synchronous search — see :meth:`FindBar._on_text`.
@@ -185,7 +182,7 @@ class SearchController:
         self._answers: dict[str, object] = {}
         self._idx = -1
         # How many hits have each label, counted as they come: the find bar says it after every page (M213.3).
-        self._labels: Counter[Label | None] = Counter()
+        self._labels: Counter[Label] = Counter()
         # Called when another match is current, or none is, for the main window to open the comment
         # it is in (M213.3). Called with ``False`` when it is the same match, and its page was read again.
         self.on_current: Callable[[bool], None] | None = None
@@ -391,7 +388,7 @@ class SearchController:
         self._drop(page_index, old)
         at = old.start
         self._hits[at:at] = hits
-        self._labels.update(hit.found.label for hit in hits)
+        self._labels.update(label for hit in hits for label in hit.found.labels)
         self._items_of[at:at] = [[] for _ in hits]
         if hits:
             self._found_on.append(page_index)
@@ -410,7 +407,7 @@ class SearchController:
         if not gone:
             return
         self._remove_items(item for i in gone for item in self._items_of[i])
-        self._labels.subtract(hit.found.label for hit in self._hits[gone.start:gone.stop])
+        self._labels.subtract(label for hit in self._hits[gone.start:gone.stop] for label in hit.found.labels)
         del self._hits[gone.start:gone.stop], self._items_of[gone.start:gone.stop]
         self._found_on.remove(page_index)
         if self._idx in gone:
@@ -531,9 +528,9 @@ class SearchController:
         return range(bisect_left(self._hits, page_index, key=_page_of),
                      bisect_right(self._hits, page_index, key=_page_of))
 
-    def label(self, index: int) -> Label | None:
-        """What hit ``index`` is labelled, or ``None`` for ordinary text the reader can see."""
-        return self._hits[index].found.label if 0 <= index < len(self._hits) else None
+    def labels(self, index: int) -> tuple[Label, ...]:
+        """What hit ``index`` is labelled. Nothing for ordinary text the reader can see."""
+        return self._hits[index].found.labels if 0 <= index < len(self._hits) else ()
 
     def unseen_summary(self) -> str:
         """How many hits the reader does not see, or not all of, in a few words: ``2 hidden, 1 covered``.
@@ -750,14 +747,14 @@ class SearchResultsPanel(QListWidget):
     def _insert_rows(self, search: SearchController, indices: range) -> None:
         """A row for each of the hits at ``indices``, at the same place in the list."""
         for i, (page_index, _boxes, snippet) in zip(indices, search.hits(indices), strict=True):
-            label = search.label(i)
+            labels = search.labels(i)
             text = f"p. {page_index + 1}   {snippet}"
             tip = f"Page {page_index + 1}"
-            if label is not None:   # where it is, or why it cannot be seen
-                text += f"   [{label}]"
-                tip += f". {LABEL_SENTENCES[label]}"
+            if labels:   # where it is, and why it cannot be seen
+                text += f"   [{', '.join(labels)}]"
+                tip += f". {' '.join(LABEL_SENTENCES[label] for label in labels)}"
             item = QListWidgetItem(text)
-            item.setData(SAID, Said(f"p. {page_index + 1}", snippet, label or ""))
+            item.setData(SAID, Said(f"p. {page_index + 1}", snippet, labels))
             item.setToolTip(tip)
             self.insertItem(i, item)
 
@@ -998,10 +995,10 @@ class FindBar(QWidget):
     def _update_label(self) -> None:
         search = search_of(self._view)
         idx, total = search.position()
-        # The current hit's label. On a hit with none, or with no hit current (M203), how many hits the
+        # The current hit's labels. On a hit with none, or with no hit current (M203), how many hits the
         # reader does not see, so they know from the first hit, not only on reaching one. The owner's
         # choice (2026-12-04), after the first version said nothing until then.
-        note = search.label(idx) or search.unseen_summary()
+        note = ", ".join(search.labels(idx)) or search.unseen_summary()
         if idx >= 0:
             count = f"{idx + 1} of {total}"   # the total grows while the search runs (M205.3)
         elif total:   # none current after an edit (M203)

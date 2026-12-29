@@ -437,10 +437,10 @@ class Redaction:
     #: The search it is from, and the longer word that the match is only a part of.
     search: Searched | None = None
     inside: str | None = None
-    #: The words it is for with those around them, and the label of the match, such as "Covered text". For the list of
+    #: The words it is for with those around them, and the labels of the match, such as "Covered text". For the list of
     #: marks (M216.9). An area has none.
     snippet: str = ""
-    label: Label | None = None
+    labels: tuple[Label, ...] = ()
 
     @property
     def shapes(self) -> tuple[Quad, ...]:

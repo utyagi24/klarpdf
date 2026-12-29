@@ -497,7 +497,7 @@ def _about_text(found: _Found, marks: Mapping[int, Sequence[Mark]], ids: Mapping
         mark, mark_id = marks[page][n], ids[page][n]
         match = mark.found
         entry: MarkedMatch = {"id": mark_id, "page": page + 1, "text": match.snippet if match else "",
-                              "label": match.label if match else None, **_place(mark.outlines)}
+                              "labels": [*match.labels] if match else [], **_place(mark.outlines)}
         if mark.inside:
             entry["inside"] = mark.inside
         if also := copy.flags[mark_id].also_covers:   # what no other mark of the copy is for

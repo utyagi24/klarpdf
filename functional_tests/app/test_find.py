@@ -479,7 +479,7 @@ def test_text_given_to_screen_readers(user: User, copy_pdf: CopyPdf) -> None:
         wrong.append(f"Imogen Harkness: the last match is {last}, and the signature is {signature}")
     bar.search_for("Harkness")
     bar.window.make_narrow()
-    if (tags := bar.tags()) != [row.label is not None for row in bar.rows()] or not 0 < sum(tags) < len(tags):
+    if (tags := bar.tags()) != [int(row.label is not None) for row in bar.rows()] or len(set(tags)) == 1:
         wrong.append(f"Harkness: the rows with a tag are {tags}")
     assert not wrong, "\n" + "\n".join(wrong)
 
@@ -843,3 +843,18 @@ def test_text_that_remove_crop_shows_again(user: User, copy_pdf: CopyPdf) -> Non
     window = user.open(path)
     window.find_bar.search_for("heron")
     assert (on_letters(window.find_bar), window.shape_on_page(4)) == (six, "tall"), "after saving"
+
+
+@pytest.mark.case("FIND-50")
+def test_text_boxes_stamps_and_fields_that_do_not_show(user: User, copy_pdf: CopyPdf) -> None:
+    window = user.open(copy_pdf("two-labels.pdf"))
+    bar = window.find_bar
+    wrong = not_as_expected(bar, expected.FIND_50, ())
+    assert not wrong, "\n" + "\n".join(wrong)
+    assert bar.label() == "1 hidden, 3 covered, 1 partly cut off"
+    bar.click_row(2)
+    assert (bar.count(), bar.label()) == ("2 of 6", "Text box, Covered text")
+    assert "a text box" in bar.tip(2) and "under something else" in bar.tip(2), bar.tip(2)
+    assert bar.tags() == [0, 2, 2, 2, 2, 2]
+    window.make_narrow()
+    assert bar.tags() == [0, 2, 2, 2, 2, 2]

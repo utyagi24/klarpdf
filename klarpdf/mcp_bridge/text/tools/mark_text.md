@@ -68,8 +68,8 @@ never changed. With nothing to mark, no file is written.
       points from the top left, on the page without its rotation. `search` gives boxes the same way.
     - `outlines` (array of arrays of arrays of numbers, sometimes): the four corners of each shape,
       in order around it. Only when the text is slanted.
-    - `label` (string or null): what is special about how the text shows, such as `Covered text`.
-      `klarpdf://docs/search` lists the labels.
+    - `labels` (array of strings): what is special about how the text shows, such as `Covered text`.
+      Empty for ordinary text. `klarpdf://docs/search` lists the labels.
     - `inside` (string, sometimes): the longer word that the match is only a part of. The rest of that
       word stays. Only when there is one.
     - `also_covers` (array of strings, sometimes): other words that the mark lies over. They go too.

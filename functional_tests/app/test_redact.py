@@ -60,7 +60,7 @@ def by_case(cases: dict[str, tuple[Search, ...]] | dict[str, tuple[Removal, ...]
 
 
 def label_of(row: Listed) -> str | None:
-    """The label of a match, such as "Covered text"."""
+    """The labels of a match, such as "Text box, Covered text"."""
     return next((said for said in row.says if not said.startswith(FLAGS)), None)
 
 
@@ -327,8 +327,8 @@ def test_the_panel_the_marks_and_undo(user: User, copy_pdf: CopyPdf, tmp_path: P
     assert [row.ticked for row in matches] == [True] * 12
     assert only(says(matches, INSIDE), "matches inside a longer word").says == ("Inside a longer word: Harknesses",)
     assert panel.sections() == {MARKS: 0, STAYS: 24} and panel.stays()["Harkness"].counts() == {NOT_POSSIBLE: 24}
-    assert panel.tags(MATCHES) == [bool(row.says) and "Harknesses" not in row.text for row in matches]
-    assert panel.tags(STAYS) == [True] * 24
+    assert panel.tags(MATCHES) == [1 if label_of(row) else 0 for row in matches]
+    assert panel.tags(STAYS) == [1] * 24
 
     panel.click_row(STAYS, "Finch Solicitors, for Imogen Harkness")
     assert window.page_shown() == 2
@@ -1080,3 +1080,15 @@ def test_a_warning_before_the_file_is_replaced(user: User, copy_pdf: CopyPdf, tm
     window.choose("File ▸ Close")
     assert "1 mark was applied" in said.text
     assert not window.qt.isVisible() and (tmp_path / "second.pdf").exists() and fingerprint(redacted) == first
+
+
+@pytest.mark.case("REDACT-59")
+def test_the_marks_of_matches_with_two_labels(user: User, copy_pdf: CopyPdf) -> None:
+    panel = user.open(copy_pdf("two-labels.pdf")).panel
+    panel.open()
+    panel.search_for("quay")
+    labels = [label_of(row) for row in panel.matches()]
+    assert panel.tags(MATCHES) == [len(label.split(", ")) if label else 0 for label in labels] == [0, 2, 2, 2, 2, 2]
+    panel.click("Mark for Redaction")
+    assert [label_of(row) for row in only(list(panel.marks().values()), "a group of marks")] == labels
+    assert panel.tags(MARKS) == [0, 2, 2, 2, 2, 2]

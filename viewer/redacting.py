@@ -64,7 +64,7 @@ def as_edit(mark: Mark, search: Searched | None = None) -> Redaction:
     """``mark`` as an edit of its page, which the app keeps until the document is saved. ``search`` found it."""
     return Redaction(tuple(union((x, y, x, y) for x, y in outline) for outline in mark.outlines),
                      outlines=mark.outlines, own=mark.own, search=search, inside=mark.inside,
-                     snippet=mark.found.snippet if mark.found else "", label=mark.found.label if mark.found else None)
+                     snippet=mark.found.snippet if mark.found else "", labels=mark.found.labels if mark.found else ())
 
 
 # ---- applying the marks -------------------------------------------------------------------------------

@@ -92,11 +92,11 @@ def test_find_gives_the_same_matches_before_and_after_a_save(opener, tmp_path):
     for win in (before, after):
         search = win.view.search
         search.search("alpha")
-        found.append({(snippet, search.label(i)): boxes for i, (_page, boxes, snippet) in enumerate(search.hits())})
+        found.append({(snippet, search.labels(i)): boxes for i, (_page, boxes, snippet) in enumerate(search.hits())})
     assert sorted(found[0], key=str) == sorted(found[1], key=str) == sorted([
-        ("alpha at 200", None), ("alpha at 240", "Covered text"), ("alpha at 280", None), ("alpha noted", "Comment"),
-        ("alpha typed", "Text box"), ("alpha stamped", None), ("alpha answered", "Form field"),
-        ("alpha moved", "Comment")], key=str)
+        ("alpha at 200", ()), ("alpha at 240", ("Covered text",)), ("alpha at 280", ()), ("alpha noted", ("Comment",)),
+        ("alpha typed", ("Text box",)), ("alpha stamped", ()), ("alpha answered", ("Form field",)),
+        ("alpha moved", ("Comment",))], key=str)
     for match, boxes in found[0].items():
         assert boxes[0] == pytest.approx(found[1][match][0], abs=1.5), match
 

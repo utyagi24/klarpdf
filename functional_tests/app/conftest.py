@@ -19,8 +19,10 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pymupdf as fitz
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QStandardPaths, Qt
+from PySide6.QtGui import QFont, QFontDatabase, QFontMetricsF
 
 from functional_tests.app.window import DialogWatch, User
 from functional_tests.conftest import SHOW_PAUSE_MS
@@ -31,13 +33,21 @@ if TYPE_CHECKING:
 
 @pytest.fixture(scope="session")
 def qt_app() -> PdfApp:
-    """The app, started once for the run, with Qt's test folders in place of the person's own."""
+    """The app, started once for the run, with Qt's test folders in place of the person's own.
+
+    GitHub's Windows computer has no letters for a window that is not on screen: each one is a wide, empty box, and
+    words do not fit where they fit for a person. The app then gets letters from here (M233)."""
     QStandardPaths.setTestModeEnabled(True)
     # The window that asks where to save a file is then Qt's own, which a test can type in. The system's is not.
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_DontUseNativeDialogs)
     from app import PdfApp
 
-    return PdfApp.instance() or PdfApp([])
+    qt_app = PdfApp.instance() or PdfApp([])
+    letters = QFontMetricsF(qt_app.font())
+    if letters.horizontalAdvance("i") == letters.horizontalAdvance("W"):   # the empty boxes are all as wide
+        helvetica = QFontDatabase.addApplicationFontFromData(fitz.Font("helv").buffer)
+        qt_app.setFont(QFont(QFontDatabase.applicationFontFamilies(helvetica), qt_app.font().pointSize()))
+    return qt_app
 
 
 @pytest.fixture

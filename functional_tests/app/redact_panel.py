@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from functional_tests.app.highlights import ORANGE, PURPLE, YELLOW, Highlight, highlights
-from functional_tests.app.tags import has_tag
+from functional_tests.app.tags import tags_of
 
 if TYPE_CHECKING:
     from functional_tests.app.window import Shown, Window
@@ -285,11 +285,11 @@ class RedactPanel:
 
     # ---- working with the rows ---------------------------------------------------------------
 
-    def tags(self, name: str) -> list[bool]:
-        """Whether each row of a list has a blue tag."""
+    def tags(self, name: str) -> list[int]:
+        """How many blue tags each row of a list has."""
         rows = self._list(name)
         assert rows is not None, f"{name} shows no list"
-        return [has_tag(rows, rows.indexFromItem(item, 0)) for item in self._rows(name)]
+        return [tags_of(rows, rows.indexFromItem(item, 0)) for item in self._rows(name)]
 
     def scrolled_to(self, name: str) -> int:
         """How far a list is scrolled down, in pixels."""

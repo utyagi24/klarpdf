@@ -215,7 +215,7 @@ def test_search_draws_a_page_with_a_ground_under_its_text_once(tmp_path, monkeyp
     grounded_doc().save(path)
     zooms = record_drawings(monkeypatch)
     hits = queries.search(path, "c")
-    assert [hit["label"] for hit in hits] == [None] * 15 + ["Hidden text"]
+    assert [hit["labels"] for hit in hits] == [[]] * 15 + [["Hidden text"]]
     assert zooms == [1.0, 4.0]
 
 
@@ -226,7 +226,7 @@ def test_search_draws_a_page_too_large_to_draw_whole_at_288_dpi_alone(tmp_path, 
     grounded_doc(3000, 3000).save(path)
     zooms = record_drawings(monkeypatch)
     hits = queries.search(path, "c")
-    assert [hit["label"] for hit in hits] == [None] * 15 + ["Hidden text"]
+    assert [hit["labels"] for hit in hits] == [[]] * 15 + [["Hidden text"]]
     assert zooms == [4.0] * 16
 
 

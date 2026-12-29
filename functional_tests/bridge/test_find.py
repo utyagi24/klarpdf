@@ -37,6 +37,7 @@ class Hit:
 
     page: int
     text: str
+    #: Its labels, such as "Text box, Covered text", as List All in the app writes them.
     label: str | None
     boxes: list[fitz.Rect]
     #: The corners of each tilted shape, if the hit gives any.
@@ -56,8 +57,8 @@ def find(agent: Agent, path: Path, search: str, ticked: tuple[str, ...] = ()) ->
     hits = []
     for hit in reply["hits"]:
         covers = letters_under(path, hit["page"], [box(*b) for b in hit["boxes"]])
-        hits.append(Hit(hit["page"], hit["snippet"], hit.get("label"), [fitz.Rect(b) for b in hit["boxes"]],
-                        hit.get("outlines", []), covers))
+        hits.append(Hit(hit["page"], hit["snippet"], ", ".join(hit["labels"]) or None,
+                        [fitz.Rect(b) for b in hit["boxes"]], hit.get("outlines", []), covers))
     assert reply["count"] == len(hits)
     return hits
 
@@ -452,4 +453,10 @@ def test_text_written_from_top_to_bottom(agent: Agent, copy_pdf: CopyPdf) -> Non
         boxes = find(agent, path, search, (MATCH_CASE,))[0].boxes
         if len(boxes) != 1 or not in_column(box(*boxes[0]), place):
             wrong.append(f"{search!r}: its boxes are {boxes}")
+    assert not wrong, "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("FIND-50")
+def test_text_boxes_stamps_and_fields_that_do_not_show(agent: Agent, copy_pdf: CopyPdf) -> None:
+    wrong = not_as_expected(agent, copy_pdf("two-labels.pdf"), expected.FIND_50, ())
     assert not wrong, "\n" + "\n".join(wrong)
