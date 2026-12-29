@@ -9,7 +9,8 @@ mark. :mod:`ui.redact_panel` shows it.
 redaction: a second search finds what is under a mark of the first one.
 
 **What a search found is about the document as it was then.** After any change to it, that may not be true any more, so
-it is out of date until the words are looked for again. A mark for redaction that comes or goes is no such change.
+it is out of date, and the words are looked for again. A mark for redaction that comes or goes is no such change. A
+match that the reader took the tick off gets none in the new search, if it is still at the same place.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ if TYPE_CHECKING:  # named in annotations only
     from klarpdf.model.page_parts import PageParts
     from klarpdf.model.reports import Report
     from klarpdf.model.tuples import Box, Quad
-    from klarpdf.model.virtual_document import State, VirtualDocument
+    from klarpdf.model.virtual_document import PageRef, State, VirtualDocument
     from viewer.pdf_view import PdfView
     from viewer.redact_marks import Made
 
@@ -75,6 +76,11 @@ class Place:
     ticked: bool = True
 
 
+#: Where a match is: the file and the page that it is on, whether that page is shown whole, and its outlines there. It
+#: stays the same when pages are moved. Remove Crop changes it on a page that its file crops.
+Where = tuple[str, int, bool, "tuple[Quad, ...]"]
+
+
 @dataclass(eq=False)
 class Found:
     """What one search found."""
@@ -93,6 +99,15 @@ class Found:
     outdated: bool = False
     #: The marks on each page, when they were last compared with what is there.
     marks: dict[int, tuple[Redaction, ...]] = field(default_factory=dict)
+    #: What the same search found before the document changed, until this one is done.
+    before: Found | None = None
+    #: Where the reader took the tick off a match, before the document changed.
+    refused: frozenset[Where] = frozenset()
+
+    def has_only_reports(self) -> bool:
+        """Is there nothing to mark, and something to say? Until the search is done, as it was before."""
+        known = self if self.done else self.before
+        return known is not None and bool(known.reports) and not known.matches
 
 
 class Look:
@@ -100,10 +115,15 @@ class Look:
     as the file has it."""
 
     def __init__(self, vdoc: VirtualDocument, asked: Searched,
-                 parts: Callable[[int], PageParts | None] = lambda _page: None) -> None:
+                 parts: Callable[[int], PageParts | None] = lambda _page: None, before: Found | None = None) -> None:
+        """``before``: what the same search found before the document changed."""
         from klarpdf.model.reports import RedactionSearch  # it takes 15 ms to load, which only a search needs
 
         self.found = Found(vdoc.without_redactions().snapshot())
+        if before is not None:
+            self.found.before = before if before.done else before.before
+            self.found.refused = _refused(before)
+        self._vdoc = vdoc
         self._asked = asked
         self._pages = vdoc.page_count
         self._parts = parts
@@ -114,13 +134,30 @@ class Look:
         """Read the next page, or what belongs to no page, which comes last."""
         found, page, asked = self.found, self._next, self._asked
         finds = self._search.on_page(page, self._parts(page)) if page < self._pages else self._search.in_file()
-        found.matches += [Place(page, mark, asked) for mark in finds.marks]
+        found.matches += [Place(page, mark, asked, ticked=not found.refused or
+                                _where(self._vdoc.ordered[page], mark) not in found.refused) for mark in finds.marks]
         found.reports += [Place(report.page, report, asked) for report in finds.reports]
         found.left_out += [Place(page if isinstance(left.found, Mark) else left.found.page, left.found, asked,
                                  left.words) for left in finds.left_out]
         found.not_checked = self._search.not_checked
         self._next += 1   # after it was read: a search that fails never says that it is done
         found.done = page == self._pages
+        if found.done:
+            found.before = None
+
+
+def _where(ref: PageRef, mark: Mark) -> Where:
+    return ref.source_id, ref.source_page_index, ref.uncropped, mark.outlines
+
+
+def _refused(found: Found) -> frozenset[Where]:
+    """Where the reader took the tick off, in this search or before it. A match that was not found this time, such as
+    one that a crop cut off, can come back with Undo."""
+    if found.document is None:
+        return found.refused   # its pages are gone
+    pages, matches = found.document[0], [match for match in found.matches if isinstance(match.found, Mark)]
+    seen = {match: _where(pages[match.page or 0], match.found) for match in matches if isinstance(match.found, Mark)}
+    return found.refused.difference(seen.values()) | {seen[match] for match in matches if not match.ticked}
 
 
 class RedactFinds:
@@ -146,8 +183,8 @@ class RedactFinds:
         self.saved: tuple[Searched, ...] = ()
         #: The file of that save. Its reports are the shapes that were left whole.
         self.after_save: Found | None = None
-        #: The last search could not read all pages.
-        self.failed = False
+        #: The document in which the last search could not read all pages.
+        self._failed_in: State | None = None
         self._to_do: list[Searched] = []   # to look for, the first one now
         self._look: Look | None = None
         self._current: Place | None = None
@@ -170,7 +207,7 @@ class RedactFinds:
         found reports and no match. In the order they were made. A page from another window brings its own."""
         marked = _searches_marked(vdoc)
         return tuple(dict.fromkeys((*(asked for asked, found in self._found.items() if asked in marked or
-                                      found.done and found.reports and not found.matches), *marked)))
+                                      found.has_only_reports()), *marked)))
 
     def of(self, asked: Searched | None) -> Found | None:
         """What a search found, if it was made in this window."""
@@ -188,19 +225,28 @@ class RedactFinds:
         """The document has changed since one of the searches, or its words were not looked for in this window."""
         return any(found is None or found.outdated for found in map(self.of, self.shown()))
 
+    def has_failed(self) -> bool:
+        """The last search could not read all pages, and no other has begun since."""
+        return self._failed_in is not None and self.is_outdated()
+
     # ---- the search ------------------------------------------------------------------
 
     def search(self, asked: Searched) -> None:
         """Look for the words in the document as it is now, and for those of each other search that is out of date."""
         marked = _searches_marked(self._view._vdoc)
-        for other in [one for one in self._found if one.words == asked.words and one not in marked]:
-            del self._found[other]   # the same words with other options: this search takes its place
+        for other in [one for one in self._found if one.words == asked.words and (one == asked or one not in marked)]:
+            del self._found[other]   # the same words, also with other options: this search takes its place
         self.last = asked
         self._start([asked, *(one for one in self._out_of_date() if one != asked)])
 
     def look_again(self) -> None:
         """Make each search again that is out of date."""
         self._start(self._out_of_date())
+
+    def is_behind(self) -> bool:
+        """The document changed, and nothing looks for the words again yet. Not after a search that failed: it would
+        fail again, so the reader decides about that."""
+        return not self._to_do and self._failed_in is None and self.is_outdated()
 
     def _out_of_date(self) -> list[Searched]:
         """The last search first, because the reader looks at that one."""
@@ -216,7 +262,7 @@ class RedactFinds:
             self._show_shapes()
 
     def _start(self, searches: list[Searched]) -> None:
-        self.failed = False
+        self._failed_in = None
         self._current = self._look = None
         self._to_do = searches
         self._begin_next()
@@ -230,8 +276,9 @@ class RedactFinds:
     def _begin_next(self) -> None:
         """Begin the next search. From now on, there is only what this one finds."""
         if self._to_do:
-            self._look = Look(self._view._vdoc, self._to_do[0], self._as_seen)
-            self._found[self._to_do[0]] = self._look.found
+            asked = self._to_do[0]
+            self._look = Look(self._view._vdoc, asked, self._as_seen, self.of(asked))
+            self._found[asked] = self._look.found
 
     def _stop(self) -> None:
         """Stop reading. What a search found so far is not all, so it is out of date."""
@@ -249,7 +296,7 @@ class RedactFinds:
         try:
             self._look.step()
         except Exception:
-            self.failed = True
+            self._failed_in = found.document
             self._stop()
             self.on_change()
             raise
@@ -273,6 +320,8 @@ class RedactFinds:
             now = self._view._vdoc.without_redactions().snapshot()
             if self._look is not None and self._look.found.document != now:
                 self._stop()
+            if self._failed_in != now:
+                self._failed_in = None
             if self.after_save is not None:
                 self.after_save.outdated = self.after_save.document != now
             for found in self._found.values():
@@ -284,8 +333,9 @@ class RedactFinds:
     def file_reloaded(self) -> None:
         """The file was read again, so what was found belongs to a document that is gone."""
         self._stop()
-        self.after_save = None
+        self.after_save = self._failed_in = None
         for found in self._found.values():
+            found.refused = _refused(found)
             found.document, found.outdated = None, True
         self._current = None
         self._show_shapes()

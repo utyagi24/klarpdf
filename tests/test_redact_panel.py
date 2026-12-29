@@ -14,6 +14,7 @@ import pymupdf as fitz
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QAbstractSlider
 
 from app import PdfApp
 from klarpdf.model.page_edits import Redaction, Searched
@@ -232,26 +233,30 @@ def test_nothing_can_be_marked_before_every_page_is_read(panel, monkeypatch):
     assert panel._matches.topLevelItem(0) is first and first.checkState(0) == Qt.CheckState.Unchecked
 
 
-def test_a_search_that_fails_never_says_that_it_is_done(panel, monkeypatch):
-    """Or the reader would mark what it found, and miss the rest."""
+def test_a_search_that_fails_never_says_that_it_is_done(win, panel, monkeypatch):
+    """Or the reader would mark what it found, and miss the rest. It is not made again by itself, because it would fail
+    again, until the document changes."""
     _started(panel, monkeypatch)
-    panel.finds._step()
-    with monkeypatch.context() as broken:
-        broken.setattr("klarpdf.model.reports.RedactionSearch.on_page", lambda *_: 1 / 0)
-        with pytest.raises(ZeroDivisionError):
-            panel.finds._step()
-    panel.finds._step()
-    assert not panel._mark_button.isEnabled() and "could not read all of the document" in panel._changed.text()
-    assert "match" not in panel._found.text() and panel._again_button.isVisible()
-    monkeypatch.setattr(search_mod, "SEARCH_IN_STEPS", False)
-    panel._again_button.click()
-    assert panel._found.text() == "8 matches" and not panel._changed_row.isVisible()
+    for again in (panel._again_button.click, lambda: win._rotate_pages(90)):
+        panel.finds._step()
+        with monkeypatch.context() as broken:
+            broken.setattr("klarpdf.model.reports.RedactionSearch.on_page", lambda *_: 1 / 0)
+            with pytest.raises(ZeroDivisionError):
+                panel.finds._step()
+        win._add_annotation(0, Redaction(((72, 20, 200, 40),)))   # no change to what is searched
+        assert not panel.finds.is_running() and not panel._mark_button.isEnabled()
+        assert "match" not in panel._found.text() and panel._stays_part.heading.text() == "Stays in the file"
+        assert "could not read all of the document" in panel._not_read.text() and panel._not_read_row.isVisible()
+        again()
+        assert panel.finds.is_running() and not panel._not_read_row.isVisible()
 
 
 @pytest.mark.parametrize("stop", ["other words", "a change", "close the window", "the file again"])
 def test_what_stops_a_search(win, panel, path, monkeypatch, stop):
+    """After a change, it begins again with the first page. The list keeps the focus, also while it has no rows."""
     _started(panel, monkeypatch)
     panel.finds._step()
+    panel._matches.setFocus()
     if stop == "other words":
         panel.words.setText("beta")
     elif stop == "a change":
@@ -260,12 +265,61 @@ def test_what_stops_a_search(win, panel, path, monkeypatch, stop):
         win.close()
     else:
         win._reset_to_file(path)
-    assert not panel.finds.is_running() and not panel._mark_button.isEnabled()
-    assert panel.finds.is_outdated() == (stop in ("a change", "the file again"))
+    assert not panel._mark_button.isEnabled() and (stop == "close the window" or not _rows(panel))
+    begins_again = stop in ("a change", "the file again")
+    assert panel.finds.is_running() == panel._matches.hasFocus() == begins_again
+
+
+def test_changes_one_after_the_other_lose_no_search(win, panel, monkeypatch):
+    """A search with only reports is not the last one, and has no mark. It is still made again, however often a change
+    stops it, and when the reader types other words."""
+    for words in ("gamma", "alpha"):
+        panel.words.setText(words)
+        panel._search_button.click()
+    monkeypatch.setattr(search_mod, "SEARCH_IN_STEPS", True)
+    for steps in (1, PAGES + 3):   # the change comes during the search for "alpha", and then that for "gamma"
+        win._rotate_pages(90)
+        for _ in range(steps):
+            panel.finds._step()
+    win._rotate_pages(90)
+    look = panel.finds._look
+    win._add_annotation(0, Redaction(((72, 20, 200, 40),)))
+    assert panel.finds._look is look, "a mark is no change"
+    panel.words.setText("beta")
+    while panel.finds.is_running():
+        panel.finds._step()
+    assert [*_headings(panel._stays)] == ["\u201cgamma\u201d\nno mark possible (1)"]
+
+
+def test_a_search_that_begins_again(win, panel):
+    """After a change, a list is scrolled to where it was, until the reader scrolls it. When the reader searches again,
+    it begins at the top, and each match has a tick."""
+    win.resize(win.width(), 420)
+    panel.words.setText("alpha")
+    panel._search_button.click()
+    QTest.qWait(10)
+    bar, slide = panel._matches.verticalScrollBar(), QAbstractSlider.SliderAction
+    bar.triggerAction(slide.SliderToMaximum)
+    far = bar.value()
+    win._rotate_pages(90)
+    QTest.qWait(10)
+    assert bar.value() == far > 0
+    bar.triggerAction(slide.SliderToMinimum)
+    panel._matches.doItemsLayout()   # as after a change to the size of the window
+    assert bar.value() == 0
+
+    panel._none_button.click()
+    panel._matches.topLevelItem(7).setCheckState(0, Qt.CheckState.Checked)
+    panel._mark_button.click()
+    bar.triggerAction(slide.SliderToMaximum)
+    win._rotate_pages(90)
+    panel._search_button.click()
+    QTest.qWait(10)
+    assert bar.value() == 0 and len(panel.finds.to_mark()) == 2 * PAGES - 1
 
 
 def test_a_file_that_is_read_again(win, panel, path, tmp_path, monkeypatch):
-    """Another program can change it. So the lists go, and Look Again makes each search again."""
+    """Another program can change it. So each search is made again."""
     panel.show_done(Done(1, 0, (), ()), show=True)
     for words in ("gamma", "alpha"):
         panel.words.setText(words)
@@ -277,14 +331,11 @@ def test_a_file_that_is_read_again(win, panel, path, tmp_path, monkeypatch):
     monkeypatch.setattr(search_mod, "SEARCH_IN_STEPS", True)
     shutil.copyfile(tmp_path / "other.pdf", path)
     win._reset_to_file(path)
-    assert panel._changed_row.isVisible() and not panel._applied.isVisible()
-    assert not panel._stays._rows and panel._stays_part.heading.text() == "Stays in the file"
-    panel._again_button.click()
-    assert not panel._changed_row.isVisible()
+    assert not panel._stays._rows and not panel._applied.isVisible()
     while panel.finds.is_running():
         panel.finds._step()
     assert len(_rows(panel)) == 2 * PAGES - 2 and [*_headings(panel._stays).values()] == [1]
-    assert not panel._changed_row.isVisible() and panel._notes._label.text().startswith("Page 1 is a picture")
+    assert panel._notes._label.text().startswith("Page 1 is a picture")
 
 
 def test_a_search_waits_while_the_panel_is_closed(win, panel, monkeypatch):
@@ -296,6 +347,11 @@ def test_a_search_waits_while_the_panel_is_closed(win, panel, monkeypatch):
     assert not panel.finds._items and not panel.finds._steps.isActive()
     win._find_and_redact()
     assert panel.finds._items and panel.finds._steps.isActive()
+    panel.close()
+    win._rotate_pages(90)
+    assert not panel.finds.is_running()
+    win._find_and_redact()
+    assert panel.finds.is_running()
 
 
 def test_the_marks_are_read_page_by_page(win, panel, monkeypatch):

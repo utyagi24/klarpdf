@@ -88,13 +88,14 @@ class RedactPanel(QDockWidget):
         self._pictures: list[int] = []   # the pages that are only a picture, counted from 0
         self._is_picture: dict[tuple[str, int, bool], bool] = {}   # by file, page, and shown whole or not
 
-        self._changed = wrapped_text(bold=True)
+        self._not_read = wrapped_text(bold=True)
+        self._not_read.setText("KlarPDF could not read all of the document, so it does not list what it found.")
         self._again_button = push_button("Look Again", "Make each search again")
-        self._changed_row = QWidget()
-        changed = row_of(self._changed, self._again_button)
-        changed.setContentsMargins(6, 4, 6, 4)
-        changed.setStretch(0, 1)   # the text has all the room beside the button
-        self._changed_row.setLayout(changed)
+        self._not_read_row = QWidget()
+        not_read = row_of(self._not_read, self._again_button)
+        not_read.setContentsMargins(6, 4, 6, 4)
+        not_read.setStretch(0, 1)   # the text has all the room beside the button
+        self._not_read_row.setLayout(not_read)
 
         self.words = QLineEdit()
         self.words.setPlaceholderText("Words to redact")
@@ -144,7 +145,7 @@ class RedactPanel(QDockWidget):
         outer = QVBoxLayout(body)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
-        outer.addWidget(self._changed_row)
+        outer.addWidget(self._not_read_row)
         outer.addWidget(self._parts, 1)
         outer.addStretch()   # below the sections, when they do not need all the height
         self.setWidget(body)
@@ -182,6 +183,7 @@ class RedactPanel(QDockWidget):
         super().showEvent(event)
         if not event.spontaneous():   # not when the window comes back to the screen
             self.finds.show(True)
+            self._search_again()
             self._catch_up()
 
     def hideEvent(self, event: QHideEvent) -> None:
@@ -205,18 +207,19 @@ class RedactPanel(QDockWidget):
         self._show_all()
 
     def document_changed(self) -> None:
-        """Call this after every change to the document, and after Undo."""
+        """Call this after every change to the document, and after Undo, once the view shows it. A closed panel looks
+        for nothing until it opens."""
         self.finds.document_changed()
         if self.isVisible():
+            self._search_again()
             self._catch_up()
 
     def file_reloaded(self) -> None:
-        """The file was read again. Nothing that is known about its pages is still so."""
+        """The file was read again. Nothing that is known about its pages is still so. Call :meth:`document_changed`
+        when the view shows it."""
         self.finds.file_reloaded()
         self.marks.forget()
         self._is_picture = {}
-        if self.isVisible():
-            self._catch_up()
 
     def show_done(self, done: Done, *, show: bool) -> None:
         """Say what a save did. The document in the window is the new file. ``show``: open the panel now."""
@@ -244,6 +247,9 @@ class RedactPanel(QDockWidget):
         if not self.words.text().split():   # spaces alone find nothing (#537)
             return
         self._all_names = False
+        for places in (self._matches, self._stays):
+            places.go_on()
+            places.scrollToTop()
         self.finds.search(Searched(self.words.text().strip(), self._match_case.isChecked(),
                                    self._whole_words.isChecked()))
         self._show_all()
@@ -253,8 +259,16 @@ class RedactPanel(QDockWidget):
         self.finds.look_again()
         self._show_all()
 
+    def _search_again(self) -> None:
+        """Make each search again that is out of date. The lists come back to where they were scrolled to."""
+        if self.finds.is_behind():
+            for places in (self._matches, self._stays):
+                places.stay_there()
+            self.finds.look_again()
+
     def _on_words_changed(self) -> None:
         self.finds.leave()
+        self._search_again()   # for the words of the other searches
         self._show_all()
 
     def _on_option_changed(self) -> None:
@@ -266,18 +280,11 @@ class RedactPanel(QDockWidget):
 
     def _show_all(self) -> None:
         """Bring the three sections up to date."""
-        self._show_change()
+        self._not_read_row.setVisible(self.finds.has_failed())
         self._show_search()
         self._show_marks()
         self._show_what_stays()
         self._parts.share()
-
-    def _show_change(self) -> None:
-        finds = self.finds
-        self._changed_row.setVisible(finds.is_outdated() and not finds.is_running())
-        self._changed.setText("KlarPDF could not read all of the document, so it does not list what it found."
-                              if finds.failed else
-                              "The document has changed, so KlarPDF has to look for the words again.")
 
     def _show_search(self) -> None:
         finds = self.finds
@@ -293,7 +300,8 @@ class RedactPanel(QDockWidget):
         self._names_button.setVisible(bool(others))
         self._notes.setText("\n\n".join(filter(None, self._about_pages())))
         self._search_button.setEnabled(bool(self.words.text().split()))
-        for thing in (self._matches, self._all_button, self._none_button):
+        self._show_list(self._matches, bool(matches))
+        for thing in (self._all_button, self._none_button):
             thing.setVisible(bool(matches))
         for button in (self._all_button, self._none_button):
             button.setEnabled(found is not None and found.done)
@@ -358,10 +366,15 @@ class RedactPanel(QDockWidget):
         self._looking.setVisible(finds.is_running() and (last is None or last.done))
         self._looking.setText("Looking for the words again…")
         # With no number until the words are looked for again: "(0)" would say that nothing stays.
-        many = f" ({sum(len(group.places) for group in groups)})" if self._changed_row.isHidden() else ""
+        many = "" if finds.has_failed() else f" ({sum(len(group.places) for group in groups)})"
         self._stays_part.heading.setText(f"Stays in the file{many}")
         self._stays.show_groups(groups)
-        self._stays.setVisible(bool(groups))
+        self._show_list(self._stays, bool(groups))
+
+    def _show_list(self, places: PlaceTree, has_rows: bool) -> None:
+        """A list with no rows does not show. One that has the focus waits for its new rows, or the focus would jump to
+        another part of the window, such as the toolbar."""
+        places.setVisible(has_rows or places.hasFocus() and self.finds.is_running())
 
     def _look_for_pictures(self) -> None:
         """Find the pages that have a picture and no text in the file: a scan that no program has read. No search can
