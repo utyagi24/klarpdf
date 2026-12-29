@@ -294,7 +294,7 @@ def test_changes_one_after_the_other_lose_no_search(win, panel, monkeypatch):
 def test_a_search_that_begins_again(win, panel):
     """After a change, a list is scrolled to where it was, until the reader scrolls it. When the reader searches again,
     it begins at the top, and each match has a tick."""
-    win.resize(win.width(), 420)
+    panel._matches.setFixedHeight(40)   # so that it scrolls with any letters
     panel.words.setText("alpha")
     panel._search_button.click()
     QTest.qWait(10)
