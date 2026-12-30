@@ -787,6 +787,7 @@ def render_page(
     """
     from klarpdf.model.edit_engine import PyMuPDFEngine
     from klarpdf.model.export import resolve_clip
+    from klarpdf.model.picture_size import check_picture
 
     if dpi <= 0:
         raise ValueError(f"dpi must be positive, got {dpi}")
@@ -795,6 +796,7 @@ def render_page(
         out = PyMuPDFEngine().render_output(vdoc)
         try:
             rect = resolve_clip(out[index0], clip)
+            check_picture(page, rect or out[index0].rect, dpi)
             pixmap = out[index0].get_pixmap(
                 matrix=fitz.Matrix(dpi / 72.0, dpi / 72.0), clip=rect, alpha=False
             )

@@ -146,12 +146,3 @@ def test_export_images_menu_appends_extension_for_jpeg(app, a_pdf, tmp_path, mon
                         staticmethod(lambda *a, **k: (chosen, "JPEG image (*.jpg)")))
     win._export_images()
     assert os.path.isfile(chosen + ".jpg")  # extension forced to match the JPEG filter
-
-
-def test_export_images_menu_cancel_at_dpi_writes_nothing(app, a_pdf, tmp_path, monkeypatch):
-    win = MainWindow(app, a_pdf, app.settings)
-    monkeypatch.setattr(mw.QInputDialog, "getInt", staticmethod(lambda *a, **k: (150, False)))
-    monkeypatch.setattr(mw.QFileDialog, "getSaveFileName",
-                        staticmethod(lambda *a, **k: (str(tmp_path / "nope.png"), "PNG image (*.png)")))
-    win._export_images()  # cancelled at the DPI prompt → returns before the save dialog
-    assert not list(tmp_path.glob("*.png"))

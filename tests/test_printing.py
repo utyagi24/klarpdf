@@ -79,10 +79,10 @@ def test_print_honours_rotation_override(qapp, vdoc):
     """The rendered page image is rotated to match the page's override (swapped dimensions),
     so the print reflects what the viewer shows."""
     with PyMuPDFEngine().render_output(vdoc) as rendered:
-        upright = _page_image(rendered, 0, zoom=1.0)
+        upright = _page_image(rendered, 0, zoom=1.0, most=10**7)
     vdoc.rotate_pages([0], 90)  # rotate page 0 a quarter turn
     with PyMuPDFEngine().render_output(vdoc) as rendered:
-        rotated = _page_image(rendered, 0, zoom=1.0)
+        rotated = _page_image(rendered, 0, zoom=1.0, most=10**7)
     assert (rotated.width(), rotated.height()) == (upright.height(), upright.width())
 
 

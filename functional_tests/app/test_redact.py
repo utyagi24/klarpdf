@@ -764,8 +764,8 @@ def test_exports_while_marks_wait(user: User, copy_pdf: CopyPdf, tmp_path: Path)
 
     window.click_page(1)
     picture = tmp_path / "page.png"
-    user.watch.read("Export Image", "OK")
     user.watch.save_to(picture)
+    user.watch.read("Export Image", "OK")
     window.choose("File ▸ Export ▸ Image…")
     shapes = [mark.corners for mark in window.marks(1)]
     assert len(shapes) == 5

@@ -475,6 +475,10 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   whole-page drawing twice unless it ignores the inner call. The whole-page measurement that
   rejected display lists in the M152 plan was right for whole pages and wrong for pieces: measure
   the operation you will actually repeat.
+- **Work out how large a picture of a page is before you draw it** (M232, #691). A page can be 200 inches wide, and
+  `page.rect` is larger still when the file gives the page a scale of its own (`UserUnit`). Each pixel takes 6 to 9 bytes in
+  all, so one picture could take all the memory. Use `zoom_within` or `check_picture` (`klarpdf/model/picture_size.py`) with
+  every new `get_pixmap`. In a test, make the limit small, and do not draw a picture that is really too large.
 - **A page picture's width in pixels is not its size on screen, and the tests cannot tell.** Every
   page picture carries the screen's pixel ratio (M88.2): on the owner's 1.75× laptop, a picture
   1,000 pixels wide covers 571 units of the scene. Size or place an item from

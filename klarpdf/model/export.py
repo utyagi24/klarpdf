@@ -47,6 +47,7 @@ from klarpdf.model.edit_engine import (
     PyMuPDFEngine,
     write_options,
 )
+from klarpdf.model.picture_size import check_picture
 from klarpdf.model.redacted_copy import as_saved
 from klarpdf.model.virtual_document import VirtualDocument
 
@@ -248,6 +249,8 @@ def export_page_images(
         # Validate the whole set before writing anything: a clip that fails on page 7 of 10 would
         # otherwise leave six files behind from a call that raised.
         rects = {index: resolve_clip(out[index], clip) for index in indices}
+        for index, rect in rects.items():
+            check_picture(index + 1, rect or out[index].rect, dpi, jpeg=is_jpeg)
         for index in indices:
             target = base_path if single else f"{root}-{index + 1:0{pad}d}{ext}"
             pix = out[index].get_pixmap(matrix=matrix, clip=rects[index], alpha=False)

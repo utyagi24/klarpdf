@@ -23,6 +23,7 @@ from PySide6.QtGui import QImage, QPainter
 from PySide6.QtPrintSupport import QAbstractPrintDialog, QPrintDialog, QPrinter
 from PySide6.QtWidgets import QDialog, QMessageBox, QWidget
 
+from klarpdf.model.picture_size import MOST_PIXELS, zoom_within
 from klarpdf.model.redacted_copy import as_saved
 
 if TYPE_CHECKING:  # named in annotations only
@@ -83,12 +84,14 @@ def render_to_printer(
             return False
         try:
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
-            zoom = min(printer.resolution(), _MAX_RENDER_DPI) / 72.0
+            dpi = min(printer.resolution(), _MAX_RENDER_DPI)
             area = QRectF(printer.pageLayout().paintRectPixels(printer.resolution()))
+            paper = printer.pageLayout().fullRectPixels(dpi)
+            most = min(paper.width() * paper.height(), MOST_PIXELS)
             for i, index in enumerate(pages):
                 if i:
                     printer.newPage()
-                _draw_centered(painter, area, _page_image(rendered, index, zoom))
+                _draw_centered(painter, area, _page_image(rendered, index, dpi / 72.0, most))
         finally:
             painter.end()
         return True
@@ -96,10 +99,12 @@ def render_to_printer(
         rendered.close()
 
 
-def _page_image(doc: fitz.Document, index: int, zoom: float) -> QImage:
-    """Rasterise ``doc[index]`` at ``zoom`` (1.0 == 72 dpi). The doc is the edits-applied render
-    output, so rotation and every page edit are already baked into the page."""
+def _page_image(doc: fitz.Document, index: int, zoom: float, most: int) -> QImage:
+    """Rasterise ``doc[index]`` at ``zoom`` (1.0 == 72 dpi). A page larger than the paper is made smaller to fit it, so
+    ``most`` is as many pixels as the paper has, and more of them would not show (M232). The doc is the edits-applied
+    render output, so rotation and every page edit are already baked into the page."""
     page = doc[index]
+    zoom = zoom_within(page.rect, zoom, most)
     pm = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
     # .copy() detaches from the PyMuPDF sample buffer, which is freed when pm goes out of scope.
     return QImage(pm.samples, pm.width, pm.height, pm.stride, QImage.Format.Format_RGB888).copy()

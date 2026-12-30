@@ -103,6 +103,11 @@ everything not yet done:
 Done: [M233](docs/milestones/M233.md). A covered word in a text box is labelled "Text box" and "Covered text". Before, it
 had only the first.
 
+### 2026-12-28 · M232 · A limit on the size of a picture of a page · Done
+
+Done: [M232](docs/milestones/M232.md). A very large page, a high resolution or a watermark can no longer use up the
+computer's memory (#691).
+
 ### 2026-12-28 · M231 · Find and Redact clears results that are no longer right · Done
 
 Done: [M231](docs/milestones/M231.md). After a change to the document, the panel searches again by itself.

@@ -21,6 +21,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, TypedDict, TypeVar, cast
 
+import pymupdf as fitz
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
@@ -92,6 +93,7 @@ from klarpdf.model.page_edits import (
     translate_mark,
     with_new_ids,
 )
+from klarpdf.model.picture_size import most_dpi
 from klarpdf.model.pymupdf_constants import PDF_ANNOT_TEXT
 from klarpdf.model.redacted_copy import NotRedacted
 from klarpdf.model.virtual_document import (
@@ -3352,9 +3354,6 @@ class MainWindow(QMainWindow):
         if self._form_filler is not None:
             self._form_filler.commit_pending()
         indices = self.thumbs.selected_rows() or [self.view.current_page]
-        dpi, ok = QInputDialog.getInt(self, "Export Image", "Resolution (DPI):", 150, 36, 600, 1)
-        if not ok:
-            return
         default = ""
         if self.vdoc.path:
             default = os.path.splitext(self.vdoc.path)[0] + ".png"
@@ -3369,6 +3368,15 @@ class MainWindow(QMainWindow):
             path += ".jpg"
         elif not jpeg and not path.lower().endswith(".png"):
             path += ".png"
+        # The largest picture that is made takes about 1 GB (M232). A page 200 inches wide has fewer dots for each inch,
+        # and a JPEG fewer than a PNG, so the kind of file is asked for first.
+        refs = [self.vdoc.ordered[index] for index in indices]
+        most = max(1, most_dpi((fitz.Rect(ref.crop_override) if ref.crop_override else self.vdoc.page_of(ref).rect
+                                for ref in refs), jpeg=jpeg))
+        label = "Resolution (DPI):" if most >= 600 else f"Resolution (DPI), at most {most} for a page this large:"
+        dpi, ok = QInputDialog.getInt(self, "Export Image", label, min(150, most), min(36, most), min(600, most), 1)
+        if not ok:
+            return
         try:
             from klarpdf.model.export import export_page_images
 

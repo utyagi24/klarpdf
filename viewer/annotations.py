@@ -80,12 +80,14 @@ from klarpdf.model.page_edits import (
     translate_mark,
 )
 from klarpdf.model.page_letters import union
+from klarpdf.model.picture_size import zoom_within
 from klarpdf.model.pymupdf_constants import PDF_ANNOT_TEXT
 from klarpdf.model.tuples import Box, Color, Point
 from viewer.blend import MultiplyPixmapItem, MultiplyRectItem
 from viewer.markup_style import MarkupStyle
 from viewer.note_editor import NoteEditor, wash
 from viewer.page_shapes import shape_item
+from viewer.pixmap_cache import MOST_HELPER_PIXELS, pixmap_bytes
 from viewer.resize_handles import ResizeHandles, resized_rect
 from viewer.text_format_bar import TextBoxStyle, TextFormatBar, qt_font
 from viewer.tools import ArmedTool
@@ -172,6 +174,8 @@ _WATERMARK_Z = 5.4
 # memory like a document full of distinct marks and not more. A picture does not depend on
 # where its mark sits, so moving a mark keeps it (M188).
 _MARK_PIXMAP_CACHE = 48
+#: And at most this much memory: each zoom of a watermark over a whole page is a large picture of its own (M232).
+_MARK_PIXMAP_BYTES = 256 * 1024 * 1024
 
 # Preview raster resolution for a content mark, in pixels per page point. 2× keeps a stamp crisp at
 # 100% zoom without re-rendering on every zoom step; the *saved* mark is vector regardless.
@@ -830,7 +834,11 @@ class AnnotationOverlay:
         """
         # Without its position (M188): a moved mark keeps the picture it had, and is placed by
         # the caller from its own rect.
-        key = (placed_at_origin(annot), round(scene_rect.width()))
+        placed = placed_at_origin(annot)
+        art_rect = fitz.Rect(placed.rect)
+        scale = _CONTENT_MARK_SCALE * max(scene_rect.width() / max(art_rect.width, 1.0), 0.1)
+        scale = zoom_within(art_rect, scale, MOST_HELPER_PIXELS)
+        key = (placed, round(scale * art_rect.width))
         hit = self._mark_pixmaps.get(key)
         if hit is not None:
             self._mark_pixmaps.move_to_end(key)      # LRU: keep what is actually on screen
@@ -840,9 +848,7 @@ class AnnotationOverlay:
         except Exception:  # noqa: BLE001 — a mark that cannot be drawn is left off the screen
             return None
         try:
-            page = art[0]
-            scale = _CONTENT_MARK_SCALE * max(scene_rect.width() / max(page.rect.width, 1.0), 0.1)
-            pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=True)
+            pix = art[0].get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=True)
             image = QImage(pix.samples, pix.width, pix.height, pix.stride,
                            QImage.Format.Format_RGBA8888)
             pixmap = QPixmap.fromImage(image.copy())  # copy: the pixmap outlives pix.samples
@@ -851,8 +857,10 @@ class AnnotationOverlay:
         finally:
             art.close()
         self._mark_pixmaps[key] = pixmap
-        while len(self._mark_pixmaps) > _MARK_PIXMAP_CACHE:
-            self._mark_pixmaps.popitem(last=False)
+        kept = self._mark_pixmaps
+        while len(kept) > _MARK_PIXMAP_CACHE or (
+                len(kept) > 1 and sum(map(pixmap_bytes, kept.values())) > _MARK_PIXMAP_BYTES):
+            kept.popitem(last=False)
         return pixmap
 
     def _paint_redaction(self, scene: QGraphicsScene, page_index: int, annot: Redaction) -> None:
