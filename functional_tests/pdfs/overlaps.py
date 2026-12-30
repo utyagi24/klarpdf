@@ -2,6 +2,8 @@
 
 In the other test PDFs, every text box, stamp and form field is on empty paper. Here each one lies over words of the
 page, and so do words of the page itself. ``make_pdfs.py`` makes it, and `README.md` says what each line holds.
+
+two-labels.pdf, here too, has text boxes, a stamp and a field that do not show, or not all of them (M233).
 """
 
 from __future__ import annotations
@@ -213,3 +215,34 @@ def _printed_twice(page: fitz.Page) -> None:
     again(160, [(letter, True) for letter in "My WALLET is lost"])
     _describe(page, 200, "The whole line, and then the line again")
     again(200, [("My PASSPORT is lost", True)])
+
+
+def two_labels() -> fitz.Document:
+    """One page. Each line has the word "quay" once: first in plain text, and then where the reader does not see it."""
+    doc = fitz.open()
+    page = _page(doc, "Notes on the quay")
+
+    _describe(page, 120, "A text box under a black box")
+    _text_box(page, (_SAMPLE, 120), "The owner of the quay has heard nothing yet", _SIZE)
+    box = page.add_rect_annot((_SAMPLE - 4, 106, _SAMPLE + 240, 126))
+    box.set_colors(stroke=_BLACK, fill=_BLACK)
+    box.update()
+
+    _describe(page, 160, "White letters in a text box")
+    _text_box(page, (_SAMPLE, 160), "The tenant of the quay", _SIZE, color=_WHITE)
+
+    _describe(page, 200, "A stamp under a yellow text box")
+    _stamp(page, (_SAMPLE, 200), "QUAY CLOSED", _SIZE, 0)
+    _text_box(page, (_SAMPLE - 1, 200), "See page nine for this", _SIZE, fill=_YELLOW)
+
+    _describe(page, 240, "A form field too narrow for its answer")
+    says = "Mooring at the north quay"
+    _field(page, (_SAMPLE, 240), "place", says, _SIZE, None, _long(says) - _long("ay") / 2)
+
+    _describe(page, 280, "Words for screen readers, under a black box")
+    stream = (f"/Span << /ActualText (Quay eighty-eight) >> BDC BT /helv {_SIZE} Tf {_SAMPLE} {HEIGHT - 280} Td "
+              f"(Q. 88) Tj ET EMC")
+    page.insert_text((_SAMPLE + 60, 280), "is let", fontsize=_SIZE)
+    doc.update_stream(page.get_contents()[-1], doc.xref_stream(page.get_contents()[-1]) + b"\n" + stream.encode())
+    page.draw_rect((_SAMPLE - 4, 266, _SAMPLE + 50, 286), color=None, fill=_BLACK)
+    return doc

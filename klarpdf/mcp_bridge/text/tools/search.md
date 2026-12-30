@@ -24,11 +24,11 @@ For an ID, `whole_words: false` is usually right.
 A word split by a hyphen at a line's end is found with the hyphen and without it. Words a
 tag gives screen readers are searched too, so a snippet may not hold the query.
 
-Each hit has a `label`: `null` for ordinary text the reader sees. `Hidden text`, `Covered
-text` and `Partly cut off` do not show, or not all of them, though other programs read them.
-Tell the user, because sensitive values hide there. `Comment`, `Text box`, `Stamp`, `Form
-field` and `Screen-reader text` say where else a hit is. Text wholly cut off or outside the
-page is not found. `mark_text` reports it.
+Each hit has `labels`: none for ordinary text the reader sees. `Hidden text`, `Covered text`
+and `Partly cut off` do not show, or not all of them, though other programs read them. Tell
+the user, because sensitive values hide there. `Comment`, `Text box`, `Stamp`, `Form field`
+and `Screen-reader text` say where else a hit is. Text wholly cut off or outside the page is
+not found. `mark_text` reports it.
 
 `boxes` is normally one rectangle. A phrase that wraps a line break occupies one on
 **each** line, and all of them come back under the one hit, so `count` counts occurrences
@@ -54,9 +54,9 @@ rather than fragments. A hit can go into `mark_regions` or `annotate` just as it
   - `boxes` (array of arrays of numbers): the rectangles the match covers, `[x0, y0, x1, y1]` in
     unrotated page points from the top-left. A match that wraps a line has a box on each line. See
     *Feeding hits straight to `mark_regions`* below.
-  - `label` (string or null): where the match is, when it is not ordinary text the reader sees:
+  - `labels` (array of strings): where the match is, when it is not ordinary text the reader sees:
     `Hidden text`, `Covered text`, `Partly cut off`, `Screen-reader text`, `Comment`, `Text box`,
-    `Stamp` or `Form field`. `null` for ordinary text. See *What each label means* below.
+    `Stamp` or `Form field`. Empty for ordinary text. See *What each label means* below.
   - `outlines` (array of arrays of arrays of numbers, sometimes): the shape the match covers, when
     it is drawn at an angle. A box is upright, so the box of a word drawn at an angle also covers
     text around the word. One entry for each box: four corners `[x, y]`, in order around the shape,
@@ -78,7 +78,7 @@ of the phrase stays legible. Passing the whole hit to `mark_regions`, just as it
 
 ## What each label means
 
-`search` finds what the app's find bar finds, and gives a match the same label.
+`search` finds what the app's find bar finds, and gives a match the same labels.
 
 Three labels say the reader cannot see the words, or not all of them. Other programs still read them: copy
 and paste, an indexer, another PDF library. `render_page` does not show them.
@@ -96,10 +96,12 @@ The others say what the match is in:
   it. Its boxes are the note's icon, or the words the mark is on. `mark_text` puts no mark on it, and reports
   it. To remove only the comment, delete it with `edit_annotations`. A region on its boxes removes the
   comment and all else that is under it.
-- `Text box`, `Stamp`, `Form field`: words the reader sees, drawn by a mark or a field and not by the page.
+- `Text box`, `Stamp`, `Form field`: words that a mark or a field draws, and not the page. The reader sees them,
+  unless the hit has one of the three labels above too.
 - `Screen-reader text`: words a tag gives in place of what the page draws. See the next part.
 
-A hit has one label. What it is in comes first: a covered word in a stamp is labelled `Stamp`.
+A hit can have more than one label. What it is in comes first: a covered word in a stamp has `Stamp` and then
+`Covered text`.
 
 **Text wholly cut off or outside the page is not found here**, and neither is text in a layer that is off.
 `mark_text` reports both, because they stay in the file. `extract_text` lists the first in `hidden_text`,

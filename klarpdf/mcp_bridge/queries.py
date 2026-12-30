@@ -673,7 +673,7 @@ def search(
     **It finds what the find bar finds** (M213.4), so a match with no letter in the part of the page a viewer
     shows is left out: wholly cut off, or outside the page. ``mark_text`` reports those.
 
-    Each hit's ``label`` says where it is, when it is not ordinary text the reader can see: in a comment, a text
+    Each hit's ``labels`` say where it is, when it is not ordinary text the reader can see: in a comment, a text
     box, a stamp or a form field, or hidden, covered, partly cut off, or given only to screen readers. A caller has
     no other way to find that out. ``render_page`` shows nothing where text is hidden, before a redaction and after
     it, which is how TC-003's bill kept its account number through one that everything reported as successful.
@@ -691,7 +691,7 @@ def search(
                     "page": index0 + 1,
                     "snippet": found.snippet,
                     "boxes": [[round(v, 2) for v in box] for box in found.boxes],
-                    "label": found.label,
+                    "labels": [*found.labels],
                 }
                 if any(is_tilted(outline, box) for outline, box in zip(found.outlines, found.boxes, strict=True)):
                     # Corners in order around the shape, so a caller can draw it as given (M208.2).

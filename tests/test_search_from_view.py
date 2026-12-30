@@ -178,7 +178,7 @@ def test_each_match_keeps_its_own_highlight_and_label(qapp, tmp_path):
     search.search("alpha", from_view=True)
     _to_the_end(search)
     assert search.found_on() == [1, 0]
-    assert [search.label(0), search.label(1)] == [None, "Hidden text"]
+    assert [search.labels(0), search.labels(1)] == [(), ("Hidden text",)]
     search.repaint()
     assert [type(item) for item in search._items] == [QGraphicsRectItem, QGraphicsPolygonItem]
     w.close()

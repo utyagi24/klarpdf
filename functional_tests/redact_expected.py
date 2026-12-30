@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from functional_tests.find_expected import (
     COVERED,
     CUT_OFF,
+    FIND_50,
     FORM_FIELD,
     MATCH_CASE,
     SCREEN_READER,
@@ -179,6 +180,9 @@ CASES: dict[str, tuple[Search, ...]] = {
     "REDACT-30": (
         Search("released.pdf", "Holm", (1,), reports=_on_page(1, "Comment", "Ask Mr Holm")),
         Search("released.pdf", "Records Office", reports=_on_page(1, "Comment", "Removed by the Records Office")),
+    ),
+    "REDACT-59": (
+        Search("two-labels.pdf", "quay", (6,), tuple(label for _text, label in FIND_50["quay"] if label)),
     ),
 }
 

@@ -13,9 +13,10 @@ bar, with one row for each match: its page, and the text around it.
 
 **Labels.** Some matches are not text a reader can see on the page. Each of those has a label that says
 what it is: "Hidden text", "Covered text", "Partly cut off", "Screen-reader text", "Comment",
-"Text box", "Stamp" or "Form field". In the app, the label is beside the count while that match is
-current, and at the end of its row in List All. There it is in a small blue tag, so that nobody takes it
-for text of the file. In the bridge, it is the hit's `label`. A match with no label is ordinary text that
+"Text box", "Stamp" or "Form field". A match can have two: what it is in, and then why it does not show, or
+not all of it. In the app, the labels are beside the count while that match is
+current, and at the end of its row in List All. There each is in a small blue tag, so that nobody takes it
+for text of the file. In the bridge, they are the hit's `labels`. A match with no label is ordinary text that
 shows on the page. The scope table,
 [`docs/redaction-scope.md`](../../docs/redaction-scope.md), decides what is found and which label it
 gets.
@@ -881,3 +882,24 @@ Scope table: `visible-text`
    slipway."
 4. Close the find bar. Drag over "heron stood", and press Ctrl+C. You should have copied "heron stood".
 5. Save, close the file, and open it again. Page 4 is still whole. A search for "heron" gives the same 6 matches.
+
+## FIND-50: Text boxes, stamps and fields that do not show (app and bridge)
+
+Scope table: `more-than-one-label`, `text-boxes-and-stamps`, `field-filled`, `actualtext`, `covered-content`, `hidden-text`, `clipped-text`
+
+1. Open `two-labels.pdf`, and search for "quay". You should see 6 matches. The first is the heading, and it has no label.
+   Beside the count, the find bar says "1 hidden, 3 covered, 1 partly cut off".
+2. Click List All. Each of the other rows has two blue tags:
+
+   | The row | What the page shows | Labels |
+   | --- | --- | --- |
+   | The owner of the quay has heard nothing yet | A black box over a text box | Text box, Covered text |
+   | The tenant of the quay | Nothing: the letters in the text box are white | Text box, Hidden text |
+   | QUAY CLOSED | A yellow text box over a stamp | Stamp, Covered text |
+   | Mooring at the north quay | A form field, too narrow for its last word | Form field, Partly cut off |
+   | Q. 88 | A black box over "Q. 88". A tag gives it to screen readers as "Quay eighty-eight" | Screen-reader text, Covered text |
+
+3. In the app, click the second row. Beside the count, the find bar says "Text box, Covered text". Rest the mouse on the
+   row. The tip explains both labels.
+4. In the app, make the window as narrow as it goes. Each of the five rows still has both of its tags, and each tag is
+   whole. The words of the second row are cut short with "…".

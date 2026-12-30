@@ -1,6 +1,6 @@
 """How the rows of a search look: in List All of the find bar, and in Find and Redact (M216.10).
 
-A row holds words of the file, and words that KlarPDF says about them. The label, such as "Covered text", is in a small
+A row holds words of the file, and words that KlarPDF says about them. Each label, such as "Covered text", is in a small
 tag, so nobody takes it for text of the file. The page and the advice are grey.
 """
 
@@ -26,8 +26,8 @@ TAGS = {False: (QColor("#cfe4f5"), QColor("#174a6e")), True: (QColor("#1f4a68"),
 _VEIL = 90
 #: What a row has between its two lines: Qt draws "\n" as a space. Then where the second line begins.
 _BREAK, _INDENT = "\N{LINE SEPARATOR}", " " * 8
-#: The room in a tag on each side of its words, and beside the tag.
-_INSIDE, _BESIDE = 6, 7
+#: The room in a tag on each side of its words, beside the tags, and between two of them.
+_INSIDE, _BESIDE, _BETWEEN = 6, 7, 4
 
 
 @dataclass(frozen=True)
@@ -38,18 +38,18 @@ class Said:
     where: str
     #: The words of the file.
     words: str
-    label: str = ""
+    labels: tuple[str, ...] = ()
     #: What KlarPDF says besides, such as its advice.
     more: str = ""
 
     def about(self) -> str:
         """All that KlarPDF says about the words."""
-        return ". ".join(filter(None, (self.label, self.more)))
+        return ". ".join(filter(None, (", ".join(self.labels), self.more)))
 
 
 class MatchRows(QStyledItemDelegate):
-    """Draws each row that holds a :class:`Said`, and any other as usual. The label is after the words, or with
-    ``second_line`` below them, and ``more`` comes after it.
+    """Draws each row that holds a :class:`Said`, and any other as usual. The labels are after the words, or with
+    ``second_line`` below them, and ``more`` comes after them.
 
     The system draws all the letters outside the tags, because only it knows their colour in a row that is chosen:
     white on Linux, and black on Windows."""
@@ -65,21 +65,21 @@ class MatchRows(QStyledItemDelegate):
             return
         letters = QFontMetricsF(option.font)
         first = f"{said.where}  "
-        if self._second_line or not said.label:
+        if self._second_line or not said.labels:
             option.text = first + said.words
-        else:   # the words make room for the tag
-            room = self._area(option).width() - letters.horizontalAdvance(first) - _BESIDE - _wide(option, said.label)
+        else:   # the words make room for the tags
+            room = self._area(option).width() - letters.horizontalAdvance(first) - _BESIDE - _wide(option, said.labels)
             option.text = first + letters.elidedText(said.words, Qt.TextElideMode.ElideRight, room)
-        if self._second_line and (said.label or said.more):
-            option.text += f"{_BREAK}{self._before_more(option, said.label)}{said.more}"
+        if self._second_line and (said.labels or said.more):
+            option.text += f"{_BREAK}{self._before_more(option, said.labels)}{said.more}"
 
     @staticmethod
-    def _before_more(option: QStyleOptionViewItem, label: str) -> str:
-        """The spaces before the words after a tag, or before those of a row with no tag."""
-        if not label:
+    def _before_more(option: QStyleOptionViewItem, labels: tuple[str, ...]) -> str:
+        """The spaces before the words after the tags, or before those of a row with no tag."""
+        if not labels:
             return _INDENT
         letters = QFontMetricsF(option.font)
-        room = letters.horizontalAdvance(_INDENT) + _wide(option, label) + _BESIDE
+        room = letters.horizontalAdvance(_INDENT) + _wide(option, labels) + _BESIDE
         return " " * math.ceil(room / letters.horizontalAdvance(" "))
 
     @staticmethod
@@ -111,17 +111,18 @@ class MatchRows(QStyledItemDelegate):
             painter.fillRect(QRectF(area.x(), top, letters.horizontalAdvance(said.where), high), veil)
             if len(lines) == 2:
                 painter.fillRect(QRectF(area.x(), top + high, area.width(), high), veil)
-        if said.label:
-            before = _INDENT if len(lines) == 2 else lines[0]
-            self._draw_tag(painter, option, said.label, area.x() + letters.horizontalAdvance(before)
-                           + (0 if len(lines) == 2 else _BESIDE), top + high * (len(lines) - 1))
+        left = area.x() + letters.horizontalAdvance(_INDENT if len(lines) == 2 else lines[0])
+        left += 0 if len(lines) == 2 else _BESIDE
+        for label in said.labels:
+            self._draw_tag(painter, option, label, left, top + high * (len(lines) - 1))
+            left += _wide(option, (label,)) + _BETWEEN
         painter.restore()
 
     @staticmethod
     def _draw_tag(painter: QPainter, option: QStyleOptionViewItem, label: str, left: float, top: float) -> None:
         colours = option.palette
         ground, ink = TAGS[colours.color(QPalette.ColorGroup.Active, QPalette.ColorRole.Text).lightnessF() > 0.5]
-        tag = QRectF(left, top + 0.5, _wide(option, label), QFontMetricsF(option.font).height())
+        tag = QRectF(left, top + 0.5, _wide(option, (label,)), QFontMetricsF(option.font).height())
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(ground)
@@ -142,6 +143,8 @@ def _small(font: QFont) -> QFont:
     return small
 
 
-def _wide(option: QStyleOptionViewItem, label: str) -> float:
-    """How wide a tag is."""
-    return math.ceil(QFontMetricsF(_small(option.font)).horizontalAdvance(label)) + 2 * _INSIDE
+def _wide(option: QStyleOptionViewItem, labels: tuple[str, ...]) -> float:
+    """How wide the tags are, one beside the other."""
+    letters = QFontMetricsF(_small(option.font))
+    return sum(math.ceil(letters.horizontalAdvance(label)) + 2 * _INSIDE for label in labels) + _BETWEEN * (
+        len(labels) - 1)

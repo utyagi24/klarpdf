@@ -273,17 +273,18 @@ def said_of(place: Place) -> tuple[Said, list[str]]:
         return Said(where, "A drawn shape"), ["It crosses the edge of a mark, and all of it still shows."]
     if isinstance(found, Made):
         text = "\u2026" if found.text is None else on_one_line(found.text)[:_LONGEST] or "No words under it"
-        label, inside, also, gone = found.label, found.inside, found.also_covers, found.words_gone
+        labels, inside, also, gone = found.labels, found.inside, found.also_covers, found.words_gone
     elif isinstance(found, Mark):
         assert found.found is not None
-        text, label, inside, also, gone = found.found.snippet, found.found.label, found.inside, found.also_covers, False
+        text, labels = found.found.snippet, found.found.labels
+        inside, also, gone = found.inside, found.also_covers, False
     else:
-        said = Said(where, on_one_line(found.text), found.kind, found.advice)
+        said = Said(where, on_one_line(found.text), (found.kind,), found.advice)
         return said, [said.words, said.about()]
-    said = Said(where, on_one_line(text), label or "", "; ".join(filter(None, (
+    said = Said(where, on_one_line(text), labels, "; ".join(filter(None, (
         "Its words are gone" if gone else f"Inside a longer word: {inside}" if inside else "",
         f"Also covers {' / '.join(also)}" if also else ""))))
-    return said, [said.words, *filter(None, (said.about(),)), *([LABEL_SENTENCES[label]] if label else [])]
+    return said, [said.words, *filter(None, (said.about(),)), *(LABEL_SENTENCES[label] for label in labels)]
 
 
 def name_of(asked: Searched) -> str:

@@ -440,6 +440,15 @@ FIND_45: Matches = {
     for line in ("My PHONE is lost", "My WALLET is lost", "My PASSPORT is lost")
     for search in (line.split()[1], line)
 }
+#: The same, for ``two-labels.pdf``. A match with two labels has them as List All writes them.
+FIND_50: Matches = {"quay": [
+    ("Notes on the quay", None),
+    ("The owner of the quay has heard nothing yet", f"{TEXT_BOX}, {COVERED}"),
+    ("The tenant of the quay", f"{TEXT_BOX}, {HIDDEN}"),
+    ("QUAY CLOSED", f"{STAMP}, {COVERED}"),
+    ("Mooring at the north quay", f"{FORM_FIELD}, {CUT_OFF}"),
+    ("Q. 88", f"{SCREEN_READER}, {COVERED}"),
+]}
 #: The same, for ``pieces.pdf``.
 FIND_46: Matches = {
     "policy number": [("Your policy number is on page one.", None)],
