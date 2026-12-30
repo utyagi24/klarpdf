@@ -98,6 +98,10 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-29 · M233 · A match can have two labels · Done
+
+Done: [M233](docs/milestones/M233.md). A covered word in a text box is labelled "Text box" and "Covered text". Before, it
+had only the first.
 ### 2026-12-28 · M232 · A limit on the size of a picture of a page · Done
 
 Done: [M232](docs/milestones/M232.md). A very large page, a high resolution or a watermark can no longer use up the
@@ -173,8 +177,6 @@ comes first: it sets up functional tests for every milestone. M181 comes after M
 M180 name the old redaction tools, and each is updated when it is built. Design: one file for each
 milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
 
-- **M218** · In progress · **Flatten, as the table says**. In four parts. M218.1 is the test cases, then their code. M218.4
-  lets the other two exports to PDF be written without redacting. *Core, app and bridge.* [`M218.md`](docs/milestones/M218.md).
 - **M219** · Not started · **Sanitize** — a new command that looks first, then removes the kinds of
   hidden data the reader leaves ticked, with a bridge tool too. Find and Redact advises "Run Sanitize" since M216, so a
   release before this one needs other words there. *Core, app and bridge.*
@@ -188,7 +190,8 @@ in the app, in twelve parts, M216.1 to M216.12: a panel beside the page with the
 file, what KlarPDF says before and after it applies the marks, and a lock on what is under a mark.
 [M217](docs/milestones/M217.md), the bridge's redaction tools, in six parts, M217.1 to M217.6: `mark_text`,
 `mark_regions` and `apply_redactions` in place of `redact_text` and `redact_regions`, and `get_pictures`, which says
-where each picture is.
+where each picture is. [M218](docs/milestones/M218.md), Flatten as the table says, in four parts, M218.1 to M218.4. The
+other two exports to PDF can be written without redacting.
 
 ### 2026-12-19 · M212 · Functional tests in the development process · Done
 

@@ -115,6 +115,7 @@ from viewer.annotations import (
     AnnotationOverlay,
     mark_noun,
 )
+from viewer.edited_page import marks_in_file
 from viewer.form_fill import FormFiller
 from viewer.links import LinkNavigator, openable_uri
 from viewer.markup_style import (
@@ -335,6 +336,7 @@ class MainWindow(QMainWindow):
         self._chrome_state: _ChromeState | None = None
         self._applied: Done | None = None   # what the last save did, if it applied marks for redaction
         self._elsewhere = False   # the last save wrote nothing, because the reader wants another name for the file
+        self._without = False     # the reader wants the last export without redacting
         self.pages_dock = QDockWidget("Sidebar", self)
         # Closable (hide/show via View ▸ Sidebar) but NOT floatable or movable — it must stay
         # docked, never tear off into a separate window the user can lose (the inherited M2 bug).
@@ -381,7 +383,7 @@ class MainWindow(QMainWindow):
         self.undo_stack.indexChanged.connect(self._on_doc_changed)
         self.undo_stack.cleanChanged.connect(self._on_clean_changed)
 
-        # M24: warn when the open file is changed on disk by another program. Watches self.path;
+        # M24: warn when the open file is changed on disk by another program, or by an export. Watches self.path;
         # the prompt / Reload policy lives in the handlers below.
         self._external_prompt_open = False
         self._watcher = FileWatcher(self)
@@ -3125,7 +3127,8 @@ class MainWindow(QMainWindow):
     def _apply_marks(self, vdoc: VirtualDocument, pages: Sequence[int], tmp: str, path: str, *, export: bool = False,
                      agreed: bool = False) -> Done | None:
         """Ask the reader, and write ``vdoc`` to ``tmp`` with its marks applied. It has these ``pages`` of the document,
-        and will be at ``path``. ``None`` if the reader does not agree."""
+        and will be at ``path``. ``None`` if the reader does not agree. ``_elsewhere`` and ``_without`` then say whether
+        they want a file of another name, or one that is not redacted."""
         from ui.redaction_question import RedactionQuestion
 
         replaces = not export and self._is_the_open_file(path)
@@ -3133,16 +3136,23 @@ class MainWindow(QMainWindow):
         def asked(said: list[Warned]) -> bool:
             if agreed and not replaces:
                 return True
-            question = RedactionQuestion(self, marks_in(vdoc), said, path, export=export, replaces=replaces,
+            question = RedactionQuestion(self, marks_in(vdoc), said, path, replaces=replaces, without=export,
+                                         window=self._keeps_marks(path) if export else "",
                                          stamps=not export and vdoc.has_content_marks())
             answer = question.exec()
             self._elsewhere = answer == RedactionQuestion.ELSEWHERE
+            self._without = answer == RedactionQuestion.WITHOUT
             return answer == QDialog.DialogCode.Accepted
 
         return write_redacted(vdoc, tmp, self.view, pages, asked)
 
     def _is_the_open_file(self, path: str) -> bool:
         return self.vdoc.path is not None and normalize_path(path) == normalize_path(self.vdoc.path)
+
+    def _keeps_marks(self, path: str) -> str:
+        """What becomes of the marks in the window, when an export writes ``path``."""
+        until = " until you load the new file" if self._is_the_open_file(path) else ""
+        return f"The document in this window keeps its marks{until}."
 
     def _say_applied(self, done: Done, path: str, flattened: Flattened | None = None) -> None:
         """Say what was done, and what is still in the file at ``path``, in a window of its own."""
@@ -3180,7 +3190,10 @@ class MainWindow(QMainWindow):
         write's result)`` on success, else ``None`` — so a caller can report on the written file.
 
         ``pages`` are those to export, or all of them. ``write`` gets a document with only those, and with the marks
-        for redaction on them applied already (M216.3). The reader is asked before, as for a save (M216.5)."""
+        for redaction on them applied already (M216.3). The reader is asked before, as for a save (M216.5), also when
+        all the marks are another program's. They can have the file without redacting too: it then has none of their own
+        marks, and those that the file held as they were (M218.4). When it is the file that is open, the caller asks
+        afterwards whether to load it again, as for any other change on the disk (``_prompt_external_change``)."""
         path = self._ask_where(title, default_tag)
         if path is None or (confirm is not None and not confirm(path)):
             return None
@@ -3188,20 +3201,23 @@ class MainWindow(QMainWindow):
         vdoc = self.vdoc if pages is None else self.vdoc.subset(numbers)
 
         def make(tmp: str) -> tuple[Done | None, _Written] | None:
-            if not vdoc.has_redactions():
-                with busy():
-                    return None, write(vdoc, tmp)
-            with redacted_file(vdoc, os.path.dirname(tmp), lambda clean: self._apply_marks(
-                    vdoc, numbers, clean, path, export=True)) as made:
-                if made is None:
+            if vdoc.has_redactions() or any(True for page in numbers for _mark in marks_in_file(self.view, page)):
+                with redacted_file(vdoc, os.path.dirname(tmp), lambda clean: self._apply_marks(
+                        vdoc, numbers, clean, path, export=True)) as made:
+                    if made is not None:
+                        clean, done = made
+                        with busy():
+                            return done, write(clean, tmp)
+                if not self._without:
                     return None
-                clean, done = made
-                with busy():
-                    return done, write(clean, tmp)
+            with busy():
+                return None, write(vdoc.without_redactions(), tmp)
 
         if (made := self._put_in_place(path, make)) is None:
             return None
         done, result = made
+        if self._is_the_open_file(path):
+            self._watcher.record_export()
         if done is not None:
             self._say_applied(done, path)
         return path, result
@@ -3249,7 +3265,8 @@ class MainWindow(QMainWindow):
         is_open = self._is_the_open_file(path)
 
         def agreed(said: list[Warned], has_marks: bool) -> bool:
-            question = (RedactionQuestion(self, marks_in(self.vdoc), said, path, export=not is_open) if has_marks else
+            question = (RedactionQuestion(self, marks_in(self.vdoc), said, path,
+                                          window="" if is_open else self._keeps_marks(path)) if has_marks else
                         FlattenQuestion(self, said, path))
             return question.exec() == QDialog.DialogCode.Accepted
 
@@ -3268,12 +3285,14 @@ class MainWindow(QMainWindow):
         from klarpdf.model.export import export_selected_pages
 
         indices = self.thumbs.selected_rows() or [self.view.current_page]
-        self._export_pdf(
+        outcome = self._export_pdf(
             "Export Selected Pages",
             "extracted",
             lambda vdoc, tmp: export_selected_pages(vdoc, range(vdoc.page_count), tmp),
             pages=indices,
         )
+        if outcome is not None:
+            self._prompt_external_change()
 
     def _export_reduced_pdf(self) -> None:
         """Export → Reduced Size PDF… (M52): the lossy tier — images downsampled + re-encoded
@@ -3305,6 +3324,7 @@ class MainWindow(QMainWindow):
                 f"({human_size(before)}). This document has little image data to recompress."
             )
         QMessageBox.information(self, "Reduced Size PDF", message)
+        self._prompt_external_change()
 
     def _confirm_reduce_overwrite(self, path: str) -> bool:
         """The reduced export chose the **original file** as its target: confirm with the
@@ -3469,7 +3489,7 @@ class MainWindow(QMainWindow):
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle("File changed on disk")
-        text = f"{os.path.basename(self.path)} has been modified by another program."
+        text = self._what_changed()
         if not self.undo_stack.isClean():
             text += "\n\nReloading will discard your unsaved changes."
         box.setText(text + "\n\nReload it from disk?")
@@ -3479,15 +3499,17 @@ class MainWindow(QMainWindow):
         box.exec()
         return box.clickedButton() is reload_btn
 
+    def _what_changed(self) -> str:
+        name = os.path.basename(self.path)
+        return (f"KlarPDF has replaced {name} with the file that you exported." if self._watcher.is_our_export() else
+                f"{name} has been modified by another program.")
+
     def _confirm_overwrite_external(self) -> str:
         """Before an in-place Save when the file changed on disk: 'overwrite' / 'reload' / 'cancel'."""
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle("File changed on disk")
-        box.setText(
-            f"{os.path.basename(self.path)} has been modified by another program since you opened "
-            "it.\n\nSaving now will overwrite those changes."
-        )
+        box.setText(f"{self._what_changed()}\n\nSaving now will overwrite that file.")
         overwrite_btn = box.addButton("Overwrite", QMessageBox.ButtonRole.DestructiveRole)
         reload_btn = box.addButton("Reload", QMessageBox.ButtonRole.AcceptRole)
         cancel_btn = box.addButton(QMessageBox.StandardButton.Cancel)

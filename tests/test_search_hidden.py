@@ -95,7 +95,7 @@ def test_a_crop_not_yet_saved_hides_what_it_cuts_off(win):
     """The app's crop (M48) shows less of the page until it is saved."""
     win.vdoc.set_crop([0], (100.0, 0.0, 300.0, 400.0))   # cuts off "Shown" and "al" of "alpha"
     assert win.view.search.search("Shown alpha") == 1
-    assert win.view.search.label(0) == "Partly cut off"
+    assert win.view.search.labels(0) == ("Partly cut off",)
     assert win.view.search.search("Shown") == 0
 
 

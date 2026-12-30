@@ -67,7 +67,7 @@ def test_changes_not_saved_yet_count(qapp):
         ("Document properties", "settlement, harkness, confidential"),
         ("Document properties", "Send to Harkness on Friday")]   # a save writes these anew, without it
     assert now.count(("Deleted content", "Witness: Tobias Harkness")) == 1
-    assert len(marks[2]) == 2 and [m.found.label for m in marks[3]] == [None]
+    assert len(marks[2]) == 2 and [m.found.labels for m in marks[3]] == [()]
 
 
 def page_of(drawing, *, tags=(), extra=None):

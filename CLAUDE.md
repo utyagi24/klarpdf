@@ -495,10 +495,11 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   `Fatal Python error: Segmentation fault` before assuming a flaky test. The suite is split over
   processes (M210.1), so the failure also names the test: `worker 'gw2' crashed while running …`.
 - **The tests never show the Windows look, on Windows either** (M216.10). They run `offscreen`, and Qt then takes its own
-  look, Fusion. On GitHub's Windows computer they also have no fonts, so each letter is an empty box: a test that measures
-  letters brings its own font, as `tests/test_match_rows.py` does. Windows 11 colours a chosen row and places a button's
-  words in another way. To see it, draw the window with `QT_QPA_PLATFORM=windows` on a `workflow_dispatch` probe branch,
-  and keep the picture as an artifact.
+  look, Fusion. On GitHub's Windows computer they also have no fonts, so each letter is an empty box: a unit test that
+  measures letters brings its own font, as `tests/test_match_rows.py` does, and the functional tests bring one for all
+  their cases (M233). To see such a failure on Linux, set `FONTCONFIG_FILE` to a fonts.conf that names no
+  folder. Windows 11 colours a chosen row and places a button's words in another way. To see that, draw the window with
+  `QT_QPA_PLATFORM=windows` on a `workflow_dispatch` probe branch, and keep the picture as an artifact.
 - **Find what caused a CI segfault before fixing it.** M88.3 was a lifetime bug. M89 looked the same
   and was the suite running out of memory, with about 107,000 leaked widgets. If the reported test
   moves when you change something unrelated, it is resource exhaustion. Split the change across

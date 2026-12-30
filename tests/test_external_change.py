@@ -66,6 +66,19 @@ def test_watcher_record_current_resyncs(tmp_path):
     assert w.has_changed() is False
 
 
+def test_a_change_after_an_export_is_another_programs(tmp_path):
+    """An export over the open file is a change too, and not one by another program (#686)."""
+    f = tmp_path / "f.bin"
+    f.write_bytes(b"hello")
+    w = FileWatcher()
+    w.watch(str(f))
+    f.write_bytes(b"exported")
+    w.record_export()
+    assert w.has_changed() and w.is_our_export()
+    f.write_bytes(b"by another program")
+    assert w.has_changed() and not w.is_our_export()
+
+
 def test_watcher_detects_removal(tmp_path):
     f = tmp_path / "f.bin"
     f.write_bytes(b"hello")

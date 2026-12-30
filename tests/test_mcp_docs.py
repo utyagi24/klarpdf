@@ -100,6 +100,15 @@ def test_no_description_carries_its_docstring_indentation(tool):
     )
 
 
+def test_a_tool_that_removes_content_says_that_it_writes_a_clean_file():
+    """The rule ``clean-file-in-descriptions`` in ``docs/redaction-scope.md``."""
+    said = {tool.name: " ".join(tool.description.split()) for tool in tools()}
+    for name in ("apply_redactions", "flatten"):
+        for rule in ("written whole", "never added to the end of the old one", "no earlier version of the document",
+                     "no part that nothing uses any more", "nothing after its end"):
+            assert rule in said[name], (name, rule)
+
+
 def test_the_instructions_carry_no_dead_margin_either():
     """Same invariant on the block that shares the same 2,048 cap.
 

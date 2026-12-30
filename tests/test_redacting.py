@@ -100,6 +100,23 @@ def test_an_export_of_a_page_with_marks(win, out, agree):
     assert not any(row.text(1) for rows in agree[-1]._stays._rows.values() for row in rows)
 
 
+def test_an_export_asks_only_about_its_own_pages(qapp, out, agree, tmp_path):
+    """Another program's mark is on page 2."""
+    doc = fitz.open()
+    for number in (1, 2):
+        doc.new_page().insert_text((72, 100), f"Page {number}")
+    page = doc[1]
+    page.add_redact_annot(MARK)
+    doc.save(tmp_path / "marked.pdf")
+    window = qapp.open_document(str(tmp_path / "marked.pdf"))
+    window._export_selected_pages()
+    assert out.exists() and not agree
+    window.view.goto_page(1)
+    window._export_selected_pages()
+    assert [one.windowTitle() for one in agree] == ["Apply redactions?", "Redactions applied"]
+    window.close()
+
+
 @pytest.mark.parametrize(("write", "stopped_by"), [
     ("save_as", "a check"), ("save_as", "the reader"), ("_export_flattened_pdf", "a check"),
     ("_export_flattened_pdf", "the check of the flattened file"), ("_export_flattened_pdf", "the reader")])

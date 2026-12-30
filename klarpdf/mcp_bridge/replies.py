@@ -100,7 +100,7 @@ class SearchHit(TypedDict):
     page: int
     snippet: str
     boxes: list[list[float]]
-    label: Label | None
+    labels: list[Label]
     outlines: NotRequired[list[list[list[float]]]]
 
 
@@ -480,7 +480,7 @@ class MarkedArea(TypedDict):
 class MarkedMatch(MarkedArea):
     """One of ``mark_text``'s marks."""
 
-    label: Label | None
+    labels: list[Label]
     inside: NotRequired[str]
     also_covers: NotRequired[list[str]]
 

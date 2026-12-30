@@ -157,6 +157,20 @@ other text. The left of the line says how.
   and two words that cross.
 * Page 4, printed twice: PHONE, WALLET and PASSPORT, each printed twice to look bold, in three ways.
 
+## two-labels.pdf
+
+Made for M233, for FIND-50 in [`FIND.md`](../cases/FIND.md) and REDACT-59 in [`REDACT.md`](../cases/REDACT.md). One page,
+US Letter. The heading is "Notes on the quay", and each line below it has "quay" once more, where the reader does not see
+it, or not all of it. The left of the line says how. [`overlaps.py`](overlaps.py) makes it too.
+
+| What the page shows | What it holds |
+| --- | --- |
+| A black box | A text box under it, "The owner of the quay has heard nothing yet" |
+| Nothing | A text box with white letters, "The tenant of the quay" |
+| "See page nine for this" on yellow, a text box | A stamp under it, "QUAY CLOSED" |
+| "Mooring at the north qua" | A form field with "Mooring at the north quay" |
+| A black box, and "is let" | "Q. 88" under the box. A tag gives it to screen readers as "Quay eighty-eight" |
+
 ## pieces.pdf
 
 Made for M224 and M226, for the cases in [`FIND.md`](../cases/FIND.md) and [`TEXT.md`](../cases/TEXT.md). Three pages, US

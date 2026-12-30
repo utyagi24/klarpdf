@@ -83,10 +83,9 @@ _NOWHERE = -1
 
 
 #: What a match is labelled, where it is not ordinary text the reader can see (scope table, "Values in the
-#: cells"). The last two are for text with no letter in the part of the page a viewer shows. Find leaves that out, and
-#: Find and Redact marks it until M216 reports it.
+#: cells"). A match can have more than one: what it is in, and why the reader does not see all of it (M233).
 Label = Literal["Hidden text", "Covered text", "Partly cut off", "Screen-reader text", "Comment", "Text box", "Stamp",
-                "Form field", "Cut off", "Outside the page"]
+                "Form field"]
 _LABEL_OF_PART: dict[PartKind, Label] = {"text box": "Text box", "stamp": "Stamp", "field": "Form field"}
 _LABEL_OF_REASON: dict[MatchReason, Label] = {
     NO_INK: "Hidden text", COVERED: "Covered text", CLIPPED: "Partly cut off", OUTSIDE: "Partly cut off"}
@@ -120,8 +119,8 @@ class Found(NamedTuple):
     whole: bool
     #: It is in the words a tag gives screen readers, and the page does not draw it.
     in_tag: bool = False
-    #: ``None`` for ordinary text the reader can see.
-    label: Label | None = None
+    #: What it is in, then why the reader does not see all of it. Empty for ordinary text that the reader can see.
+    labels: tuple[Label, ...] = ()
     #: Some of it lies in the part of the page a viewer shows, and is not cut off.
     in_view: bool = True
     #: The comment it is in, whose text the page does not show. Its boxes are those of the mark.
@@ -293,7 +292,7 @@ class Search:
                 hidden=None,
                 words=match.words,
                 whole=match.whole,
-                label="Comment",
+                labels=("Comment",),
                 comment=InComment(part.mark_id(), comment.text, match.start, match.end),
             )
 
@@ -522,16 +521,12 @@ class _Finds:
         if letters:
             self._runs[number] = page.runs(letters)
             self._prints.add(letters, number)
-        # A label for the part a match is in stands, whether it shows or not, so those letters need no drawing.
-        label = _LABEL_OF_PART.get(page.part.kind) if page.part else None
-        hidden = self._shown.hidden(letters) if letters and not label else None
-        in_view = not letters or self._shown.in_view(letters)
-        if not label and tags:
-            label = "Screen-reader text"
-        elif hidden:
-            label = _LABEL_OF_REASON[hidden]
-        if not in_view and hidden:
-            label = "Outside the page" if hidden == OUTSIDE else "Cut off"
+        hidden = self._shown.hidden(letters) if letters else None
+        labels: list[Label] = [_LABEL_OF_PART[page.part.kind]] if page.part and page.part.kind in _LABEL_OF_PART else []
+        if tags:
+            labels.append("Screen-reader text")
+        if hidden:
+            labels.append(_LABEL_OF_REASON[hidden])
         found = Found(
             boxes=tuple(box for box, _outline in shapes),
             outlines=tuple(outline for _box, outline in shapes),
@@ -540,8 +535,8 @@ class _Finds:
             words=spelling.words(start, end),
             whole=stands_alone(spelling.exact, start, end, spaced_out=spaced_out),
             in_tag=bool(tags),
-            label=label,
-            in_view=in_view,
+            labels=tuple(labels),
+            in_view=not letters or self._shown.in_view(letters),
             letters=tuple(letters),
         )
         order = (0, letters[0]) if letters else (1, len(self._found))
@@ -559,7 +554,7 @@ class _Finds:
                                outlines=tuple(outline for _box, outline in shapes),
                                prints=(*found.prints, tuple(letters)))
         if found.hidden and not self._shown.hidden(letters):
-            found = found._replace(hidden=None, label=None, in_view=True)
+            found = found._replace(hidden=None, labels=found.labels[:-1], in_view=True)
         self._found[number] = (order, found)
 
     def _snippet(self, found: list[int]) -> str:

@@ -44,7 +44,7 @@ class Made:
     outlines: tuple[Quad, ...]
     #: The words it is for with those around them, or the words under an area. ``None`` until its page is read.
     text: str | None = None
-    label: Label | None = None
+    labels: tuple[Label, ...] = ()
     inside: str | None = None
     also_covers: tuple[str, ...] = ()
     words_gone: bool = False
@@ -120,7 +120,7 @@ class MarksInDocument:
             if isinstance(edit, Redaction):
                 made.append(known.get(id(edit)) or Made(
                     edit.search or (SELECTED if edit.outlines else AREAS), edit, edit.shapes,
-                    edit.snippet if edit.outlines else None, edit.label, edit.inside))
+                    edit.snippet if edit.outlines else None, edit.labels, edit.inside))
         where = ref.source_id, ref.source_page_index
         if where not in self._holds_marks:
             page = self._view._vdoc.page_of(ref)

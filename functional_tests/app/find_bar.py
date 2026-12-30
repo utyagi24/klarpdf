@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from functional_tests.app.highlights import ORANGE, YELLOW, Highlight, highlights
-from functional_tests.app.tags import has_tag
+from functional_tests.app.tags import tags_of
 
 if TYPE_CHECKING:
     from functional_tests.app.window import Window
@@ -211,7 +211,7 @@ class FindBar:
         return self._said()[0]
 
     def label(self) -> str | None:
-        """What the find bar says after the count, such as "Hidden text"."""
+        """What the find bar says after the count, such as "Hidden text" or "Text box, Covered text"."""
         return " · ".join(self._said()[1:]) or None
 
     def list_is_open(self) -> bool:
@@ -229,11 +229,17 @@ class FindBar:
             rows.append(Listed(int(match["page"]), match["text"], match["label"]))
         return rows
 
-    def tags(self) -> list[bool]:
-        """Whether each row of List All has a blue tag."""
+    def tags(self) -> list[int]:
+        """How many blue tags each row of List All has."""
         panel = self.qt.results_panel
         assert panel is not None and panel.isVisible(), "the list is not open: click List All"
-        return [has_tag(panel, panel.indexFromItem(panel.item(n))) for n in range(panel.count())]
+        return [tags_of(panel, panel.indexFromItem(panel.item(n))) for n in range(panel.count())]
+
+    def tip(self, number: int) -> str:
+        """What a row of List All says when the mouse rests on it, counting from 1."""
+        panel = self.qt.results_panel
+        assert panel is not None and panel.isVisible(), "the list is not open: click List All"
+        return panel.item(number - 1).toolTip()
 
     def chosen_row(self) -> int:
         """The row that is chosen, counting from 1."""

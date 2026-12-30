@@ -128,7 +128,7 @@ def test_text_over_text_reads_as_the_reader_sees_it(drawn, query, found):
         else:
             x, y, size, text, *how = piece
             page.insert_text((x, y), text, fontsize=size, **(how[0] if how else {}))
-    assert [(match.snippet, match.label) for match in Search(query).among(PageParts(page))] == found
+    assert [(match.snippet, *(match.labels or [None])) for match in Search(query).among(PageParts(page))] == found
 
 
 @pytest.mark.parametrize(("words", "angle"), [(["bold"], 0), (["bold"], 30), (["bold", "lines"], 0)],
@@ -146,14 +146,18 @@ def test_a_match_covers_each_print_of_it(words, angle):
 
 
 def test_a_word_printed_twice_in_a_text_box_is_found():
-    """M224: a search asks of all the text boxes and form fields together whether a match can be in them."""
+    """M224: a search asks of all the text boxes and form fields together whether a match can be in them. The second
+    WALLET is on a white box over the first. The reader sees it, so it has the label of its box only (M233)."""
     doc = fitz.open()
     page = doc.new_page()
     box = page.add_freetext_annot((72, 72, 300, 100), "in its place")
     drawing = int(doc.xref_get_key(box.xref, "AP/N")[1].split()[0])
-    doc.update_stream(drawing, b"BT /Helv 12 Tf 80 752 Td (My PHONE) Tj 20.5 0 Td (PHONE is lost) Tj ET")
+    doc.update_stream(drawing, b"BT /Helv 12 Tf 80 752 Td (My PHONE) Tj 20.5 0 Td (PHONE is lost) Tj ET "
+                      b"BT /Helv 12 Tf 80 736 Td (WALLET) Tj ET 1 g 78 733 60 13 re f 0 g "
+                      b"BT /Helv 12 Tf 80 736 Td (WALLET) Tj ET")
     page = doc.reload_page(page)
-    assert [match.label for match in Search("My PHONE is lost").among(PageParts(page))] == ["Text box"]
+    for words in ("My PHONE is lost", "WALLET"):
+        assert [match.labels for match in Search(words).among(PageParts(page))] == [("Text box",)], words
 
 
 def test_each_letter_of_a_joined_shape_is_where_the_shape_is():

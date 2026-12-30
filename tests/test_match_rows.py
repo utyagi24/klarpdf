@@ -19,8 +19,8 @@ def qapp():
 
 @pytest.mark.parametrize("dark", [False, True])
 def test_only_the_words_of_the_file_have_the_full_colour(dark):
-    """The page and the advice are paler than in a row that is chosen, where pale letters are hard to read. The tag
-    suits the theme, and the advice is beside it on the second line."""
+    """The page and the advice are paler than in a row that is chosen, where pale letters are hard to read. The tags
+    suit the theme, and the advice is beside them on the second line."""
     rows = QListWidget()
     paper, ink = QColor("#1e1e1e" if dark else "#ffffff"), QColor("#ffffff" if dark else "#000000")
     colours = rows.palette()
@@ -33,7 +33,7 @@ def test_only_the_words_of_the_file_have_the_full_colour(dark):
     rows.setFont(QFont(QFontDatabase.applicationFontFamilies(helvetica), 9))
     rows.setItemDelegate(MatchRows(rows, second_line=True))
     item = QListWidgetItem(rows)
-    item.setData(SAID, Said("HHH", "HHHHHH", "Comment", "HHH"))
+    item.setData(SAID, Said("HHH", "HHHHHH", ("Stamp", "Comment"), "HHH"))
     letters = QFontMetrics(rows.font())
     item.setSizeHint(QSize(400, 2 * letters.lineSpacing() + 6))
     rows.resize(500, 100)

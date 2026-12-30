@@ -31,7 +31,7 @@ class Listed:
     page: int
     #: The words it is on. For a match, with a few around them.
     text: str
-    #: The label of the match, such as "Covered text".
+    #: The labels of the match, such as "Text box, Covered text".
     label: str | None
     #: The longer word that the match is only a part of.
     inside: str | None
@@ -169,7 +169,8 @@ def warned(kinds: list[dict[str, Any]]) -> list[Warned]:
 
 def _listed(mark: dict[str, Any]) -> Listed:
     shapes = mark.get("outlines") or [box(*edges) for edges in mark["boxes"]]
-    return Listed(mark["id"], mark["page"], mark["text"], mark.get("label"), mark.get("inside"), shapes)
+    label = ", ".join(mark.get("labels", [])) or None
+    return Listed(mark["id"], mark["page"], mark["text"], label, mark.get("inside"), shapes)
 
 
 def _left_out(said: dict[str, Any] | None) -> tuple[int, tuple[str, ...], tuple[int, ...]]:

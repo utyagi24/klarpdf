@@ -25,7 +25,7 @@ from documents import add_tags as _tag
 from documents import annual_report, draw_lines, scanned_letter, tables, wrap
 from downwards import downwards
 from inspection import inspection
-from overlaps import overlaps
+from overlaps import overlaps, two_labels
 from pieces import pieces
 from released import released
 from settlement import settlement
@@ -769,6 +769,7 @@ _FILES: dict[str, Callable[[Path], None]] = {
     "scanned-letter.pdf": lambda path: _save(scanned_letter(), path),
     "settlement.pdf": lambda path: settlement().save(path, garbage=3, deflate=True),
     "overlaps.pdf": lambda path: _save(overlaps(), path),
+    "two-labels.pdf": lambda path: _save(two_labels(), path),
     "pieces.pdf": lambda path: _save(pieces(), path),
     "survey.pdf": survey,
     "downwards.pdf": lambda path: _save(downwards(), path),

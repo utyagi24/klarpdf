@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import pymupdf as fitz
@@ -59,7 +60,7 @@ def by_case(cases: dict[str, tuple[Search, ...]] | dict[str, tuple[Removal, ...]
 
 
 def label_of(row: Listed) -> str | None:
-    """The label of a match, such as "Covered text"."""
+    """The labels of a match, such as "Text box, Covered text"."""
     return next((said for said in row.says if not said.startswith(FLAGS)), None)
 
 
@@ -326,8 +327,8 @@ def test_the_panel_the_marks_and_undo(user: User, copy_pdf: CopyPdf, tmp_path: P
     assert [row.ticked for row in matches] == [True] * 12
     assert only(says(matches, INSIDE), "matches inside a longer word").says == ("Inside a longer word: Harknesses",)
     assert panel.sections() == {MARKS: 0, STAYS: 24} and panel.stays()["Harkness"].counts() == {NOT_POSSIBLE: 24}
-    assert panel.tags(MATCHES) == [bool(row.says) and "Harknesses" not in row.text for row in matches]
-    assert panel.tags(STAYS) == [True] * 24
+    assert panel.tags(MATCHES) == [1 if label_of(row) else 0 for row in matches]
+    assert panel.tags(STAYS) == [1] * 24
 
     panel.click_row(STAYS, "Finch Solicitors, for Imogen Harkness")
     assert window.page_shown() == 2
@@ -821,12 +822,13 @@ def test_a_page_with_no_text(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> N
     assert re.search(r"[Pp]age 3 is a picture", panel.says())
 
 
+def marks_in_file(path: Path) -> int:
+    with fitz.open(path) as doc:
+        return sum(mark.type[1] == "Redact" for page in doc.pages() for mark in page.annots())
+
+
 @pytest.mark.case("REDACT-42")
 def test_marks_that_another_program_made(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
-    def marks_in_file(path: Path) -> int:
-        with fitz.open(path) as doc:
-            return sum(mark.type[1] == "Redact" for page in doc.pages() for mark in page.annots())
-
     path = copy_pdf("released.pdf")
     window = user.open(path)
     window.choose("Tools ▸ Note")
@@ -961,6 +963,81 @@ def test_what_is_under_a_mark_cannot_be_moved(user: User, copy_pdf: CopyPdf, tmp
     assert form.nothing_open() and "on page 2, has a redaction mark" in window.short_message()
 
 
+@pytest.mark.case("REDACT-58")
+def test_exports_without_redacting(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
+    path, released, without = copy_pdf("settlement.pdf"), copy_pdf("released.pdf"), "Save Without Redacting"
+    before = fingerprint(path)
+    window = user.open(path)
+    mark_all(window, "Harkness")
+    window.panel.close()
+
+    said, _after = export(window, "Cancel")
+    assert said.buttons == ["Apply and Save", "Cancel", without] and marks_in(said) == 12 and said.enter == "Cancel"
+    assert "all the words can still be read in the new file. Your 12 marks are not in it." in said.text
+    reduced = path.with_name("settlement (reduced).pdf")
+    assert not reduced.exists()
+    _said, after = export(window, without)
+    assert re.search(r"\d (MB|KB|bytes).*\d (MB|KB|bytes)", after) and "applied" not in after
+    assert waiting(window) == 12 and fingerprint(path) == before and marks_in_file(reduced) == 0
+    new = user.open(reduced)
+    assert waiting(new) == 0
+    assert not differences(new.panel, replace(expected.CASES["REDACT-07"][0], pdf=reduced.name))
+
+    window.choose("View ▸ Sidebar")
+    window.click_page(2)
+    window.click_page(3, ctrl=True)
+    out = tmp_path / "selected.pdf"
+    export(window, without, "Selected Pages as PDF…", out)
+    copy = user.open(out)
+    assert copy.page_count_shown() == "of 2" and marks_in_file(out) == 0
+    assert not differences(copy.panel, Search(out.name, "Harkness", (4, 1), None, 13))
+
+    other = user.open(released)
+    said, _after = export(other, "Apply and Save")
+    before_it = only([one for one in warnings_in(said) if one.kind == expected.BEFORE], "the marks from before")
+    out = released.with_name("released (reduced).pdf")
+    assert "9" in before_it.names[0] and marks_in_file(out) == 0 and "417" not in page_reads(out, 1)
+    mark_all(other, "Holm")
+    out = tmp_path / "kept.pdf"
+    said, _after = export(other, without, to=out)
+    assert "Your 1 mark is not in it. The marks that were there before stay in it." in said.text
+    text = page_reads(out, 1)
+    assert marks_in_file(out) == 9 and "417" in text and "DearMrHolm" in text and marks_in_file(released) == 9
+
+    said, after = export(window, without, to=path)
+    assert "The document in this window keeps its marks until you load the new file." in said.text
+    assert "KlarPDF has replaced settlement.pdf with the file that you exported." in after
+    assert "another program" not in after and waiting(window) == 12 and fingerprint(path) != before
+
+    window.click_page(2)
+    window.click_page(3, ctrl=True)
+    _said, after = export(window, without, "Selected Pages as PDF…", path, then="Reload")
+    assert "the file that you exported" in after and waiting(window) == 0 and window.page_count_shown() == "of 2"
+
+
+def export(window: Window, button: str, item: str = "Reduced Size PDF…", to: Path | None = None,
+           then: str = "Keep My Version") -> tuple[Shown, str]:
+    """Export while redaction marks wait, and click ``button`` in the question. ``to`` is another name than the one that
+    KlarPDF suggests. When it is the file that is open, ``then`` answers whether to load it again. Gives what the
+    question said, and what KlarPDF says after the file is written."""
+    watch, reduces, replaces = window.user.watch, item == "Reduced Size PDF…", to == window.path
+    if reduces:
+        watch.read("Reduce File Size", "OK")
+    watch.save_to(to)
+    if replaces:
+        watch.answer("Yes", "already exists")
+        if reduces:
+            watch.answer("Save", "permanently lost")
+    said = watch.read(QUESTION, button)
+    if button == "Apply and Save":
+        watch.read("Redactions applied", "Close")
+    after = [watch.read("Reduced Size PDF", "OK")] if reduces and button != "Cancel" else []
+    if replaces:
+        after.append(watch.read("File changed on disk", then))
+    window.choose(f"File ▸ Export ▸ {item}")
+    return said, " ".join(one.text for one in after)
+
+
 @pytest.mark.case("REDACT-46")
 def test_a_warning_before_the_file_is_replaced(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
     path, elsewhere, warning = copy_pdf("settlement.pdf"), "Apply and Save As\u2026", "keeps no copy"
@@ -1003,3 +1080,15 @@ def test_a_warning_before_the_file_is_replaced(user: User, copy_pdf: CopyPdf, tm
     window.choose("File ▸ Close")
     assert "1 mark was applied" in said.text
     assert not window.qt.isVisible() and (tmp_path / "second.pdf").exists() and fingerprint(redacted) == first
+
+
+@pytest.mark.case("REDACT-59")
+def test_the_marks_of_matches_with_two_labels(user: User, copy_pdf: CopyPdf) -> None:
+    panel = user.open(copy_pdf("two-labels.pdf")).panel
+    panel.open()
+    panel.search_for("quay")
+    labels = [label_of(row) for row in panel.matches()]
+    assert panel.tags(MATCHES) == [len(label.split(", ")) if label else 0 for label in labels] == [0, 2, 2, 2, 2, 2]
+    panel.click("Mark for Redaction")
+    assert [label_of(row) for row in only(list(panel.marks().values()), "a group of marks")] == labels
+    assert panel.tags(MARKS) == [0, 2, 2, 2, 2, 2]
