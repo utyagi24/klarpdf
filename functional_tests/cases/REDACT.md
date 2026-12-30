@@ -1243,7 +1243,7 @@ they are. Then apply the mark.
 | `whole-file.pdf` | `get_links`: the link "click here" | The words, and the address that the link goes to |
 | `phrases.pdf` | `search`: "SAMPLE", the slanted word | The slanted word. The black shape tilts with it. It is a little wider than the letters, so the three lines read "John Smith, account 441▇", "John Smith, ▇" and "Joh▇-5531" |
 
-## REDACT-58: Exports without redacting (app, not built yet)
+## REDACT-58: Exports without redacting (app)
 
 Scope table: `unapplied-redactions`, `mark-then-apply`, `export-while-marks-wait`, `export-without-redacting`, `export-open-document`
 
@@ -1267,3 +1267,6 @@ Scope table: `unapplied-redactions`, `mark-then-apply`, `export-while-marks-wait
    yes, and choose Save Without Redacting. KlarPDF then says that the file on the disk has changed, and asks whether to
    load it again. It does not say that another program changed it. Choose Keep My Version. The window still has its 12
    marks.
+9. In the same window, select pages 2 and 3 again, and choose Selected Pages as PDF…. Choose settlement.pdf, say that it
+   may be replaced, and choose Save Without Redacting. KlarPDF asks as in step 8. Choose Reload. The window shows the new
+   file: 2 pages, and no marks.

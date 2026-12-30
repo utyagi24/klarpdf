@@ -32,6 +32,8 @@ class FileWatcher(QObject):
         self._watcher.fileChanged.connect(self._on_file_changed)
         self._path: str | None = None
         self._sig: tuple[int, int] | None = None
+        #: The signature of the file that an export of ours put there, if one did.
+        self._exported: tuple[int, int] | None = None
 
     def watch(self, path: str | None) -> None:
         """Watch ``path`` (replacing any previous watch), recording its signature as synced."""
@@ -52,6 +54,16 @@ class FileWatcher(QObject):
         if self._path is None:
             return False
         return self._signature(self._path) != self._sig
+
+    def record_export(self) -> None:
+        """An export of ours has replaced the file. It is a change all the same: the window shows what was there before
+        (M218.4)."""
+        self._exported = self._signature(self._path)
+        self._rearm()
+
+    def is_our_export(self) -> bool:
+        """True if what is on the disk now is what our export wrote."""
+        return self._exported is not None and self._signature(self._path) == self._exported
 
     def _on_file_changed(self, _path: str) -> None:
         self._rearm()  # an atomic replace drops the watch — re-add so later edits still notify
