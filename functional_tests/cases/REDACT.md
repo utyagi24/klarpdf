@@ -139,10 +139,13 @@ place.
 three sections are as they were.
 
 **When you change the document in another way**, such as by deleting a comment, the places that were found may not be
-right any more. So the rows of Search and of "Stays in the file" go, and so do their numbers, the highlights and the
-outlines. The panel says that the document has changed, and has a button, **Look Again**, which searches again for
-everything. So does pressing Enter in the box for the words. If you undo the change, all of it is back. The list of
-marks is always right, and stays.
+right any more. So KlarPDF searches again for everything, without being asked. The old rows of Search and of "Stays in
+the file" go, with their numbers, their highlights and their outlines, and the new ones come page by page. A match that
+you took the tick off has none afterwards, and each list is scrolled to where it was. The list of marks is always right,
+and stays. While the panel is closed, KlarPDF does not search. It does when you open the panel.
+
+When KlarPDF cannot read all of the document, the panel says so, and lists nothing. It then has a button, **Look
+Again**.
 
 The find bar and this panel are not open at the same time. Opening one closes the other.
 
@@ -450,10 +453,15 @@ Scope table: `outside-visible-area`, `comments`, `metadata`, `field-filled`
 1. Open `long-report.pdf`, and go to page 4. "heron" is in the upper half of the page. Choose Tools ▸ Crop Pages, drag
    over the lower half, and choose This Page. Search for "heron". You should see 5 marks, and 1 report: Outside the
    page, on page 4.
-2. Leave the panel open, and choose Tools ▸ Remove Crop. The matches and the report go from the panel, and so do their
-   numbers. The panel says that the document has changed. Choose Edit ▸ Undo. The 5 matches and the report are back.
-   Choose Edit ▸ Redo, and click Look Again. You should see 6 matches, one of them on page 4, and no report. Choose
-   Edit ▸ Undo.
+2. Leave the panel open. Take the tick off the match on page 28, and choose Tools ▸ Remove Crop. KlarPDF searches again
+   without being asked. You should see 6 matches, one of them on page 4, and no report. Only the one on page 28 has no
+   tick. Take the tick off the one on page 4 too.
+   * Choose Edit ▸ Undo. The match on page 4 goes, and the report is back. Put the tick on the match on page 28 again.
+   * Choose Edit ▸ Redo. The report goes. The match on page 4 is back. It is the only one with no tick.
+   * Show the Pages tab, click page 1, and choose Edit ▸ Delete Pages. The matches are on pages 3, 8, 8, 16, 20 and 27.
+     Only the one on page 3 has no tick.
+
+   Choose Edit ▸ Undo twice.
 3. Close the panel. Choose File ▸ Properties…, and type "The heron survey" as the title. Choose Tools ▸ Note, select
    "Page 2" at the top of page 2, and type "Count the heron again". Search for "heron". You should see 5 marks and 3
    reports: a Comment on page 2, the one on page 4, and Document properties.
@@ -810,10 +818,10 @@ Scope table: `visible-text`, `highlight-marks`
    opposite corner. The number is under a mark. The report is gone from "Stays in the file". Marks has 1 row, under
    Areas.
 3. Search for "Harkness". You should see 12 matches and 24 reports. Mark none of them.
-4. On page 1, right-click the highlighted words, and delete the highlight. The rows of Search and of "Stays in the file"
-   go, and so do their numbers and their shapes on the pages. The panel says that the document has changed. The mark on
-   page 3 is still in Marks. Click Look Again. You should see 12 matches and 23 reports: the note on that
-   highlight is gone.
+4. Scroll down in "Stays in the file", until the last report on page 1 is no longer in the list. On page 1, right-click
+   the highlighted words, and delete the highlight. KlarPDF searches again without being asked. You should see 12
+   matches and 23 reports: the note on that highlight is gone. The list is still scrolled down, and the mark on page 3
+   is still in Marks.
 5. Save under a new name. The panel says that 1 mark was applied, and that nothing is left of "44179902". It does not
    name "Harkness", because you left all its matches alone.
 
@@ -923,7 +931,7 @@ Scope table: `visible-text`, `field-filled`, `xfa-data`, `export-while-marks-wai
 
 Open `settlement.pdf`, search for "Harkness", and mark all 12 matches. Close the panel. Then make each of these from
 the File ▸ Export menu, each to a new file. An export that writes a PDF asks the same question as a save, and has the same
-message after it:
+message after it. For Flattened PDF, the message is "File flattened", which says all that Flatten changed too:
 
 | Export | The question speaks of | The new file |
 | --- | --- | --- |
@@ -1000,9 +1008,8 @@ Scope table: `visible-text`
    Edit ▸ Undo. The mark is back. Select its row, and press Delete. It goes again. Choose Edit ▸ Undo.
 6. Press Esc. The panel closes. Choose Tools ▸ Find and Redact…. The three sections are as they were, with
    "5520-1187-0346" in the box.
-7. Close the panel. On page 1, highlight "The Trust admits no fault." Open the panel. "Stays in the file" has no rows and
-   no number, and the panel says that the document has changed. Marks still has 13 rows. Press Enter. The 24 places are
-   there again.
+7. Close the panel. On page 1, right-click the highlighted words, and delete the highlight. Open the panel. "Stays in the
+   file" has 23 places now, and Marks still has 13 rows.
 8. Click Apply and Save As…. The name in the window that opens is "settlement-redacted.pdf". Save there. The question
    speaks of 13 marks. `settlement.pdf` is unchanged.
 

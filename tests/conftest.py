@@ -873,14 +873,15 @@ def dynamic_xfa_pdf(awkward_form_pdf) -> str:
 
 @pytest.fixture
 def agree(monkeypatch):
-    """Choose Apply and Save when the app asks about its marks for redaction, and close the message after an export.
+    """Say yes when the app asks about its marks for redaction or about a signed file, and close the message afterwards.
     Gives those windows, to see what they said."""
     from PySide6.QtWidgets import QDialog
 
     from ui.redaction_message import AfterExport
-    from ui.redaction_question import RedactionQuestion
+    from ui.redaction_question import FlattenQuestion, RedactionQuestion
 
     windows = []
-    monkeypatch.setattr(RedactionQuestion, "exec", lambda one: windows.append(one) or QDialog.DialogCode.Accepted)
+    for question in (FlattenQuestion, RedactionQuestion):
+        monkeypatch.setattr(question, "exec", lambda one: windows.append(one) or QDialog.DialogCode.Accepted)
     monkeypatch.setattr(AfterExport, "exec", lambda one: windows.append(one) or one.reject())
     return windows

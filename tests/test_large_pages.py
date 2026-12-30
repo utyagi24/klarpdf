@@ -36,13 +36,14 @@ def qapp():
     return PdfApp.instance() or PdfApp([])
 
 
-@pytest.mark.parametrize(("shape", "best"), [(A0, 300), (CHART, 59), (STRIP, 5002), (SCALED, 0)])
-def test_the_most_dots_for_each_inch(shape, best):
-    assert most_dpi([A0, shape]) == min(best, 300)
+@pytest.mark.parametrize(("shape", "best", "jpeg"), [
+    (A0, 300, False), (A0, 254, True), (CHART, 59, False), (STRIP, 5004, False), (SCALED, 0, False)])
+def test_the_most_dots_for_each_inch(shape, best, jpeg):
+    assert most_dpi([A0, shape], jpeg=jpeg) == min(best, 300)
     if best:
-        check_picture(1, shape, best)
+        check_picture(1, shape, best, jpeg=jpeg)
     with pytest.raises(ValueError, match=f"{best} dpi or less" if best else "a small part"):
-        check_picture(1, shape, best * 51 // 50 + 1)
+        check_picture(1, shape, best * 51 // 50 + 1, jpeg=jpeg)
 
 
 class _TooLarge(Exception):

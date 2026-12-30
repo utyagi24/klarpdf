@@ -19,10 +19,11 @@ from PySide6.QtWidgets import QMessageBox
 import main_window as mw
 from app import PdfApp
 from klarpdf.model.edit_engine import GARBAGE_DEDUP, PyMuPDFEngine
-from klarpdf.model.export import export_flattened_pdf, export_reduced_pdf
+from klarpdf.model.export import export_reduced_pdf
 from klarpdf.model.virtual_document import VirtualDocument
 from main_window import MainWindow
 from store.settings import Settings
+from tests.built_pdf import flatten_to
 from ui.reduce_dialog import PRESETS, ReduceSizeDialog, human_size, preset_label
 
 
@@ -125,7 +126,7 @@ def test_every_export_write_uses_the_shared_options(image_pdf, tmp_path):
     try:
         export_reduced_pdf(VirtualDocument.from_path(image_pdf),
                            str(tmp_path / "small.pdf"), dpi=72, jpg_quality=30)
-        export_flattened_pdf(VirtualDocument.from_path(image_pdf), str(tmp_path / "flat.pdf"))
+        flatten_to(VirtualDocument.from_path(image_pdf), str(tmp_path / "flat.pdf"))
     finally:
         fitz.Document.save = real_save
 

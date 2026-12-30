@@ -16,12 +16,12 @@ import pytest
 
 from app import PdfApp
 from klarpdf.model.edit_engine import PyMuPDFEngine
-from klarpdf.model.export import export_flattened_pdf
 from klarpdf.model.form_fields import FIELD_KINDS, NewField, apply_new_fields, kind_label
 from klarpdf.model.page_edits import read_form_fields
 from klarpdf.model.virtual_document import VirtualDocument
 from main_window import MainWindow
 from store.settings import Settings
+from tests.built_pdf import flatten_to
 from viewer.tools import ArmedTool
 
 RECT = (100.0, 300.0, 300.0, 330.0)
@@ -203,7 +203,7 @@ def test_a_created_field_flattens(vdoc, tmp_path):
     value must survive as text."""
     vdoc.add_annotation(0, NewField(RECT, "full_name", "text", "Ada Lovelace"))
     out = str(tmp_path / "flat.pdf")
-    export_flattened_pdf(vdoc, out)
+    flatten_to(vdoc, out)
     doc = fitz.open(out)
     try:
         assert list(doc[0].widgets() or []) == []      # no widgets left

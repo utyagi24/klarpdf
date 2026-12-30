@@ -48,12 +48,14 @@ class Summary:
 
 
 def wrong_words(says: str, right: Summary) -> list[str]:
-    """Whether KlarPDF says that nothing had to be flattened, and advises Sanitize, where it should."""
+    """Whether KlarPDF says that nothing had to be flattened, advises Sanitize, and speaks of marks, where it should."""
     wrong = []
-    if ("nothing" in says.lower()) != right.nothing():
+    if ("nothing in the file had to be flattened" in says.lower()) != right.nothing():
         wrong.append(f"whether nothing had to be flattened: {says!r}")
     if ("Sanitize" in says) != bool(right.in_layers):
         wrong.append(f"whether it advises Sanitize: {says!r}")
+    if not right.marks and "marks" in says:
+        wrong.append(f"it speaks of marks: {says!r}")
     return wrong
 
 

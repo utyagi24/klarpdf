@@ -47,28 +47,11 @@ from klarpdf.model.edit_engine import (
     PyMuPDFEngine,
     write_options,
 )
-from klarpdf.model.flattened_copy import Flattened, FlattenedCopy
 from klarpdf.model.picture_size import check_picture
 from klarpdf.model.redacted_copy import as_saved
 from klarpdf.model.virtual_document import VirtualDocument
 
 _JPEG_EXTS = (".jpg", ".jpeg")
-
-
-def export_flattened_pdf(vdoc: VirtualDocument, out_path: str) -> Flattened:
-    """Write ``vdoc``, as it is now, to ``out_path`` as a **flattened** PDF
-    (:class:`~klarpdf.model.flattened_copy.FlattenedCopy`). Gives what was changed.
-
-    A document with redaction marks is refused, its own and those that the file holds. The reader has to agree before
-    they are applied, and this asks nobody."""
-    copy = FlattenedCopy(vdoc)
-    try:
-        if copy.marks:
-            raise ValueError(f"The file has {copy.marks} redaction marks that are not applied. The words under them "
-                             "are still in it. KlarPDF cannot flatten such a file yet. Nothing was written.")
-        return copy.write(out_path)
-    finally:
-        copy.close()
 
 
 def export_selected_pages(vdoc: VirtualDocument, page_indices: Iterable[int], out_path: str) -> None:
@@ -267,7 +250,7 @@ def export_page_images(
         # otherwise leave six files behind from a call that raised.
         rects = {index: resolve_clip(out[index], clip) for index in indices}
         for index, rect in rects.items():
-            check_picture(index + 1, rect or out[index].rect, dpi)
+            check_picture(index + 1, rect or out[index].rect, dpi, jpeg=is_jpeg)
         for index in indices:
             target = base_path if single else f"{root}-{index + 1:0{pad}d}{ext}"
             pix = out[index].get_pixmap(matrix=matrix, clip=rects[index], alpha=False)

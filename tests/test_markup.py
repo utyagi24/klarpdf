@@ -13,7 +13,6 @@ import pytest
 
 from app import PdfApp
 from klarpdf.model.edit_engine import PyMuPDFEngine
-from klarpdf.model.export import export_flattened_pdf
 from klarpdf.model.page_edits import (
     KLARPDF_AUTHOR,
     Highlight,
@@ -98,27 +97,6 @@ def test_strip_removes_ours(a_pdf, tmp_path):
         assert read_klarpdf_annotations(doc[0]) == ()
     finally:
         doc.close()
-
-
-def test_flatten_bakes_marks_into_content(a_pdf, tmp_path):
-    """Export → Flattened PDF inherits the marks via apply_annotations + bake(): no annotation
-    survives, but the page carries the drawn bars as content (the ink is in the pixels)."""
-    v = VirtualDocument.from_path(a_pdf)
-    v.add_annotation(0, Underline(_BARS))
-    out = str(tmp_path / "flat.pdf")
-    export_flattened_pdf(v, out)
-    doc = fitz.open(out)
-    try:
-        assert list(doc[0].annots()) == []                # locked: no annotations remain
-        pix_marked = doc[0].get_pixmap()
-    finally:
-        doc.close()
-    clean = VirtualDocument.from_path(a_pdf)
-    clean_out = str(tmp_path / "clean.pdf")
-    export_flattened_pdf(clean, clean_out)
-    with fitz.open(clean_out) as doc:
-        pix_clean = doc[0].get_pixmap()
-    assert pix_marked.samples != pix_clean.samples        # the bars drew something
 
 
 def test_apply_annotations_is_direct(a_pdf):

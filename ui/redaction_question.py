@@ -1,4 +1,5 @@
-"""The question before the marks for redaction are applied (M216.5).
+"""The questions before a file is written that cannot be undone: the marks for redaction are applied (M216.5), or a
+signed file is flattened (M218.3).
 
 Applying them cannot be undone, so the reader is asked first, for a save and for an export. The window says how many
 marks there are and which file is written. Under that is a list of all that they should know before
@@ -6,7 +7,7 @@ marks there are and which file is written. Under that is a list of all that they
 signature that breaks. Each kind has a heading that says what it means.
 
 When the save replaces the file that is open in the window, no copy of it is left. So the question then warns, and
-offers another name (M216.11).
+offers another name (M216.11). Flatten always asks for a name first, so it has no such warning.
 """
 
 from __future__ import annotations
@@ -36,7 +37,50 @@ if TYPE_CHECKING:  # named in annotations only
     from klarpdf.model.redaction_warnings import Warned
 
 
-class RedactionQuestion(QDialog):
+class _Question(QDialog):
+    """What KlarPDF will write, a list of what the reader should know before, and the buttons."""
+
+    def __init__(self, parent: QWidget, title: str) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self._column = QVBoxLayout(self)
+
+    def _finish(self, said: Sequence[Warned], go_on: str, elsewhere: str = "") -> None:
+        """Add the list and the buttons. ``elsewhere`` is a button for a file of another name."""
+        if said:
+            heading = wrapped_text(bold=True)
+            heading.setText("Before you go on:")
+            self._column.addWidget(heading)
+            self._column.addWidget(_listed(said), 1)
+        buttons = QDialogButtonBox()
+        buttons.addButton(go_on, QDialogButtonBox.ButtonRole.AcceptRole).setAutoDefault(False)
+        for_enter = buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
+        if elsewhere:
+            for_enter = buttons.addButton(elsewhere, QDialogButtonBox.ButtonRole.ActionRole)
+            for_enter.clicked.connect(lambda: self.done(RedactionQuestion.ELSEWHERE))
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        self._column.addWidget(buttons)
+        # Enter does not remove anything: Save As asks for a name first. Qt forgets this for a button in no window yet.
+        for_enter.setDefault(True)
+        self.setMinimumSize(620, self._column.totalHeightForWidth(620))   # Qt leaves room for lines of a few words
+        self.resize(620, 420 if len(said) > 3 else 300 if said else self.minimumHeight())
+
+
+class FlattenQuestion(_Question):
+    """Before a signed file is flattened. A file with marks for redaction gets the question about those."""
+
+    def __init__(self, parent: QWidget, said: Sequence[Warned], path: str) -> None:
+        super().__init__(parent, "Flatten the file?")
+        first, more = wrapped_text(bold=True), wrapped_text()
+        first.setText(f"KlarPDF will {_writes(path)}.")
+        more.setText("The file is signed. The new file will not have the signature.")
+        self._column.addWidget(first)
+        self._column.addWidget(more)
+        self._finish(said, "Flatten and Save")
+
+
+class RedactionQuestion(_Question):
     #: The answer of a reader who wants the marks applied, in a file of another name.
     ELSEWHERE = 2
 
@@ -45,43 +89,21 @@ class RedactionQuestion(QDialog):
         """``path`` is the file to write. ``export``: the document in the window stays as it is. ``stamps``: it has
         stamps, signatures or watermarks, which a save makes a part of their pages. ``replaces``: it is the file that
         is open in the window."""
-        super().__init__(parent)
-        self.setWindowTitle("Apply redactions?")
-        name, there = os.path.basename(path), os.path.exists(path)
+        super().__init__(parent, "Apply redactions?")
         first = wrapped_text(bold=True)
         applies = count(marks, "mark") if marks else "the marks that were there before"
-        first.setText(f"KlarPDF will apply {applies}, and {'replace' if there else 'write'} {name}.")
+        first.setText(f"KlarPDF will apply {applies}, and {_writes(path)}.")
         more = wrapped_text()
         more.setText(" ".join(filter(None, (
             "Everything under a mark goes for good: text, pictures, drawings, comments, and what a form field holds.",
             "The document in this window keeps its marks." if export else "You cannot undo this afterwards.",
             "The stamps, signatures and watermarks that you added become a part of their pages." if stamps else ""))))
-        column = QVBoxLayout(self)
         if replaces:
-            column.addLayout(self._warning(first))
+            self._column.addLayout(self._warning(first))
         else:
-            column.addWidget(first)
-        column.addWidget(more)
-        if said:
-            heading = wrapped_text(bold=True)
-            heading.setText("Before you go on:")
-            column.addWidget(heading)
-            column.addWidget(_listed(said), 1)
-        buttons = QDialogButtonBox()
-        apply = buttons.addButton("Apply and Save", QDialogButtonBox.ButtonRole.AcceptRole)
-        cancel = buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
-        apply.setAutoDefault(False)
-        for_enter = cancel
-        if replaces:
-            for_enter = buttons.addButton("Apply and Save As\u2026", QDialogButtonBox.ButtonRole.ActionRole)
-            for_enter.clicked.connect(lambda: self.done(self.ELSEWHERE))
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        column.addWidget(buttons)
-        # Enter does not remove anything: Save As asks for a name first. Qt forgets this for a button in no window yet.
-        for_enter.setDefault(True)
-        self.setMinimumSize(620, column.totalHeightForWidth(620))   # Qt would leave room for lines of a few words
-        self.resize(620, 420 if said else self.minimumHeight())
+            self._column.addWidget(first)
+        self._column.addWidget(more)
+        self._finish(said, "Apply and Save", "Apply and Save As\u2026" if replaces else "")
 
     def _warning(self, first: QLabel) -> QHBoxLayout:
         """What the save does to the file, with the sign that the system has for a warning."""
@@ -98,6 +120,10 @@ class RedactionQuestion(QDialog):
         row.addWidget(sign, 0, Qt.AlignmentFlag.AlignTop)
         row.addLayout(words, 1)
         return row
+
+
+def _writes(path: str) -> str:
+    return f"{'replace' if os.path.exists(path) else 'write'} {os.path.basename(path)}"
 
 
 def _listed(said: Sequence[Warned]) -> QListWidget:

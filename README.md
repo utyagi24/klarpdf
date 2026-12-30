@@ -109,7 +109,7 @@ Source / Donate… — which is handed to your own browser.
 
 **Export, print & images**
 - **Print** with your annotations, form values and redactions baked in.
-- **Export → Flattened PDF** — a final copy that nobody can edit: what the pages show of form fields, text boxes, highlights, stamps and drawings becomes a part of the page, and its text can still be copied. Comments, hidden fields, scripts and stored answers are not in the new file.
+- **Export → Flattened PDF** — a final copy that nobody can edit: what the pages show of form fields, text boxes, highlights, stamps and drawings becomes a part of the page, and its text can still be copied. Comments, hidden fields, scripts and stored answers are not in the new file. KlarPDF asks first when the file is signed or has marks for redaction, and says afterwards what it changed.
 - **Import** a PNG/JPEG as a page; **export** pages as PNG/JPEG at a chosen DPI; **Reduced-Size PDF** for email.
 
 **Files, security & Windows**

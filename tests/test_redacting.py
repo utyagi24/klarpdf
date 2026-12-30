@@ -9,11 +9,15 @@ from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QLabel, QListWidget, QMessageBox
 
 from app import PdfApp
-from klarpdf.model import redacted_copy
+from klarpdf.model import flattened_copy, redacted_copy
+from klarpdf.model.flattened_copy import Flattened, Thing
 from klarpdf.model.page_edits import Highlight, Redaction, Searched, TextBox
 from klarpdf.model.redacted_copy import as_saved
 from klarpdf.model.redaction_checks import Fault
+from klarpdf.model.redaction_warnings import ADOBES_SEAL
 from store.settings import Settings
+from tests.built_pdf import sealed_pdf
+from ui.flatten_message import summary
 from ui.redaction_message import AfterExport
 from ui.redaction_question import RedactionQuestion
 from ui.reduce_dialog import ReduceSizeDialog
@@ -96,8 +100,9 @@ def test_an_export_of_a_page_with_marks(win, out, agree):
     assert not any(row.text(1) for rows in agree[-1]._stays._rows.values() for row in rows)
 
 
-@pytest.mark.parametrize("write", ["save_as", "_export_flattened_pdf"])
-@pytest.mark.parametrize("stopped_by", ["a check", "the reader"])
+@pytest.mark.parametrize(("write", "stopped_by"), [
+    ("save_as", "a check"), ("save_as", "the reader"), ("_export_flattened_pdf", "a check"),
+    ("_export_flattened_pdf", "the check of the flattened file"), ("_export_flattened_pdf", "the reader")])
 def test_nothing_is_written(win, out, write, stopped_by, monkeypatch):
     """In Save As, the check stops a save to the other name that the reader chose in the question. KlarPDF does not ask
     for one more."""
@@ -112,10 +117,13 @@ def test_nothing_is_written(win, out, write, stopped_by, monkeypatch):
         if write == "save_as":
             monkeypatch.setattr(RedactionQuestion, "exec", lambda _question: RedactionQuestion.ELSEWHERE)
         monkeypatch.setattr(redacted_copy, "faults_in", lambda *_asked: [Fault("text under a mark", 1)])
+    elif stopped_by == "the check of the flattened file":
+        monkeypatch.setattr(flattened_copy, "faults_in_file", lambda *_asked: [Fault("text under a mark", 1)])
     else:
         monkeypatch.setattr(RedactionQuestion, "exec", lambda _question: QDialog.DialogCode.Rejected)
     assert not getattr(win, write)()
-    assert ["Page 2: there is still text under a mark." in one for one in said] == [True] * (stopped_by == "a check")
+    assert [("Page 2: there is still text under a mark." in one, "Nothing was saved." in one) for one in said] == [
+        (True, True)] * (stopped_by != "the reader")
     assert not list(out.parent.iterdir()) and win.vdoc.has_redactions()
 
 
@@ -143,7 +151,41 @@ def test_what_ends_the_message(win, out):
     assert panel._applied.isVisibleTo(panel) and groups(panel._stays) == still
     win._add_annotation(1, Highlight((MARK,)))
     assert not panel._applied.isVisibleTo(panel) and not panel.finds._items
-    assert groups(panel._stays) == {} and panel._stays_part.heading.text() == "Stays in the file"
+    assert [*groups(panel._stays)] == ["\u201cPage\u201d\nmatches with no mark (2)"]
+
+
+def test_the_open_file_is_flattened_with_its_marks(win, out, agree):
+    """Flatten replaces it, so the window has no marks any more, and the question does not say that it keeps them.
+    Nobody searched for the text that was marked, so the message does not say that it looks for words again."""
+    out.write_bytes(b"")
+    win.vdoc.path = str(out)
+    win._export_flattened_pdf()
+    question, message = agree
+    asked = " ".join(says(question))
+    assert "and replace out.pdf." in asked and "You cannot undo this afterwards." in asked
+    assert says(message) == [
+        "KlarPDF wrote out.pdf.", "Part of the pages now: 1 text box", "Redaction marks applied: 1",
+        "KlarPDF checked the new file. Nothing that was under the marks is left on its pages."]
+    assert not win.vdoc.has_redactions() and not win.undo_stack.canUndo() and reads(out) == "Page 1 Page 2"
+    left_whole = AfterExport(win, Done(1, 0, ((0, MARK),), ()), str(out), "open", Flattened(marks=1))
+    assert left_whole._stays.isVisibleTo(left_whole) and not message._stays.isVisibleTo(message)
+
+
+def test_a_file_that_adobe_sealed_is_flattened(qapp, win, out, agree, tmp_path):
+    """The seal goes, as a signature does, and nobody signed it by name."""
+    window = qapp.open_document(sealed_pdf(tmp_path))
+    window._export_flattened_pdf()
+    question, message = agree
+    assert question.windowTitle() == "Flatten the file?"
+    assert rows(question)[1:] == [f"File  {ADOBES_SEAL}"]
+    assert f"Signature removed: {ADOBES_SEAL}" in says(message)
+    window.close()
+
+
+def test_what_the_summary_says_of_one_file_and_of_two_signatures():
+    one = Thing("paperclip", "load.csv", (0,))
+    assert list(summary(Flattened(files=(one,), signed_by=("Edda Varn", "")))) == [
+        "Files moved: 1. It is attached to the whole document now.", "Signatures removed: Edda Varn and no name"]
 
 
 def test_a_save_that_closes_the_window_has_its_message_in_a_window(win, out, agree, monkeypatch):

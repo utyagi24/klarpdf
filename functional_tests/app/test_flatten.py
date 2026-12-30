@@ -82,6 +82,7 @@ def test_a_warning_comes_first(user: User, copy_pdf: CopyPdf, tmp_path: Path, na
     wrong = wrong_warnings(warnings_in(cancel(window, new, asks)), right)
     out, message, asked = flatten(window, new, asks)
     assert asked is not None and asked.buttons == sorted(["Cancel", asked.button])
+    assert "Looking for the words again" not in message.text
     wrong += wrong_warnings(warnings_in(asked), right) + wrong_message(message, one.says) + wrong_in(one, path, out)
     wrong += searched(user.open(out), one.after)
     assert not wrong, "\n" + "\n".join(wrong)
@@ -96,7 +97,7 @@ def test_your_own_marks_are_waiting(user: User, copy_pdf: CopyPdf, tmp_path: Pat
     mark_all(window, "Harkness")
     window.panel.close()
     out, message, asked = flatten(window, tmp_path / "flat.pdf", QUESTION)
-    assert asked is not None and marks_in(asked) == 12
+    assert asked is not None and marks_in(asked) == 12 and "The document in this window keeps its marks." in asked.text
     wrong = wrong_warnings(warnings_in(asked), Removal(
         one.pdf, warns=(Warned(FLATTENED, ("claimant",), (3,)),), inside=("Harknesses",)))
     wrong += wrong_message(message, one.says) + searched(user.open(out), one.after)
@@ -115,8 +116,6 @@ def test_changes_that_are_not_saved_yet(user: User, copy_pdf: CopyPdf, tmp_path:
     before = fingerprint(path)
     window = user.open(path)
     form = Form(window)
-    form.replace("boat", "Northern Light")
-    window.press("Return")
     form.click("stay")
     form.click_arrow()
     form.choose(form.rows().index("One month") + 1)
@@ -127,8 +126,9 @@ def test_changes_that_are_not_saved_yet(user: User, copy_pdf: CopyPdf, tmp_path:
     window.choose("Edit ▸ Rotate Right")
     window.drag_selected_pages(onto=window, above=1)
     window.crop(2, (4, 4, 608, 322))
+    form.replace("boat", "Northern Light")
 
-    out, message, _asked = flatten(window, tmp_path / "flat.pdf")
+    out, message, _asked = flatten(window, tmp_path / "flat")
     wrong = wrong_message(message, one.says) + searched(user.open(out), one.after)
     assert fingerprint(path) == before and window.can_choose("File ▸ Revert to Saved"), "the changes are not saved"
     window.go_to_page(2)

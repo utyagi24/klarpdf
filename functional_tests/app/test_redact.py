@@ -229,16 +229,27 @@ def test_what_is_changed_and_not_saved(user: User, copy_pdf: CopyPdf) -> None:
     panel.open()
     wrong = differences(panel, Search("cropped", "heron", five, None, (outside,)))
 
-    found = [row.page for row in panel.matches()], panel.sections()
-    assert found == ([9, 9, 17, 21, 28], {MARKS: 0, STAYS: 1})
+    def pages() -> tuple[list[int | None], list[int | None], int]:
+        """The pages of the matches, those of the matches with no tick, and how many places stay."""
+        rows = panel.matches()
+        return [row.page for row in rows], [row.page for row in rows if not row.ticked], panel.sections()[STAYS]
+
+    panel.tick("The last heron left")
+    assert pages() == ([9, 9, 17, 21, 28], [28], 1)
     window.go_to_page(4)
     window.choose("Tools ▸ Remove Crop")
-    assert has_no_results(panel)
+    assert pages() == ([4, 9, 9, 17, 21, 28], [28], 0)
+    panel.tick("A heron stood on the slipway")
     window.choose("Edit ▸ Undo")
-    assert ([row.page for row in panel.matches()], panel.sections()) == found and "changed" not in panel.says()
+    assert pages() == ([9, 9, 17, 21, 28], [28], 1)
+    panel.tick("The last heron left")
     window.choose("Edit ▸ Redo")
-    panel.click("Look Again")
-    assert [row.page for row in panel.matches()] == [4, 9, 9, 17, 21, 28] and panel.sections()[STAYS] == 0
+    assert pages() == ([4, 9, 9, 17, 21, 28], [4], 0)
+    window.choose("View ▸ Sidebar")
+    window.click_page(1)
+    window.choose("Edit ▸ Delete Pages")
+    assert pages() == ([3, 8, 8, 16, 20, 27], [3], 0)
+    window.choose("Edit ▸ Undo")
     window.choose("Edit ▸ Undo")
 
     panel.close()
@@ -354,12 +365,11 @@ def panel_shapes(window: Window) -> list[object]:
     return [*window.panel.highlights(), *window.panel.outlines()]
 
 
-def has_no_results(panel: RedactPanel) -> bool:
-    """Whether the panel says that the document has changed, and shows nothing that was found before."""
-    says = panel.says()
-    assert "changed" in says and not re.search(r"\d+ match|No match|does not hold|not included|Press Enter", says), says
-    buttons = [name for name in ("Mark for Redaction", "Select All", "Select None") if panel.can_click(name)]
-    return not buttons and not panel.shows(MATCHES) and not panel.shows(STAYS) and STAYS not in panel.sections()
+def delete_highlight(window: Window) -> None:
+    """Delete the highlight on page 1 of ``settlement.pdf``. Its note holds the name."""
+    window.go_to_page(1)
+    noted = line_at(window.path, 1, "the dates given there")
+    window.right_click_on_page(1, noted.x0 + 10, middle(noted)[1], "Delete Highlight by J. Abara")
 
 
 @pytest.mark.case("REDACT-32")
@@ -379,13 +389,11 @@ def test_a_region_over_a_report_and_a_change(user: User, copy_pdf: CopyPdf, tmp_
     panel.search_for("Harkness")
     assert (len(panel.matches()), len(panel.reports("Harkness"))) == (12, 24)
 
-    window.go_to_page(1)
-    noted = line_at(window.path, 1, "the dates given there")
-    window.right_click_on_page(1, noted.x0 + 10, middle(noted)[1], "Delete Highlight by J. Abara")
-    assert has_no_results(panel) and panel.sections() == {MARKS: 1} and not panel_shapes(window)
-    panel.click("Look Again")
-    assert "changed" not in panel.says()
+    panel.scroll_past(STAYS, page=1)
+    scrolled = panel.scrolled_to(STAYS)
+    delete_highlight(window)
     assert (len(panel.matches()), len(panel.reports("Harkness")), panel.sections()[MARKS]) == (12, 23, 1)
+    assert panel.scrolled_to(STAYS) == scrolled > 0
 
     window.save_as(tmp_path / "redacted.pdf")
     assert panel.marks_applied() == 1
@@ -471,14 +479,10 @@ def test_marks_taken_away_in_the_panel(user: User, copy_pdf: CopyPdf, tmp_path: 
     assert (panel.marks(), panel.stays(), panel.says()) == as_it_was and panel.words_in_the_box() == ACCOUNT
 
     panel.close()
-    window.go_to_page(1)
-    window.choose("Tools \u25b8 Highlight")
-    select(window, 1, "The Trust admits no fault.")
+    delete_highlight(window)
     panel.open()
-    assert has_no_results(panel) and panel.sections() == {MARKS: 13}
-    panel.press_enter()
     window.step_done()
-    assert panel.stays()["Harkness"].counts() == {NOT_POSSIBLE: 24}
+    assert panel.stays()["Harkness"].counts() == {NOT_POSSIBLE: 23} and panel.sections()[MARKS] == 13
 
     out = path.with_name("settlement-redacted.pdf")
     assert marks_in(panel.apply_and_save_as(out)) == 13
@@ -734,7 +738,7 @@ def test_exports_while_marks_wait(user: User, copy_pdf: CopyPdf, tmp_path: Path)
         first()
         user.watch.save_to(out)
         said = user.watch.read(QUESTION, "Apply and Save")
-        user.watch.read("Redactions applied", "Close")
+        user.watch.read("File flattened" if item == "Flattened PDF…" else "Redactions applied", "Close")
         then()
         window.choose(f"File ▸ Export ▸ {item}")
         assert waiting(window) == 12 and fingerprint(path) == before

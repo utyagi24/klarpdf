@@ -13,12 +13,11 @@ import pytest
 from pypdf import PdfReader
 
 from klarpdf.model import flattened_copy
-from klarpdf.model.export import export_flattened_pdf
 from klarpdf.model.flattened_copy import Flattened, FlattenedCopy, NotClean, Thing, flatten_all
 from klarpdf.model.page_edits import Highlight
 from klarpdf.model.redaction_checks import Fault
 from klarpdf.model.virtual_document import VirtualDocument
-from tests.built_pdf import PDFS, File, everything, letters, same, sealed_pdf
+from tests.built_pdf import File, everything, flatten_to, letters, same, sealed_pdf
 from tests.test_apply_marks import SAYS, add, item, number_of, on_page
 
 
@@ -98,6 +97,20 @@ def test_a_field_with_a_box_in_a_layer_that_is_off_stays():
                                                   if word in everything(doc)}
 
 
+def test_a_field_on_two_pages_is_one_field_after_a_move(tmp_path):
+    """PyMuPDF then gives another name to the part of the field that holds both boxes (#689)."""
+    doc = File().pages(b"", b"")
+    boxes = [item(doc, "Widget", "20 20 60 40", "", SAYS("two").encode()) for _ in range(2)]
+    both = add(doc, f"<</FT/Tx/T(both)/Kids[{' '.join(boxes)}]>>")
+    for number, box in enumerate(boxes, 1):
+        doc.xref_set_key(number_of(box), "Parent", both)
+        on_page(doc, number, box)
+    with_a_form(doc, both).save(tmp_path / "form.pdf")
+    vdoc = VirtualDocument.from_path(str(tmp_path / "form.pdf"))
+    vdoc.move_pages([1], 0)
+    assert flatten_to(vdoc, str(tmp_path / "flat.pdf")) == Flattened(shown=(Thing("form field", "both", (0, 1)),))
+
+
 def test_attached_files_keep_their_names():
     """The document has a list of files in two parts, one of them with the name "plan.txt". On the pages, another file
     has that name, one has a name that is not in plain letters, one hangs on two paperclips, one of which is hidden, and
@@ -162,14 +175,6 @@ def test_the_seal_for_adobe_reader_goes(tmp_path):
     assert copy.write(out) == Flattened(reader_extensions=True)
     copy.close()
     assert b"SEAL" not in everything(fitz.open(out)) and letters(fitz.open(out)[0]) == "page"
-
-
-def test_the_apps_export_applies_no_marks_unasked(tmp_path):
-    """Until M218.3 asks the reader. The marks are those of another program."""
-    out = tmp_path / "flat.pdf"
-    with pytest.raises(ValueError, match="2 redaction marks"):
-        export_flattened_pdf(VirtualDocument.from_path(str(PDFS / "annotations.pdf")), str(out))
-    assert not out.exists()
 
 
 def test_a_file_that_is_not_clean_is_not_kept(a_pdf, tmp_path, monkeypatch):
