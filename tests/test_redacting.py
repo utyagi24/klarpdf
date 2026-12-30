@@ -168,7 +168,7 @@ def test_what_ends_the_message(win, out):
     assert panel._applied.isVisibleTo(panel) and groups(panel._stays) == still
     win._add_annotation(1, Highlight((MARK,)))
     assert not panel._applied.isVisibleTo(panel) and not panel.finds._items
-    assert groups(panel._stays) == {} and panel._stays_part.heading.text() == "Stays in the file"
+    assert [*groups(panel._stays)] == ["\u201cPage\u201d\nmatches with no mark (2)"]
 
 
 def test_the_open_file_is_flattened_with_its_marks(win, out, agree):

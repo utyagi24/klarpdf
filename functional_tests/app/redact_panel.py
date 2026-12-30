@@ -291,6 +291,22 @@ class RedactPanel:
         assert rows is not None, f"{name} shows no list"
         return [has_tag(rows, rows.indexFromItem(item, 0)) for item in self._rows(name)]
 
+    def scrolled_to(self, name: str) -> int:
+        """How far a list is scrolled down, in pixels."""
+        rows = self._list(name)
+        return rows.verticalScrollBar().value() if rows is not None else 0
+
+    def scroll_past(self, name: str, *, page: int) -> None:
+        """Turn the mouse wheel over a list until its rows for ``page`` are above what shows."""
+        rows, item = self._list(name), [item for item in self._rows(name) if _listed(item).page == page][-1]
+        assert rows is not None
+        while rows.visualItemRect(item).bottom() > 0:
+            before = self.scrolled_to(name)
+            over = rows.viewport().mapTo(self.window.qt, rows.viewport().rect().center())
+            QTest.wheelEvent(self.window.qt.windowHandle(), over, QPoint(0, -120))
+            self.window.step_done()
+            assert self.scrolled_to(name) > before, f"{name} cannot be scrolled past page {page}"
+
     def _item(self, name: str, text: str) -> QTreeWidgetItem:
         """The row that holds ``text``, or the heading that begins with it."""
         found = [item for item in self._rows(name) if text in item.text(0)]

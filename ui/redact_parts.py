@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QEvent, QModelIndex, QPersistentModelIndex, QSize, Qt, Signal
-from PySide6.QtGui import QFont, QKeyEvent, QPainter, QResizeEvent
+from PySide6.QtGui import QFont, QKeyEvent, QMouseEvent, QPainter, QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -116,6 +116,7 @@ class PlaceTree(QTreeWidget):
         self._with_ticks = with_ticks
         self._headings: dict[Hashable, _Row] = {}
         self._rows: dict[Hashable, list[_Row]] = {}
+        self._back_to: int | None = None   # how far it was scrolled before its rows were looked for again
         self.setColumnCount(2)
         self.setHeaderHidden(True)
         self.setRootIsDecorated(not with_ticks)
@@ -134,6 +135,7 @@ class PlaceTree(QTreeWidget):
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
         self.itemClicked.connect(self._on_click)
         self.itemChanged.connect(self._on_change)
+        self.verticalScrollBar().actionTriggered.connect(self.go_on)   # by the reader, not by the list
 
     # ---- what it shows ------------------------------------------------------------------
 
@@ -186,6 +188,23 @@ class PlaceTree(QTreeWidget):
             row.setSizeHint(0, QSize(0, len(lines) * high + 6))
         parent.addChildren(new)
 
+    # ---- where it is scrolled to ----------------------------------------------------------------
+
+    def stay_there(self) -> None:
+        """Its rows go now, and come again one page at a time. The list is then to be scrolled to where it is now."""
+        if self._back_to is None:
+            self._back_to = self.verticalScrollBar().value()
+
+    def go_on(self, _action: int = 0) -> None:
+        """The reader scrolled the list, or did something else with it. Its old place does not count any more."""
+        self._back_to = None
+
+    def updateGeometries(self) -> None:
+        super().updateGeometries()   # it works out how far the list can scroll
+        # Each time, because the room for the list changes while the rows come.
+        if self._back_to is not None:
+            self.verticalScrollBar().setValue(self._back_to)
+
     def height_of_all(self) -> int:
         """How high the list is with all its rows on screen."""
         rows = list(self._headings.values())
@@ -210,14 +229,18 @@ class PlaceTree(QTreeWidget):
         item.places[0].ticked = item.checkState(0) == Qt.CheckState.Checked
         self.ticked.emit()
 
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        self.go_on()
+        super().mousePressEvent(event)
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        self.go_on()
         item, key = self.currentItem(), event.key()
         button = {Qt.Key.Key_Delete: REMOVE, Qt.Key.Key_Space: MARK}.get(Qt.Key(key))
-        if isinstance(item, _Row) and item.flags() & Qt.ItemFlag.ItemIsEnabled:
-            if key in ENTER or button and item.text(1) == button:
-                self._on_click(item, 0 if key in ENTER else 1)
-                event.accept()
-                return
+        if isinstance(item, _Row) and (key in ENTER or button and item.text(1) == button):
+            self._on_click(item, 0 if key in ENTER else 1)
+            event.accept()
+            return
         super().keyPressEvent(event)
 
 
