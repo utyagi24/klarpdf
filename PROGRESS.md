@@ -100,8 +100,7 @@ everything not yet done:
 
 ### 2026-12-28 · M231 · Find and Redact clears results that are no longer right · Done
 
-Done: [M231](docs/milestones/M231.md). After a change to the document, the rows and their numbers go from the panel, and
-Look Again brings the new ones.
+Done: [M231](docs/milestones/M231.md). After a change to the document, the panel searches again by itself.
 
 ### 2026-12-28 · M230 · A change to the case documents runs no functional case · Done
 

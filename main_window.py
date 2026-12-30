@@ -3359,6 +3359,7 @@ class MainWindow(QMainWindow):
         self._text_selection.clear()
         self.view.reload()
         self.find_bar.refresh_after_edit()
+        self.redact_panel.document_changed()
         self.thumbs.populate()
         self._foreign_presence.clear()  # fresh bytes: the per-source-page foreign scan is stale
         self._mount_sidebar()  # the freshly-read file may have gained or lost outline / marks
