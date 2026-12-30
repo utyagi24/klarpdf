@@ -192,6 +192,10 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   **"Next free" counts the open PRs too, and a reserved number counts as taken.** Check first:
   `for n in $(gh pr list --state open --json number -q '.[].number'); do gh pr diff $n | grep -E '^\+' | grep -oE '\bM[0-9]{2,3}\b'; done | sort -u`.
   Why: `docs/why-the-rules.md` §Milestone numbers.
+- **`docs/redaction-scope.md` is the primary reference for Find, Find and Redact, Flatten and Sanitize** (owner,
+  2026-12-27). Read what it says about a case before you choose or ask, and check the change against it in the app and in
+  the bridge. Where it says nothing, propose an addition to the owner. Never change it to fit what the code does. It
+  states the rules only: who decided and when goes in the commit or the pull request.
 - **Two consumers share one core, so every change answers for both.** `klarpdf/model/` and
   `klarpdf/util/` are used by the app (`app.py`, `main_window.py`) and by the MCP bridge
   (`klarpdf/mcp_bridge/`). Every behaviour change, design entry and feature names the surfaces it
