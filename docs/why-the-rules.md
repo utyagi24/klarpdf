@@ -52,8 +52,15 @@ and its list of redundant unit tests was incomplete.
 
 The rule then said to run `git checkout main && git pull --ff-only` after a merge. Sessions work in
 worktrees, and there the first command fails: `fatal: 'main' is already used by worktree at
-'/home/umesh/pdfproj'`. The rest of the line then does not run. The rule now gives the commands for a
+'/home/umesh/pdfproj'`. The rest of the line then does not run. The rule then gave the commands for a
 worktree. The hook covers the other case, a merge with no session left to do the refresh.
+
+On 2026-12-30 the owner said that #701 was merged. The session brought `main` up to date, and left the
+branch and its worktree until the owner asked. Two worktrees of earlier sessions had also left their records
+behind. The rule's last command failed as well: `git branch -d` calls the branch of a squashed pull request
+unmerged once GitHub has deleted its own copy. So one script does it all now, `tools/after_merge.sh`. It runs
+when the owner says that a PR is merged, and not at the start of each session (the owner, 2026-12-30). Each run
+looks at every branch, so a merge that nobody mentioned is cleaned up the next time.
 
 ## Issues and follow-ups
 
