@@ -210,7 +210,7 @@ def test_save_succeeds_when_the_first_rename_is_locked(app, a_pdf, monkeypatch):
     assert len(win.vdoc.ordered) == 2  # the deletion is on disk, not just in memory
 
 
-def test_export_succeeds_when_the_first_rename_is_locked(app, a_pdf, tmp_path, monkeypatch):
+def test_export_succeeds_when_the_first_rename_is_locked(app, a_pdf, tmp_path, monkeypatch, agree):
     """The same rename, on the export path (``_export_pdf``) — one fix covers both call sites."""
     from PySide6.QtWidgets import QFileDialog
 

@@ -13,6 +13,8 @@ read or changed.
 from __future__ import annotations
 
 import gc
+import sys
+import traceback
 from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -39,7 +41,8 @@ def qt_app() -> PdfApp:
 
 
 @pytest.fixture
-def user(qt_app: PdfApp, tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[User]:
+def user(qt_app: PdfApp, tmp_path: Path, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+         ) -> Iterator[User]:
     """A person at the app, as on a first start. After the case, every window it opened is gone."""
     from store.settings import Settings
 
@@ -47,6 +50,9 @@ def user(qt_app: PdfApp, tmp_path: Path, request: pytest.FixtureRequest) -> Iter
     qt_app.page_clipboard = []
     qt_app.object_clipboard = []
     watch = DialogWatch()
+    # Python prints an error in a menu item or a button, and the app goes on. A person sees that nothing happens.
+    monkeypatch.setattr(sys, "excepthook", lambda _kind, error, _where: watch.errors.append(
+        "".join(traceback.format_exception(error))))
     yield User(qt_app, watch, SHOW_PAUSE_MS if request.config.getoption("--show") else 0)
     watch.stop()
     _destroy_windows(qt_app)

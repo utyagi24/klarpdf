@@ -8,6 +8,7 @@ from pathlib import Path
 import pymupdf as fitz
 
 from klarpdf.model.apply_marks import all_marks
+from klarpdf.model.flattened_copy import FlattenedCopy
 from klarpdf.model.page_letters import drawn_letters
 from klarpdf.model.page_parts import Part
 from klarpdf.model.redaction_checks import faults_in
@@ -117,3 +118,13 @@ def everything(doc):
     """What every part of the file says."""
     return b"".join(doc.xref_object(n).encode() + (doc.xref_stream(n) or b"" if doc.xref_is_stream(n) else b"")
                     for n in range(1, doc.xref_length()))
+
+
+def flatten_to(vdoc, out):
+    """Write a flattened copy of ``vdoc`` to ``out``, as the app does when it has nothing to ask. Gives what changed."""
+    copy = FlattenedCopy(vdoc)
+    try:
+        assert not copy.asks_first
+        return copy.write(out)
+    finally:
+        copy.close()

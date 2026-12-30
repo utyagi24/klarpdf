@@ -496,14 +496,18 @@ def not_checked(pages: Sequence[int]) -> str:
 
 def count(many: int, thing: str) -> str:
     """``1 match``, ``12 matches``."""
-    return f"{many} {thing}{'' if many == 1 else 'es' if thing.endswith('ch') else 's'}"
+    return f"{many} {thing}{'' if many == 1 else 'es' if thing.endswith(('ch', 'x')) else 's'}"
 
 
 def pages_named(numbers: Iterable[int]) -> str:
     """``page 3``, ``pages 3, 5–7 and 9``, for pages counted from 0."""
     said = ranges(sorted(number + 1 for number in numbers))
-    listed = " and ".join(filter(None, (", ".join(said[:-1]), said[-1])))
-    return f"page{'' if said == [listed] and listed.isdigit() else 's'} {listed}"
+    return f"page{'' if len(said) == 1 and said[0].isdigit() else 's'} {listed(said)}"
+
+
+def listed(things: Sequence[str]) -> str:
+    """``a, b and c``."""
+    return " and ".join(filter(None, (", ".join(things[:-1]), things[-1])))
 
 
 def ranges(numbers: Iterable[int]) -> list[str]:

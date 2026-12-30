@@ -211,6 +211,7 @@ class DialogWatch:
 
     def __init__(self) -> None:
         self.unexpected: list[str] = []
+        self.errors: list[str] = []
         self._answers: list[_Answer | _FileName | _OneBox | Shown] = []
         self._timer = QTimer()
         self._timer.setInterval(100)
@@ -267,7 +268,10 @@ class DialogWatch:
         return shown
 
     def check(self) -> None:
-        """Fail the case if a window opened that it did not expect, or one it expected did not."""
+        """Fail the case if something in the app stopped with an error, if a window opened that the case did not
+        expect, or if one it expected did not."""
+        errors, self.errors = self.errors, []
+        assert not errors, "an error in the app:\n" + "\n".join(errors)
         found, self.unexpected = self.unexpected, []
         missing, self._answers = self._answers, []
         assert not found, f"a window opened that the case does not expect: {found}"

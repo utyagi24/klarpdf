@@ -73,6 +73,7 @@ from edit_commands import (
 )
 from klarpdf.model.content_marks import ImageStamp, is_content_mark
 from klarpdf.model.edit_engine import PyMuPDFEngine
+from klarpdf.model.flattened_copy import NotClean
 from klarpdf.model.foreign_annots import ForeignDeletion
 from klarpdf.model.form_fields import FIELD_KINDS, kind_label
 from klarpdf.model.page_edits import (
@@ -126,7 +127,7 @@ from viewer.markup_style import (
 from viewer.page_widget import PageWidget
 from viewer.pdf_view import PdfView
 from viewer.redact_marks import Made
-from viewer.redacting import busy, marks_in, marks_on_selection, redacted_file, write_redacted
+from viewer.redacting import busy, marks_in, marks_on_selection, redacted_file, write_flattened, write_redacted
 from viewer.search import FindBar, SearchController, SearchResultsPanel
 from viewer.text_selection import TextSelection
 from viewer.tools import REDACT_TOOLS, ArmedTool, InteractionMode
@@ -135,6 +136,7 @@ from viewer.zoom_widget import ZoomWidget
 if TYPE_CHECKING:  # imported where they are built, so a document that needs neither never loads them
     from app import PdfApp
     from klarpdf.model.content_marks import ContentMark
+    from klarpdf.model.flattened_copy import Flattened
     from klarpdf.model.foreign_annots import ForeignAnnot
     from klarpdf.model.page_edits import Mark, PageEdit
     from klarpdf.model.redaction_warnings import Warned
@@ -3124,7 +3126,7 @@ class MainWindow(QMainWindow):
         and will be at ``path``. ``None`` if the reader does not agree."""
         from ui.redaction_question import RedactionQuestion
 
-        replaces = not export and self.vdoc.path is not None and normalize_path(path) == normalize_path(self.vdoc.path)
+        replaces = not export and self._is_the_open_file(path)
 
         def asked(said: list[Warned]) -> bool:
             if agreed and not replaces:
@@ -3137,18 +3139,24 @@ class MainWindow(QMainWindow):
 
         return write_redacted(vdoc, tmp, self.view, pages, asked)
 
-    def _say_applied(self, done: Done, path: str) -> None:
+    def _is_the_open_file(self, path: str) -> bool:
+        return self.vdoc.path is not None and normalize_path(path) == normalize_path(self.vdoc.path)
+
+    def _say_applied(self, done: Done, path: str, flattened: Flattened | None = None) -> None:
         """Say what was done, and what is still in the file at ``path``, in a window of its own."""
         from ui.redaction_message import AfterExport
 
-        AfterExport(self, done, path, self.vdoc.password).exec()
+        AfterExport(self, done, path, self.vdoc.password, flattened).exec()
 
     def _say_failed(self, title: str, why: Exception) -> None:
-        """Say that nothing was written, and why. A check of the redaction can be what stopped it."""
+        """Say that nothing was written, and why. A check of the new file can be what stopped it."""
         said = str(why)
         if isinstance(why, NotRedacted):
             said = ("KlarPDF checked the new file and removed it again, because the redaction is not right in it.\n\n"
                     f"{why}\n\nNothing was saved. The marks are still on the pages.")
+        elif isinstance(why, NotClean):
+            said = ("KlarPDF checked the new file and removed it again, because something is still in it that should "
+                    f"be gone.\n\n{why}\n\nNothing was saved.")
         QMessageBox.critical(self, title, said)
 
     # ---- export (a derived copy, not the editable document) ---------------------
@@ -3161,12 +3169,9 @@ class MainWindow(QMainWindow):
         confirm: Callable[[str], bool] | None = None,
         pages: Iterable[int] | None = None,
     ) -> tuple[str, _Written] | None:
-        """Shared plumbing for the PDF-writing exports: flush a pending inline form edit, ask for
-        the target (default name = the document's, tagged ``default_tag``), then ``write(vdoc,
-        tmp_path)`` to a same-directory temp file and atomically replace — never a partial export,
-        and the target is left intact if the write fails. Every export is a *derived* artifact
-        like Print: the working document's path, undo history and file watcher are
-        untouched.
+        """Export Selected Pages and Reduced Size: ask for the target (default name = the document's, tagged
+        ``default_tag``), then ``write(vdoc, tmp_path)``. Each is a *derived* artifact like Print: the working
+        document's path, undo history and file watcher are untouched.
 
         ``confirm(path)``, when given, runs after the target is chosen and vetoes the export by
         returning False (the reduced export's overwrite-the-original guard). Returns ``(path,
@@ -3174,6 +3179,33 @@ class MainWindow(QMainWindow):
 
         ``pages`` are those to export, or all of them. ``write`` gets a document with only those, and with the marks
         for redaction on them applied already (M216.3). The reader is asked before, as for a save (M216.5)."""
+        path = self._ask_where(title, default_tag)
+        if path is None or (confirm is not None and not confirm(path)):
+            return None
+        numbers = range(self.vdoc.page_count) if pages is None else [*pages]
+        vdoc = self.vdoc if pages is None else self.vdoc.subset(numbers)
+
+        def make(tmp: str) -> tuple[Done | None, _Written] | None:
+            if not vdoc.has_redactions():
+                with busy():
+                    return None, write(vdoc, tmp)
+            with redacted_file(vdoc, os.path.dirname(tmp), lambda clean: self._apply_marks(
+                    vdoc, numbers, clean, path, export=True)) as made:
+                if made is None:
+                    return None
+                clean, done = made
+                with busy():
+                    return done, write(clean, tmp)
+
+        if (made := self._put_in_place(path, make)) is None:
+            return None
+        done, result = made
+        if done is not None:
+            self._say_applied(done, path)
+        return path, result
+
+    def _ask_where(self, title: str, default_tag: str) -> str | None:
+        """Ask for the file that an export writes. The name it suggests is that of the document, and ``default_tag``."""
         if self._form_filler is not None:
             self._form_filler.commit_pending()  # flush an open inline field editor first
         default = self.vdoc.path or ""
@@ -3183,46 +3215,49 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, title, default, "PDF files (*.pdf)")
         if not path:
             return None
-        if not path.lower().endswith(".pdf"):
-            path += ".pdf"
-        if confirm is not None and not confirm(path):
-            return None
-        directory = os.path.dirname(os.path.abspath(path)) or "."
-        fd, tmp = tempfile.mkstemp(suffix=".pdf", dir=directory)
+        return path if path.lower().endswith(".pdf") else f"{path}.pdf"
+
+    def _put_in_place(self, path: str, make: Callable[[str], _Written | None]) -> _Written | None:
+        """``make`` a file in the folder of ``path``, and give it that name when it is complete. A file that is there
+        stays as it was when that fails, or when ``make`` gives ``None`` because the reader did not agree."""
+        fd, tmp = tempfile.mkstemp(suffix=".pdf", dir=os.path.dirname(os.path.abspath(path)))
         os.close(fd)
-        numbers = range(self.vdoc.page_count) if pages is None else [*pages]
-        vdoc = self.vdoc if pages is None else self.vdoc.subset(numbers)
-        done = None
         try:
-            if vdoc.has_redactions():
-                with redacted_file(vdoc, directory, lambda clean: self._apply_marks(vdoc, numbers, clean, path,
-                                                                                    export=True)) as made:
-                    if made is None:
-                        os.remove(tmp)
-                        return None
-                    clean, done = made
-                    with busy():
-                        result = write(clean, tmp)
-            else:
-                with busy():
-                    result = write(vdoc, tmp)
-            atomic_replace(tmp, path)
+            made = make(tmp)
+            if made is not None:
+                atomic_replace(tmp, path)
+            return made
         except Exception as exc:  # noqa: BLE001 — report any failure; an existing target is left intact
-            if os.path.exists(tmp):
-                os.remove(tmp)
             self._say_failed("Export failed", exc)
             return None
-        if done is not None:
-            self._say_applied(done, path)
-        return path, result
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
 
     def _export_flattened_pdf(self) -> None:
-        """Export → Flattened PDF (M31.5): write a locked copy whose annotations + form fields are
-        baked into page content (text preserved); a pending redaction is applied in the exported
-        file without committing it in the open document."""
-        from klarpdf.model.export import export_flattened_pdf
+        """Export → Flattened PDF… (M218.3): a final copy, in which what the pages show of the fields and annotations is
+        a part of the pages, and the marks for redaction are applied. The document in the window stays as it is. When
+        the reader replaces the file that is open, the window shows the new file (``flatten-open-file`` in
+        ``docs/redaction-scope.md``)."""
+        from ui.redaction_question import FlattenQuestion, RedactionQuestion
 
-        self._export_pdf("Export Flattened PDF", "flattened", export_flattened_pdf)
+        path = self._ask_where("Export Flattened PDF", "flattened")
+        if path is None:
+            return
+        is_open = self._is_the_open_file(path)
+
+        def agreed(said: list[Warned], has_marks: bool) -> bool:
+            question = (RedactionQuestion(self, marks_in(self.vdoc), said, path, export=not is_open) if has_marks else
+                        FlattenQuestion(self, said, path))
+            return question.exec() == QDialog.DialogCode.Accepted
+
+        made = self._put_in_place(path, lambda tmp: write_flattened(self.vdoc, tmp, self.view, agreed))
+        if made is None:
+            return
+        flattened, done = made
+        if is_open:
+            self._reset_to_file(path)
+        self._say_applied(done, path, flattened)
 
     def _export_selected_pages(self) -> None:
         """Export → Selected Pages as PDF… (M51): the selected pages — or the current page when
@@ -3273,7 +3308,7 @@ class MainWindow(QMainWindow):
         """The reduced export chose the **original file** as its target: confirm with the
         permanent-quality-loss wording (any other target needs no guard — the original is
         untouched by default)."""
-        if self.vdoc.path is None or normalize_path(path) != normalize_path(self.vdoc.path):
+        if not self._is_the_open_file(path):
             return True
         return (
             QMessageBox.warning(

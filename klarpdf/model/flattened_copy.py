@@ -180,12 +180,11 @@ def flatten_all(doc: fitz.Document) -> Flattened:
     """Flatten all of ``doc``. It has no redaction marks. No page of it may be in use."""
     number_items(doc)
     applying = Applying(doc)
-    found = _Found(doc)
+    form = form_of(doc)
+    found = _Found(doc, form)
     for number in range(doc.page_count):
         applying.gone |= found.on_page(number)
-    form = form_of(doc)
-    names = {field_name(field) for field in fields_of(form)}
-    done = found.all(names)._replace(
+    done = found.all()._replace(
         second_copy=not _mupdf.pdf_is_null(_mupdf.pdf_dict_gets(form, "XFA")), signed_by=tuple(signers(doc).values()),
         reader_extensions=is_sealed(doc))
     if _mupdf.pdf_is_dict(form):
@@ -201,8 +200,10 @@ def flatten_all(doc: fitz.Document) -> Flattened:
 class _Found:
     """The items of ``doc``, as Flatten takes them off its pages."""
 
-    def __init__(self, doc: fitz.Document) -> None:
+    def __init__(self, doc: fitz.Document, form: Any) -> None:
         self._doc = doc
+        #: The names of all the fields in the form.
+        self._names = {field_name(field) for field in fields_of(form)}
         self._stay: set[int] = set()
         self._things: dict[str, list[Thing]] = defaultdict(list)
         #: For each field: its pages, and whether it shows on one.
@@ -222,7 +223,7 @@ class _Found:
                 continue
             if part.in_a_layer_that_is_off():
                 self._stay.add(place_of(part.object))
-                self._things["in_layers_off"].append(_thing(part))
+                self._things["in_layers_off"].append(self._thing(part))
             else:
                 going.append(part)
         drawn = {place_of(part.object) for part in draw_into(page, [part for part in going if _shows(part)])}
@@ -245,7 +246,7 @@ class _Found:
 
     def _note(self, part: Part, *, shows: bool) -> None:
         """Note what became of ``part``."""
-        thing = _thing(part)
+        thing = self._thing(part)
         if thing.kind == "form field":
             pages, shown = self._fields[thing.text]
             pages += thing.pages
@@ -263,10 +264,27 @@ class _Found:
         """Does ``field`` have a box in a layer that is off?"""
         return place_of(field) in self._stay or any(map(self.stays, items_of(_mupdf.pdf_dict_gets(field, "Kids"))))
 
-    def all(self, names: set[str]) -> Flattened:
-        """Everything that was found. ``names`` are those of all the fields in the form."""
-        for name in names - {thing.text for thing in self._things["in_layers_off"] if thing.kind == "form field"}:
-            self._fields.setdefault(name, ([], []))   # one that no page has
+    def _thing(self, part: Part) -> Thing:
+        text = self._name(part.object) if part.kind == "field" else part.text("Contents")
+        return Thing(_KINDS.get(kind_of(part), "other annotation"), text, (part.page.number or 0,))
+
+    def _name(self, field: Any) -> str:
+        """The name of ``field`` as the reader knows it. A field with a box on two pages becomes two fields when a page
+        has moved (#689). PyMuPDF then adds the number of its object to the name of the second: ``applicant [60]``."""
+        name, one = field_name(field), field
+        while _mupdf.pdf_is_dict(one):
+            first = name.removesuffix(f" [{_mupdf.pdf_to_num(one)}]")
+            if first != name and first in self._names:
+                return first
+            one = _mupdf.pdf_dict_gets(one, "Parent")
+        return name
+
+    def all(self) -> Flattened:
+        """Everything that was found."""
+        in_layers_off = {thing.text for thing in self._things["in_layers_off"] if thing.kind == "form field"}
+        for field in fields_of(form_of(self._doc)):
+            if (name := self._name(field)) not in in_layers_off:
+                self._fields.setdefault(name, ([], []))   # one that no page has
         for name, (pages, shown) in self._fields.items():
             thing = Thing("form field", name, tuple(dict.fromkeys(pages)))
             self._things["shown" if any(shown) else "unseen"].append(thing)
@@ -277,11 +295,6 @@ class _Found:
         return Flattened(shown=found.get("shown", ()), unseen=found.get("unseen", ()), notes=found.get("notes", ()),
                          in_layers_off=found.get("in_layers_off", ()), files=found.get("files", ()),
                          scripts=found.get("scripts", ()))
-
-
-def _thing(part: Part) -> Thing:
-    text = field_name(part.object) if part.kind == "field" else part.text("Contents")
-    return Thing(_KINDS.get(kind_of(part), "other annotation"), text, (part.page.number or 0,))
 
 
 def _has_a_note(thing: Thing) -> bool:

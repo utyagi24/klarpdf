@@ -17,6 +17,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
 
 from klarpdf.model.find_text import ReadPage
+from klarpdf.model.flattened_copy import FlattenedCopy
 from klarpdf.model.page_edits import Redaction, Searched
 from klarpdf.model.page_letters import union
 from klarpdf.model.redacted_copy import RedactedCopy
@@ -28,6 +29,8 @@ from viewer.edited_page import edited_page
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Callable, Iterator, Sequence
 
+    from klarpdf.model.apply_marks import Applied
+    from klarpdf.model.flattened_copy import Flattened
     from klarpdf.model.page_reading import PageWord
     from klarpdf.model.tuples import Box
     from viewer.pdf_view import PdfView
@@ -78,6 +81,11 @@ class Done(NamedTuple):
     #: The searches to make again in the new file.
     searches: tuple[Searched, ...]
 
+    @property
+    def any(self) -> bool:
+        """Were there marks at all?"""
+        return bool(self.marks or self.in_file)
+
 
 def marks_in(vdoc: VirtualDocument) -> int:
     return sum(isinstance(edit, Redaction) for ref in vdoc.ordered for edit in ref.annotations)
@@ -98,8 +106,30 @@ def write_redacted(vdoc: VirtualDocument, path: str, view: PdfView, pages: Seque
             copy.write(path)
     finally:
         copy.close()
+    return _done(vdoc, view, copy.applied)
+
+
+def write_flattened(vdoc: VirtualDocument, path: str, view: PdfView, agreed: Callable[[list[Warned], bool], bool]
+                    ) -> tuple[Flattened, Done] | None:
+    """Write a flattened copy of ``vdoc``, the document in ``view``, to ``path``. Its marks are applied. The reader is
+    asked first when it has marks or a signature: ``agreed`` gets all that they should know, and whether there are
+    marks. ``None`` if they do not agree, and nothing is written."""
+    with busy():
+        copy = FlattenedCopy(vdoc)
+        pages = range(vdoc.page_count)
+        said = warnings(copy.applied, _flags(view, pages), [page + 1 for page in pages])
+    try:
+        if copy.asks_first and not agreed(said, bool(copy.marks)):
+            return None
+        with busy():
+            return copy.write(path), _done(vdoc, view, copy.applied)
+    finally:
+        copy.close()
+
+
+def _done(vdoc: VirtualDocument, view: PdfView, applied: Applied) -> Done:
     finds = view.to_redact
-    return Done(marks_in(vdoc), copy.applied.marks_in_file, copy.applied.left_whole,
+    return Done(marks_in(vdoc), applied.marks_in_file, applied.left_whole,
                 finds.searches_of(vdoc) if finds is not None else ())
 
 

@@ -931,7 +931,7 @@ Scope table: `visible-text`, `field-filled`, `xfa-data`, `export-while-marks-wai
 
 Open `settlement.pdf`, search for "Harkness", and mark all 12 matches. Close the panel. Then make each of these from
 the File ▸ Export menu, each to a new file. An export that writes a PDF asks the same question as a save, and has the same
-message after it:
+message after it. For Flattened PDF, the message is "File flattened", which says all that Flatten changed too:
 
 | Export | The question speaks of | The new file |
 | --- | --- | --- |
