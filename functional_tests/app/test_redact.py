@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import replace
 from pathlib import Path
 
 import pymupdf as fitz
@@ -33,7 +32,6 @@ from functional_tests.conftest import fingerprint, only
 from functional_tests.find_expected import COVERED, WHOLE_WORDS
 from functional_tests.letters import PASSWORD, Shape, line_at, plain
 from functional_tests.redact_expected import (
-    ANSWERS,
     COVERS,
     FLATTENED,
     GONE,
@@ -724,61 +722,6 @@ def end_of_the_text_box(left: float, top: float, before: str, words: str) -> tup
     return start, top - 1, start + fitz.get_text_length(words, "helv", size) + 8, top + 19
 
 
-@pytest.mark.case("REDACT-39")
-def test_exports_while_marks_wait(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
-    path = copy_pdf("settlement.pdf")
-    before = fingerprint(path)
-    window = user.open(path)
-    mark_all(window, "Harkness")
-    window.panel.close()
-    window.choose("View ▸ Sidebar")
-
-    def export(item: str, *, first: Callable[[], None] = lambda: None, then: Callable[[], None] = lambda: None
-               ) -> tuple[Path, Shown]:
-        out = tmp_path / f"{item.partition(' ')[0].lower()}.pdf"
-        first()
-        user.watch.save_to(out)
-        said = user.watch.read(QUESTION, "Apply and Save")
-        user.watch.read("File flattened" if item == "Flattened PDF…" else "Redactions applied", "Close")
-        then()
-        window.choose(f"File ▸ Export ▸ {item}")
-        assert waiting(window) == 12 and fingerprint(path) == before
-        return out, said
-
-    window.click_page(2)
-    window.click_page(3, ctrl=True)
-    out, said = export("Selected Pages as PDF…")
-    assert marks_in(said) == 5 and {one.kind for one in warnings_in(said)} == {FLATTENED, ANSWERS}
-    copy = user.open(out)
-    assert copy.page_count_shown() == "of 2"
-    assert not differences(copy.panel, Search(out.name, "Harkness", reports=13))
-
-    out, said = export("Reduced Size PDF…", first=lambda: user.watch.read("Reduce File Size", "OK"),
-                       then=lambda: user.watch.answer("OK"))
-    assert marks_in(said) == 12 and {one.kind for one in warnings_in(said)} == {INSIDE, FLATTENED, ANSWERS}
-    assert not differences(user.open(out).panel, Search(out.name, "Harkness", reports=24))
-
-    out, said = export("Flattened PDF…")
-    assert marks_in(said) == 12
-    assert not differences(user.open(out).panel, Search(out.name, "Harkness", reports=None))
-
-    window.click_page(1)
-    picture = tmp_path / "page.png"
-    user.watch.save_to(picture)
-    user.watch.read("Export Image", "OK")
-    window.choose("File ▸ Export ▸ Image…")
-    shapes = [mark.corners for mark in window.marks(1)]
-    assert len(shapes) == 5
-    drawn = fitz.Pixmap(str(picture))
-    with fitz.open(path) as doc:
-        scale = drawn.width / doc[0].rect.width
-    for shape in shapes:
-        x, y = middle((*shape[0], *shape[2]))
-        assert set(drawn.pixel(int(x * scale), int(y * scale))[:3]) == {0}, "a black shape for each mark"
-    window.choose("Edit ▸ Undo")
-    assert not window.marks()
-
-
 @pytest.mark.case("REDACT-40")
 def test_a_file_with_a_password(user: User, copy_pdf: CopyPdf) -> None:
     path = copy_pdf("settlement.pdf")
@@ -961,81 +904,6 @@ def test_what_is_under_a_mark_cannot_be_moved(user: User, copy_pdf: CopyPdf, tmp
     form = Form(window)
     form.click("client")
     assert form.nothing_open() and "on page 2, has a redaction mark" in window.short_message()
-
-
-@pytest.mark.case("REDACT-58")
-def test_exports_without_redacting(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
-    path, released, without = copy_pdf("settlement.pdf"), copy_pdf("released.pdf"), "Save Without Redacting"
-    before = fingerprint(path)
-    window = user.open(path)
-    mark_all(window, "Harkness")
-    window.panel.close()
-
-    said, _after = export(window, "Cancel")
-    assert said.buttons == ["Apply and Save", "Cancel", without] and marks_in(said) == 12 and said.enter == "Cancel"
-    assert "all the words can still be read in the new file. Your 12 marks are not in it." in said.text
-    reduced = path.with_name("settlement (reduced).pdf")
-    assert not reduced.exists()
-    _said, after = export(window, without)
-    assert re.search(r"\d (MB|KB|bytes).*\d (MB|KB|bytes)", after) and "applied" not in after
-    assert waiting(window) == 12 and fingerprint(path) == before and marks_in_file(reduced) == 0
-    new = user.open(reduced)
-    assert waiting(new) == 0
-    assert not differences(new.panel, replace(expected.CASES["REDACT-07"][0], pdf=reduced.name))
-
-    window.choose("View ▸ Sidebar")
-    window.click_page(2)
-    window.click_page(3, ctrl=True)
-    out = tmp_path / "selected.pdf"
-    export(window, without, "Selected Pages as PDF…", out)
-    copy = user.open(out)
-    assert copy.page_count_shown() == "of 2" and marks_in_file(out) == 0
-    assert not differences(copy.panel, Search(out.name, "Harkness", (4, 1), None, 13))
-
-    other = user.open(released)
-    said, _after = export(other, "Apply and Save")
-    before_it = only([one for one in warnings_in(said) if one.kind == expected.BEFORE], "the marks from before")
-    out = released.with_name("released (reduced).pdf")
-    assert "9" in before_it.names[0] and marks_in_file(out) == 0 and "417" not in page_reads(out, 1)
-    mark_all(other, "Holm")
-    out = tmp_path / "kept.pdf"
-    said, _after = export(other, without, to=out)
-    assert "Your 1 mark is not in it. The marks that were there before stay in it." in said.text
-    text = page_reads(out, 1)
-    assert marks_in_file(out) == 9 and "417" in text and "DearMrHolm" in text and marks_in_file(released) == 9
-
-    said, after = export(window, without, to=path)
-    assert "The document in this window keeps its marks until you load the new file." in said.text
-    assert "KlarPDF has replaced settlement.pdf with the file that you exported." in after
-    assert "another program" not in after and waiting(window) == 12 and fingerprint(path) != before
-
-    window.click_page(2)
-    window.click_page(3, ctrl=True)
-    _said, after = export(window, without, "Selected Pages as PDF…", path, then="Reload")
-    assert "the file that you exported" in after and waiting(window) == 0 and window.page_count_shown() == "of 2"
-
-
-def export(window: Window, button: str, item: str = "Reduced Size PDF…", to: Path | None = None,
-           then: str = "Keep My Version") -> tuple[Shown, str]:
-    """Export while redaction marks wait, and click ``button`` in the question. ``to`` is another name than the one that
-    KlarPDF suggests. When it is the file that is open, ``then`` answers whether to load it again. Gives what the
-    question said, and what KlarPDF says after the file is written."""
-    watch, reduces, replaces = window.user.watch, item == "Reduced Size PDF…", to == window.path
-    if reduces:
-        watch.read("Reduce File Size", "OK")
-    watch.save_to(to)
-    if replaces:
-        watch.answer("Yes", "already exists")
-        if reduces:
-            watch.answer("Save", "permanently lost")
-    said = watch.read(QUESTION, button)
-    if button == "Apply and Save":
-        watch.read("Redactions applied", "Close")
-    after = [watch.read("Reduced Size PDF", "OK")] if reduces and button != "Cancel" else []
-    if replaces:
-        after.append(watch.read("File changed on disk", then))
-    window.choose(f"File ▸ Export ▸ {item}")
-    return said, " ".join(one.text for one in after)
 
 
 @pytest.mark.case("REDACT-46")

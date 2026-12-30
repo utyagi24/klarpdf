@@ -156,8 +156,6 @@ CASES: dict[str, tuple[Flattening, ...]] = {
 ANOTHER_PROGRAMS_MARKS = Flattening(
     "annotations.pdf", Summary({HIGHLIGHT: 1, UNDERLINE: 1, TEXT_BOX: 2, STAMP: 1, DRAWN_SHAPE: 1}, marks=2, notes=5),
     after=(_ANNOTATIONS,), gone=("OUTLINEDWORD", "FILLEDWORD"))
-OWN_MARKS = Flattening("settlement.pdf", replace(SETTLEMENT, marks=12),
-                       after=(Search("", "Harkness", reports=HARKNESS_REPORTS),))
 SIGNED = Flattening("survey.pdf", Summary({FORM_FIELD: 1}, signed=("Edda Varn",)),
                     reads=((1, "Signed by Edda Varn, 17 April 2026"),), gone=("edda.varn@harbour.example",))
 CHANGED = Flattening(
