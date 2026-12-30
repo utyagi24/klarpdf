@@ -102,6 +102,7 @@ everything not yet done:
 
 Done: [M233](docs/milestones/M233.md). A covered word in a text box is labelled "Text box" and "Covered text". Before, it
 had only the first.
+
 ### 2026-12-28 · M232 · A limit on the size of a picture of a page · Done
 
 Done: [M232](docs/milestones/M232.md). A very large page, a high resolution or a watermark can no longer use up the
