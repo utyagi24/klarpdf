@@ -36,6 +36,7 @@ from viewer.match_rows import SAID, MatchRows, Said
 from viewer.redact_finds import LeftWhole
 from viewer.redact_marks import Made
 from viewer.search import LABEL_SENTENCES
+from viewer.tips import as_written
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Iterable, Sequence
@@ -88,7 +89,7 @@ class _Row(QTreeWidgetItem):
         self._shown = shown
         self.setText(0, text)
         self.setData(0, SAID, said)
-        self.setToolTip(0, tip)
+        self.setToolTip(0, as_written(tip))
         self.setText(1, button)
         self.setData(1, Qt.ItemDataRole.AccessibleTextRole, "Remove the mark" if button == REMOVE else button)
         flags = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled

@@ -509,6 +509,7 @@ Made for M234, for REDACT-60 in [`REDACT.md`](../cases/REDACT.md). One page, a b
 
 ## odd-link.pdf
 
-Made for M236, for LINK-02 in [`LINK.md`](../cases/LINK.md). One page, with one web link, "Search for a quay". Its address is
+Made for M236, for LINK-02 in [`LINK.md`](../cases/LINK.md) and NOTE-02 in [`NOTE.md`](../cases/NOTE.md). The file says that
+the program "Offer `<b>`maker`</b>` 2" made it. It has one page, with one web link, "Search for a quay". Its address is
 `https://ashdown.example/search?for=<b>quay</b>&amp;page=2`. In a web page, `<b>` and `</b>` make the word between them bold,
-and `&amp;` stands for "&". In an address, they are only letters.
+and `&amp;` stands for "&". Here they are only letters.
