@@ -55,14 +55,12 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   exception is *intentionally stacking* on an open PR — then base the branch on it **and** set the PR's
   base to match. Sanity-check before pushing: `git diff --stat origin/main..HEAD` should list only your
   own files.
-- **After a PR merges, refresh `~/pdfproj` and delete the local branch.** Every new session reads its
-  `CLAUDE.md` from `~/pdfproj`, so an old copy there means old rules. In `~/pdfproj` itself:
-  `git checkout main && git pull --ff-only && git branch -d <branch>`. From a worktree, `git checkout
-  main` fails, because `main` is already open in `~/pdfproj`. So run, from outside the worktree:
-  `git worktree remove <worktree>`, then `git -C ~/pdfproj pull --ff-only`, then
-  `git -C ~/pdfproj branch -d <branch>`. If `~/pdfproj` is on another session's branch, leave it there
-  and run `git -C ~/pdfproj fetch origin main:main` in place of the pull. Finish with
-  `git fetch --prune`. GitHub deletes the remote branch itself.
+- **When the owner says that a PR is merged, first run `bash ~/pdfproj/tools/after_merge.sh`**, before any other
+  work, and tell the owner what it removed and what it left. Do the same after merging a PR yourself. It
+  brings `main` in `~/pdfproj` up to date, because every new session reads its `CLAUDE.md` from there.
+  It deletes each local branch that GitHub merged into `main`, with its worktree, also those that an
+  earlier session missed. It keeps a branch with commits that were not merged, and a folder with unsaved
+  work. GitHub deletes the remote branch itself. Why: `docs/why-the-rules.md` §Refresh after a merge.
 - **When a session starts, a hook prints any rules in this file that `main` has and the folder does
   not** (`.claude/hooks/newer_rules.sh`). Follow the newer ones. Why: `docs/why-the-rules.md`
   §Refresh after a merge.
