@@ -897,8 +897,8 @@ raising a question again.
 - **Should Sanitize be a panel beside the page, like Find and Redact?** (the owner, 2026-12-31: "if it helps we could make it a
   panel like find and redact"). It is not needed for the other documents: since M219.5, the window locks only its own. A panel
   would let the reader scroll, zoom and change the document while the list is there. The window does not. KlarPDF would then
-  have to read the pages again after each change, or say that the list is old. A document of 98 pages takes 24 seconds. To
-  decide: whether the reader misses that in the window.
+  have to read the pages again after each change, or say that the list is old. A document of 98 pages takes 24 seconds. Tabs
+  ([M186](docs/milestones/M186.md)) speak for a panel: the Sanitize window locks all files that are tabs in the same window.
 - **Should every question lock only its own document?** (M219.5, 2026-12-31). The Sanitize window does. All others, such as
   Save As, a password or "Save changes?", still lock every document until they are answered. That takes a few seconds, and
   not minutes. A change would have to look at each of them, because the code after a question waits for its answer.
