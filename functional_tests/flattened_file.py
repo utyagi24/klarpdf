@@ -16,8 +16,8 @@ import pymupdf as fitz
 
 from functional_tests import other_readers, saved_file
 from functional_tests.flatten_expected import FORM_FIELD, NOTE, TEXT_BOX, Flattening
-from functional_tests.letters import letters_on, opened, plain
-from functional_tests.redacted_file import black_all_over, changed_beside, every_part
+from functional_tests.letters import opened, plain
+from functional_tests.redacted_file import black_all_over, changed_beside, corners, holds, with_layers
 
 _KIND = {fitz.PDF_ANNOT_WIDGET: FORM_FIELD, fitz.PDF_ANNOT_FREE_TEXT: TEXT_BOX, fitz.PDF_ANNOT_TEXT: NOTE}
 #: The font draws a tick for the letter "3", and MuPDF reads the "3". KlarPDF reads the tick (FLATTEN-16).
@@ -31,7 +31,7 @@ def wrong_in(one: Flattening, before: Path, after: Path) -> list[str]:
         assert len(old) == len(new), f"the new file has {len(new)} pages, not {len(old)}"
         text = [plain(page.get_text()) for page in new.pages()]
         for number, (was, now) in enumerate(zip(old.pages(), new.pages(), strict=True), start=1):
-            changed = changed_beside(was, now, [_corners(place) for place in _may_change(was)])
+            changed = changed_beside(was, now, [corners(place) for place in _may_change(was)])
             if changed is not None:
                 wrong.append(f"page {number} looks different at {changed}")
             wrong += [f"page {number} does not read {words!r} in the field or text box at {place}"
@@ -42,8 +42,8 @@ def wrong_in(one: Flattening, before: Path, after: Path) -> list[str]:
         wrong.append(f"the new file has {dict(left)}, not {dict(stays)}")
     wrong += [f"page {number} does not read {words!r}" for number, words in one.reads
               if plain(words) not in text[number - 1]]
-    return wrong + [f"the file still holds {words}" for words in one.gone if _holds(after, words)] + [
-        f"the file does not hold {words}" for words in one.held if not _holds(after, words)]
+    return wrong + [f"the file still holds {words}" for words in one.gone if holds(after, words)] + [
+        f"the file does not hold {words}" for words in one.held if not holds(after, words)]
 
 
 def check_the_rest(name: str, one: Flattening, before: Path, after: Path) -> None:
@@ -63,7 +63,7 @@ def check_the_rest(name: str, one: Flattening, before: Path, after: Path) -> Non
         clear, told, price = map(plain, ("Keep ten metres clear here", "The insurer has not been told",
                                          "Repair: 9,400"))
         for on, off, shows in ((engineer, office, [clear]), (office, engineer, [told, price])):
-            text = _with_layers(after, 3, on=on, off=off)
+            text = with_layers(after, 3, on=on, off=off)
             assert [words for words in (clear, told, price) if words in text] == shows, f"with {on} on, and {off} off"
     elif name == "FLATTEN-07":
         _check_tags(before, after)
@@ -82,10 +82,6 @@ def check_the_rest(name: str, one: Flattening, before: Path, after: Path) -> Non
     elif name == "FLATTEN-14":
         assert saved_file.labels(after) == saved_file.labels(before)
         assert saved_file.bookmarks(after) == saved_file.bookmarks(before) != []
-
-
-def _corners(box: fitz.Rect) -> list[tuple[float, float]]:
-    return [(box.x0, box.y0), (box.x1, box.y0), (box.x1, box.y1), (box.x0, box.y1)]
 
 
 def _may_change(page: fitz.Page) -> Iterator[fitz.Rect]:
@@ -117,16 +113,6 @@ def _kinds(page: fitz.Page) -> Iterator[str]:
                 if kind not in (fitz.PDF_ANNOT_LINK, fitz.PDF_ANNOT_POPUP))
 
 
-def _holds(path: Path, words: str) -> bool:
-    """Whether any part of the file holds ``words``, or a page draws them, also where they do not show."""
-    with opened(path) as doc:
-        pages = range(1, len(doc) + 1)
-    held = (every_part(path) + path.read_bytes()).lower()
-    written = (words.encode(), words.encode("utf-16-be"))
-    return (any(one.lower() in held or one.hex().encode() in held for one in written)
-            or any(plain(words) in letters_on(path, page) for page in pages))
-
-
 def _is_empty_box(path: Path, page: int, box: fitz.Rect) -> bool:
     """Whether the page shows a line around ``box``, and nothing in it."""
     with fitz.open(path) as doc:
@@ -135,15 +121,6 @@ def _is_empty_box(path: Path, page: int, box: fitz.Rect) -> bool:
     lines = [rows[1], rows[-2], *(bytes(row[x] for row in rows) for x in (1, -2))]
     inside = b"".join(row[6:-6] for row in rows[6:-6])
     return min(inside) > 250 and all(max(line) < 200 for line in lines)
-
-
-def _with_layers(path: Path, page: int, *, on: str, off: str) -> str:
-    """What a page reads with one layer turned on, and one turned off."""
-    with fitz.open(path) as doc:
-        layers = {layer["name"]: xref for xref, layer in doc.get_ocgs().items()}
-        doc.set_layer(-1, on=[layers[on]], off=[layers[off]])
-        with fitz.open(stream=doc.tobytes()) as turned:   # PyMuPDF reads which layers are on when it opens a file
-            return plain(turned[page - 1].get_text())
 
 
 def _check_tags(before: Path, after: Path) -> None:

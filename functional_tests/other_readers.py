@@ -23,6 +23,7 @@ from pypdf import PdfReader, PdfWriter
 from pypdf.generic import ArrayObject, Destination, DictionaryObject, FloatObject, NameObject, TextStringObject
 
 from functional_tests import saved_file
+from functional_tests.letters import PASSWORD
 
 _LABEL = re.compile(r"\bPage (\d+)\b")
 
@@ -54,9 +55,16 @@ def klarpdf(path: Path) -> Reading:
                    saved_file.bookmarks(path))
 
 
+def _pypdf(path: Path) -> PdfReader:
+    """The file, unlocked if it has a password."""
+    reader = PdfReader(path)
+    assert not reader.is_encrypted or reader.decrypt(PASSWORD), f"{path.name} has another password"
+    return reader
+
+
 def pypdf(path: Path) -> Reading:
     """The file as pypdf reads it."""
-    reader = PdfReader(path)
+    reader = _pypdf(path)
     labels = [_label(page.extract_text()) for page in reader.pages]
     turns = [int(page.rotation) for page in reader.pages]
     shapes = [_shape(float(page.cropbox.width), float(page.cropbox.height), turn)
@@ -78,7 +86,7 @@ def pypdf(path: Path) -> Reading:
 def pdfium(path: Path) -> Reading:
     """The file as PDFium reads it. It works for one thread at a time, and a case that asks for this does no search in
     KlarPDF meanwhile."""
-    with pypdfium2.PdfDocument(path) as doc:
+    with pypdfium2.PdfDocument(path, PASSWORD) as doc:
         pages = [doc[number] for number in range(len(doc))]
         labels = [_label(page.get_textpage().get_text_range()) for page in pages]
         turns = [page.get_rotation() for page in pages]
@@ -93,15 +101,81 @@ def pdfium(path: Path) -> Reading:
 
 def attached_files(path: Path) -> list[tuple[str, bytes]]:
     """The files attached to the whole document, as PDFium lists them: the name and the content of each."""
-    with pypdfium2.PdfDocument(path) as doc:
+    with pypdfium2.PdfDocument(path, PASSWORD) as doc:
         files = [doc.get_attachment(number) for number in range(doc.count_attachments())]
         return [(one.get_name(), bytes(one.get_data())) for one in files]
 
 
 def signatures(path: Path) -> int:
     """How many signatures PDFium finds in a file."""
-    with pypdfium2.PdfDocument(path) as doc:
+    with pypdfium2.PdfDocument(path, PASSWORD) as doc:
         return int(pdfium_c.FPDF_GetSignatureCount(doc))
+
+
+@dataclass(frozen=True)
+class Picture:
+    """One picture as a page shows it. Its place is the left, top, right and bottom edge, in points from the top left
+    corner of the page."""
+
+    place: tuple[float, float, float, float]
+    width: int
+    height: int
+    #: How light each point of it is, row by row.
+    grey: bytes
+
+    def at(self, x: float, y: float) -> int | None:
+        """How light the picture is at a point of the page, or None beside it."""
+        left, top, right, bottom = self.place
+        if not (left < x < right and top < y < bottom):
+            return None
+        across, down = int((x - left) / (right - left) * self.width), int((y - top) / (bottom - top) * self.height)
+        return self.grey[down * self.width + across]
+
+
+def pictures(path: Path, page: int) -> list[Picture]:
+    """The pictures on a page, in the order that it draws them, as PDFium takes them out of the file. Those that are cut
+    off are whole here."""
+    found = []
+    with pypdfium2.PdfDocument(path, PASSWORD) as doc:
+        sheet = doc[page - 1]
+        for one in sheet.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE,)):
+            left, bottom, right, top = one.get_bounds()
+            picture = one.get_bitmap()
+            colours = picture.n_channels
+            samples = bytes(picture.buffer)[min(1, colours - 1)::colours] if picture.stride == (
+                picture.width * colours) else b"".join(
+                    bytes(picture.buffer[row * picture.stride:][:picture.width * colours])[min(1, colours - 1)::colours]
+                    for row in range(picture.height))
+            high = sheet.get_height()
+            found.append(Picture((left, high - top, right, high - bottom), picture.width, picture.height, samples))
+    return found
+
+
+def links(path: Path) -> list[list[str]]:
+    """Where the links on each page go, as pypdf reads them: ``page 3``, an address, or ``file`` and its name."""
+    reader = _pypdf(path)
+
+    def goes_to(link: DictionaryObject) -> str:
+        action = link.get("/A", DictionaryObject()).get_object()
+        if "/URI" in action:
+            return str(action["/URI"])
+        if action.get("/S") in ("/GoToR", "/Launch"):
+            where = action["/F"].get_object()
+            return f"file {where['/F'] if isinstance(where, DictionaryObject) else where}"
+        place = link["/Dest"] if "/Dest" in link else action["/D"]
+        if isinstance(place, str):
+            named = reader.named_destinations.get(place)
+            return "nowhere" if named is None else f"page {reader.get_destination_page_number(named) + 1}"
+        return f"page {reader.get_page_number(place[0].get_object()) + 1}"
+
+    return [[goes_to(one) for item in page.get("/Annots", ()) if (one := item.get_object())["/Subtype"] == "/Link"]
+            for page in reader.pages]
+
+
+def layers(path: Path) -> list[str]:
+    """The names in the list of layers, as pypdf reads them."""
+    held = _pypdf(path).root_object.get("/OCProperties")
+    return [str(layer.get_object()["/Name"]) for layer in held["/OCGs"]] if held is not None else []
 
 
 @dataclass(frozen=True)
@@ -136,14 +210,14 @@ def tags(path: Path) -> list[Tag]:
             else:
                 walk(one)
 
-    walk(PdfReader(path).root_object["/StructTreeRoot"])
+    walk(_pypdf(path).root_object["/StructTreeRoot"])
     return found
 
 
 def _places_by_number(path: Path) -> dict[int, tuple[float, ...]]:
     """Where page 1 draws each of its numbered pieces."""
     places = {}
-    with pypdfium2.PdfDocument(path) as doc:
+    with pypdfium2.PdfDocument(path, PASSWORD) as doc:
         page = doc[0]
         for n in range(pdfium_c.FPDFPage_CountObjects(page)):
             piece = pdfium_c.FPDFPage_GetObject(page, n)

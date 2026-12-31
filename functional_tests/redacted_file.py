@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pymupdf as fitz
 
-from functional_tests.letters import Shape, opened, plain
+from functional_tests.letters import Shape, letters_on, opened, plain
 from functional_tests.redact_expected import REMOVALS, Removal
 
 #: How much a pixel may differ, of 255. The edge of a letter can come out a little lighter.
@@ -81,6 +81,10 @@ def check_the_rest(name: str, removal: Removal, before: Path, after: Path) -> No
         assert set(colours_of(after, 1, "the advice of a lawyer")) == {0xFFFFFF}
         with fitz.open(after) as doc:
             assert doc[0].get_text().count("WITHHELD") == 32
+
+
+def corners(box: fitz.Rect) -> list[tuple[float, float]]:
+    return [(box.x0, box.y0), (box.x1, box.y0), (box.x1, box.y1), (box.x0, box.y1)]
 
 
 def _all_black(page: fitz.Page, shape: Shape) -> bool:
@@ -163,6 +167,25 @@ def every_part(path: Path) -> bytes:
     with opened(path) as doc:
         return b"".join(doc.xref_object(n).encode() + (doc.xref_stream(n) or b"" if doc.xref_is_stream(n) else b"")
                         for n in range(1, doc.xref_length()))
+
+
+def holds(path: Path, words: str) -> bool:
+    """Whether any part of the file holds ``words``, or a page draws them, also where they do not show."""
+    with opened(path) as doc:
+        pages = range(1, len(doc) + 1)
+    held = (every_part(path) + path.read_bytes()).lower()
+    written = (words.encode(), words.encode("utf-16-be"))
+    return (any(one.lower() in held or one.hex().encode() in held for one in written)
+            or any(plain(words) in letters_on(path, page) for page in pages))
+
+
+def with_layers(path: Path, page: int, *, off: str, on: str | None = None) -> str:
+    """What a page reads with one layer turned off, and one turned on."""
+    with fitz.open(path) as doc:
+        layers = {layer["name"]: xref for xref, layer in doc.get_ocgs().items()}
+        doc.set_layer(-1, on=[layers[on]] if on else [], off=[layers[off]])
+        with fitz.open(stream=doc.tobytes()) as turned:   # PyMuPDF reads which layers are on when it opens a file
+            return plain(turned[page - 1].get_text())
 
 
 def drawings_stored(path: Path) -> int:

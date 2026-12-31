@@ -1,0 +1,155 @@
+"""What a person does to sanitize a file in the app, for the app's functional tests (M219).
+
+The names of the windows, and what is in them, are in this file only.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Collection
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import QPoint, Qt, QTimer
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QLabel, QPushButton, QTreeWidget, QTreeWidgetItem, QWidget
+
+from functional_tests.sanitize_expected import KINDS, Found, Says
+
+if TYPE_CHECKING:
+    from functional_tests.app.window import Shown, Window
+
+ITEM = "File ▸ Export ▸ Sanitized PDF…"
+#: The button in the Find and Redact panel that opens the same window.
+IN_THE_PANEL = "Sanitize…"
+MESSAGE = "File sanitized"
+GO_ON, CANCEL = "Sanitize and Save As…", "Cancel"
+
+_KIND_OF = {name: kind for kind, name in KINDS.items()}
+_HEADING = re.compile(r"^(?P<name>.*) \((?P<count>\d+)\)$")
+_ROW = re.compile(r"^(?:p\. (?P<page>\d+)|File)  (?P<text>.*)$", re.DOTALL)
+_COUNTED = re.compile(r"^(?P<name>.*): (?P<count>\d+)$")
+#: Where the tick box of a row is, from its left end.
+_TICK_BOX = 8
+
+
+@dataclass
+class Kinds:
+    """The window with the kinds. A case says what to do with it, and it then has what the window showed."""
+
+    name: str
+    button: str = GO_ON
+    tick: Collection[str] = ()
+    untick: Collection[str] = ()
+    #: The kinds, with the ticks that they had when the window opened, or when it showed again.
+    found: list[Found] = field(default_factory=list)
+    #: What the window says beside the list.
+    says: str = ""
+
+    def give(self, dialog: QWidget) -> bool | None:
+        if dialog.windowTitle() != f"Sanitize {self.name}":
+            return False
+        buttons = {b.text().replace("&", ""): b for b in dialog.findChildren(QPushButton)}
+        assert {GO_ON, CANCEL} <= buttons.keys(), f"the window has the buttons {sorted(buttons)}"
+        if not buttons[GO_ON].isEnabled():
+            return None   # it is still reading the pages
+        self.says = "\n".join(label.text() for label in dialog.findChildren(QLabel) if label.isVisible())
+        lists = [one for one in dialog.findChildren(QTreeWidget) if one.isVisible()]
+        assert len(lists) <= 1, f"the window has {len(lists)} lists"
+        rows = {kind: item for one in lists for item in _tops(one) if (kind := _heading(item)[0])}
+        self.found = [_found(item) for item in rows.values()]
+        for kind in (*self.tick, *self.untick):
+            _click_box(lists[0], rows[kind], ticked=kind in self.tick)
+        # A moment later: the click opens the window that asks for a name, and waits until that one is closed.
+        QTimer.singleShot(0, lambda: QTest.mouseClick(buttons[self.button], Qt.MouseButton.LeftButton))
+        return True
+
+
+def _tops(rows: QTreeWidget) -> list[QTreeWidgetItem]:
+    return [rows.topLevelItem(n) for n in range(rows.topLevelItemCount())]
+
+
+def _heading(item: QTreeWidgetItem) -> tuple[str, int]:
+    """The kind of a row, and its number."""
+    found = _HEADING.match(item.text(0))
+    assert found is not None and found["name"] in _KIND_OF, f"a row of the list reads {item.text(0)!r}"
+    return _KIND_OF[found["name"]], int(found["count"])
+
+
+def _found(item: QTreeWidgetItem) -> Found:
+    things = []
+    for text in (item.child(n).text(0) for n in range(item.childCount())):
+        row = _ROW.match(text)
+        assert row is not None, f"a row in {item.text(0)!r} reads {text!r}"
+        things.append((int(row["page"]) if row["page"] else None, row["text"]))
+    kind, count = _heading(item)
+    return Found(kind, count, item.checkState(0) == Qt.CheckState.Checked, tuple(things))
+
+
+def _click_box(rows: QTreeWidget, item: QTreeWidgetItem, *, ticked: bool) -> None:
+    """Click the tick box of a row, and see that it changes."""
+    assert (item.checkState(0) == Qt.CheckState.Checked) != ticked, f"{item.text(0)} has that tick already"
+    rows.scrollToItem(item)
+    place = rows.visualItemRect(item)
+    QTest.mouseClick(rows.viewport(), Qt.MouseButton.LeftButton,
+                     pos=QPoint(place.left() + _TICK_BOX, place.center().y()))
+    assert (item.checkState(0) == Qt.CheckState.Checked) == ticked, f"a click did not change {item.text(0)}"
+
+
+def sanitize(window: Window, to: Path | None = None, *, tick: Collection[str] = (), untick: Collection[str] = (),
+             replaces: bool = False, from_the_panel: bool = False) -> tuple[Path, Kinds, Says]:
+    """Choose File ▸ Export ▸ Sanitized PDF…, or click the button in the panel. Change the ticks, go on, and leave the
+    name that KlarPDF suggests, or give another. ``replaces``: the file is there, and may be replaced. Gives the new
+    file, the window with the kinds, and what the message says."""
+    watch, kinds = window.user.watch, Kinds(window.path.name, tick=tick, untick=untick)
+    out = to.with_suffix(".pdf") if to else window.path.with_name(f"{window.path.stem} (sanitized).pdf")
+    watch.expect(kinds)
+    watch.save_to(to)
+    if replaces:
+        watch.answer("Yes", "already exists")
+    message = watch.read(MESSAGE, "Close")
+    _open(window, from_the_panel)
+    assert out.exists(), f"{out.name} was not written"
+    return out, kinds, _says(message)
+
+
+def look(window: Window, *, from_the_panel: bool = False) -> Kinds:
+    """Open the window with the kinds, and choose Cancel."""
+    kinds = Kinds(window.path.name, CANCEL)
+    window.user.watch.expect(kinds)
+    _open(window, from_the_panel)
+    return kinds
+
+
+def cancel_the_name(window: Window, *, untick: Collection[str], from_the_panel: bool) -> tuple[Kinds, Kinds]:
+    """Take ticks off, go on, and choose Cancel where KlarPDF asks for the name. Then choose Cancel in the window with
+    the kinds, which is still open. Gives what that window showed before and after."""
+    watch = window.user.watch
+    first, then = Kinds(window.path.name, untick=untick), Kinds(window.path.name, CANCEL)
+    watch.expect(first)
+    watch.save_to(None, "Cancel")
+    watch.expect(then)
+    _open(window, from_the_panel)
+    return first, then
+
+
+def _open(window: Window, from_the_panel: bool) -> None:
+    if from_the_panel:
+        window.panel.click(IN_THE_PANEL)
+    else:
+        window.choose(ITEM)
+
+
+def _says(message: Shown) -> Says:
+    """What the message says: a line for each kind that went, and after "Still in the file" one for each that stays."""
+    counts: dict[str, dict[str, int]] = {"removed": {}, "still": {}}
+    part, signed = "removed", ""
+    for line in message.text.split("\n"):
+        if line.startswith("Still in the file"):
+            part = "still"
+        elif line.startswith("Signature removed: "):
+            signed = line.partition(": ")[2]
+        elif (found := _COUNTED.match(line)) and found["name"] in _KIND_OF:
+            counts[part][_KIND_OF[found["name"]]] = int(found["count"])
+    return Says(counts["removed"], counts["still"], (signed,) if signed else (), text=message.text)

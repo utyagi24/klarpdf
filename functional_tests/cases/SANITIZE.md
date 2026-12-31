@@ -68,8 +68,9 @@ thing with its page.
 * The file that you sanitized is unchanged.
 
 **What only unit tests check**, because no test PDF has it: a file that Adobe has sealed, so that the free Adobe Reader may
-fill it in (Reader extensions), a picture that is kept outside the PDF, and the details that a page or a font has of its
-own. KlarPDF warns about such a seal in the same way as about a signature.
+fill it in (Reader extensions), a picture that is kept outside the PDF, the details that a page or a font has of its own, and
+an action that runs when a page opens or when the file is closed. KlarPDF warns about such a seal in the same way as about a
+signature.
 
 [`pdfs/README.md`](../pdfs/README.md) says what each test PDF holds.
 
@@ -295,8 +296,9 @@ Scope table: `comments`, `drawn-shapes`, `highlight-marks`, `text-boxes-and-stam
    for that. Its last letter is past the edge of the page. The text box still has all its words.
 3. The icon of the sticky note and both paperclips are gone. The yellow words, the red ring, the red line and the text boxes are
    as they were.
-4. In the app, double-click "Seen by the insurer, 12 June", and change it. In the bridge, `get_annotations` lists the
-   highlights, the ring, the line and the four text boxes that show. None has a note, an author or a date.
+4. In the app, double-click "Seen by the insurer, 12 June", so that KlarPDF can change it. Double-click it again, and change
+   it. In the bridge, `get_annotations` lists the highlights, the ring, the line and the four text boxes that show. None has a
+   note, an author or a date.
 5. Page 1 has tags for screen readers. In the new file, the tags of the sticky note and of the paperclip are gone. The other
    six are as they were, and "Inspector" still leads to its field.
 6. Look through every part of the file. It does not hold "Does the insurer need a copy?", "CASE-0609-B", "The insurer has not
@@ -413,8 +415,8 @@ Scope table: `flatten-open-file`, `clean-file`
 1. Open `settlement.pdf`, and choose File ▸ Export ▸ Sanitized PDF…. Go on with the ticks as they are. The name in the window
    that opens is "settlement (sanitized).pdf". Choose settlement.pdf itself instead, and say that it may be replaced. KlarPDF
    asks nothing more.
-2. The window now shows the new file. The sticky note is gone, and the Bookmarks tab is empty. KlarPDF does not say that another
-   program changed the file. Edit ▸ Undo is greyed out.
+2. The window now shows the new file. The sticky note is gone, and the sidebar has no Outline tab any more. KlarPDF does not say
+   that another program changed the file. Edit ▸ Undo is greyed out.
 
 ## SANITIZE-21: From Find and Redact to Sanitize, and Cancel (app, not built yet)
 
