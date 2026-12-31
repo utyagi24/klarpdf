@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, NamedTuple
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QPen
+from PySide6.QtGui import QPen
 from PySide6.QtWidgets import QAbstractGraphicsShapeItem
 
 from klarpdf.model.page_edits import Redaction, Searched
@@ -28,7 +28,7 @@ from klarpdf.model.page_letters import box_outline, union
 from klarpdf.model.redaction_marks import Mark, Outlines
 from viewer import search
 from viewer.edited_page import edited_page
-from viewer.page_shapes import shape_item
+from viewer.page_shapes import OUTLINE, shape_item
 from viewer.redacting import as_edit
 
 if TYPE_CHECKING:  # named in annotations only
@@ -41,7 +41,6 @@ if TYPE_CHECKING:  # named in annotations only
     from viewer.pdf_view import PdfView
     from viewer.redact_marks import Made
 
-_OUTLINE = QColor(142, 36, 170)   # around a report, and around the place that the reader went to
 #: Below the marks for redaction, which hide what they are over, and above everything else on the page.
 _Z = 8.4
 #: Above those marks: the outline around the one that the reader went to.
@@ -431,7 +430,7 @@ class RedactFinds:
         out."""
         current = place is self._current
         filled = isinstance(place.found, Mark) and place.asked == self.last and not place.left_out
-        pen = QPen(Qt.PenStyle.NoPen) if filled else QPen(_OUTLINE, 3 if current else 1.5)
+        pen = QPen(Qt.PenStyle.NoPen) if filled else QPen(OUTLINE, 3 if current else 1.5)
         pen.setCosmetic(True)   # as wide at every zoom
         for item in self._items.get(place, ()):
             item.setPen(pen)

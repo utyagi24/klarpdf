@@ -183,7 +183,7 @@ class Shown:
     buttons: list[str] = field(default_factory=list)
     enter: str = ""
 
-    def give(self, dialog: QWidget) -> bool:
+    def give(self, dialog: QWidget) -> bool | None:
         """Read the window, and click the button. False if it is not the window expected."""
         buttons = [b for b in dialog.findChildren(QPushButton) if b.text().replace("&", "") == self.button]
         if dialog.windowTitle() != self.title or not buttons:

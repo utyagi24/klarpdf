@@ -60,22 +60,22 @@ _mupdf = fitz.mupdf
 Kind = Literal["Cut off", "Outside the page", "Hidden layer", "Picture description", "Deleted content", "Comment",
                "Hidden comment", "Comment author", "Form data", "Hidden form field", "Old form data", "Bookmark",
                "Second check", "Document properties"]
-_SANITIZE = "Run Sanitize"
+RUN_SANITIZE = "Run Sanitize"
 ADVICE: dict[Kind, str] = {
-    "Cut off": _SANITIZE,
-    "Outside the page": _SANITIZE,
-    "Hidden layer": _SANITIZE,
+    "Cut off": RUN_SANITIZE,
+    "Outside the page": RUN_SANITIZE,
+    "Hidden layer": RUN_SANITIZE,
     "Picture description": "Draw a region over the picture",
-    "Deleted content": _SANITIZE,
+    "Deleted content": RUN_SANITIZE,
     "Comment": "Edit or delete the comment",
-    "Hidden comment": _SANITIZE,
-    "Comment author": _SANITIZE,
+    "Hidden comment": RUN_SANITIZE,
+    "Comment author": RUN_SANITIZE,
     "Form data": "Flatten the field",
-    "Hidden form field": _SANITIZE,
-    "Old form data": _SANITIZE,
-    "Bookmark": _SANITIZE,
+    "Hidden form field": RUN_SANITIZE,
+    "Old form data": RUN_SANITIZE,
+    "Bookmark": RUN_SANITIZE,
     "Second check": "Draw a region over the word",
-    "Document properties": _SANITIZE,
+    "Document properties": RUN_SANITIZE,
 }
 
 

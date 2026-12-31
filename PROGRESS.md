@@ -187,7 +187,7 @@ Done: [M221](docs/milestones/M221.md).
 
 Done: [M220](docs/milestones/M220.md).
 
-### 2026-12-22 · M213–M219 · Find, redaction, Flatten and Sanitize as the scope table says · In progress
+### 2026-12-22 · M213–M219 · Find, redaction, Flatten and Sanitize as the scope table says · Done
 
 Builds [`docs/redaction-scope.md`](docs/redaction-scope.md), which the owner decided from 2026-12-17
 to 2026-12-22. Build in number order. M216 and M217 both need M215, and can go in either order. The
@@ -197,12 +197,6 @@ code that runs them and the test PDFs, before the milestone itself (the owner, 2
 comes first: it sets up functional tests for every milestone. M181 comes after M217. M181, M187 and
 M180 name the old redaction tools, and each is updated when it is built. Design: one file for each
 milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
-
-- **M219** · In progress · **Sanitize** — a new command that looks first, then removes the kinds of
-  hidden data the reader leaves ticked, with a bridge tool too. The core and the bridge's `sanitize` are built
-  (M219.2). The app's window comes next (M219.3). Find and Redact advises "Run Sanitize" since M216, so a
-  release before that needs other words there. *Core, app and bridge.*
-  [`M219.md`](docs/milestones/M219.md).
 
 Done: [M213](docs/milestones/M213.md), one search for Find and Find and Redact, in five parts, M213.1 to M213.5.
 [M214](docs/milestones/M214.md), the reports: the places that hold the words but get no mark, in four parts, M214.1 to
@@ -214,6 +208,8 @@ file, what KlarPDF says before and after it applies the marks, and a lock on wha
 `mark_regions` and `apply_redactions` in place of `redact_text` and `redact_regions`, and `get_pictures`, which says
 where each picture is. [M218](docs/milestones/M218.md), Flatten and the other exports, in five parts, M218.1 to M218.5:
 what Flatten keeps and removes, what it says about it, and no export and no printing while the document has redaction marks.
+[M219](docs/milestones/M219.md), Sanitize in the app and in the bridge, in three parts, M219.1 to M219.3: it lists what the
+file holds and its pages do not show, by kind, and writes a copy without the kinds that the reader chooses.
 
 ### 2026-12-19 · M212 · Functional tests in the development process · Done
 

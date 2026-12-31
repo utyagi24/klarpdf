@@ -31,7 +31,7 @@ from klarpdf.model.redaction_checks import faults_in_file
 from klarpdf.model.shared_drawings import place_of
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Collection, Sequence
+    from collections.abc import Callable, Collection, Sequence
 
     from klarpdf.model.hidden_data import NeedsFlatten, Thing
     from klarpdf.model.virtual_document import VirtualDocument
@@ -65,19 +65,28 @@ class StillThere(Exception):
 
 
 class SanitizedCopy:
-    """A copy of ``vdoc``, as it is now, to be sanitized. Raises ``ValueError`` when that has a redaction mark."""
+    """A copy of ``vdoc``, as it is now, to be sanitized. Raises ``ValueError`` when that has a redaction mark.
 
-    def __init__(self, vdoc: VirtualDocument) -> None:
+    A file with many pages takes long to look through and to write. So ``step`` is called again and again with the part
+    that is done, from 0 to 1. An error that it raises stops the work, and no file is left. It is never called while
+    MuPDF draws or reads something, so it may do that too."""
+
+    def __init__(self, vdoc: VirtualDocument, step: Callable[[float], None] = lambda part: None) -> None:
         self._vdoc = vdoc
+        self._step = step
+        self._share = 1.0   # how much of the work it is to go through the pages of the copy
         self._doc = PyMuPDFEngine().render_output(vdoc)
-        if marks_in(self._doc):
+        try:
+            if marks_in(self._doc):
+                raise ValueError("this document has redaction marks that are not applied: apply or remove them first")
+            #: What the reader has to agree to first: that the signatures go.
+            self.applied = Applied(signed_by=tuple(signers(self._doc).values()), reader_extensions=is_sealed(self._doc))
+            number_items(self._doc)
+            self._signatures = _draw_signatures(self._doc)
+            self._data = HiddenData(self._doc, step=self._on_page)
+        except BaseException:
             self._doc.close()
-            raise ValueError("this document has redaction marks that are not applied: apply or remove them first")
-        #: What the reader has to agree to first: that the signatures go.
-        self.applied = Applied(signed_by=tuple(signers(self._doc).values()), reader_extensions=is_sealed(self._doc))
-        number_items(self._doc)
-        self._signatures = _draw_signatures(self._doc)
-        self._data = HiddenData(self._doc)
+            raise
 
     @property
     def asks_first(self) -> bool:
@@ -93,7 +102,8 @@ class SanitizedCopy:
         """Write the copy to ``path``, without ``kinds``. It can be called once. Raises :class:`NotClean` or
         :class:`StillThere` when a check finds something, and no file is left there then."""
         try:
-            remove(self._data, self._doc, kinds, self._signatures)
+            self._share = 1 / 3   # the look at the new file is the rest
+            remove(self._data, self._doc, kinds, self._signatures, self._on_page)
             self._doc.save(path, **PyMuPDFEngine().save_keywords(self._vdoc))
             self._check(path, kinds)
         except BaseException:
@@ -104,6 +114,9 @@ class SanitizedCopy:
                          tuple(thing for thing in self.found if thing.kind not in kinds),
                          self.applied.signed_by, self.applied.reader_extensions, (*self._data.cut_boxes, *differs))
 
+    def _on_page(self, part: float) -> None:
+        self._step(part * self._share)
+
     def _check(self, path: str, kinds: Collection[str]) -> None:
         data = Path(path).read_bytes()
         if faults := faults_in_file(data, self._vdoc.password):
@@ -112,7 +125,8 @@ class SanitizedCopy:
             if written.needs_pass:
                 written.authenticate(self._vdoc.password or "")
             number_items(written)
-            again = HiddenData(written, [page.staying(kinds) for page in self._data.pages])
+            again = HiddenData(written, [page.staying(kinds) for page in self._data.pages],
+                               lambda part: self._step((1 + 2 * part) / 3))
             if left := [thing for thing in again.found if thing.kind in kinds]:
                 raise StillThere(left)
 
