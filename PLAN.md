@@ -220,11 +220,13 @@ launcher.py "%1"` when running from source in dev):
 - **Remember the last page of each document** in a small local JSON under the QStandardPaths
   app-config dir (`%LOCALAPPDATA%\klarpdf` on Windows, `~/.config/klarpdf` on Linux; auditable, offline),
   keyed by identity path. (Path resolved in `store/settings.py` — Portability hedge #1.)
-  **Zoom is saved but deliberately not restored** — a document opens at **Fit Page** (v0.9.1,
-  PR #61: a remembered magnification kept reopening documents too large for the window), and there
-  is no sub-page scroll offset, only the page. This line used to promise "page/zoom/scroll", which
-  is how the shipped behaviour later got mistaken for a wiring bug; the value is kept in the file
-  so restoring it stays a one-line decision. Rationale lives with `PdfView.view_state()`.
+  **Only the page is remembered. This is the owner's decision** (v0.9.1, PR #61; confirmed 2026-12-31),
+  and not a gap: do not report it as a defect, and do not propose it as a feature.
+  * **The window** opens at a set size and place: the full height of the screen, the default width,
+    in the middle. The size and place it had before are not saved (`MainWindow._place_window`).
+  * **The zoom** is Fit Page. A remembered zoom kept reopening documents too large for the window.
+    It is saved in the file and not used (`PdfView.view_state`).
+  * **The scroll position** within the page is not saved.
 
 ## Development environment (Hybrid: WSL + Windows)
 

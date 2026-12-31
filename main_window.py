@@ -3535,6 +3535,9 @@ class MainWindow(QMainWindow):
         resize jump / flicker). The native frame isn't realised yet, so use a typical title-bar /
         border allowance for the decoration sizes.
 
+        The size and place that the window had before are not remembered, by the owner's decision
+        (PLAN.md, Viewer).
+
         Open on the screen **under the cursor** — where the user just double-clicked in Explorer, or
         is working — so a launch from a second monitor opens there, not on the primary. (Before the
         window is shown ``self.screen()`` only ever reports the primary screen, which is why the
