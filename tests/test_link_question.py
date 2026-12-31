@@ -7,6 +7,8 @@ import pytest
 
 pytest.importorskip("PySide6")
 
+import pymupdf as fitz
+from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import QPushButton, QTextEdit
 
 from app import PdfApp
@@ -16,6 +18,16 @@ from ui.link_question import LinkQuestion
 @pytest.fixture(scope="module")
 def qapp():
     return PdfApp.instance() or PdfApp([])
+
+
+@pytest.fixture
+def helvetica(qapp):
+    """Letters for the windows. GitHub's Windows computer has none, and draws each as a wide, empty box."""
+    before, number = qapp.font(), QFontDatabase.addApplicationFontFromData(fitz.Font("helv").buffer)
+    qapp.setFont(QFont(QFontDatabase.applicationFontFamilies(number), 9))
+    yield
+    qapp.setFont(before)
+    QFontDatabase.removeApplicationFont(number)
 
 
 def _shown(qapp, uri: str) -> LinkQuestion:
@@ -36,7 +48,7 @@ def test_it_shows_the_address_that_the_browser_gets(qapp):
     assert _address(question).toPlainText() == "https://www.xn--pypal-4ve.com/%E2%80%AEmoc"
 
 
-def test_all_of_a_long_address_shows(qapp):
+def test_all_of_a_long_address_shows(qapp, helvetica):
     """The name of the website can come last, after a long part that means nothing."""
     question = _shown(qapp, f"https://bank.example{'/login' * 100}@evil.example/")
     assert question.width() == _shown(qapp, "https://evil.example/").width()
