@@ -34,7 +34,6 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, TypedDict
 
@@ -45,7 +44,7 @@ from klarpdf.model.page_letters import box_outline
 from klarpdf.model.pymupdf_constants import PDF_WIDGET_TYPE_RADIOBUTTON, PDF_WIDGET_TYPE_TEXT
 from klarpdf.model.redaction_marks import Outlines
 from klarpdf.model.virtual_document import PasswordRequired, VirtualDocument
-from klarpdf.util.atomic import atomic_replace
+from klarpdf.util.atomic import atomic_replace, new_file_beside
 from klarpdf.util.paths import normalize_path
 
 if TYPE_CHECKING:  # named in annotations only; the module is imported where it is used
@@ -126,9 +125,10 @@ def _write(vdoc: VirtualDocument, out: str, writer: Callable[[VirtualDocument, s
     on-access antivirus scanner holding the just-written temp is enough to fail a write that would
     succeed 200 ms later. The two write paths deliberately do not diverge on this.
     """
-    directory = os.path.dirname(out) or "."
-    fd, tmp = tempfile.mkstemp(suffix=".pdf", dir=directory)
-    os.close(fd)
+    try:
+        tmp = new_file_beside(out)
+    except PermissionError as exc:
+        raise ValueError(f"the bridge is not allowed to write in the folder {os.path.dirname(out)!r}") from exc
     try:
         if writer is None:
             PyMuPDFEngine().materialize(vdoc, tmp)

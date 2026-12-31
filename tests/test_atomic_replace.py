@@ -222,3 +222,29 @@ def test_export_succeeds_when_the_first_rename_is_locked(app, a_pdf, tmp_path, m
     win._export_flattened_pdf()
 
     assert out.exists() and out.stat().st_size > 0
+
+
+@pytest.mark.parametrize(("refuses", "says"), [
+    (PermissionError(13, "Access is denied", "tmp1.pdf", None, "a.pdf"), "cannot be replaced. It may be open in"),
+    (FileNotFoundError(2, "No such file or directory", "tmp1.pdf"), "is no longer there."),
+], ids=["the file is held", "the folder is gone"])
+def test_a_failed_save_says_why_and_names_the_readers_file(app, a_pdf, tmp_path, monkeypatch, refuses, says):
+    """M237. A folder that takes no new files is the case SAVE-01."""
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    out = folder / "out.pdf"
+    win = MainWindow(app, a_pdf, app.settings)
+
+    def refuse(*_names):
+        if isinstance(refuses, FileNotFoundError):
+            folder.rmdir()
+        raise refuses
+
+    monkeypatch.setattr("main_window.new_file_beside" if isinstance(refuses, FileNotFoundError) else
+                        "main_window.atomic_replace", refuse)
+    said: list[str] = []
+    monkeypatch.setattr("main_window.QMessageBox.critical", lambda _parent, title, text: said.extend((title, text)))
+
+    assert win._write_to(str(out)) is False
+    assert said[0] == "Save failed" and said[1].startswith("“out.pdf” was not saved.") and says in said[1]
+    assert "tmp1" not in said[1] and not list(tmp_path.glob("folder/*"))

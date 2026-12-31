@@ -90,6 +90,7 @@ Problems in the case documents and tests: none
 | `flatten_expected.py`, `flattened_file.py` | What each Flatten case should say, and how to check the new file |
 | `redact_expected.py` | What each Redaction case should mark, report and leave out. `tests/test_reports.py` checks the core against it until those cases are built |
 | `case_documents.py` | Reads the case documents |
+| `locked_folder.py` | Takes away the right to make files in a folder, and gives it back |
 | `known_defects.py` | Asks GitHub whether the issue of each known defect is open |
 | `conftest.py` | The run: which cases, in what order, and the report |
 

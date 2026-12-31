@@ -21,6 +21,11 @@ that direction is a fraction of a second on a path that is about to show an erro
 Everything else (``FileNotFoundError``, a cross-device ``OSError``) is not contention and
 propagates on the first try.
 
+The temp file is made by :func:`new_file_beside`, and never by ``tempfile.mkstemp`` (M237, #697). Where
+the reader may not make files, ``mkstemp`` never comes back on Windows: Python 3.12 takes the refusal
+for a name that is in use, and tries up to 2 billion others. The app's window froze, and so did a call
+to the bridge.
+
 Kept out of ``util/paths.py`` on purpose: that file is the path-*identity* chokepoint and has no
 business doing I/O.
 """
@@ -28,12 +33,24 @@ business doing I/O.
 from __future__ import annotations
 
 import os
+import secrets
 import time
 
 # Five attempts at 50/100/200/400 ms ≈ 0.75 s of waiting in the worst case. Long enough to outlast
 # an antivirus scan of a PDF-sized file, short enough that a genuine failure still feels immediate.
 # The wait happens on the GUI thread, like the materialize that precedes it.
 _BACKOFF_SECONDS = (0.05, 0.10, 0.20, 0.40)
+
+
+def new_file_beside(path: str | os.PathLike[str]) -> str:
+    """Make an empty PDF file in the folder of ``path``, under a name that nothing else has, and give its path.
+
+    Raises the ``PermissionError`` at once when the folder does not take new files.
+    """
+    folder = os.path.dirname(os.path.abspath(path))
+    new = os.path.join(folder, f"tmp{secrets.token_hex(8)}.pdf")
+    os.close(os.open(new, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))  # as mkstemp: nobody else may read it
+    return new
 
 
 def atomic_replace(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
