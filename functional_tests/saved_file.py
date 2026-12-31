@@ -7,6 +7,7 @@ each page, each page's turn and shape, and where each bookmark goes.
 
 from __future__ import annotations
 
+import math
 import re
 from pathlib import Path
 
@@ -112,6 +113,24 @@ def places_on_paper(path: Path, page: int) -> dict[str, list[fitz.Rect]]:
             if word in ("CONFIDENTIAL", "DRAFT"):
                 found.setdefault(word, []).append(fitz.Rect(place) + corner)
     return found
+
+
+def as_shown(path: Path, page: int) -> list[tuple[str, str, fitz.Rect]]:
+    """Each line of a page as a viewer shows it, those of marks and fields too: its words, how it reads, and where it
+    is, in points from the top left corner of the page. It reads "upright", "down", "upside down", "up" or at an angle,
+    such as "45", which is from the lower left to the upper right."""
+    lines = []
+    with fitz.open(path) as doc:
+        sheet = doc[page - 1]
+        turn = sheet.rotation_matrix
+        for block in sheet.get_text("dict")["blocks"]:
+            for line in block.get("lines", ()):
+                x, y = fitz.Point(line["dir"]) * fitz.Matrix(turn.a, turn.b, turn.c, turn.d, 0, 0)
+                angle = round(math.degrees(math.atan2(-y, x))) % 360
+                reads = {0: "upright", 270: "down", 180: "upside down", 90: "up"}.get(angle, str(angle))
+                words = "".join(span["text"] for span in line["spans"]).strip()
+                lines.append((words, reads, fitz.Rect(line["bbox"]) * turn))
+    return lines
 
 
 def text_boxes(path: Path, page: int) -> list[str]:

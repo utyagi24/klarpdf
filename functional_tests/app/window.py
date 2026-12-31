@@ -14,6 +14,7 @@ would deliver it.
 
 from __future__ import annotations
 
+import math
 import re
 import time
 from collections.abc import Callable, Iterator
@@ -49,6 +50,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
     QFormLayout,
+    QGraphicsSimpleTextItem,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -211,10 +213,10 @@ def _fill_in(dialog: QWidget, label: str, values: tuple[str, ...]) -> None:
         if lists:
             lists[0].setCurrentIndex(lists[0].findText(value))
             continue
-        boxes = [w for w in parts if isinstance(w, QLineEdit) and w.isVisible()]
+        boxes = [w for w in parts if isinstance(w, (QLineEdit, QPlainTextEdit)) and w.isVisible()]
         assert len(boxes) == 1, f"{label!r} has no choice {value!r}, and {len(boxes)} boxes to type in"
-        boxes[0].clear()
-        boxes[0].insert(value)  # as a paste does: QTest cannot type a character such as a long dash
+        boxes[0].clear()  # then as a paste does: QTest cannot type a character such as a long dash
+        (boxes[0].insert if isinstance(boxes[0], QLineEdit) else boxes[0].insertPlainText)(value)
 
 
 class Expected(Protocol):
@@ -356,6 +358,7 @@ class Window:
         self.path = path
         self.find_bar = FindBar(self)
         self.panel = RedactPanel(self)
+        self._above: list[QAction] = []
 
     def step_done(self) -> None:
         """Wait after a step, as a person does. An edit can make an open find bar search again, page
@@ -380,6 +383,7 @@ class Window:
         first words, "Redo".
         """
         names = [part.strip() for part in path.split("▸")]
+        self._above = []  # the items that open the menus on the way. PySide6 drops a menu when nothing holds its item
         actions = self.qt.menuBar().actions()
         for depth, name in enumerate(names):
             shown = {a: a.text().replace("&", "") for a in actions if not a.isSeparator() and a.isVisible()}
@@ -389,6 +393,7 @@ class Window:
             assert len(found) == 1, f"{path}: the menu shows {sorted(shown.values())}"
             if depth == len(names) - 1:
                 return found[0]
+            self._above.append(found[0])
             menu = found[0].menu()
             assert isinstance(menu, QMenu), f"{path}: {name} is not a menu"
             menu.aboutToShow.emit()  # as opening it does: some menus fill themselves then
@@ -648,10 +653,42 @@ class Window:
             self.type(line)
         self.click_on_page(position, *then_click)
 
-    def add_stamp(self, position: int, preset: str, at: tuple[float, float] | None = None) -> None:
-        """Stamp a page where it is clicked. With no place, add a watermark to the page the window is at."""
+    def typing(self) -> tuple[str, bool]:
+        """The words in the text box or the field open for typing, and whether all of them show, on one line."""
+        [box] = [one for kind in (QPlainTextEdit, QLineEdit) for one in self.qt.view.viewport().findChildren(kind)
+                 if one.isVisible()]
+        if isinstance(box, QLineEdit):
+            return box.text(), box.fontMetrics().horizontalAdvance(box.text()) <= box.contentsRect().width()
+        one_line = box.blockCount() == 1 and box.document().firstBlock().lineCount() == 1
+        return box.toPlainText(), one_line and box.horizontalScrollBar().maximum() == 0
+
+    def text_boxes(self, position: int) -> list[tuple[str, str]]:
+        """Each line of the text boxes that the window draws on a page, and how it reads, as ``saved_file.as_shown``
+        has it."""
+        page, found = self.qt.view.page_scene_rect(position - 1), []
+        for item in self.qt.view.scene().items(page):
+            if isinstance(item, QGraphicsSimpleTextItem) and item.isVisible():
+                along = item.mapToScene(QPointF(1, 0)) - item.mapToScene(QPointF(0, 0))
+                angle = round(math.degrees(math.atan2(-along.y(), along.x()))) % 360
+                found.append((item.text(), {0: "upright", 270: "down", 180: "upside down", 90: "up"}[angle]))
+        return found
+
+    def add_field(self, position: int, kind: str, start: tuple[float, float], end: tuple[float, float],
+                  **rows: tuple[str, ...]) -> None:
+        """Add a form field of a ``kind``, such as "Dropdown…", with these ``rows`` of its window filled in. Its box is
+        dragged from ``start`` to ``end``."""
+        self.user.watch.fill_in("Add Form Field", "OK", **rows)
+        self.choose(f"Tools ▸ Add Form Field ▸ {kind}")
+        self.drag_on_page(position, start, end)
+
+    def add_stamp(self, position: int, preset: str, at: tuple[float, float] | None = None, pages: str = "") -> None:
+        """Stamp a page where it is clicked. With no place, add a watermark to the page the window is at. ``pages`` is
+        for more pages at once."""
         place = "Watermark (whole page)" if at is None else "Stamp (click to place)"
-        self.user.watch.fill_in("Add Stamp or Watermark", "OK", Preset=(preset,), Place=(place,))
+        rows = {"Preset": (preset,), "Place": (place,)}
+        if pages:
+            rows["Apply to"] = ("Pages…", pages)
+        self.user.watch.fill_in("Add Stamp or Watermark", "OK", **rows)
         self.choose("Tools ▸ Stamp / Watermark…")
         if at is not None:
             self.click_on_page(position, *at)

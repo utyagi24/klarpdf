@@ -3,8 +3,8 @@
 Filling in a form's fields, and creating fields. In the app, a person clicks a field on the page and types, ticks or
 chooses. In the bridge, an agent reads the fields with `get_form_fields` and fills them in with `fill_form`.
 
-These cases were written for [M227](../../docs/milestones/M227.md). They are about filling in fields. The cases for
-creating fields are written later.
+These cases were written for [M227](../../docs/milestones/M227.md). They are about filling in fields. FORM-24, written for
+[M238](../../docs/milestones/M238.md), is the first about creating them. The rest is written later.
 
 They use [`berth-form.pdf`](../pdfs/README.md#berth-formpdf), an application for a berth in a harbour that is partly filled
 in. FORM-06, FORM-08, FORM-09 and FORM-22 also use [`form-fields.pdf`](../pdfs/README.md#form-fieldspdf).
@@ -304,3 +304,16 @@ In `berth-form.pdf`, "Applicant" is on both pages, and it is one field. In FORM-
 2. Fill in "Applicant" with "Tobias Reed". In the app, type it on the page that is now first. In the bridge, call
    `fill_form` with `values` {"applicant": "Tobias Reed"}.
 3. Both pages show "Tobias Reed".
+
+## FORM-24: Add fields to a page that is turned (app)
+
+Open [`six-pages.pdf`](../pdfs/README.md#six-pagespdf), and go to page 6. The page looks upright, but the file stores it turned
+a quarter turn.
+
+1. Choose Tools ▸ Add Form Field ▸ Text Field…. Type "name" for Name and "Priya Nair" for Default, and click OK. Drag a box in
+   the middle of the page, about 2.5 inches wide and a third of an inch high.
+2. Below it, add a Dropdown… with the name "quay" and the choices "North quay" and "Fish quay", in a box of the same size.
+3. Save, close the window, and open the file again. "Priya Nair" and "North quay" are upright, each on one line in its box.
+4. Click the first field, and type "Tom Whitcombe" in place of its answer. All of it shows while you type. Click beside the
+   field. The page shows it upright.
+5. Save, and open the file again. It still does.
