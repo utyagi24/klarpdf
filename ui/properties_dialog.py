@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -78,6 +79,7 @@ class PropertiesDialog(QDialog):
             value = self._initial.get(key, "")
             display = pdf_date_display(value) if key.endswith("Date") else value
             row = QLabel(display or "—")
+            row.setTextFormat(Qt.TextFormat.PlainText)   # it holds words from the file
             self._provenance[key] = row
             form.addRow(label + ":", row)
 

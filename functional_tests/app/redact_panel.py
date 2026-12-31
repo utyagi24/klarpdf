@@ -336,6 +336,13 @@ class RedactPanel:
         QTest.mouseClick(rows.viewport(), Qt.MouseButton.LeftButton, pos=spot)
         self.window.step_done()
 
+    def tip(self, name: str, text: str) -> str:
+        """Rest the mouse on the row of a list that holds ``text``, and read the tip that shows."""
+        rows = self._list(name)
+        assert rows is not None
+        line = rows.visualItemRect(self._item(name, text))   # it can be wider than the panel
+        return self.window.tip_over(rows.viewport(), QPoint(line.left() + 20, line.center().y()))
+
     def press_in(self, name: str, *keys: Qt.Key) -> None:
         """Press keys in a list."""
         for key in keys:
