@@ -540,7 +540,8 @@ def test_the_editor_shows_the_text_where_it_will_stay(win, zoom, border, turn):
     view.arm(ArmedTool.TEXTBOX)
     ov = view.annotations
     ov._on_style_changed(TextBoxStyle(fontsize=12.0, border_width=border))
-    ov.place_textbox(view.scene_rect_for_box(0, (100, 120, 120, 140)).center())
+    # With room to its right at every turn: letters are wide where a computer has no fonts, and must not wrap.
+    ov.place_textbox(view.scene_rect_for_box(0, (200, 300, 220, 320)).center())
     editor = ov._editor
     editor.setPlainText("JANE DOE")
     win.repaint()
@@ -561,7 +562,7 @@ def test_the_editor_of_a_box_on_its_side_stays_in_the_window(win):
     win.vdoc.rotate_pages([0], 90)
     win.view.reload()
     win.view.set_zoom(2.0)
-    box = TextBox((40, 20, 240, 40), "words that need all of this width", fontsize=12.0)
+    box = TextBox((40, 20, 240, 40), "in a box of a set width", fontsize=12.0, auto_width=False)
     win.vdoc.add_annotation(0, box)
     win.view.annotations.repaint()
     shown = win.view.scene_rect_for_box(0, box.rect)
