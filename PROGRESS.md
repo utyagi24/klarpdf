@@ -887,6 +887,12 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Should Find and Redact name a table line that only the edge of a mark covers?** (the owner, 2026-12-31: "I am not hugely
+  concerned by this"). In a bill, the mark for a number in a table also covers a little of the line above it: the mark is
+  16.6 points high, and the digits are 8.6. The number is gone, and the line stays. "Stays in the file" then says "1 drawn
+  shape was left whole, because it crosses the edge of a mark". That follows the scope table (`vector-graphics`), but it
+  reads as if the redaction was not complete. To decide: leave it, or say that it is a line or a box and not text. Leaving
+  out lines would need a rule that tells a table's line from a drawn line that matters, such as one in a signature.
 - **Should `mark_text` say when a number is also in the file with other spaces or hyphens?** (M217.3, 2026-12-27).
   `redact_text` did, since M98. After a redaction of `607347469 203 1`, it said that `6073474692031` was still in the
   file. `mark_text` does not, and Find and Redact in the app never did. The scope table has no rule about it. For now,
