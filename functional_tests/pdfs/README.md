@@ -331,6 +331,7 @@ a quay. The firm made it from an older offer, to Pelican Dredging, and parts of 
 | 3 | A scanned note, "Received by" and a black box | "Rosalind Penn", in the scan under the box |
 | 3 | A signature, drawn as a line | An older one, a scanned picture, under a white box |
 | 4 | A form: days, price, total and start, and two buttons | The scripts below |
+| 4 | An empty box, "Remarks" | Its answer, "We can go down to 44,000 crowns.", in white letters |
 
 | Script | What it does |
 | --- | --- |

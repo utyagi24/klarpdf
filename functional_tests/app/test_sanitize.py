@@ -116,6 +116,14 @@ def _choose_another_illness(new: Window) -> None:
     assert form.shows("illness") == "OTHERWORD"
 
 
+def _click_the_empty_field(new: Window) -> None:
+    new.go_to_page(4)
+    form = Form(new)
+    form.click("remarks")
+    assert form.line_open() == ""
+    new.press("Esc")
+
+
 def _change_a_text_box(new: Window) -> None:
     new.choose("View ▸ Fit Page")
     new.go_to_page(1)
@@ -138,7 +146,8 @@ def _move_a_text_box(new: Window) -> None:
 ALSO: dict[str, dict[str, Callable[[Window], None]]] = {
     "SANITIZE-01": {"settlement.pdf": _fill_in_a_name}, "SANITIZE-05": {"page-content.pdf": _copy_a_word},
     "SANITIZE-08": {"offer.pdf": _click_the_links}, "SANITIZE-10": {"form-fields.pdf": _choose_another_illness},
-    "SANITIZE-12": {"inspection.pdf": _change_a_text_box}, "SANITIZE-13": {"two-labels.pdf": _move_a_text_box}}
+    "SANITIZE-12": {"inspection.pdf": _change_a_text_box}, "SANITIZE-13": {"two-labels.pdf": _move_a_text_box},
+    "SANITIZE-23": {"offer.pdf": _click_the_empty_field}}
 
 
 # ---- the window with the kinds -----------------------------------------------------------------------

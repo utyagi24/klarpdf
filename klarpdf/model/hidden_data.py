@@ -151,6 +151,10 @@ class HiddenData:
         self.fields: set[tuple[str, str]] = set()
         #: The fields that hold what never shows.
         self.form_data: list[Any] = []
+        #: What each box with an answer draws, by its number, and why its letters do not show.
+        self._drawn: dict[int, tuple[str, set[str | None]]] = {}
+        #: The fields whose answer nobody sees, each with its boxes.
+        self.unseen_answers: list[tuple[Any, list[Part]]] = []
         #: The fields that run something when they are used, and their boxes.
         self.pressed: list[Any] = []
         #: The fields that check, format or calculate what they hold.
@@ -195,6 +199,8 @@ class HiddenData:
         for part in page.over:
             if part.kind == "field":
                 boxes[field_name(part.object)].append((number, part))
+                if _has_an_answer(part.object):
+                    self._drawn[part.xref] = page.text_of(part)
             else:
                 self._look_at_mark(number, page, part)
         for item in items_of(list_of(self._doc, number)):
@@ -354,7 +360,10 @@ class HiddenData:
             if self._holds_unshown_data(field):
                 self.form_data.append(field)
                 self._add(FORM_DATA, page, name)
-            if places and self._shows_something_else(field, *places[0]):
+            if answer := self._unseen_answer(places):
+                self.unseen_answers.append((field, [part for _number, part in places]))
+                self._add(HIDDEN, page, answer)
+            elif places and self._shows_something_else(field, *places[0]):
                 pages = tuple(number for number, _part in places)
                 self.differing_fields.append(NeedsFlatten("form field", name, pages))
 
@@ -374,6 +383,13 @@ class HiddenData:
             return FIELDS
         # A field that shows nothing can still be filled in. It goes only when it would show without what is there too.
         return COVERS if self.pages[number].is_lost_in_others(part) else None
+
+    def _unseen_answer(self, places: list[tuple[int, Part]]) -> str:
+        """The answer that is drawn in these boxes, when none of its letters shows in any of them."""
+        drawn = [self._drawn[part.xref] for _number, part in places if part.xref in self._drawn]
+        if any(None in reasons for _text, reasons in drawn):
+            return ""
+        return next((text for text, _reasons in drawn if text), "")
 
     @staticmethod
     def _holds_unshown_data(field: Any) -> bool:
@@ -397,6 +413,12 @@ class HiddenData:
         if kind == "Ch" and not _mupdf.pdf_to_int(_inherited(field, "Ff")) & _DROPDOWN:
             return answer not in drawn
         return drawn != answer
+
+
+def _has_an_answer(field: Any) -> bool:
+    """Has ``field`` words for an answer? A password shows none of them, and is in Form data that never shows."""
+    return (name_in(_inherited(field, "FT")) in ("Tx", "Ch") and not is_a_password(field)
+            and bool(field_texts(field).answers))
 
 
 def _reached(doc: fitz.Document) -> Iterator[tuple[int, Any]]:

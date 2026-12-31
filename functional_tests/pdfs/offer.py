@@ -169,7 +169,8 @@ def _signature(curves: str) -> fitz.Pixmap:
 
 
 def _order(page: fitz.Page) -> None:
-    """Page 4: a form. Other PDF programs, such as Acrobat, add up its total and check its date."""
+    """Page 4: a form. Other PDF programs, such as Acrobat, add up its total and check its date. The answer of its last
+    field is in white letters."""
     _heading(page, 90, "How to order", 18)
     _write(page, 114, "Fill in the days and the start, and press the button.")
     doc = page.parent
@@ -186,6 +187,8 @@ def _order(page: fitz.Page) -> None:
         for key, held in (("FT", "/Btn"), ("Ff", str(1 << 16)), ("V", "null"), ("MK/CA", f"({words})"),
                           ("A", f"<< {does} >>")):
             doc.xref_set_key(button, key, held)
+    page.insert_text((_LEFT, 354), "Remarks", fontname=_SANS, fontsize=10)
+    _field(page, fitz.Rect(_FIELDS, 340, _FIELDS + 250, 360), "remarks", "We can go down to 44,000 crowns.", _WHITE)
 
     def script(code: str) -> str:
         return f"<< /S /JavaScript /JS {fitz.get_pdf_str(code)} >>"
@@ -199,8 +202,9 @@ def _order(page: fitz.Page) -> None:
     doc.xref_set_key(holder, key, f"[{numbers['total']} 0 R]")   # what to add up, and in which order
 
 
-def _field(page: fitz.Page, box: fitz.Rect, name: str, value: str) -> int:
+def _field(page: fitz.Page, box: fitz.Rect, name: str, value: str, color: tuple[float, ...] = _BLACK) -> int:
     widget = fitz.Widget()
+    widget.text_color = color
     widget.field_name, widget.field_type, widget.field_value = name, fitz.PDF_WIDGET_TYPE_TEXT, value
     widget.rect, widget.text_fontsize, widget.border_width, widget.border_color = box, 11, 1, _GREY
     page.add_widget(widget)

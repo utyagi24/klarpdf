@@ -303,6 +303,10 @@ CASES: dict[str, tuple[Sanitizing, ...]] = {
         Sanitizing("scanned-letter.pdf", untick=(COVERS,), tick=(SCAN,),
                    after=(Search("", "5520-7713-0846", (0, 1), (COVERED,)),)),
     ),
+    "SANITIZE-23": (
+        Sanitizing("offer.pdf", {HIDDEN: 1}, lists=((HIDDEN, 4, "We can go down to 44,000 crowns."),),
+                   reads=((4, "48000"),), gone=("44,000",)),
+    ),
 }
 
 #: SANITIZE-03: the words that go with each kind of whole-file.pdf.

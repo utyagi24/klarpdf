@@ -14,7 +14,7 @@ from klarpdf.model.sanitized_copy import SanitizedCopy, StillThere
 from klarpdf.model.unseen import PageUnseen
 from klarpdf.model.virtual_document import VirtualDocument
 from tests.built_pdf import File, everything, letters, same, sealed_pdf, unspaced
-from tests.test_apply_marks import SAYS, add, item, number_of, on_page
+from tests.test_apply_marks import FONT, SAYS, add, item, number_of, on_page
 from tests.test_flattened_copy import layers, with_a_form
 
 TICKED = [kind for kind in KINDS if kind not in NOT_TICKED]
@@ -296,3 +296,32 @@ def test_fields_in_a_black_box(tmp_path):
     assert found == [("covered", 0, "one"), ("form_data", 0, "shows")]
     assert [field.field_name for field in doc[0].widgets()] == ["empty", "shows"]
     assert b"(under)" not in everything(doc)
+
+
+def test_answers_in_white_letters(tmp_path):
+    """The answer of "one" is in white letters on white paper, in both of its boxes. The group around the field holds
+    it, with a formatted copy, and the field has another picture for a click. "two" has the same picture on a black
+    shape, where it shows. "three" is a password."""
+    doc = File().pages(b"0 g 200 20 40 20 re f")
+    box, words = f"<</BBox[0 0 40 20]/Resources<<{FONT}>>>>", SAYS("Dana")
+    white, clicked = (add(doc, box, shows.encode()) for shows in (f"1 g {words} 1 0 0 RG 0 0 40 20 re S", words))
+    looks = f"/F 4/AP<</N {white}/D {clicked}>>"
+    left, right = (add(doc, f"<</Type/Annot/Subtype/Widget/Rect[{x} 20 {x + 40} 40]{looks}>>")
+                   for x in (20, 80))
+    one = add(doc, f"<</T(one)/Kids[{left} {right}]>>")
+    group = add(doc, f"<</FT/Tx/T(who)/V(Dana)/RV(<p>Dana</p>)/Kids[{one}]>>")
+    for inner, outer in ((left, one), (right, one), (one, group)):
+        doc.xref_set_key(number_of(inner), "Parent", outer)
+    two, three = (
+        add(doc, f"<</Type/Annot/Subtype/Widget/Rect[{box}]/FT/Tx/T({name})/V({says}){more}{looks}>>")
+        for box, name, says, more in (("200 20 240 40", "two", "Dana", ""),
+                                      ("80 60 120 80", "three", "secret", "/Ff 8192")))
+    on_page(doc, 1, left, right, two, three)
+    doc, found = sanitized(with_a_form(doc, group, two, three), tmp_path)
+    assert found == [("hidden_text", 0, "Dana"), ("form_data", 0, "three")]
+    assert [(field.field_name, field.field_value) for field in doc[0].widgets()] == [
+        ("who.one", ""), ("who.one", ""), ("two", "Dana"), ("three", "secret")]
+    assert b"<p>" not in everything(doc)
+    drawn = [doc.xref_stream(int(doc.xref_get_key(field.xref, "AP/N")[1].split()[0])) for field in doc[0].widgets()]
+    assert [b"Tj" in one for one in drawn] == [False, False, True, True] and b" S" in drawn[0]
+    assert doc.xref_get_key(next(doc[0].widgets()).xref, "AP/D")[0] == "null"

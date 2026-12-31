@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 import pymupdf as fitz
 
 from klarpdf.model import redact_tags
+from klarpdf.model.content_filter import drop_letters
 from klarpdf.model.field_texts import _inherited
 from klarpdf.model.flatten import forget_fields, items_of, take_off
 from klarpdf.model.hidden_data import (
@@ -36,12 +37,13 @@ from klarpdf.model.redact_page import Applying
 from klarpdf.model.shared_drawings import place_of
 from klarpdf.model.spelling import squeezed
 from klarpdf.model.tag_tree import TagTree
-from klarpdf.model.unseen import ICONS, LAYERS, UnderNothing
+from klarpdf.model.unseen import HIDDEN, ICONS, LAYERS, UnderNothing
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Collection
 
     from klarpdf.model.hidden_data import HiddenData
+    from klarpdf.model.page_parts import Part
 
 _mupdf = fitz.mupdf
 #: What a mark keeps besides its text: its author, its dates, the window of its note, and what it answers.
@@ -237,11 +239,31 @@ class _Removal:
             for field in self._data.checked:
                 self._drop_events(field, CHECKS)
             _drop(form, "CO")   # the order in which the fields are calculated
+        if HIDDEN in self._kinds:
+            for field, boxes in self._data.unseen_answers:
+                self._forget_answer(field, boxes)
         if FORM_DATA in self._kinds:
             for field in self._data.form_data:
                 self._keep_what_shows(field)
         if OLD_FORM in self._kinds:
             _drop(form, "XFA")
+
+    def _forget_answer(self, field: Any, boxes: list[Part]) -> None:
+        """Leave ``field`` empty. Its ``boxes`` keep their frame and their colour."""
+        for box in boxes:
+            pictures = get(box.object, "AP")
+            _drop(pictures, "D", "R")   # how it looks while it is pressed, or under the mouse
+            if xref := int(_mupdf.pdf_to_num(get(pictures, "N"))):
+                own = self._doc.get_new_xref()   # another field with the same answer can have the same picture
+                self._doc.update_object(own, self._doc.xref_object(xref))
+                self._doc.update_stream(own, self._doc.xref_stream(xref))
+                _mupdf.pdf_dict_puts(pictures, "N", _mupdf.pdf_new_indirect(self._pdf, own, 0))
+                drop_letters(self._pdf, box.annot)
+        for one in (*(box.object for box in boxes), field):
+            holder = one
+            while _mupdf.pdf_is_dict(holder):   # a field can have its answer from the one it is in
+                _drop(holder, "V", "RV", "I")
+                holder = get(holder, "Parent")
 
     @staticmethod
     def _keep_what_shows(field: Any) -> None:

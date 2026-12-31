@@ -29,7 +29,7 @@ are ticked when the window opens:
 | Document properties | `properties` | The title, the author and the other details of the file. The details that a picture has of its own, such as who took it | Each detail of the file, and each picture that has some |
 | Bookmarks | `bookmarks` | Bookmarks, and the names that the file gives to places and to its pages | Each bookmark and each name of a place. The names of the pages count as 1 |
 | Attached files | `attached_files` | Attached files, and their paperclips | Each file |
-| Hidden text | `hidden_text` | Text that its own colour, size or transparency hides | Each piece of text on a line |
+| Hidden text | `hidden_text` | Text that its own colour, size or transparency hides. The answer of a form field, when no letter of it shows. The field stays | Each piece of text on a line, and each such answer |
 | Covered text and pictures | `covered` | What lies under something else | Each piece of text on a line, and each picture. All the drawn shapes on a page count as 1 |
 | Cut-off text and pictures | `cut_off` | What is cut off, or lies outside the page | The same |
 | Hidden layers | `hidden_layers` | Everything in a layer that is off, and the layer's name | The same, and each comment, field and text box |
@@ -446,3 +446,13 @@ Each of these is refused, and no file is written or changed. The answer says wha
 | `out` is a file that exists | It exists, and `overwrite` replaces it |
 
 A call with `out` and without `remove` only looks. The reply lists the kinds, and says that no file was written.
+
+## SANITIZE-23: An answer that nobody sees (app and bridge, not built yet in the app)
+
+Scope table: `field-filled`, `hidden-text`, `sanitize-keeps-the-look`
+
+1. Open `offer.pdf`. On page 4, the field "Remarks" looks empty. Its answer is in white letters.
+2. Sanitize it. Hidden text has 1, "We can go down to 44,000 crowns.", on page 4.
+3. In the new file, "Remarks" still has its frame, and it is empty. In the app, click it. There is nothing in it. The total
+   still says 48000.
+4. Look through every part of the file. It does not hold "44,000".

@@ -888,11 +888,6 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
-- **What should Sanitize do with a form field whose answer cannot be seen?** (M219.2, 2026-12-31). For example, white
-  letters on white paper. The text is in the file, and nobody sees it. Sanitize does not list it today. In the page itself,
-  such text is Hidden text and goes. In a form field, the scope table says only that the filled answer stays (row 24). A
-  field that is covered as a whole does go (row 5). To decide: whether such a field belongs in Hidden text, and whether then
-  the field goes or only its answer.
 - **Should Find and Redact name a table line that only the edge of a mark covers?** (the owner, 2026-12-31: "I am not hugely
   concerned by this"). In a bill, the mark for a number in a table also covers a little of the line above it: the mark is
   16.6 points high, and the digits are 8.6. The number is gone, and the line stays. "Stays in the file" then says "1 drawn

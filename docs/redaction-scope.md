@@ -162,7 +162,7 @@ decision, or the index does not list every row in order. The run of the function
 
 31. **Sanitize works by category, not by search term** (`sanitize-by-category`) - It removes everything in each category the user ticks, whatever the words are. Removing a chosen term is the job of Redact.
 1. **Sanitize looks first and offers defaults** (`sanitize-looks-first`) - Before removing anything, Sanitize looks through every page of the file and lists the categories it found (`sanitize-categories`). Each comes with a default tick, and the user can change any of them. Each can be opened, to see the pages and the words. This is how Acrobat's Sanitize works. In the app, the list is a window, and the user can go on only when the whole file was read.
-1. **The categories that Sanitize lists** (`sanitize-categories`) - Ticked by default: Comments and author names (rows 18 to 21), Document properties (row 33), Bookmarks (row 29), Attached files (row 32), Hidden text (row 3), Covered text and pictures (row 5), Cut-off text and pictures (rows 6, 7 and 9), Hidden layers (row 13), Hidden form fields (row 26), Old copy of the form's answers (row 27), Video, sound and 3D (row 23), Scripts and actions (row 31), Links to files and programs (row 30), and Leftovers (rows 9, 11, 17, 34 and 35). Not ticked: Web links (row 30), Form data that never shows (rows 24 and 25), Field checks and calculations (row 31), Searchable text over a scan (row 2), and Invisible characters (row 4). A signature has no tick, because every change breaks it: the window says who signed, and that the signature goes (row 28).
+1. **The categories that Sanitize lists** (`sanitize-categories`) - Ticked by default: Comments and author names (rows 18 to 21), Document properties (row 33), Bookmarks (row 29), Attached files (row 32), Hidden text (rows 3 and 24), Covered text and pictures (row 5), Cut-off text and pictures (rows 6, 7 and 9), Hidden layers (row 13), Hidden form fields (row 26), Old copy of the form's answers (row 27), Video, sound and 3D (row 23), Scripts and actions (row 31), Links to files and programs (row 30), and Leftovers (rows 9, 11, 17, 34 and 35). Not ticked: Web links (row 30), Form data that never shows (rows 24 and 25), Field checks and calculations (row 31), Searchable text over a scan (row 2), and Invisible characters (row 4). A signature has no tick, because every change breaks it: the window says who signed, and that the signature goes (row 28).
 1. **Sanitize lists each thing in one category** (`sanitize-one-category`) - It goes when that category is ticked. What is in a layer that is off is in Hidden layers, whatever it is. A file attached to a place on a page is in Attached files, with the name of its author. Text that does not show for two reasons is listed once.
 1. **After Sanitize, the pages look as they did** (`sanitize-keeps-the-look`) - What goes did not show on the screen. Three things did, and go with their category: the icon of a sticky note, the sign of an attached file, and the still picture of a video. Text goes letter by letter, and a letter that shows in part stays. KlarPDF cannot tell whether something was put over a word to hide it. So when a seal hides one letter of a name, that letter goes too, and a search no longer finds the name.
 1. **When Sanitize finds nothing, it says so** (`sanitize-nothing-found`) - The user can still write the new file. It holds no earlier version of the pages, and no part that nothing uses (`clean-file`).
@@ -249,7 +249,7 @@ None.
 - **Find and Redact:** Match, labelled "Hidden text"
 - **Redact (in the area):** Remove. A matched letter is removed as a letter, whatever its size. A letter with no width has a box with no width, which an area can miss.
 - **Flatten:** —
-- **Sanitize:** Remove. Acrobat calls this "hidden text".
+- **Sanitize:** Remove. Acrobat calls this "hidden text". The answer of a form field goes too, when no letter of it shows (row 24).
 - **Notes:** Nothing covers this text. It is hidden by its own colour, size or transparency.
 
 #### 4. Invisible characters inside text, such as the zero-width space. Example: a zero-width space between "Sm" and "ith" in "Smith".
@@ -537,6 +537,8 @@ None.
   1. clears the text stored in a password field;
   1. makes a formatted copy of a value match the value;
   1. lists each field whose picture is out of date, and advises Flatten.
+
+  An answer of which no letter shows, such as white letters on white paper, is in Hidden text, which is ticked by default (row 3). Only the answer goes. The field stays, empty.
 - **Notes:** A dropdown shows only its selected choice. A list box shows several rows of its list. Rows scrolled out of view do not show, like text scrolled out of a text field. The choices that are not selected stay in the file until the field becomes part of the page. An export value is what the form saves for a choice, for example "D-07" for the label "Diabetes". It never shows on the page.
 
   A field keeps its value in two places: the stored value, and the picture drawn on the page. They can differ:
