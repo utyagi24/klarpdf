@@ -5,8 +5,9 @@ from __future__ import annotations
 
 import pymupdf as fitz
 import pytest
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QApplication, QDialogButtonBox, QLabel, QMessageBox
+from PySide6.QtCore import QEvent, Qt, QTimer
+from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QFileDialog, QLabel, QMessageBox
+from shiboken6 import isValid
 
 from app import PdfApp
 from klarpdf.model import sanitized_copy
@@ -16,7 +17,7 @@ from klarpdf.model.sanitized_copy import Sanitized, SanitizedCopy
 from store.settings import Settings
 from tests.built_pdf import sealed_pdf
 from ui import sanitize_window
-from ui.sanitize_window import SanitizeWindow, summary
+from ui.sanitize_window import AfterSanitize, SanitizeWindow, summary
 
 
 @pytest.fixture(scope="session")
@@ -38,6 +39,8 @@ def win(qapp, tmp_path, monkeypatch):
         doc.save(tmp_path / "source.pdf")
     qapp.settings = Settings(tmp_path / "settings.json")
     monkeypatch.setattr(sanitize_window, "_A_MOMENT", -1)   # Qt has a turn at every step
+    for one in (SanitizeWindow, AfterSanitize):   # it locks every document, and here it would wait for ever
+        monkeypatch.setattr(one, "exec", None)
     window = qapp.open_document(str(tmp_path / "source.pdf"))
     yield window
     window.undo_stack.setClean()
@@ -54,7 +57,7 @@ def new_file(tmp_path):
 
 def opened(win, new_file):
     window = SanitizeWindow(win, win.vdoc, win.view.shown_place, lambda make: win._put_in_place(str(new_file), make))
-    window.show()
+    window.open()
     return window
 
 
@@ -68,8 +71,18 @@ def cancel_when(window, part):
     ("reads", 30, 100), ("writes", 5, 33), ("writes", 60, 100)]
 )
 def test_cancel_while_it_works(win, new_file, while_it, part, less_than, monkeypatch):
-    """It stops there. A file with the name stays as it was, and no message says that something failed."""
-    copies, failed = [], []
+    """It stops there. A file with the name stays as it was, and no message says that something failed. The window goes
+    when the work has ended, and not before: Qt still works in it."""
+    copies, failed, there = [], [], []
+    step = SanitizeWindow._step
+
+    def stepped(window, part):
+        try:
+            step(window, part)
+        finally:
+            there.append(isValid(window))
+
+    monkeypatch.setattr(SanitizeWindow, "_step", stepped)
     close = SanitizedCopy.close
     monkeypatch.setattr(SanitizedCopy, "close", lambda copy: copies.append(copy) or close(copy))
     monkeypatch.setattr(QMessageBox, "critical", lambda *said: failed.append(said))
@@ -85,20 +98,26 @@ def test_cancel_while_it_works(win, new_file, while_it, part, less_than, monkeyp
     assert not window.isVisible() and window._bar.value() < less_than and window.sanitized is None
     assert [one.read_text() for one in new_file.parent.iterdir()] == ["as it was"]
     assert not failed and len(copies) == (while_it == "writes")
+    assert all(there)
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert not isValid(window)
 
 
 def test_a_check_fails(win, new_file, monkeypatch):
-    """The window stays, with the ticks as the reader left them. The next try works."""
+    """The window stays, with the ticks as the reader left them. The next try works. Then the window goes, and the
+    message after it locks only its own document."""
     failed = []
-    monkeypatch.setattr(QMessageBox, "critical", lambda _on, _title, text: failed.append(text))
-    window = opened(win, new_file)
+    monkeypatch.setattr(QMessageBox, "critical", lambda on, _title, text: failed.append((on, text)))
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_asked: (str(new_file), ""))
+    win._export_sanitized_pdf()
+    window = win.findChild(SanitizeWindow)
     QApplication.processEvents()
     dict(window._kinds())["properties"].setCheckState(0, Qt.CheckState.Unchecked)
     with monkeypatch.context() as patched:
         patched.setattr(sanitized_copy, "remove", lambda *_asked: None)
         window._go_on.click()
-    [text] = failed
-    assert "White 1" in text and text.endswith("Nothing was saved.") and "checked the new file" in text
+    [(on, text)] = failed
+    assert on is window and "White 1" in text and text.endswith("Nothing was saved.") and "checked the new file" in text
     assert new_file.read_text() == "as it was" and window.isVisible()
     bar = []
     window._bar.valueChanged.connect(bar.append)
@@ -107,6 +126,11 @@ def test_a_check_fails(win, new_file, monkeypatch):
     assert not window.isVisible() and {thing.kind for thing in window.sanitized.still} == {"properties"}
     with fitz.open(new_file) as doc:
         assert doc.metadata["title"] == "Plan" and not doc[0].get_text().strip()
+    after = win.findChild(AfterSanitize)
+    assert after.isVisible() and after.windowModality() == Qt.WindowModality.WindowModal
+    after.close()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert not isValid(window)
 
 
 def test_the_pages_are_laid_out_again(win, new_file):
@@ -133,10 +157,24 @@ def test_a_file_that_it_cannot_read(win, new_file, monkeypatch):
         label.text() for label in window.findChildren(QLabel)]
 
 
+def test_which_questions_a_text_box_waits_for(qapp, win, tmp_path):
+    """While it is being typed, a click beside it does not finish it when a question locks its document."""
+    fitz.open(win.vdoc.path).save(tmp_path / "other.pdf")
+    other = qapp.open_document(str(tmp_path / "other.pdf"))
+    for on, locks, waits in ((win, Qt.WindowModality.WindowModal, True), (other, Qt.WindowModality.WindowModal, False),
+                             (other, Qt.WindowModality.ApplicationModal, True)):
+        question = QDialog(on)
+        question.setWindowModality(locks)
+        question.show()
+        assert win.view.annotations._waits_for_an_answer() == waits
+        question.close()
+    other.close()
+
+
 def test_an_answer_that_is_still_being_typed(win, monkeypatch):
     """It is in the document before the window opens. On some systems the keyboard leaves the field only later."""
     seen = []
-    monkeypatch.setattr(SanitizeWindow, "exec", lambda _window: seen.append(win.vdoc.field_value("boat")))
+    monkeypatch.setattr(SanitizeWindow, "open", lambda _window: seen.append(win.vdoc.field_value("boat")))
     win.view.form.handle_press(win.view.scene_rect_for_box(0, (72, 200, 272, 220)).center())
     win.view.form._editor.setText("Northern Light")
     win._export_sanitized_pdf()

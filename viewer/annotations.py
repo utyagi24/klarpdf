@@ -1467,7 +1467,7 @@ class AnnotationOverlay:
         this one."""
         from PySide6.QtWidgets import QApplication
 
-        if QApplication.activePopupWidget() is not None or QApplication.activeModalWidget() is not None:
+        if QApplication.activePopupWidget() is not None or self._waits_for_an_answer():
             return True
         bar = self._format_bar
         if bar is None or not bar.isVisible():
@@ -1476,6 +1476,14 @@ class AnnotationOverlay:
         if focus is not None and (focus is bar or bar.isAncestorOf(focus)):
             return True
         return self._pointer_over_bar()
+
+    def _waits_for_an_answer(self) -> bool:
+        """Whether a window is open that locks this document. The one with what Sanitize found locks only its own."""
+        from PySide6.QtWidgets import QApplication
+
+        window = QApplication.activeModalWidget()
+        return window is not None and (window.windowModality() == Qt.WindowModality.ApplicationModal
+                                       or window.parentWidget() is self._view.window())
 
     def _pointer_over_bar(self) -> bool:
         """True when the mouse pointer is over the format bar. The colour / fill / outline buttons are

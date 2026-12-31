@@ -13,7 +13,17 @@ from PySide6.QtCore import Qt
 from functional_tests import sanitize_expected as expected
 from functional_tests.app.form import Form
 from functional_tests.app.highlights import PURPLE, highlights
-from functional_tests.app.sanitizing import IN_THE_PANEL, ITEM, Kinds, cancel_the_name, look, sanitize
+from functional_tests.app.sanitizing import (
+    IN_THE_PANEL,
+    ITEM,
+    Kinds,
+    cancel,
+    cancel_the_name,
+    go_on,
+    leave_open,
+    look,
+    sanitize,
+)
 from functional_tests.app.test_redact import differences, select
 from functional_tests.app.window import User, Window, settle
 from functional_tests.conftest import fingerprint
@@ -205,6 +215,37 @@ def test_the_list_follows_the_document(user: User, copy_pdf: CopyPdf) -> None:
     out, kinds, says, wrong = sanitized(window, one)
     new, more = wrong_file(user, one, path, out, kinds)
     assert kinds.found == first and not (wrong := wrong + more), "\n" + "\n".join(wrong)
+
+
+@pytest.mark.case("SANITIZE-26")
+def test_the_other_documents_stay_usable(user: User, copy_pdf: CopyPdf) -> None:
+    one = expected.SETTLEMENT
+    window, other = user.open(copy_pdf(one.pdf)), user.open(copy_pdf("six-pages.pdf"))
+    kinds = leave_open(window)
+    assert not window.takes_a_click() and other.takes_a_click()
+    beside = fitz.Rect(300, 690, 500, 720)
+    other.choose("Tools ▸ Add Text Box")   # a toolbar opens, and the page gets smaller
+    before = other.picture_of(1, beside)
+    other.click_on_page(1, 310, 700)
+    other.type("Seen by Ms Abara")
+    assert other.takes_a_click()
+    other.step_done()
+    assert other.can_choose("Edit ▸ Undo") and other.picture_of(1, beside) != before
+    other.go_to_page(3)
+    others = leave_open(other)
+    assert not window.takes_a_click() and not other.takes_a_click()
+
+    out, over, says = go_on(window, kinds)
+    assert over == f"Sanitize {window.path.name}"
+    goes = one.goes(kinds.found)
+    wrong = wrong_words(says, kinds.found, goes, one) + wrong_in(one, window.path, out, goes)
+    assert not wrong, "\n" + "\n".join(wrong)
+    assert window.takes_a_click() and not other.takes_a_click()
+    cancel(other, others)
+    assert other.takes_a_click() and other.page_shown() == 3
+    other.choose("Edit ▸ Undo")
+    other.go_to_page(1)
+    assert other.picture_of(1, beside) == before
 
 
 # ---- the window with the kinds -----------------------------------------------------------------------

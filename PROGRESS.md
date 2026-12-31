@@ -208,7 +208,7 @@ file, what KlarPDF says before and after it applies the marks, and a lock on wha
 `mark_regions` and `apply_redactions` in place of `redact_text` and `redact_regions`, and `get_pictures`, which says
 where each picture is. [M218](docs/milestones/M218.md), Flatten and the other exports, in five parts, M218.1 to M218.5:
 what Flatten keeps and removes, what it says about it, and no export and no printing while the document has redaction marks.
-[M219](docs/milestones/M219.md), Sanitize in the app and in the bridge, in four parts, M219.1 to M219.4: it lists what the
+[M219](docs/milestones/M219.md), Sanitize in the app and in the bridge, in five parts, M219.1 to M219.5: it lists what the
 file holds and its pages do not show, by kind, and writes a copy without the kinds that the reader chooses.
 
 ### 2026-12-19 · M212 · Functional tests in the development process · Done
@@ -894,6 +894,14 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Should Sanitize be a panel beside the page, like Find and Redact?** (the owner, 2026-12-31: "if it helps we could make it a
+  panel like find and redact"). It is not needed for the other documents: since M219.5, the window locks only its own. A panel
+  would let the reader scroll, zoom and change the document while the list is there. The window does not. KlarPDF would then
+  have to read the pages again after each change, or say that the list is old. A document of 98 pages takes 24 seconds. To
+  decide: whether the reader misses that in the window.
+- **Should every question lock only its own document?** (M219.5, 2026-12-31). The Sanitize window does. All others, such as
+  Save As, a password or "Save changes?", still lock every document until they are answered. That takes a few seconds, and
+  not minutes. A change would have to look at each of them, because the code after a question waits for its answer.
 - **Should the bridge remember what `sanitize` found, too?** (M219.4, 2026-12-31). An agent calls `sanitize` twice: first to
   see what the file holds, and then to write the new file. The second call reads all pages again, which takes 24 seconds for a
   file of 98 pages. The app remembers what it found. The bridge could do the same for the last file, and compare the file's
