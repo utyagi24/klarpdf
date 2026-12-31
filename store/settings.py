@@ -1,8 +1,10 @@
-"""Per-document view state — remember last page/zoom/scroll/geometry across sessions.
+"""What the app remembers from one session to the next: the page where each document was left, the
+recent files and signatures, and the reader's preferences.
 
-PLAN.md, Viewer: "Remember last page/zoom/scroll per document in a small local JSON under the
-QStandardPaths app-config dir (%LOCALAPPDATA%\\klarpdf on Windows, ~/.config/klarpdf on Linux),
-keyed by identity path." Using ``AppConfigLocation`` (not a literal path) is Portability hedge #1 —
+It is a small local JSON under the QStandardPaths app-config dir (%LOCALAPPDATA%\\klarpdf on Windows,
+~/.config/klarpdf on Linux), and a document is found in it by its identity path. The zoom is saved too, and not
+used: a document opens at Fit Page (``PdfView.view_state``). The scroll position and the window's
+size are not saved. Using ``AppConfigLocation`` (not a literal path) is Portability hedge #1 —
 Qt resolves it per-OS, so the same code is correct on Windows and Linux. Note it resolves to
 **Local** AppData on Windows, not Roaming (%APPDATA%); ``packaging/app/installer.iss`` must match.
 

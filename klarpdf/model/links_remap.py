@@ -32,8 +32,10 @@ from typing import TYPE_CHECKING
 
 import pymupdf as fitz
 
+from klarpdf.model.destinations import page_index_map, read_destination, write_destination
+
 if TYPE_CHECKING:  # named in annotations only, so nothing more is imported when the code runs
-    from klarpdf.model.destinations import LinkDict
+    from klarpdf.model.destinations import Destination, LinkDict
     from klarpdf.model.virtual_document import PageRef, VirtualDocument
 
 # Link kinds that name a page inside the document (so they follow the page through an edit).
@@ -76,6 +78,27 @@ def internal_link_target(link: LinkDict) -> int | None:
         index = int(page) - 1           # this spelling counts from 1
         return index if index >= 0 else None
     return None
+
+
+def link_target(
+    source: fitz.Document, link: LinkDict, page_of_xref: dict[int, int], names: dict[str, str | None],
+) -> tuple[int | None, Destination | None]:
+    """The 0-based page of ``source`` that ``link`` goes to, and its destination as the file has it.
+
+    The app's click, the save and the bridge's ``get_links`` all ask this, so that they agree. The bridge once asked
+    PyMuPDF alone, and said that 133 of the 146 links of a Nature paper go nowhere (#517).
+
+    PyMuPDF decides where it has an answer: it finds some pages that the file's own text does not give. Where it has
+    none, the file is read. That paper's names are in UTF-16, and PyMuPDF does not find them (M150).
+
+    ``page_of_xref`` is from :func:`~klarpdf.model.destinations.page_index_map`. ``names`` is one dictionary for each
+    document, and holds the names already looked up.
+    """
+    destination = read_destination(source, link["xref"], page_of_xref, names) if link.get("xref") else None
+    page = internal_link_target(link)
+    if page is None and destination is not None:
+        page = destination.page
+    return page, destination
 
 
 def link_target_map(ordered: Iterable[PageRef]) -> dict[tuple[str, int], int]:
@@ -127,8 +150,6 @@ def remap_internal_links(out_doc: fitz.Document, vdoc: VirtualDocument) -> None:
     the text pre-escaped. A URI link that copied fine is left exactly as ``insert_pdf`` wrote it,
     so a well-formed document's output is unchanged.
     """
-    from klarpdf.model.destinations import page_index_map, read_destination, write_destination
-
     target_map = link_target_map(vdoc.ordered)
     source_dest_maps: dict[str, dict[int, int]] = {}
     source_name_memos: dict[str, dict[str, str | None]] = {}   # per source: resolved destination names
@@ -155,22 +176,11 @@ def remap_internal_links(out_doc: fitz.Document, vdoc: VirtualDocument) -> None:
         for link in source_links:
             # Only an internal link has a destination to carry; a URI or Launch link would cost
             # two object reads per link to be told so.
-            dest = (
-                read_destination(source, link["xref"], page_of_xref, names)
-                if link.get("kind") in _INTERNAL_KINDS and link.get("xref") else None
-            )
-            target_src = internal_link_target(link)
+            if link.get("kind") not in _INTERNAL_KINDS:
+                continue
+            target_src, dest = link_target(source, link, page_of_xref, names)
             if target_src is None:
-                # PyMuPDF could not resolve the destination to a page, and until M150 that meant
-                # the link was dropped. Reading the file directly can still get there: measured on
-                # the corpus, one Nature paper spells all **81** of its internal destinations as
-                # UTF-16 hex-string names, and every one of them vanished on every page move —
-                # silently, since the pages and the outline came through fine. The library stays
-                # the authority wherever it has an answer (it resolves 7 the reader cannot); this
-                # only fills in where it has none.
-                if dest is None:
-                    continue
-                target_src = dest.page
+                continue
             new_index = target_map.get((ref.source_id, target_src))
             if new_index is None:
                 continue  # target page was deleted — drop the link (no dangling)

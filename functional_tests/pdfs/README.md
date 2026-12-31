@@ -507,6 +507,25 @@ Made for M234, for REDACT-60 in [`REDACT.md`](../cases/REDACT.md). One page, a b
 * In the part to send back, the lines are 17.3 points apart. With the wrong size, the letters of one line seem to stand on
   the line above it.
 
+## references.pdf
+
+Made for M238, for LINK-03 in [`LINK.md`](../cases/LINK.md). Two pages, US Letter. [`references.py`](references.py) makes it.
+
+* Page 1 is a short paper with three links, "[1]", "[2]" and "[3]". Each names the place that it goes to.
+* Page 2 is a list with two references, 330 and 470 points down the page. "[1]" goes to the first and "[2]" to the second, and
+  each lands 12 points above its line. There is no third, and no place with the name that "[3]" uses.
+* Each name holds the text of the reference, as InDesign writes it: with a tab, a line break, and four marks that do not show
+  (U+FEFF). The links of a real paper in Nature are like this (#517).
+
+## edge-marks.pdf
+
+Made for M238, for FOREIGN-01 in [`FOREIGN.md`](../cases/FOREIGN.md). One page, US Letter, with two marks by N. Lindqvist.
+[`edge_marks.py`](edge_marks.py) makes it.
+
+* A red rectangle at the left edge of the page, 200 points down.
+* A blue pen stroke at the foot of the page.
+* The box around each mark ends half a point from the edge of the paper. The file writes that number as ".5", without the 0.
+
 ## odd-link.pdf
 
 Made for M236, for LINK-02 in [`LINK.md`](../cases/LINK.md). One page, with one web link, "Search for a quay". Its address is

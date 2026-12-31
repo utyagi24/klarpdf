@@ -3,7 +3,8 @@
 The bookmarks of a document, in the **Outline** tab of the sidebar, and the links on its pages. The bridge has `get_outline`,
 `set_outline` and `get_links`.
 
-This group has two cases so far, written for [M236](../../docs/milestones/M236.md). The rest is written later.
+This group has three cases so far: LINK-01 and LINK-02, written for [M236](../../docs/milestones/M236.md), and LINK-03,
+written for [M238](../../docs/milestones/M238.md). The rest is written later.
 
 LINK-01 uses [`offer.pdf`](../pdfs/README.md#offerpdf). Page 1 has links under "Contents", which go to other pages of the
 document, and links under "More". Of these, "Our website" goes to a web page, and "Write to us" to an email address. Both
@@ -29,3 +30,21 @@ Open `offer.pdf`.
 Open `odd-link.pdf`, and rest the mouse on "Search for a quay". A small tip shows the address, letter for letter, in ordinary
 letters: `https://ashdown.example/search?for=<b>quay</b>&amp;page=2`. It must not leave out `<b>` and `</b>`, and must not show
 "quay" in bold.
+
+## LINK-03: Links that go to a place by its name (app and bridge)
+
+Open [`references.pdf`](../pdfs/README.md#referencespdf). Page 1 has three links, "[1]", "[2]" and "[3]". Each names the place
+that it goes to, and the names hold tabs, line breaks and marks that do not show. "[1]" and "[2]" go to lines of the list on
+page 2. The place that "[3]" names is not in the file.
+
+* **In the app**, click "[2]". KlarPDF goes to page 2. Go back to page 1, and click "[3]". Nothing happens, and no message
+  appears.
+* **In the bridge**, call `get_links`. It lists the three links:
+
+  | `text` | `kind` | `target_page` | `target_top` |
+  | --- | --- | ---: | ---: |
+  | [1] | `named` | 2 | 318 |
+  | [2] | `named` | 2 | 458 |
+  | [3] | `named` | null | null |
+
+  `links_with_unresolved_target` is 1, for "[3]".

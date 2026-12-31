@@ -73,7 +73,7 @@ Source / Donate… — which is handed to your own browser.
 - **Pages sidebar** with live thumbnails — a 320-page file opens in ~150 ms.
 - **Outline** and **Annotations** tabs appear only when the document has them — a live bookmark tree and a list of every mark, both click-to-jump. In the list of marks, Enter goes to the highlighted one. Plus **Go to Page** (Ctrl+G).
 - **Clickable links** — jump internal links, landing on the exact spot the link points at rather than the top of the page (bookmarks too); click a web link to see its whole address, and choose whether to open it in your browser. Right-click it to open it at once, or to copy the address. **Right-click menus** everywhere fit whatever is under the cursor.
-- **Remembers where you were** — page, zoom, scroll and window — plus **Open Recent**; opens **password-protected** PDFs and follows the **Windows light/dark theme** live.
+- **Opens a document at the page where you left it**, with the whole page in view, and has **Open Recent**; opens **password-protected** PDFs and follows the **Windows light/dark theme** live.
 
 **Organize pages** — the splice/split workflow
 - **Reorder, delete, rotate, duplicate**, and **insert blank** pages.

@@ -217,7 +217,7 @@ launcher.py "%1"` when running from source in dev):
   **Search:** `page.search_for(query)` → highlight + next/prev navigation.
 - **Thumbnail sidebar** bound to the `ordered[]` list — doubles as jump-to-page (View mode) and
   drag-reorder/delete/cross-window drag (Organize mode). Both views read the same model.
-- **Remember last page + rotation per document** in a small local JSON under the QStandardPaths
+- **Remember the last page of each document** in a small local JSON under the QStandardPaths
   app-config dir (`%LOCALAPPDATA%\klarpdf` on Windows, `~/.config/klarpdf` on Linux; auditable, offline),
   keyed by identity path. (Path resolved in `store/settings.py` — Portability hedge #1.)
   **Zoom is saved but deliberately not restored** — a document opens at **Fit Page** (v0.9.1,

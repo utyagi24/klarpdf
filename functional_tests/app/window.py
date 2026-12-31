@@ -539,6 +539,23 @@ class Window:
         assert rows, f"page {position} is not on screen"
         return any(not row[0::4] == row[1::4] == row[2::4] for row in rows)
 
+    def size_in_colour(self, position: int) -> tuple[float, float]:
+        """How wide and how high what is in colour on a page is, as it shows, in points of the page. All of the page has
+        to be on screen."""
+        page = self.qt.view.mapFromScene(self.qt.view.page_scene_rect(position - 1)).boundingRect()
+        assert self.qt.view.viewport().rect().contains(page), f"page {position} is not all on screen"
+        rows, columns = [], []
+        for y, row in enumerate(self._rows_shown(QRectF(page))):
+            pixels = [row[at:at + 3] for at in range(0, len(row), 4)]
+            found = [x for x, pixel in enumerate(pixels) if max(pixel) - min(pixel) > 60]
+            if found:
+                rows.append(y)
+                columns += [found[0], found[-1]]
+        assert rows, f"nothing on page {position} is in colour"
+        with self.sheet(position) as sheet:
+            points = sheet.width / len(pixels)
+        return (max(columns) - min(columns) + 1) * points, (rows[-1] - rows[0] + 1) * points
+
     def highlight(self, position: int, line: fitz.Rect) -> None:
         """Drag over the words in ``line``, right-click them, and choose Highlight Selection."""
         middle = (line.y0 + line.y1) / 2
@@ -890,7 +907,9 @@ class Sheet:
         #: The top left corner of what shows, on the page as the file has it. The reader can have cropped it since.
         self._corner = corner
         self._left, self._top = on_screen.left(), on_screen.top()
-        self._scale = on_screen.width() / page.rect.width
+        #: How wide the page is as it shows, in points.
+        self.width: float = page.rect.width
+        self._scale = on_screen.width() / self.width
 
     def words(self) -> list[tuple[Any, ...]]:
         """The words of the page, each with its box first."""

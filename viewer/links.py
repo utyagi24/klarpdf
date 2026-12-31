@@ -40,8 +40,8 @@ from urllib.parse import urlsplit
 
 import pymupdf as fitz
 
-from klarpdf.model.destinations import content_point, page_index_map, read_destination
-from klarpdf.model.links_remap import internal_link_target, link_target_map
+from klarpdf.model.destinations import content_point, page_index_map
+from klarpdf.model.links_remap import link_target, link_target_map
 
 if TYPE_CHECKING:  # named in annotations only. This module loads no Qt (tests/test_mcp_no_qt.py)
     from PySide6.QtCore import QPointF
@@ -129,15 +129,9 @@ class LinkNavigator:
             # PyMuPDF reports in the *displayed* frame and leaves out entirely for every form but
             # ``/XYZ left top`` — 368 of the corpus's internal links are ``/XYZ null top``, whose
             # position it drops (M150).
-            target = (
-                read_destination(source, link["xref"], page_of_xref, names)
-                if link.get("xref") else None
-            )
-            target_src = internal_link_target(link)
+            target_src, target = link_target(source, link, page_of_xref, names)
             if target_src is None:
-                if target is None:
-                    continue
-                target_src = target.page
+                continue
             dest = target_map.get((ref.source_id, target_src))
             if dest is None:
                 continue  # target page isn't in the current document (deleted)

@@ -3576,7 +3576,7 @@ class MainWindow(QMainWindow):
             return
         self._initialized = True
         # The window is already at its final geometry (set pre-show); now do the first render once,
-        # at Fit Page, resuming the remembered page/rotation. No fit/resize happens after the first
+        # at Fit Page, at the remembered page. No fit/resize happens after the first
         # paint, so there's no flicker.
         self.view.open_at(self._settings.get_doc_state(self.path))
         # Seed the sidebar's you-are-here marker. `open_at` now announces the restored page (M91.4),

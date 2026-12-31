@@ -27,11 +27,11 @@ from typing import TYPE_CHECKING, TypedDict
 
 import pymupdf as fitz
 
-from klarpdf.model.destinations import content_point, page_index_map, read_destination
+from klarpdf.model.destinations import content_point, page_index_map
 from klarpdf.model.find_text import Search
 from klarpdf.model.form_choices import Chosen
 from klarpdf.model.hidden_text import all_text, hidden_lines
-from klarpdf.model.links_remap import internal_link_target
+from klarpdf.model.links_remap import link_target
 from klarpdf.model.page_parts import PageParts, parts_of
 from klarpdf.model.page_reading import page_text, page_words
 from klarpdf.model.page_text import PageText, is_tilted, shown_area
@@ -61,7 +61,7 @@ if TYPE_CHECKING:  # named in annotations only, so nothing more is imported when
         RenderedPage,
         SearchHit,
     )
-    from klarpdf.model.destinations import LinkDict
+    from klarpdf.model.destinations import Destination, LinkDict
     from klarpdf.model.page_edits import FormField
     from klarpdf.model.tuples import Box
 
@@ -362,7 +362,7 @@ _LINK_KINDS = {
 # of "where does this document send me" as a URI is.
 #
 # There is no matching `_INTERNAL_KINDS` here any more, and its absence is the point (M138.2). The
-# internal-target rule lives in `model/links_remap.py:internal_link_target` and is *imported*: this
+# internal-target rule lives in `model/links_remap.py:link_target` and is *imported*: this
 # module had its own copy, which agreed with the model on the restriction that matters — a
 # `LINK_GOTOR`'s `page` belongs to the *other* file, so it is never a `target_page` — and then
 # diverged on the part it had not measured. The model guards `isinstance(page, int)`; the copy
@@ -403,10 +403,14 @@ def _kind_name(link: LinkDict) -> str:
 
 
 def _describe_link(
-    link: LinkDict, page: fitz.Page, page_number: int, page_count: int, text: PageText,
-    vdoc: VirtualDocument | None = None, names: dict[str, str | None] | None = None,
+    link: LinkDict, page: fitz.Page, page_number: int, text: PageText,
+    vdoc: VirtualDocument, page_of_xref: dict[int, int], names: dict[str, str | None],
 ) -> LinkEntry:
     """One ``get_links()`` entry as the tool reports it, with its anchor text read off the page.
+
+    ``page_of_xref`` and ``names`` are those of :func:`~klarpdf.model.links_remap.link_target`, which says where the
+    link goes. The app and the save ask it too. What is added here is a check that the page is in the document. A link
+    to page 900 of a 128-page document is a broken link, and an agent must not be sent there.
 
     **The rect is derotated, and that is not cosmetic** (M138.1). ``page.get_links()`` reports a
     link's rectangle in *displayed* space — the space that turns with ``/Rotate`` — while
@@ -429,24 +433,23 @@ def _describe_link(
     box = tuple(link["from"] * page.derotation_matrix)
     kind = link.get("kind", fitz.LINK_NONE)
     anchor = text.word_text_under(box)
-    target_page = _target_page(link, page_count)
+    target, destination = link_target(page.parent, link, page_of_xref, names)
+    if target is not None and target >= vdoc.page_count:
+        target = None
     return {
         "page": page_number,
         "rect": [round(v, 2) for v in box],
         "kind": _kind_name(link),
-        "target_page": target_page,
-        "target_top": _round(_target_top(link, page, target_page, vdoc, names)),
+        "target_page": None if target is None else target + 1,
+        "target_top": _round(_target_top(vdoc, target, destination)),
         "uri": link.get("uri") if kind == fitz.LINK_URI else None,
         "file": link.get("file") if kind in _FILE_KINDS else None,
         "text": anchor or None,
     }
 
 
-def _target_top(
-    link: LinkDict, page: fitz.Page, target_page: int | None,
-    vdoc: VirtualDocument | None, names: dict[str, str | None] | None,
-) -> float | None:
-    """How far down its target page this link lands, or ``None`` when it names no spot.
+def _target_top(vdoc: VirtualDocument, target: int | None, destination: Destination | None) -> float | None:
+    """How far down page ``target`` a link lands, or ``None`` when it names no spot.
 
     Measured in the target page's own points from the top of its visible area — the frame
     ``search`` and ``get_heading_candidates`` use, and the frame ``set_outline`` takes. That is the
@@ -460,32 +463,9 @@ def _target_top(
     *displayed* frame and omits it entirely for every destination form but one — 368 of the
     corpus's internal links name a spot it does not report at all (`PLAN.md` §M150.1).
     """
-    xref = link.get("xref")
-    if vdoc is None or not xref or target_page is None:
+    if target is None or destination is None:
         return None
-    dest = read_destination(page.parent, xref, page_index_map(page.parent), names)
-    if dest is None:
-        return None
-    return content_point(_page_of(vdoc, target_page - 1), dest)[1]
-
-
-def _target_page(link: LinkDict, page_count: int) -> int | None:
-    """The **1-based** page an internal link jumps to, or ``None`` when it names none.
-
-    The resolution itself is :func:`~model.links_remap.internal_link_target`, shared with the
-    viewer's click navigation and with the save path's link remap, so all three agree on what a
-    destination means — including that PyMuPDF spells the target page two ways with two different
-    bases, which that function documents and measures.
-
-    What is added here is the **range check**, which the other two callers get for free: they look
-    the index up in a page map and a miss simply drops the link, while this one would otherwise
-    print it. A destination naming page 900 of a 128-page document is a broken link, and answering
-    ``900`` sends a reader somewhere that does not exist.
-    """
-    index = internal_link_target(link)
-    if index is None or index >= page_count:
-        return None
-    return index + 1
+    return content_point(_page_of(vdoc, target), destination)[1]
 
 
 def _resolve_kinds(kinds: list[str] | None) -> set[str] | None:
@@ -568,7 +548,10 @@ def links(
     with open_document(path, password) as vdoc:
         indices = resolve_pages(vdoc, pages)
         all_found: list[LinkEntry] = []
-        name_memos: dict[str, dict[str, str | None]] = {}
+        # The destination names already looked up. Without them, every link reads the whole table again, which is
+        # quadratic on the documents that lean on names (`PLAN.md` §M150.1 measured 197 ms on one manual).
+        names: dict[str, str | None] = {}
+        page_of_xref = page_index_map(_file_of(vdoc))
         by_kind: Counter[str] = Counter()
         without_action = 0
         unresolved = 0
@@ -578,10 +561,6 @@ def links(
             # page has survived `kinds` — which is what makes a filtered call cheap as well as
             # small: all 502 links of a 320-page prospectus take 0.99 s, its 37 `uri` ones 0.06 s.
             text = None
-            # One cache of resolved destination names per page's source document. Without it every
-            # link re-parses the whole table, which is quadratic on the documents that lean on
-            # names (`PLAN.md` §M150.1 measured 197 ms on one manual).
-            names = name_memos.setdefault(vdoc.ordered[index0].source_id, {})
             raw = page.get_links()
             # `get_links()` silently omits a `/Link` annotation with no `/A` and no `/Dest` — a
             # dead hotspot a designer left behind. Excluding it from *where this document points*
@@ -600,7 +579,7 @@ def links(
                 if text is None:
                     text = PageText(page)
                 entry = _describe_link(
-                    link, page, index0 + 1, vdoc.page_count, text, vdoc, names
+                    link, page, index0 + 1, text, vdoc, page_of_xref, names
                 )
                 if entry["target_page"] is None and entry["kind"] in ("goto", "named"):
                     unresolved += 1

@@ -46,6 +46,7 @@ from typing import TYPE_CHECKING, TypedDict, TypeGuard, TypeVar
 
 import pymupdf as fitz
 
+from klarpdf.model.crops import from_file
 from klarpdf.model.tuples import Color
 
 if TYPE_CHECKING:  # named in annotations only: page_edits imports this module
@@ -763,7 +764,13 @@ def apply_content_marks(page: fitz.Page, marks: tuple[PageEdit, ...]) -> None:
     every rotated mark baked as its own mirror image — a stamp tilting one way on the page and the
     other in the thumbnail. M69.9: the descriptor itself was flipped to be genuinely
     counter-clockwise, which cancelled the negation this had needed.
+
+    PyMuPDF puts the mark in the wrong place on a page that is cropped and turned (#602). ``show_pdf_page`` turns a
+    place on the page into one in the file with ``page.transformation_matrix``, and on a turned page that matrix leaves
+    the crop's corner out. :func:`~klarpdf.model.crops.from_file` has the corner, so ``corrected`` is the step between
+    the two. On any other page it changes nothing.
     """
+    corrected = ~from_file(page) * page.transformation_matrix
     for mark in marks:
         if not is_content_mark(mark):
             continue
@@ -773,6 +780,6 @@ def apply_content_marks(page: fitz.Page, marks: tuple[PageEdit, ...]) -> None:
         art = render_mark_document(mark)
         try:
             target = fitz.Rect(art_target_rect(mark)).normalize()
-            page.show_pdf_page(target, art, 0, rotate=mark.angle, overlay=not mark.under)
+            page.show_pdf_page(target * corrected, art, 0, rotate=mark.angle, overlay=not mark.under)
         finally:
             art.close()
