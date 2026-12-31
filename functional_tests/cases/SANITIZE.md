@@ -120,6 +120,8 @@ Scope table: `sanitize-categories`, `metadata`, `bookmarks`, `attachments`, `xfa
 3. Look through every part of the new file. Of the words that end in WORD, it holds PAGEWORD and LINKWORD. The other 17 are
    gone, also EARLIERWORD, from an earlier version of page 1, and UNUSEDWORD, which nothing in the file used.
 4. "click here" on page 1 still goes to its web address. On page 2, the place of the video is empty.
+5. Sanitize `offer.pdf`. Document properties has 4: the title, "N. Lindqvist", and two programs, "make_pdfs.py" and "Harbour
+   Office 4.1", which wrote the PDF. The new file names neither of them.
 
 ## SANITIZE-03: One kind at a time (bridge)
 

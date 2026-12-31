@@ -232,4 +232,5 @@ def _file(doc: fitz.Document) -> None:
     doc.xref_set_key(catalog, "Names/Dests", f"<< /Names [(work-for-pelican) [{doc[1].xref} 0 R /Fit]] >>")
     doc.xref_set_key(catalog, "Names/JavaScript", f"<< /Names [{' '.join(scripts)}] >>")
     doc.xref_set_key(catalog, "OpenAction", "<< /S /JavaScript /JS (this.zoom = 100;) >>")
-    doc.set_metadata({"title": "Offer 25-031 to Pelican Dredging", "author": "N. Lindqvist", "creator": "make_pdfs.py"})
+    doc.set_metadata({"title": "Offer 25-031 to Pelican Dredging", "author": "N. Lindqvist", "creator": "make_pdfs.py",
+                      "producer": "Harbour Office 4.1"})

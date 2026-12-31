@@ -280,8 +280,7 @@ class HiddenData:
 
     def _look_at_file(self) -> None:
         catalog = catalog_of(self._doc)
-        # The program that wrote the file last is always named there. KlarPDF's own save writes one too.
-        own = [text for name, text in self._texts.own_details.items() if name != "Producer"]
+        own = [*self._texts.own_details.values()]
         for text in [*own, *(one for one in self._texts.packet_of(catalog) if one not in own)]:
             self._add(PROPERTIES, None, text)
         for _level, title, page in self._doc.get_toc():
