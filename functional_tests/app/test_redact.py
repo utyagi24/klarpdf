@@ -722,6 +722,69 @@ def end_of_the_text_box(left: float, top: float, before: str, words: str) -> tup
     return start, top - 1, start + fitz.get_text_length(words, "helv", size) + 8, top + 19
 
 
+@pytest.mark.case("REDACT-39")
+def test_marks_come_before_an_export(user: User, copy_pdf: CopyPdf, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+                                     ) -> None:
+    printer: list[str] = []   # its window belongs to the system, and no test can click there
+    monkeypatch.setattr("viewer.printing.print_document", lambda *_given: printer.append("asked"))
+    image, reduced, to_print = "File ▸ Export ▸ Image…", "File ▸ Export ▸ Reduced Size PDF…", "File ▸ Print…"
+
+    def stopped(window: Window, item: str, button: str = "Cancel") -> int:
+        """Choose an item. KlarPDF says that the marks come first. It asks for nothing else, and writes no file. Gives
+        how many marks it speaks of."""
+        before = sorted(tmp_path.rglob("*.p*"))
+        said = user.watch.read("Apply the redaction marks first", button)
+        window.choose(item)
+        assert not printer and sorted(tmp_path.rglob("*.p*")) == before
+        assert said.buttons == ["Cancel", "Show Marks"]
+        count = re.search(r"\b(\d+) redaction marks?\b", said.text)
+        assert count is not None, f"it does not say how many marks there are: {said.text!r}"
+        return int(count[1])
+
+    window = user.open(copy_pdf("settlement.pdf"))
+    panel = window.panel
+    panel.search_for("5520-1187-0346")
+    assert [row.page for row in panel.matches()] == [2]
+    panel.click("Mark for Redaction")
+    panel.close()
+    window.go_to_page(1)
+    assert stopped(window, image) == 1
+
+    mark_all(window, "Harkness")
+    for item in ("File ▸ Export ▸ Flattened PDF…", "File ▸ Export ▸ Selected Pages as PDF…", reduced, image, to_print):
+        assert stopped(window, item) == waiting(window) == 13, item
+    panel.close()
+    assert stopped(window, reduced, "Show Marks") == 13
+    assert panel.is_open() and sum(map(len, panel.marks().values())) == 13
+
+    panel.apply_and_save_as(window.path.with_name("settlement-redacted.pdf"))
+    out = tmp_path / "reduced.pdf"
+    user.watch.read("Reduce File Size", "OK")
+    user.watch.save_to(out)
+    said = user.watch.read("Reduced Size PDF", "OK")
+    window.choose(reduced)
+    assert "mark" not in said.text and not differences(user.open(out).panel, Search(out.name, "Harkness", reports=24))
+    window.choose(to_print)
+    assert printer == ["asked"]
+    printer.clear()
+
+    path, picture = copy_pdf("released.pdf"), tmp_path / "page.png"
+    window = user.open(path)
+    assert stopped(window, to_print, "Show Marks") == 9
+    window.panel.click_button(MARKS, expected.BEFORE)
+    assert not window.panel.marks()
+    user.watch.save_to(picture)
+    user.watch.read("Export Image", "OK")
+    window.choose(image)
+    with fitz.open(path) as doc:
+        page = doc[0]
+        for mark in [*page.annots()]:
+            page.delete_annot(mark)
+        assert fitz.Pixmap(str(picture)).samples == page.get_pixmap(dpi=150).samples, "the page without the marks"
+    window.choose("Edit ▸ Undo")
+    assert stopped(window, image) == 9
+
+
 @pytest.mark.case("REDACT-40")
 def test_a_file_with_a_password(user: User, copy_pdf: CopyPdf) -> None:
     path = copy_pdf("settlement.pdf")

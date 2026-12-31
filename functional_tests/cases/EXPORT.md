@@ -48,7 +48,8 @@ KlarPDF asks for two things: first where to save the picture and as which kind o
 
 Scope table: `export-open-document`
 
-1. Open `settlement.pdf`. Add a sticky note to page 1 that says "Ask about the rail". Do not save.
+1. Open `settlement.pdf`. Choose Tools ▸ Note, drag over "mend the rail" on page 1, and type "Ask about the rail". Do not
+   save.
 2. Choose File ▸ Export ▸ Reduced Size PDF…. Choose settlement.pdf itself, and say that it may be replaced. KlarPDF asks about
    that once more, because the detail of the pictures is lost for good. Say yes. A message gives the two sizes.
 3. KlarPDF then says that the file on the disk has changed, and asks whether to load it again. It does not say that another

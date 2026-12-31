@@ -152,9 +152,10 @@ CASES: dict[str, tuple[Flattening, ...]] = {
     "FLATTEN-14": (Flattening("six-pages.pdf", Summary()),),
 }
 
-#: The cases where KlarPDF asks first, or where a test does more than flatten one file.
-ANOTHER_PROGRAMS_MARKS = Flattening(
-    "annotations.pdf", Summary({HIGHLIGHT: 1, UNDERLINE: 1, TEXT_BOX: 2, STAMP: 1, DRAWN_SHAPE: 1}, marks=2, notes=5),
+#: The cases where KlarPDF asks first, or where a test does more than flatten one file. The marks of the first are applied
+#: before.
+WITH_MARKS = Flattening(
+    "annotations.pdf", Summary({HIGHLIGHT: 1, UNDERLINE: 1, TEXT_BOX: 2, STAMP: 1, DRAWN_SHAPE: 1}, notes=5),
     after=(_ANNOTATIONS,), gone=("OUTLINEDWORD", "FILLEDWORD"))
 SIGNED = Flattening("survey.pdf", Summary({FORM_FIELD: 1}, signed=("Edda Varn",)),
                     reads=((1, "Signed by Edda Varn, 17 April 2026"),), gone=("edda.varn@harbour.example",))
