@@ -162,14 +162,17 @@ decision, or the index does not list every row in order. The run of the function
 
 31. **Sanitize works by category, not by search term** (`sanitize-by-category`) - It removes everything in each category the user ticks, whatever the words are. Removing a chosen term is the job of Redact.
 1. **Sanitize looks first and offers defaults** (`sanitize-looks-first`) - Before removing anything, Sanitize looks through every page of the file and lists the categories it found (`sanitize-categories`). Each comes with a default tick, and the user can change any of them. Each can be opened, to see the pages and the words. This is how Acrobat's Sanitize works. In the app, the list is a window, and the user can go on only when the whole file was read.
-1. **The categories that Sanitize lists** (`sanitize-categories`) - Ticked by default: Comments and author names (rows 18 to 21), Document properties (row 33), Bookmarks (row 29), Attached files (row 32), Hidden text (row 3), Covered text and pictures (row 5), Cut-off text and pictures (rows 6, 7 and 9), Hidden layers (row 13), Hidden form fields (row 26), Old copy of the form's answers (row 27), Video, sound and 3D (row 23), Scripts and actions (row 31), Links to files and programs (row 30), and Leftovers (rows 11, 17, 34 and 35). Not ticked: Web links (row 30), Form data that never shows (rows 24 and 25), Field checks and calculations (row 31), Searchable text over a scan (row 2), and Invisible characters (row 4). A signature has no tick, because every change breaks it: the window says who signed, and that the signature goes (row 28).
+1. **The categories that Sanitize lists** (`sanitize-categories`) - Ticked by default: Comments and author names (rows 18 to 21), Document properties (row 33), Bookmarks (row 29), Attached files (row 32), Hidden text (row 3), Covered text and pictures (row 5), Cut-off text and pictures (rows 6, 7 and 9), Hidden layers (row 13), Hidden form fields (row 26), Old copy of the form's answers (row 27), Video, sound and 3D (row 23), Scripts and actions (row 31), Links to files and programs (row 30), and Leftovers (rows 9, 11, 17, 34 and 35). Not ticked: Web links (row 30), Form data that never shows (rows 24 and 25), Field checks and calculations (row 31), Searchable text over a scan (row 2), and Invisible characters (row 4). A signature has no tick, because every change breaks it: the window says who signed, and that the signature goes (row 28).
+1. **Sanitize lists each thing in one category** (`sanitize-one-category`) - It goes when that category is ticked. What is in a layer that is off is in Hidden layers, whatever it is. A file attached to a place on a page is in Attached files, with the name of its author. Text that does not show for two reasons is listed once.
+1. **After Sanitize, the pages look as they did** (`sanitize-keeps-the-look`) - What goes did not show on the screen. Three things did, and go with their category: the icon of a sticky note, the sign of an attached file, and the still picture of a video. Text goes letter by letter, and a letter that shows in part stays. KlarPDF cannot tell whether something was put over a word to hide it. So when a seal hides one letter of a name, that letter goes too, and a search no longer finds the name.
+1. **When Sanitize finds nothing, it says so** (`sanitize-nothing-found`) - The user can still write the new file. It holds no earlier version of the pages, and no part that nothing uses (`clean-file`).
 1. **Sanitize looks again at the new file** (`sanitize-looks-again`) - When something that the user ticked is still there, no file is written, and KlarPDF says what it found. Unit tests check this, and no case can.
 1. **Sanitize says afterwards what it removed and what is still there** (`sanitize-summary`) - For each category, the number of what was removed. Then the categories that were found and that the user left without a tick. In the app, this is a message. In the bridge, it is in sanitize's reply, which also lists each one with its page.
 1. **Sanitize does not run Flatten** (`sanitize-does-not-flatten`) - Flatten is a command of its own. To keep only what shows and drop everything else, the user runs Flatten before Sanitize. Sanitize's list of categories says so.
 
 #### Saving, exporting and printing
 
-37. **Every write that removes content makes a clean file** (`clean-file`) - This holds for applying redaction marks, in the app and with apply_redactions, and for Flatten and Sanitize. Each one writes a whole new file, and never adds to the end of the old one. It drops every part of the file that nothing points to any more (garbage collection). It keeps no earlier version, and nothing after the end of the file (rows 36 and 37). The reason: a test with PyMuPDF 1.27.2.3 redacted a word and wrote a whole new file without garbage collection. The page's old content stayed in the file, as a part nothing points to, and it still held the word. With garbage collection, the word was gone. Trimming each embedded font to the letters still in use was considered and not required. A font keeps a letter's shape only when that letter appears nowhere else in the document, and it shows only that the letter was used: not the words, their order or where they were.
+40. **Every write that removes content makes a clean file** (`clean-file`) - This holds for applying redaction marks, in the app and with apply_redactions, and for Flatten and Sanitize. Each one writes a whole new file, and never adds to the end of the old one. It drops every part of the file that nothing points to any more (garbage collection). It keeps no earlier version, and nothing after the end of the file (rows 36 and 37). The reason: a test with PyMuPDF 1.27.2.3 redacted a word and wrote a whole new file without garbage collection. The page's old content stayed in the file, as a part nothing points to, and it still held the word. With garbage collection, the word was gone. Trimming each embedded font to the letters still in use was considered and not required. A font keeps a letter's shape only when that letter appears nowhere else in the document, and it shows only that the letter was used: not the words, their order or where they were.
 1. **KlarPDF checks the clean file as it was written** (`clean-file-check`) - The checks read the file as written, reopened from disk, not the document still open in memory. One check confirms that the file holds no part that nothing points to, no earlier version and nothing after its end. The text readers cannot see such a part, because they follow what the page points to, so only that check would notice. Unit tests check this, and no case can.
 1. **The new file keeps the password and the limits** (`lock-kept`) - This holds for applying redaction marks, Flatten and Sanitize. The new file opens with the same password as the old one, and has the same limits, such as that text may not be copied.
 1. **No export and no printing while the document has redaction marks** (`export-while-marks-wait`) - This is for everything under File ▸ Export, and for File ▸ Print, on every printer, because a printer can also write a PDF. It holds while any page has a redaction mark, the user's own or one of another program, also when that page is not one of those to export. The app says how many redaction marks there are, and to apply them or remove them first. It offers to show them, and nothing is written. So an export and a printed page say nothing about redaction, and the user reads all of that in the Find and Redact panel and when the redaction marks are applied. Everything else in the app works while there are redaction marks.
@@ -178,7 +181,7 @@ decision, or the index does not list every row in order. The run of the function
 
 #### The bridge's tools
 
-43. **The bridge has three tools for redaction** (`bridge-tools`) - mark_text puts redaction marks on words, mark_regions puts them on areas, and apply_redactions applies them. The three tools replace redact_text and redact_regions. The old names are retired: an agent that expects the text to be gone must never get a marked copy. That is a copy with redaction marks that are not applied: every secret is still readable, with a box drawn around it. No tool puts on redaction marks and applies them in one call, because the agent's chance to drop a wrong match is between the two calls.
+46. **The bridge has three tools for redaction** (`bridge-tools`) - mark_text puts redaction marks on words, mark_regions puts them on areas, and apply_redactions applies them. The three tools replace redact_text and redact_regions. The old names are retired: an agent that expects the text to be gone must never get a marked copy. That is a copy with redaction marks that are not applied: every secret is still readable, with a box drawn around it. No tool puts on redaction marks and applies them in one call, because the agent's chance to drop a wrong match is between the two calls.
 1. **Which file each of the bridge's redaction tools writes** (`bridge-marked-copy`) - mark_text and mark_regions each write a marked copy, and never change the file they were given. Given a marked copy that KlarPDF made, and no out, they add their redaction marks to that copy in place. Given any other file, they write a new marked copy to out, and refuse without one. That includes the original and a file with redaction marks from another tool. apply_redactions follows the same rule: given a file that has only another tool's redaction marks, it writes the redacted copy to out, and refuses without one. The tools know a copy that KlarPDF made by a sign left in it, and applying the redaction marks removes the sign. So an agent can put redaction marks on words and on regions in one copy, or add one after reading a reply, and still ends with two files: the original, unchanged, and the redacted copy.
 1. **apply_redactions works on the marked copy itself** (`bridge-apply-in-place`) - The redaction marks are applied in place, and the marked copy becomes the redacted file.
 1. **When a redaction in the bridge fails its checks, nothing is changed** (`bridge-failed-check`) - apply_redactions writes to a temporary file, checks it, and only then replaces the marked copy. If the check fails, the marked copy stays as it was. Unit tests check this, and no case can.
@@ -197,7 +200,7 @@ decision, or the index does not list every row in order. The run of the function
 
 #### Which words match, in Find and in Find and Redact
 
-59. **Match case and Whole words both stay, and both start off** (`options-start-off`) - Taking both options away was considered and rejected: a search for a first name such as "Ann" would then list every "annual".
+62. **Match case and Whole words both stay, and both start off** (`options-start-off`) - Taking both options away was considered and rejected: a search for a first name such as "Ann" would then list every "annual".
 1. **Where a word ends, with Whole words on** (`word-ends`) - With Whole words on, a match may not start or end inside a longer word. Letters, digits and the underscore make up a word, and anything else ends it: a space, a hyphen, a slash, a colon or other punctuation. So "ZX4471" matches in "ZX4471-old", "old-ZX4471", "ZX4471/old", "<Ref:ZX4471-9>" and "a@ZX4471.com", and not in "ZX4471old" or "ZX4471_old". "Smith" matches in "Smith-Jones". Firefox does the same. The rule is one for Find, Find and Redact, and the bridge.
 1. **Letters nobody can see do not make a word longer** (`word-ends-unseen-letters`) - Letters the reader cannot see do not count when deciding where a word ends: letters that are hidden, covered, cut off or outside the visible page (rows 3, 5, 6 and 7). So a word that stands alone on the page matches, whatever the file holds beside it. A search for the whole text in the file matches too. For example, where the page shows "natural" and the file holds "supernatural", both searches match, each with one result.
 1. **A word split at the end of a line is found** (`split-words`) - A word with a hyphen at the end of one line and the rest on the next is found with the hyphen and without it. So a split "auto-mobile" is found by "automobile" and by "auto-mobile", and a split "Smith-Jones" by "Smith-Jones" and by "SmithJones". The page does not say whether the hyphen belongs to the word, and a search that knew only one of the two would leave a name in a redacted file. A hyphen inside a line is matched as it is: "parttime" does not find "part-time". A word split over two pages is not found.
@@ -268,7 +271,7 @@ None.
 - **Find and Redact:** Match if it is text, labelled "Covered text"
 - **Redact (in the area):** Remove
 - **Flatten:** —
-- **Sanitize:** Remove the covered object. Acrobat calls this "overlapping objects". It must also catch text covered by an object in another layer, when both layers are on.
+- **Sanitize:** Remove the covered object. Acrobat calls this "overlapping objects". It must also catch text covered by an object in another layer, when both layers are on. When only a part is covered: of text, the covered letters go; of a picture, the covered part is blanked; a drawing stays, because a drawn shape cannot be cut (row 10). A text box, a stamp or a form field goes only when all of it is covered. The icon of a sticky note and the sign of an attached file, such as a paperclip, do not count as something on top. They can lie over words that are meant to be read.
 - **Notes:** The object underneath would show if the top one were taken away. The object on top can also be an annotation, such as a filled box (row 21) or a filled redaction mark that was never applied (row 22).
 
 #### 6. Text cut off by a clipping path. Examples: a long entry cut off at the edge of a table cell; overflow text in a text box from a design program; text cut away by a tool that "hides" words this way.
@@ -324,7 +327,7 @@ None.
   1. If other pages show the same stored picture and no redaction mark touches it there, KlarPDF names those pages before it redacts. It looks only at where the file uses that one stored picture. It does not look for a second copy stored apart, or for a similar picture.
   1. If the area covers the whole picture, remove the picture, with its metadata, mask and alternate versions, unless another page still uses it. Only the black box is left. The figure's tag goes too (row 17).
 - **Flatten:** —
-- **Sanitize:** Cut each picture down to the part that shows on the page.
+- **Sanitize:** Cut each picture down to the part that shows on the page. A picture that shows in several places is cut down to what shows in any of them. Remove a second version of a picture, such as one for printing.
 - **Notes:** 1. A picture overlaps text that is redacted. Only the picture's pixels inside the area are blanked, and the rest of the picture stays. For text redaction, the area is the box of each line of matched text.
   1. The text is part of the picture itself, such as a photo of a sign or a scan with no OCR text layer. Find cannot read it, so only a region can redact it, for now. With OCR support later, Find and Redact could match it too. A scan with an OCR text layer is row 2.
   1. A picture cropped or clipped on the page still holds the whole picture in the file. The part that does not show is hidden data, so Sanitize cuts it away.
@@ -373,7 +376,7 @@ None.
 - **Find and Redact:** Report, comments and form fields there included. Out of scope for text redaction. The message advises Sanitize.
 - **Redact (in the area):** Region only. Remove
 - **Flatten:** Leave it as it is. Sanitize removes it.
-- **Sanitize:** Remove
+- **Sanitize:** Remove, and take the layer out of the list of layers that a viewer shows. A layer for paper only is off on the screen, so what is in it goes too, and is no longer printed.
 - **Notes:** A comment or form field in a layer that is off is hidden like any other content in that layer. How region only works here: a region removes everything under it, in every layer, so content in a layer that is off goes too, even if the user never knew it was there. To aim at it, the user draws over the outline Find and Redact shows for its report.
 
 ### Screen-reader layer
@@ -452,7 +455,7 @@ None.
 - **Find and Redact:** Match, labelled "Text box" or "Stamp". If the plain copy of a text box's text holds a match that the box does not show: a report. The advice is Sanitize.
 - **Redact (in the area):** If the area overlaps it or its text holds a match: draw it into the page first, after a warning the user confirms. Its text becomes page text. Then redact the area as page content.
 - **Flatten:** Draw into the page. Its text becomes page text. Its attached note: as row 18, so it is lost.
-- **Sanitize:** Keep them. What they show is what the reader sees. Remove their attached notes and replies, their author names and their dates. Make the plain copy of a text box's text match what shows.
+- **Sanitize:** Keep them. What they show is what the reader sees. Remove their attached notes and replies, their author names and their dates. Make the plain copy of a text box's text match what shows. One that shows nothing goes, in the category that says why: Covered text and pictures, Cut-off text and pictures, or Hidden text. One that is set not to show goes with Comments and author names. One that is cut off in part stays as it is, because cutting it would change what the user wrote. The summary names it, with the advice to run Flatten.
 - **Notes:** A text box keeps its text twice: once with its formatting, and once as plain text. Only one copy shows, and the two can differ.
 
 #### 20. Highlights, underlines and strike-outs
@@ -463,7 +466,7 @@ None.
 - **Find and Redact:** Note text: as row 18
 - **Redact (in the area):** If a redaction mark touches any of the highlighted words, remove the highlight and its note. If none touches them, keep both. Before redacting, KlarPDF lists each note that will be removed, with its text.
 - **Flatten:** Draw the highlight into the page. Note text: as row 18, so it is lost.
-- **Sanitize:** Keep the highlights. Remove their notes, author names and dates.
+- **Sanitize:** Keep the highlights. Remove their notes, author names and dates. One that shows nothing goes, as in row 19.
 - **Notes:** The note text attached to a highlight behaves exactly like a comment (row 18). This row covers what differs: the highlight itself, which lies over page text. Many programs copy the highlighted words into the note, so a match there often repeats a match on the page.
 
 #### 21. Drawn shapes added as annotations: lines, boxes, rings and freehand drawings
@@ -474,7 +477,7 @@ None.
 - **Find and Redact:** Note text: as row 18
 - **Redact (in the area):** If the area overlaps it: draw it into the page first, after a warning the user confirms. Then redact the area as page content, so the shape goes or stays as in row 10.
 - **Flatten:** Draw the shape into the page. Note text: as row 18, so it is lost.
-- **Sanitize:** Keep the shapes. Remove their notes, author names and dates.
+- **Sanitize:** Keep the shapes. Remove their notes, author names and dates. One that shows nothing goes, as in row 19.
 
 #### 22. Redaction marks from another tool that were never applied
 
@@ -582,7 +585,7 @@ None.
 - **Find and Redact:** —
 - **Redact (in the area):** Any redaction in a signed file breaks the signature. Warn first, then remove the signatures and Reader extensions. Draw each signature's visible picture into the page, as for other form fields.
 - **Flatten:** Breaks the signature too: warn first, then as Redact.
-- **Sanitize:** Remove, after a warning like Acrobat's.
+- **Sanitize:** Remove, after a warning like Acrobat's. What the signature shows becomes part of the page, as with Flatten.
 - **Notes:** A digital signature seals the exact bytes of the file and holds the signer's certificate, often with a name and an email address. Any change to the file makes it invalid, and viewers then show it as broken. Reader extensions let the free Adobe Reader fill in or save a form. They are sealed the same way and break the same way.
 
 ### Navigation
@@ -624,7 +627,7 @@ None.
 - **Sanitize:** In two categories:
 
   1. Scripts and actions, such as a script that runs when the file opens or when a button is pressed: remove, ticked by default.
-  1. The scripts that check, format or calculate what a field holds: a category of their own, not ticked by default. Without them, the fields can still be filled in, but a date is no longer checked and a total is no longer added up.
+  1. The scripts that check, format or calculate what a field holds: a category of their own, not ticked by default. Without them, the fields can still be filled in, but a date is no longer checked and a total is no longer added up. A script of the whole file is in this category when a field's script uses something that it defines, such as a way to add up.
 - **Notes:** Somebody who sends a form on to be filled in would break it without noticing, if the scripts of its fields went with the others.
 
 ### File level
@@ -637,7 +640,7 @@ None.
 - **Find and Redact:** —
 - **Redact (in the area):** —
 - **Flatten:** An attachment annotation: draw into the page whatever showed the attachment, such as its paperclip icon or its file name. What is drawn can no longer be clicked. Move the file to the document's own attachments, so it stays in the PDF and still opens from the Attachments panel. Files attached to the whole document stay. When two files have the same name, both stay.
-- **Sanitize:** Remove
+- **Sanitize:** Remove, with the sign that shows an attached file on a page, such as a paperclip
 
 #### 33. Metadata: document info (title, author, subject), XMP, and metadata attached to pages, images and fonts
 
