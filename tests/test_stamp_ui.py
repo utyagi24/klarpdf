@@ -11,11 +11,16 @@ page range — and the page-range grammar both share.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
+import pymupdf as fitz
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QImage, QPainter
+from PySide6.QtWidgets import QGraphicsPixmapItem, QGraphicsScene
 
 from app import PdfApp
-from klarpdf.model.content_marks import ImageStamp, Stamp
+from klarpdf.model.content_marks import ImageStamp, Stamp, apply_content_marks
 from klarpdf.util.page_range import PageRangeError, parse_page_range
 from main_window import MainWindow
 from store.settings import Settings
@@ -192,70 +197,46 @@ def test_a_placed_stamp_paints_a_preview_item(win):
     assert len(win.view.annotations._items) > before
 
 
-# ---- preview fidelity: the on-screen mark is the size the saved one will be -------
-#
-# `show_pdf_page` fits a mark's *rotated* artwork inside its rect and centres it, so a rotated mark
-# bakes smaller than its box. The preview has to apply the same shrink. It did not at first — a 45°
-# watermark previewed ~1.8x too large, which no assertion here caught until the two were rendered
-# side by side. These pin it.
+# ---- preview fidelity: the window shows a mark as the saved file has it ----------
 
 
-@pytest.mark.parametrize("angle,expected", [
-    (0.0, 1.0),
-    (90.0, 595 / 842),  # a quarter turn makes a portrait mark landscape — it must shrink to fit
-    (-45.0, 0.5856),    # 595x842 at 45°: min(595, 842) / ((595+842)·cos45)
-    (45.0, 0.5856),     # direction does not change the shrink
+def _ink(image: QImage) -> set[tuple[int, int]]:
+    """The dark or coloured pixels of a picture."""
+    return {(x, y) for y in range(image.height()) for x in range(image.width())
+            if min(image.pixelColor(x, y).getRgb()[:3]) < 128}
+
+
+@pytest.mark.parametrize("mark, turn", [
+    (Stamp((60, 60, 260, 120), "FLAT", color=(0, 0, 0)), 0),
+    (Stamp((60, 60, 260, 300), "TILTED", angle=-45.0, color=(0, 0, 0)), 0),
+    (Stamp((60, 60, 300, 400), "TILTED", angle=45.0, color=(0, 0, 0)), 90),
+    (Stamp((60, 60, 340, 300), "SIZED", fontsize=40.0, angle=30.0, color=(0, 0, 0)), 180),
+    (ImageStamp((60, 60, 120, 260), "sign.png"), 270),
 ])
-def test_rotation_fit_matches_show_pdf_page(angle, expected):
-    """The auto-fit case: the artwork *is* the rect, so this is the classic rotation shrink."""
-    from viewer.annotations import _rotation_fit
+def test_the_window_shows_a_mark_as_the_saved_file_has_it(win, tmp_path, monkeypatch, mark, turn):
+    """The save fits a mark's *turned* artwork into its rect, so a tilted mark is smaller than its box. The window once
+    showed it 1.8 times too large. ``turn`` is how far the page showed turned when the mark was added (M238)."""
+    monkeypatch.chdir(tmp_path)
+    with fitz.open() as art:
+        art.new_page(width=200, height=60).insert_text((10, 45), "Signed", fontsize=48)
+        art[0].get_pixmap(alpha=True).save("sign.png")
+        sheet = art.new_page(width=400, height=500)
+        apply_content_marks(sheet, (replace(mark, turn=turn),))
+        pixmap = sheet.get_pixmap()
+    saved = QImage(pixmap.samples, pixmap.width, pixmap.height, pixmap.stride, QImage.Format.Format_RGB888)
 
-    mark = Stamp(rect=(0, 0, 595, 842), text="WATERMARK", angle=angle)
-    assert _rotation_fit(mark) == pytest.approx(expected, abs=0.002)
-
-
-def test_rotation_fit_previews_a_pinned_stamp_at_its_own_size():
-    """A pinned stamp placed at its :func:`placement_size` is baked at scale 1 — there is no shrink
-    to reproduce. The preview must agree, or it would draw the stamp smaller than the file has it."""
-    from dataclasses import replace
-
-    from klarpdf.model.content_marks import art_size, placement_size
-    from viewer.annotations import _rotation_fit
-
-    mark = Stamp(rect=(0, 0, 1, 1), text="APPROVED", fontsize=40.0, angle=-45.0)
-    width, height = placement_size(mark)
-    placed = replace(mark, rect=(0, 0, width, height))
-    # `fit` is the fraction of the rect's width the artwork occupies on screen.
-    assert _rotation_fit(placed) * width == pytest.approx(art_size(placed)[0], rel=0.01)
-
-
-def _content_item(win):
-    from PySide6.QtWidgets import QGraphicsPixmapItem
-
-    items = [i for i in win.view.annotations._items if isinstance(i, QGraphicsPixmapItem)]
-    assert len(items) == 1
-    return items[0]
-
-
-def test_an_unrotated_stamp_preview_fills_its_rect(win):
-    _place(win, TEMPLATE, start=(100, 300), end=(300, 360))
+    scene = QGraphicsScene()
+    win.vdoc.add_annotation(0, replace(mark, turn=turn))
     win.view.annotations.repaint()
-    painted = _content_item(win).sceneBoundingRect()
-    target = win.view.scene_rect_for_box(0, _stamps(win)[0].rect)
-    assert painted.width() == pytest.approx(target.width(), rel=0.02)
-    assert painted.height() == pytest.approx(target.height(), rel=0.02)
-
-
-def test_a_rotated_stamp_preview_stays_inside_its_rect(win):
-    """The regression: with the shrink missing, the painted item spilled well outside its box."""
-    _place(win, Stamp(rect=(0.0, 0.0, 1.0, 1.0), text="TILTED", angle=-45.0),
-           start=(100, 300), end=(300, 360))
-    win.view.annotations.repaint()
-    painted = _content_item(win).sceneBoundingRect()
-    target = win.view.scene_rect_for_box(0, _stamps(win)[0].rect)
-    assert target.adjusted(-2, -2, 2, 2).contains(painted)
-    assert painted.center().x() == pytest.approx(target.center().x(), abs=1.5)
-    assert painted.center().y() == pytest.approx(target.center().y(), abs=1.5)
+    corner, scale = win.view.page_scene_rect(0).topLeft(), win.view.scene_scale
+    scene.addItem(*_content_items(win))
+    shown = QImage(400, 500, QImage.Format.Format_RGB888)
+    shown.fill(Qt.GlobalColor.white)
+    painter = QPainter(shown)
+    scene.render(painter, QRectF(0, 0, 400, 500), QRectF(corner.x(), corner.y(), 400 * scale, 500 * scale))
+    painter.end()
+    here, there = _ink(shown), _ink(saved)
+    assert len(here & there) > 0.8 * len(here | there)
 
 
 # ---- page range: "initials on every page" ---------------------------------------
@@ -281,6 +262,18 @@ def test_a_single_page_range_is_a_plain_add(win):
     _place(win, TEMPLATE, pages=[0])
     assert len(_stamps(win, 0)) == 1
     assert _stamps(win, 1) == []
+
+
+def test_a_range_keeps_the_mark_on_a_page_that_lies_on_its_side(win):
+    """Such a page is less high, so the same spot can be below its end (M238)."""
+    win.vdoc.rotate_pages([1], 90)
+    win.view.reload()
+    _place(win, TEMPLATE, start=(100, 700), end=(300, 760), pages=[0, 1])
+    [mark] = _stamps(win, 1)
+    x0, y0, x1, y1 = mark.rect
+    assert mark.turn == 90 and (round(x1 - x0), round(y1 - y0)) == (60, 200)
+    left, top, right, bottom = win.view.page_box(1)
+    assert left <= x0 and top <= y0 and x1 <= right and y1 <= bottom
 
 
 def test_the_pending_range_does_not_leak_into_the_next_mark(win):
@@ -694,8 +687,6 @@ def test_without_clamping_the_pages_on_the_document_read_as_before():
 
 
 def _content_items(win):
-    from PySide6.QtWidgets import QGraphicsPixmapItem
-
     return [i for i in win.view.annotations._items if isinstance(i, QGraphicsPixmapItem)]
 
 

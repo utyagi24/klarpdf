@@ -13,6 +13,7 @@ and M69 (field creation) are scheduled to reuse it.
 from __future__ import annotations
 
 import pytest
+from PySide6.QtCore import QPointF
 
 from app import PdfApp
 from klarpdf.model.page_edits import InkStroke, Line, Shape, TextBox, scale_mark
@@ -167,6 +168,26 @@ def test_resize_a_shape_by_its_corner(win):
     assert win.undo_stack.undoText() == "Resize shape"
     win.undo_stack.undo()
     assert _only(win, Shape).rect == pytest.approx((100, 100, 160, 140), abs=1.0)
+
+
+def test_a_text_box_is_made_narrower_as_the_page_shows(win):
+    """On a page that lies on its side, from the right as the reader sees it. The top left corner stays, and the words
+    wrap (M238)."""
+    win.vdoc.rotate_pages([0], 90)
+    win.view.reload()
+    box = TextBox((100.0, 300.0, 116.0, 400.0), "note on the depth", turn=90)
+    _add(win, box)
+    view, ov = win.view, win.view.annotations
+    ov.select_object(0, _only(win, TextBox))
+    shown = view.scene_rect_for_box(0, box.rect)
+    edge = QPointF(shown.right(), shown.center().y())
+    assert ov.handle_at(edge) == "e"
+    ov.begin_resize("e", edge)
+    ov.update_resize(edge - QPointF(shown.width() / 2, 0))
+    ov.finish_resize()
+    now = view.scene_rect_for_box(0, _only(win, TextBox).rect)
+    assert (now.left(), now.top(), now.width()) == pytest.approx((shown.left(), shown.top(), shown.width() / 2), abs=1)
+    assert now.height() > 1.5 * shown.height()
 
 
 def test_resize_a_line_by_an_endpoint(win):

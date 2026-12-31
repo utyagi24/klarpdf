@@ -28,9 +28,8 @@ annotation type — including ones the model has no idea how to draw — and cos
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pymupdf as fitz
 
@@ -55,6 +54,8 @@ from klarpdf.model.pymupdf_constants import (
 if TYPE_CHECKING:  # named in annotations only: PageEdit is a name for the type checker alone
     from klarpdf.model.page_edits import PageEdit
     from klarpdf.model.tuples import Color
+
+_mupdf = fitz.mupdf
 
 # The annotations `page.annots()` leaves out: they are not marks.
 _NOT_MARKS = frozenset({PDF_ANNOT_LINK, PDF_ANNOT_POPUP, PDF_ANNOT_WIDGET})
@@ -190,28 +191,29 @@ def is_free_placed(mark: ForeignAnnot) -> bool:
 # position by any viewer that regenerates appearances from the quads.
 _GEOMETRY_KEYS = ("Rect", "QuadPoints", "Vertices", "L", "CL", "InkList")
 
-_NUMBER = __import__("re").compile(r"-?\d+(?:\.\d+)?")
 
+def _shifted(array: Any, dx: float, dy: float) -> str:
+    """MuPDF's ``array`` of places as PDF text, with each ``x y`` pair moved.
 
-def _shift_array(value: str, dx: float, dy: float) -> str:
-    """Translate every ``x y`` pair in a PDF number array, preserving the string's structure.
+    The numbers are read as numbers, and not found in the array's text, because a file can write them in many ways
+    (#399): ``.75`` for 0.75, or ``12 0 R`` for an array that is an object of its own, which MuPDF looks up here. An
+    array in the array, as in ``/InkList``, holds whole pairs. So the count starts again in each.
 
-    Rewritten match-by-match rather than parsed and rebuilt, so nested arrays (``/InkList`` is an
-    array *of* arrays) keep their brackets exactly. Alternating parity survives nesting because every
-    sub-array holds whole coordinate pairs.
+    They are written with five decimals and never as ``1.5e-06``, which PDF does not have: MuPDF wrote ``null`` for it.
+    A mark that is dragged to the page's edge often gets such a number.
 
-    **``dy`` is subtracted**: these arrays are in PDF user space, whose y axis grows *upward*, while
-    the callers' deltas are in fitz page space, whose y grows downward.
+    **``dy`` is subtracted**: these arrays are in PDF user space, whose y axis grows *upward*, while the callers' deltas
+    are in fitz page space, whose y grows downward.
     """
-    index = 0
-
-    def replace(match: re.Match[str]) -> str:
-        nonlocal index
-        shifted = float(match.group()) + (dx if index % 2 == 0 else -dy)
-        index += 1
-        return f"{shifted:g}"
-
-    return _NUMBER.sub(replace, value)
+    moved = []
+    for i in range(_mupdf.pdf_array_len(array)):
+        item = _mupdf.pdf_array_get(array, i)
+        if _mupdf.pdf_is_array(item):
+            moved.append(_shifted(item, dx, dy))
+        else:
+            place = _mupdf.pdf_to_real(item) + (-dy if i % 2 else dx)
+            moved.append(f"{place:.5f}".rstrip("0").rstrip("."))
+    return f"[{' '.join(moved)}]"
 
 
 def _translate_annot(annot: fitz.Annot, dx: float, dy: float) -> None:
@@ -227,9 +229,9 @@ def _translate_annot(annot: fitz.Annot, dx: float, dy: float) -> None:
     """
     doc = annot.parent.parent
     for key in _GEOMETRY_KEYS:
-        kind, value = doc.xref_get_key(annot.xref, key)
-        if kind == "array" and value:
-            doc.xref_set_key(annot.xref, key, _shift_array(value, dx, dy))
+        places = _mupdf.pdf_dict_gets(_mupdf.pdf_annot_obj(annot.this), key)
+        if _mupdf.pdf_array_len(places):
+            doc.xref_set_key(annot.xref, key, _shifted(places, dx, dy))
 
 
 def read_foreign_annotations(page: fitz.Page) -> tuple[ForeignAnnot, ...]:

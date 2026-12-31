@@ -413,24 +413,25 @@ def test_an_unresolvable_internal_link_is_reported_not_dropped(tmp_path):
 def test_a_target_past_the_last_page_is_not_reported_as_a_page(tmp_path):
     """The range check the bridge adds over the shared resolver. The viewer and the save path both
     look the index up in a page map, so a miss simply drops the link; this tool would print it, and
-    `target_page: 900` on a 3-page document sends a reader somewhere that does not exist."""
+    `target_page: 901` on a 3-page document sends a reader somewhere that does not exist.
+
+    MuPDF does not list a link to such a page. It lists this one, because it does not find its name (#517)."""
     path = str(tmp_path / "past_end.pdf")
     doc = fitz.open()
     for _ in range(3):
         doc.new_page()
-    height = doc[0].rect.height
-    annot, action = doc.get_new_xref(), doc.get_new_xref()
-    # A destination naming a page object that is not in this document's page tree.
-    doc.update_object(action, "<< /S /GoTo /D [ 900 0 R /Fit ] >>")
-    doc.update_object(annot, f"<< /Type/Annot /Subtype/Link /Rect [70 {height - 104:g} 220 {height - 88:g}] "
-                             f"/Border[0 0 0] /A {action} 0 R >>")
+    names, annot = doc.get_new_xref(), doc.get_new_xref()
+    doc.update_object(names, "<< /Names [<FEFF00E9> [900 /XYZ 0 700 0]] >>")
+    doc.xref_set_key(doc.pdf_catalog(), "Names", f"<< /Dests {names} 0 R >>")
+    doc.update_object(annot, "<< /Type/Annot /Subtype/Link /Rect [70 688 220 704] /Dest <FEFF00E9> >>")
     doc.xref_set_key(doc.page_xref(0), "Annots", f"[{annot} 0 R]")
     doc.save(path)
     doc.close()
 
     result = queries.links(path)
-    for entry in result["links"]:
-        assert entry["target_page"] is None or 1 <= entry["target_page"] <= 3
+    [entry] = result["links"]
+    assert (entry["target_page"], entry["target_top"]) == (None, None)
+    assert result["links_with_unresolved_target"] == 1
 
 
 # ---- `kind` describes the document, not the parse (M138.3) ---------------------

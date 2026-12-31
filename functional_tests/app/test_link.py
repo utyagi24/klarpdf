@@ -86,3 +86,14 @@ def test_it_asks_before_it_opens_a_web_link(user: User, copy_pdf: CopyPdf, brows
 def test_the_tip_of_a_link_shows_its_address_as_it_is(user: User, copy_pdf: CopyPdf) -> None:
     window = user.open(copy_pdf("odd-link.pdf"))
     assert window.tip_on_page(1, 380, 108) == "https://ashdown.example/search?for=<b>quay</b>&amp;page=2"
+
+
+@pytest.mark.case("LINK-03")
+def test_a_click_goes_to_a_place_by_its_name(user: User, copy_pdf: CopyPdf) -> None:
+    window = user.open(copy_pdf("references.pdf"))
+    window.click_on_page(1, 334, 176)
+    assert window.page_shown() == 2
+    window.go_to_page(1)
+    before = window.scrolled_to()
+    window.click_on_page(1, 287, 206)   # a message would fail the case here
+    assert (window.page_shown(), window.scrolled_to()) == (1, before), "no place has that name"

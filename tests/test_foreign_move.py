@@ -227,6 +227,32 @@ def test_quadpoints_travel_with_the_rect(tmp_path):
         vdoc.close()
 
 
+def test_a_drag_to_the_edge_writes_only_numbers_that_a_pdf_can_hold(tmp_path):
+    """The app stops a drag at the page's edge. The place is then often not 0 but a number such as 1.5e-06, which PDF
+    does not have, and the file got ``null`` for it. FOREIGN-01 has the other half of #399, a drag away from the edge.
+
+    A stroke can also be an object of its own, with only its number in the list. That number is not a place."""
+    path, out = tmp_path / "stroke.pdf", tmp_path / "out.pdf"
+    doc = fitz.open()
+    page = doc.new_page()
+    mark = page.add_ink_annot([[(60, 100), (90, 140)]])
+    mark.set_info(title="Priya")
+    stroke = doc.get_new_xref()
+    doc.update_object(stroke, "[70 90 60 95]")
+    doc.xref_set_key(mark.xref, "InkList", f"[[50.1 700 90.5 60] {stroke} 0 R]")
+    doc.save(path)
+
+    vdoc = VirtualDocument.from_path(str(path))
+    [target] = read_foreign_annotations(_source_page(vdoc))
+    vdoc.add_annotation(0, ForeignMove(target.id, -50.0999985, 59.9999985))
+    PyMuPDFEngine().materialize(vdoc, str(out))
+    vdoc.close()
+    with fitz.open(out) as saved:
+        page = saved[0]
+        written = saved.xref_get_key(next(page.annots()).xref, "InkList")[1]
+    assert written == "[[0 640 40.4 0][19.9 30 9.9 35]]"
+
+
 def test_the_move_shows_in_the_rendered_page(vdoc, tmp_path):
     """A move that changed the dictionary but not the pixels would be no move at all."""
     plain = fitz.open(_materialize(vdoc, tmp_path, "plain.pdf"))

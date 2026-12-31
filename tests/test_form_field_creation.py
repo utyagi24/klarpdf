@@ -88,6 +88,19 @@ def test_an_unchecked_checkbox_is_created(vdoc, tmp_path):
     assert value in (False, "Off")
 
 
+def test_a_checkbox_on_a_turned_page_has_its_tick_upright(blank_pdf):
+    """It looks as one on a page that is not turned (M238)."""
+    looks = []
+    for turn, rect in ((0, (100, 100, 140, 140)), (90, (100, 460, 140, 500))):   # the same place, as the page shows
+        with fitz.open() as doc:
+            page = doc.new_page(width=600, height=600)
+            page.set_rotation(turn)
+            apply_new_fields(page, (NewField(rect, "agree", "checkbox", "Yes", turn=turn),))
+            looks.append(page.get_pixmap(clip=(90, 90, 150, 150)).samples)
+    assert looks[0].count(0) > 100, "the tick shows"
+    assert sum(abs(a - b) > 64 for a, b in zip(*looks, strict=True)) < 0.02 * len(looks[0])
+
+
 def test_a_dropdown_is_created_with_its_choices(vdoc, tmp_path):
     vdoc.add_annotation(0, NewField(RECT, "colour", "dropdown", "", ("Red", "Green", "Blue")))
     out = _materialize(vdoc, tmp_path)
@@ -588,3 +601,18 @@ def test_a_created_field_grabs_from_its_middle_not_just_its_border(win, qapp):
     qapp.processEvents()
     _send(win, QEvent.Type.MouseButtonPress, 200, 315)      # dead centre
     assert win.view.annotations.moving is True
+
+
+@pytest.mark.parametrize("turn", [0, 90])
+def test_a_field_on_a_page_turned_later_opens_as_wide_as_it_was_drawn(win, turn):
+    """A field added before the turn is on its side, and too narrow for its words. It opens at its corner (M238)."""
+    win.vdoc.rotate_pages([0], 90)
+    win.view.reload()
+    win.vdoc.add_annotation(0, NewField(RECT, "name", turn=turn))
+    form = win.view.form
+    form.repaint()
+    place = win.view.scene_rect_for_box(0, RECT)
+    form.handle_press(place.center())
+    opened, drawn = form._editor.geometry(), place.size() if turn == 90 else place.size().transposed()
+    assert (opened.width(), opened.height()) == pytest.approx((drawn.width(), drawn.height()), abs=2)
+    assert opened.topLeft() == win.view.mapFromScene(place.topLeft())

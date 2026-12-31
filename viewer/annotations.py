@@ -25,7 +25,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 import pymupdf as fitz
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSizeF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -36,6 +36,7 @@ from PySide6.QtGui import (
     QPainterPath,
     QPen,
     QPixmap,
+    QTransform,
 )
 from PySide6.QtWidgets import (
     QAbstractGraphicsShapeItem,
@@ -53,6 +54,9 @@ from PySide6.QtWidgets import (
 from klarpdf.model.content_marks import (
     CONTENT_MARK_TYPES,
     ContentMark,
+    art_scale,
+    art_size,
+    drawn_angle,
     placed_at_origin,
     render_mark_document,
 )
@@ -83,6 +87,7 @@ from klarpdf.model.page_letters import union
 from klarpdf.model.picture_size import zoom_within
 from klarpdf.model.pymupdf_constants import PDF_ANNOT_TEXT
 from klarpdf.model.tuples import Box, Color, Point
+from klarpdf.model.upright import turned_box, turned_point
 from viewer.blend import MultiplyPixmapItem, MultiplyRectItem
 from viewer.markup_style import MarkupStyle
 from viewer.note_editor import NoteEditor, wash
@@ -240,34 +245,6 @@ def _arrowheads_path(start: Point, end: Point, arrow_start: bool, arrow_end: boo
     return path
 
 
-
-
-def _rotation_fit(mark: ContentMark) -> float:
-    """The fraction of its rect's width that ``mark``'s artwork occupies once baked (1.0 = all of it).
-
-    ``show_pdf_page`` scales a mark's artwork so its **rotated bounding box** fits the target rect,
-    then centres it — so the preview has to apply the same factor or it shows a mark far larger
-    than the one that bakes (a 45° watermark overstated by ~1.8x, the M62 regression).
-
-    Two cases now, because the artwork is no longer always the size of the rect:
-
-    * **auto-fit** — artwork == rect, so this is the classic rotation shrink;
-    * **pinned size** — the artwork is the text's own size and the rect is its *rotated extent*
-      (:func:`~model.content_marks.placement_size`), so the bake applies no shrink at all and the
-      artwork covers only ``art_width / rect_width`` of the box it is centred in.
-
-    Both fall out of one number — :func:`~model.content_marks.art_scale`, the factor the bake itself
-    applies — so the preview cannot drift from the file: the artwork covers ``art_width × scale`` of
-    the rect it is centred in.
-    """
-    from klarpdf.model.content_marks import art_scale, art_size
-
-    rect_w = abs(mark.rect[2] - mark.rect[0])
-    if rect_w <= 0 or abs(mark.rect[3] - mark.rect[1]) <= 0:
-        return 1.0
-    return art_size(mark)[0] * art_scale(mark) / rect_w
-
-
 _MARK_NOUNS = {
     "TextBox": "text box",
     "InkStroke": "ink",
@@ -362,7 +339,8 @@ class AnnotationOverlay:
         # Inline editor (placing a new box, or re-editing an existing one) + its formatting bar.
         self._editor: _TextBoxEditor | None = None
         self._editor_page = 0
-        self._editor_rect: Box = (0.0, 0.0, 0.0, 0.0)
+        self._editor_rect: Box = (0.0, 0.0, 0.0, 0.0)  # in the upright frame of the box being edited
+        self._editor_turn = 0  # and that box's turn
         self._editor_auto_width = True      # editor grows width to fit (M78.3); False = fixed + wrap
         self._editor_fixed_w: float | None = None
         self._editing: tuple[int, TextBox] | None = None  # (page_index, existing TextBox) when re-editing, else None
@@ -804,29 +782,26 @@ class AnnotationOverlay:
         rect = self._view.scene_rect_for_box(page_index, mark_bounds(annot))
         if rect.isEmpty():
             return
-        pixmap = self._content_mark_pixmap(annot, rect)
+        pixmap = self._content_mark_pixmap(annot)
         if pixmap is None or pixmap.width() < 1:
             return
-        # `show_pdf_page` fits the mark's *rotated* artwork inside its rect and centres it there, so
-        # a rotated mark ends up smaller than its box. Reproduce that shrink here or the preview
-        # overstates a diagonal watermark by ~1.8x.
-        fit = _rotation_fit(annot)
         item = MultiplyPixmapItem(pixmap) if annot.under else QGraphicsPixmapItem(pixmap)
         item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
-        item.setScale(rect.width() * fit / pixmap.width())
+        # As wide as the save draws it. A turned mark is smaller than its box, so that it fits into it (`art_scale`).
+        item.setScale(art_size(annot)[0] * art_scale(annot) * self._view.scene_scale / pixmap.width())
         # Qt applies scale *and* rotation about the transform origin, leaving that one point fixed
         # at `pos + origin` — so putting the origin at the artwork's centre and positioning by the
         # centre is what keeps a rotated mark concentric with its rect, as the baked one is.
         item.setTransformOriginPoint(pixmap.width() / 2.0, pixmap.height() / 2.0)
-        # Negated: Qt's setRotation is clockwise-positive in a y-down scene, while `Stamp.angle`
-        # is counter-clockwise-positive (the maths convention, M69.9). Same value, opposite sense.
-        item.setRotation(-annot.angle)
+        # Negated: Qt's setRotation is clockwise-positive in a y-down scene, while `drawn_angle`
+        # is counter-clockwise-positive (the maths convention, M69.9). The page's own turn is clockwise.
+        item.setRotation(self._view.page_turn(page_index) - drawn_angle(annot))
         item.setPos(rect.center().x() - pixmap.width() / 2.0,
                     rect.center().y() - pixmap.height() / 2.0)
         item.setZValue(_WATERMARK_Z if annot.under else _CONTENT_MARK_Z)
         self._put(page_index, item)
 
-    def _content_mark_pixmap(self, annot: ContentMark, scene_rect: QRectF) -> QPixmap | None:
+    def _content_mark_pixmap(self, annot: ContentMark) -> QPixmap | None:
         """Rasterise ``annot``'s artwork through the **same generator that bakes at save**.
 
         Resolution only — the placement maths lives in the caller. Returns None if the artwork could
@@ -837,7 +812,7 @@ class AnnotationOverlay:
         # the caller from its own rect.
         placed = placed_at_origin(annot)
         art_rect = fitz.Rect(placed.rect)
-        scale = _CONTENT_MARK_SCALE * max(scene_rect.width() / max(art_rect.width, 1.0), 0.1)
+        scale = _CONTENT_MARK_SCALE * max(self._view.scene_scale, 0.1)
         scale = zoom_within(art_rect, scale, MOST_HELPER_PIXELS)
         key = (placed, round(scale * art_rect.width))
         hit = self._mark_pixmaps.get(key)
@@ -882,31 +857,33 @@ class AnnotationOverlay:
         x0, y0, x1, y1 = self._view.clamp_to_page(page_index, bounds)
         return QRectF(x0, y0, x1 - x0, y1 - y0)
 
-    def _room_for(self, page_index: int, bounds: Box) -> Box:
+    def _room_for(self, page_index: int, bounds: Box, turn: int = 0) -> Box:
         """Where a mark can be: on the part of the page that shows, and where it is now. A crop can leave part of a mark
-        outside the page. A change to the mark must not cut that part off, or make the mark jump (M228)."""
-        return union((self._view.page_box(page_index), bounds))
+        outside the page. A change to the mark must not cut that part off, or make the mark jump (M228). With ``turn``,
+        ``bounds`` and the answer are in the mark's upright frame (:mod:`~klarpdf.model.upright`)."""
+        return union((turned_box(self._view.page_box(page_index), turn), bounds))
 
     def _reflow_textbox_rect(self, box: TextBox, width_pt: float, page_index: int) -> Box:
         """The rect a text box takes at a fixed ``width_pt`` (M78.3 width handle): left + top pinned,
-        width set, height grown to fit the wrapped text — both clamped to the page."""
-        _left, _top, right, bottom = self._room_for(page_index, box.rect)
-        x0, y0 = box.rect[0], box.rect[1]
+        width set, height grown to fit the wrapped text — both clamped to the page. All as the box reads upright."""
+        upright = turned_box(box.rect, box.turn)
+        _left, _top, right, bottom = self._room_for(page_index, upright, box.turn)
+        x0, y0 = upright[0], upright[1]
         # Never narrower than the box's widest character (#435): a word breaks, a character cannot.
         width_pt = max(_MIN_BOX_W, textbox_min_width(box), min(width_pt, right - x0))
-        lines = textbox_lines(replace(box, rect=(x0, y0, x0 + width_pt, y0), auto_width=False))
+        lines = textbox_lines(replace(box, rect=(x0, y0, x0 + width_pt, y0), turn=0, auto_width=False))
         height = min(bottom - y0, max(_MIN_BOX_H,
                                       textbox_height(len(lines), box.fontsize, box.border_width)))
-        return (x0, y0, x0 + width_pt, y0 + height)
+        return turned_box((x0, y0, x0 + width_pt, y0 + height), -box.turn)
 
     def _paint_textbox(self, scene: QGraphicsScene, page_index: int, annot: TextBox, z: float) -> None:
-        # Author both the box and its text in **unrotated page points**, then apply the page's
-        # transform so they rotate *with* the page (zoom + per-page rotation in one matrix).
+        # Author both the box and its text in the box's **upright frame**, in page points. Then turn them back to the
+        # page, and apply the page's transform so they rotate *with* it (zoom + per-page rotation in one matrix).
         # WYSIWYG: the box shows exactly the fill + outline that bake at save — and nothing when
         # neither is set (just the text, still hit-testable by its rect). The font uses pixelSize ==
         # fontsize (page points); the transform's zoom scales it to the rendered/saved on-screen size.
-        x0, y0, x1, y1 = annot.rect
-        transform = self._view.page_transform(page_index)
+        x0, y0, x1, y1 = turned_box(annot.rect, annot.turn)
+        transform = QTransform().rotate(-annot.turn) * self._view.page_transform(page_index)
         box = _TextBoxFrame(QRectF(x0, y0, x1 - x0, y1 - y0), annot.border_width / 2)
         box.setTransform(transform)
         box.setBrush(QColor.fromRgbF(*annot.fill_color) if annot.fill_color is not None
@@ -1175,13 +1152,15 @@ class AnnotationOverlay:
         if at is None:
             return False  # clicked in the horizontal/vertical margin beside the page
         page_index, local = at
-        left, top, right, bottom = self._view.page_box(page_index)
+        turn = self._view.page_turn(page_index)  # so that it reads upright on the page as it shows (M238)
+        x, y = turned_point((local.x(), local.y()), turn)
+        left, top, right, bottom = turned_box(self._view.page_box(page_index), turn)
         w, h = _TEXTBOX_DEFAULT
         # Keep the whole default box on the page (shift the origin in from an edge if needed).
-        x0 = min(local.x(), max(left, right - _MIN_BOX_W))
-        y0 = min(local.y(), max(top, bottom - _MIN_BOX_H))
+        x0 = min(x, max(left, right - _MIN_BOX_W))
+        y0 = min(y, max(top, bottom - _MIN_BOX_H))
         self._editing = None
-        self._open_editor(page_index, (x0, y0, min(x0 + w, right), min(y0 + h, bottom)), text="")
+        self._open_editor(page_index, (x0, y0, min(x0 + w, right), min(y0 + h, bottom)), text="", turn=turn)
         return True
 
     def edit_textbox_at(self, scene_pt: QPointF) -> bool:
@@ -1194,19 +1173,21 @@ class AnnotationOverlay:
         if self._view.lock.refuses(page_index, (box,)):
             return True
         self._editing = (page_index, box)
-        self._open_editor(page_index, box.rect, text=box.text,
-                          style=TextBoxStyle.from_textbox(box), auto_width=box.auto_width)
+        self._open_editor(page_index, turned_box(box.rect, box.turn), text=box.text,
+                          style=TextBoxStyle.from_textbox(box), auto_width=box.auto_width, turn=box.turn)
         if self._editor is not None:
             self._editor.selectAll()
         return True
 
     def _open_editor(self, page_index: int, rect: Box, text: str,
-                     style: TextBoxStyle | None = None, auto_width: bool = True) -> None:
+                     style: TextBoxStyle | None = None, auto_width: bool = True, turn: int = 0) -> None:
+        """Open the editor on a box with this ``turn``. ``rect`` is in the box's upright frame, in which the editor
+        does all of its layout."""
         self._close_editor()
         if style is not None:           # re-edit loads the box's style; a new box keeps the sticky one
             self._style = style
         self._editor_page = page_index
-        self._editor_rect = rect
+        self._editor_rect, self._editor_turn = rect, turn
         self._editor_fontsize = self._style.fontsize
         # M78.3: a fixed-width box wraps in the editor at its own width (height only auto-grows); an
         # auto-width box grows in both dimensions. Capture the width so the reflow stays put.
@@ -1251,7 +1232,7 @@ class AnnotationOverlay:
         z = self._view.scene_scale   # scene units per point, not the bare zoom (M88.1)
         font = qt_font(self._style.fontname, self._editor_fontsize * z)  # family + zoomed size
         editor.setFont(font)
-        _left, _top, right, bottom = self._room_for(self._editor_page, self._editor_rect)
+        _left, _top, right, bottom = self._room_for(self._editor_page, self._editor_rect, self._editor_turn)
         x0, y0 = self._editor_rect[0], self._editor_rect[1]
         avail_w = max(_MIN_BOX_W, right - x0)
         avail_h = max(_MIN_BOX_H, bottom - y0)
@@ -1284,7 +1265,11 @@ class AnnotationOverlay:
         h_pt = min(avail_h, max(_MIN_BOX_H, textbox_height(visual_lines, self._editor_fontsize,
                                                            self._style.border_width)))
         self._editor_rect = (x0, y0, x0 + min(w_pt, avail_w), y0 + h_pt)
-        scene_rect = self._view.scene_rect_for_box(self._editor_page, self._editor_rect)
+        scene_rect = self._view.scene_rect_for_box(self._editor_page, turned_box(self._editor_rect, -self._editor_turn))
+        # The editor is always upright. Over a box that is not, it is as wide and as high as the box would be upright.
+        upright = self._editor_turn == self._view.page_turn(self._editor_page)
+        if not upright:
+            scene_rect.setSize(QSizeF(min(w_pt, avail_w) * z, h_pt * z))
         bottom_right = self._view.mapFromScene(scene_rect.bottomRight())
         # The editor's first line sits where the box will put it (#427), so the text does not move
         # when the edit commits. Its frame and margin come before the text, so the widget reaches
@@ -1300,6 +1285,10 @@ class AnnotationOverlay:
         top_left = QPoint(round(corner.x() - dx), round(corner.y() - dy))
         lowest = max(bottom_right.y(), top_left.y() + math.ceil(visual_lines * line_h + v_pad))
         geom = QRect(top_left, QPoint(bottom_right.x() + round(dx), lowest))
+        if not upright:  # it can then reach past the box, so keep it in the window
+            room = self._view.viewport().rect()
+            geom.moveTo(max(0, min(geom.x(), room.right() - geom.width())),
+                        max(0, min(geom.y(), room.bottom() - geom.height())))
         editor.setGeometry(geom)
         self._position_format_bar(geom)
 
@@ -1320,7 +1309,7 @@ class AnnotationOverlay:
             return None
         raw = self._editor.toPlainText()
         text = raw.strip()  # only to decide empty-vs-not; the box keeps the verbatim text
-        page_index, rect, style = self._editor_page, self._editor_rect, self._style
+        page_index, rect, turn, style = self._editor_page, self._editor_rect, self._editor_turn, self._style
         auto_width = self._editor_auto_width       # preserved across a re-edit (M78.3)
         editing, self._editing = self._editing, None
         self._close_editor()
@@ -1335,34 +1324,33 @@ class AnnotationOverlay:
             # is stored verbatim — leading/trailing spaces and newlines are preserved.
             if raw != old.text or style != TextBoxStyle.from_textbox(old):
                 # Built afresh from the editor, so it takes the old box's ID (M112): an edit keeps it.
-                new = self._fitted(page_index, replace(self._textbox(rect, raw, style, auto_width), id=old.id))
+                new = self._fitted(page_index, replace(self._textbox(rect, raw, style, auto_width), id=old.id), turn)
                 self._replace(page_index, old, new, text="Edit text box")
                 return new
             return old
         if text:
-            new = self._fitted(page_index, self._textbox(rect, raw, style, auto_width))
+            new = self._fitted(page_index, self._textbox(rect, raw, style, auto_width), turn)
             self._on_add(page_index, new)
             return new
         return None
 
-    def _fitted(self, page_index: int, box: TextBox) -> TextBox:
-        """``box`` as it will save, so that the view shows the lines the file will (#434).
+    def _fitted(self, page_index: int, box: TextBox, turn: int = 0) -> TextBox:
+        """``box`` as it will save, so that the view shows the lines the file will (#434). It comes as the editor laid
+        it out, in the upright frame, and goes onto the page with its ``turn``.
 
         Any box is given room for its lines, as one read from a file is (#430, #435). An auto-width
         box that would have to pass the page's right edge to hold them is committed at the edge as
         a fixed-width box instead, wrapped there as the editor showed it, and as tall as its lines.
         Kept as an auto-width box, it was one line in the view and wrapped in the file."""
-        _left, _top, right, bottom = self._room_for(page_index, box.rect)
-        fitted = fitted_to_its_lines(box, bottom)
-        if not box.auto_width:
-            return fitted
-        if fitted.rect[2] <= right:
-            return fitted
-        x0, y0 = box.rect[0], box.rect[1]
-        fixed = fitted_to_its_lines(replace(box, rect=(x0, y0, right, y0), auto_width=False), bottom)
-        height = max(_MIN_BOX_H, textbox_height(len(textbox_lines(fixed)), box.fontsize,
-                                                 box.border_width))
-        return replace(fixed, rect=(x0, y0, fixed.rect[2], min(bottom, y0 + height)))
+        _left, _top, right, bottom = room = self._room_for(page_index, box.rect, turn)
+        fitted = fitted_to_its_lines(box, room)
+        if box.auto_width and fitted.rect[2] > right:
+            x0, y0 = box.rect[0], box.rect[1]
+            fixed = fitted_to_its_lines(replace(box, rect=(x0, y0, right, y0), auto_width=False), room)
+            height = max(_MIN_BOX_H, textbox_height(len(textbox_lines(fixed)), box.fontsize,
+                                                     box.border_width))
+            fitted = replace(fixed, rect=(x0, y0, fixed.rect[2], min(bottom, y0 + height)))
+        return replace(fitted, rect=turned_box(fitted.rect, -turn), turn=turn)
 
     def commit_before_press(self) -> None:
         """Commit an open editor before a press on the page is acted on (#431).
@@ -1649,8 +1637,8 @@ class AnnotationOverlay:
                 self._handles.show_points(page_index, {"p0": marks[0].start, "p1": marks[0].end})
                 return
             if isinstance(marks[0], TextBox):
-                x0, y0, x1, y1 = marks[0].rect
-                self._handles.show_points(page_index, {"e": (x1, (y0 + y1) / 2.0)})
+                _x0, y0, x1, y1 = turned_box(marks[0].rect, marks[0].turn)
+                self._handles.show_points(page_index, {"e": turned_point((x1, (y0 + y1) / 2.0), -marks[0].turn)})
                 return
         self._handles.show_box(page_index, self.selection_bounds())
 
@@ -1949,7 +1937,8 @@ class AnnotationOverlay:
             self._resize_textbox = box
             # The width handle only ever moves the right edge; height comes from the reflow. Seed the
             # live rect with the reflow at the current width so the ghost previews the wrapped shape.
-            self._resize_rect = self._reflow_textbox_rect(box, box.rect[2] - box.rect[0], page_index)
+            x0, _y0, x1, _y1 = turned_box(box.rect, box.turn)
+            self._resize_rect = self._reflow_textbox_rect(box, x1 - x0, page_index)
             ghost = QGraphicsRectItem(self._shown_rect(page_index, self._resize_rect))
             ghost.setBrush(QColor(0, 120, 215, 40))
             ghost.setPen(QPen(QColor(0, 120, 215), 1, Qt.PenStyle.DashLine))
@@ -1985,10 +1974,11 @@ class AnnotationOverlay:
         x = min(max(left, local.x()), right)
         y = min(max(top, local.y()), bottom)
         if self._resize_textbox is not None:
-            # Width tracks the cursor's x (left edge pinned); the reflow sets the height. The ghost
-            # previews the wrapped box live, so the text is seen refolding as the edge is dragged.
-            self._resize_rect = self._reflow_textbox_rect(
-                self._resize_textbox, x - self._resize_textbox.rect[0], page_index)
+            # Width tracks the cursor's x, as the box reads upright (left edge pinned); the reflow sets the height. The
+            # ghost previews the wrapped box live, so the text is seen refolding as the edge is dragged.
+            box = self._resize_textbox
+            width = turned_point((x, y), box.turn)[0] - turned_box(box.rect, box.turn)[0]
+            self._resize_rect = self._reflow_textbox_rect(box, width, page_index)
             if isinstance(ghost, QGraphicsRectItem):
                 ghost.setRect(self._shown_rect(page_index, self._resize_rect))
             return
@@ -2312,6 +2302,7 @@ class AnnotationOverlay:
 
         from klarpdf.model.content_marks import Stamp, placement_size, size_for_page
 
+        pending = replace(pending, turn=self._view.page_turn(page_index))  # upright on the page as it shows (M238)
         if isinstance(pending, Stamp) and pending.fontsize:
             left, top, right, bottom = self._view.page_box(page_index)
             pending = replace(pending, fontsize=size_for_page(pending, right - left, bottom - top))

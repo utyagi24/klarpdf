@@ -73,7 +73,7 @@ Source / Donate… — which is handed to your own browser.
 - **Pages sidebar** with live thumbnails — a 320-page file opens in ~150 ms.
 - **Outline** and **Annotations** tabs appear only when the document has them — a live bookmark tree and a list of every mark, both click-to-jump. In the list of marks, Enter goes to the highlighted one. Plus **Go to Page** (Ctrl+G).
 - **Clickable links** — jump internal links, landing on the exact spot the link points at rather than the top of the page (bookmarks too); click a web link to see its whole address, and choose whether to open it in your browser. Right-click it to open it at once, or to copy the address. **Right-click menus** everywhere fit whatever is under the cursor.
-- **Remembers where you were** — page, zoom, scroll and window — plus **Open Recent**; opens **password-protected** PDFs and follows the **Windows light/dark theme** live.
+- **Opens a document at the page where you left it**, with the whole page in view, and has **Open Recent**; opens **password-protected** PDFs and follows the **Windows light/dark theme** live.
 
 **Organize pages** — the splice/split workflow
 - **Reorder, delete, rotate, duplicate**, and **insert blank** pages.
@@ -90,7 +90,7 @@ Source / Donate… — which is handed to your own browser.
 **Annotate & mark up**
 - **Highlight, underline, strike out** — armed once, mark passage after passage; re-marking **merges** instead of stacking a second layer.
 - **Draw** — pen, lines, arrows (any end, **dashed or solid**), rectangles, ellipses — with a shared colour · width · **opacity** · fill picker. A filled shape can have **no border**.
-- **Text boxes** — styled font, size, colour, fill and outline; drag the edge to reflow. Text sits centred in its box, and saves exactly where it shows. A word too long for its box breaks across lines, and a box grows to hold its lines, so nothing KlarPDF shows is missing from the file.
+- **Text boxes** — styled font, size, colour, fill and outline; drag the edge to reflow. Text sits centred in its box, and saves exactly where it shows. A word too long for its box breaks across lines, and a box grows to hold its lines, so nothing KlarPDF shows is missing from the file. On a page that is turned, a new text box, stamp or form field reads upright as you see the page.
 - **Edit what you drew** — select, move (or **nudge** with arrow keys), **resize**, restyle (on several marks at once, only the setting you change), re-order and group copy/paste; each action one undo step, all editable after reopening.
 - **Stamps, signatures & watermarks** — text or image, any angle, baked at save; **sign with a photo** and its white background keys out automatically; redraw a signature's ink in black, blue or any colour.
 - **Change a mark in place** — right-click to recolour, or add and remove markup layers.

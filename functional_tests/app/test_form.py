@@ -11,6 +11,7 @@ from PySide6.QtCore import Qt
 from functional_tests.app.form import Form
 from functional_tests.app.window import User, Window
 from functional_tests.form_page import saved, saved_buttons, stands, stars
+from functional_tests.saved_file import as_shown
 
 CopyPdf = Callable[..., Path]
 CTRL, SHIFT = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.ShiftModifier
@@ -333,3 +334,30 @@ def test_tick_boxes_that_are_one_question(user: User, copy_pdf: CopyPdf) -> None
     after = saved_buttons(path, 2, "before")
     assert [(button.chosen, button.has_cross) for button in after.values()] == [(True, True), (False, False)]
     assert saved(path)["before"].stores == "Yes"
+
+
+@pytest.mark.case("FORM-24")
+def test_add_fields_to_a_turned_page(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("six-pages.pdf")
+
+    def answers() -> dict[str, str]:
+        """How each answer on page 6 of the saved file reads."""
+        return {words: reads for words, reads, _ in as_shown(path, 6)
+                if words in ("Priya Nair", "North quay", "Tom Whitcombe")}
+
+    window, _ = open_form(user, path, 6)
+    # Page 6 shows 612 points wide. What shows at (x, y) is at (y, 612 - x) in the file.
+    window.add_field(6, "Text Field…", (300, 412), (324, 232), Name=("name",), Default=("Priya Nair",))
+    window.add_field(6, "Dropdown…", (350, 412), (374, 232), Name=("quay",), Choices=("North quay\nFish quay",))
+    window.save()
+    assert answers() == {"Priya Nair": "upright", "North quay": "upright"}
+    window.choose("File ▸ Close")
+
+    window, form = open_form(user, path, 6)
+    assert (form.shows("name"), form.shows("quay")) == ("Priya Nair", "North quay")
+    form.replace("name", "Tom Whitcombe")
+    assert window.typing() == ("Tom Whitcombe", True)
+    form.click_beside("name")
+    assert form.shows("name") == "Tom Whitcombe"
+    window.save()
+    assert answers() == {"Tom Whitcombe": "upright", "North quay": "upright"}

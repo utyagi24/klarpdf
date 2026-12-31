@@ -46,7 +46,9 @@ from typing import TYPE_CHECKING, TypedDict, TypeGuard, TypeVar
 
 import pymupdf as fitz
 
+from klarpdf.model.crops import from_file
 from klarpdf.model.tuples import Color
+from klarpdf.model.upright import turned_box
 
 if TYPE_CHECKING:  # named in annotations only: page_edits imports this module
     from klarpdf.model.page_edits import PageEdit
@@ -98,6 +100,7 @@ class Stamp:
     angle: float = 0.0
     opacity: float = 1.0
     under: bool = False
+    turn: int = 0  # how far the page was turned when it was added: see `upright`
 
     def bounding_rect(self) -> tuple[float, float, float, float]:
         return self.rect
@@ -131,6 +134,7 @@ class ImageStamp:
     white_to_alpha: bool = False
     white_threshold: float = 0.85
     ink_color: Color | None = None
+    turn: int = 0  # as a stamp's
 
     def bounding_rect(self) -> tuple[float, float, float, float]:
         return self.rect
@@ -293,8 +297,14 @@ def art_size(mark: ContentMark) -> tuple[float, float]:
     """
     if isinstance(mark, Stamp) and mark.fontsize:
         return natural_size(mark)
-    x0, y0, x1, y1 = mark.rect
+    x0, y0, x1, y1 = turned_box(mark.rect, mark.turn)
     return max(abs(x1 - x0), 1.0), max(abs(y1 - y0), 1.0)
+
+
+def drawn_angle(mark: ContentMark) -> float:
+    """How far the artwork is turned on the unturned page, counter-clockwise: the mark's own angle, and the turn of the
+    page that it reads upright on."""
+    return mark.angle + mark.turn
 
 
 def rotated_extent(width: float, height: float, angle: float) -> tuple[float, float]:
@@ -318,7 +328,7 @@ def placement_size(mark: ContentMark) -> tuple[float, float]:
     horizontal text — so the selection box did not agree with what was drawn, and resizing it looked
     like distortion.
     """
-    return rotated_extent(*art_size(mark), mark.angle)
+    return rotated_extent(*art_size(mark), drawn_angle(mark))
 
 
 def art_scale(mark: ContentMark) -> float:
@@ -336,7 +346,7 @@ def art_scale(mark: ContentMark) -> float:
     """
     rect_w = max(abs(mark.rect[2] - mark.rect[0]), 1e-6)
     rect_h = max(abs(mark.rect[3] - mark.rect[1]), 1e-6)
-    spanned_w, spanned_h = rotated_extent(*art_size(mark), mark.angle)
+    spanned_w, spanned_h = rotated_extent(*art_size(mark), drawn_angle(mark))
     scale = min(rect_w / max(spanned_w, 1e-6), rect_h / max(spanned_h, 1e-6))
     if isinstance(mark, Stamp) and mark.fontsize:
         return min(scale, 1.0)
@@ -352,7 +362,7 @@ def art_target_rect(mark: ContentMark) -> tuple[float, float, float, float]:
     so nothing about the pre-existing behaviour moves.
     """
     scale = art_scale(mark)
-    spanned_w, spanned_h = rotated_extent(*art_size(mark), mark.angle)
+    spanned_w, spanned_h = rotated_extent(*art_size(mark), drawn_angle(mark))
     width, height = spanned_w * scale, spanned_h * scale
     center_x = (mark.rect[0] + mark.rect[2]) / 2.0
     center_y = (mark.rect[1] + mark.rect[3]) / 2.0
@@ -602,7 +612,7 @@ def placed_at_origin(mark: _C) -> _C:
     drags.
     """
     width, height = art_size(mark)
-    return replace(mark, rect=(0.0, 0.0, round(width, 6), round(height, 6)))
+    return replace(mark, rect=(0.0, 0.0, round(width, 6), round(height, 6)), turn=0)
 
 
 # The artwork of the image marks drawn lately, as PDF bytes (M188). Every edit rebuilds the page
@@ -755,7 +765,7 @@ def apply_content_marks(page: fitz.Page, marks: tuple[PageEdit, ...]) -> None:
     the mark beneath the existing content (the watermark case).
 
     ``show_pdf_page``'s ``rotate`` is counter-clockwise-positive, the same sense as
-    :class:`Stamp.angle`, so the angle passes through unchanged: ``+45`` gives the north-east
+    :func:`drawn_angle`, so the angle passes through unchanged: ``+45`` gives the north-east
     diagonal in the file exactly as it does on screen.
 
     Both signs have been wrong here before, in opposite ways, which is why they are spelled out.
@@ -763,7 +773,13 @@ def apply_content_marks(page: fitz.Page, marks: tuple[PageEdit, ...]) -> None:
     every rotated mark baked as its own mirror image — a stamp tilting one way on the page and the
     other in the thumbnail. M69.9: the descriptor itself was flipped to be genuinely
     counter-clockwise, which cancelled the negation this had needed.
+
+    PyMuPDF puts the mark in the wrong place on a page that is cropped and turned (#602). ``show_pdf_page`` turns a
+    place on the page into one in the file with ``page.transformation_matrix``, and on a turned page that matrix leaves
+    the crop's corner out. :func:`~klarpdf.model.crops.from_file` has the corner, so ``corrected`` is the step between
+    the two. On any other page it changes nothing.
     """
+    corrected = ~from_file(page) * page.transformation_matrix
     for mark in marks:
         if not is_content_mark(mark):
             continue
@@ -773,6 +789,6 @@ def apply_content_marks(page: fitz.Page, marks: tuple[PageEdit, ...]) -> None:
         art = render_mark_document(mark)
         try:
             target = fitz.Rect(art_target_rect(mark)).normalize()
-            page.show_pdf_page(target, art, 0, rotate=mark.angle, overlay=not mark.under)
+            page.show_pdf_page(target * corrected, art, 0, rotate=drawn_angle(mark), overlay=not mark.under)
         finally:
             art.close()

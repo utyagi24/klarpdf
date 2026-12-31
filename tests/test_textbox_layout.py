@@ -24,6 +24,7 @@ import dataclasses
 
 import pymupdf as fitz
 import pytest
+from PySide6.QtCore import QPointF
 from PySide6.QtGui import QFontMetricsF
 from PySide6.QtWidgets import QGraphicsRectItem, QGraphicsSimpleTextItem
 
@@ -43,7 +44,9 @@ from klarpdf.model.page_edits import (
     textbox_lines,
     textbox_origin,
     translate_mark,
+    turned_mark,
 )
+from klarpdf.model.upright import turned_box, turned_point
 from klarpdf.model.virtual_document import VirtualDocument
 from store.settings import Settings
 from tests.conftest import write_top_aligned_textbox
@@ -68,14 +71,20 @@ def win(qapp, a_pdf, tmp_path):
     w.close()
 
 
-def _baked_lines(page) -> list[tuple[float, float, float]]:
-    """``(x, baseline, bottom)`` of each line ``page`` shows, top first, once its marks are baked."""
+def _at_turn(box: TextBox, turn: int) -> TextBox:
+    """``box`` as it is on a page that shows turned ``turn`` degrees, moved to be on the page again."""
+    return translate_mark(turned_mark(box, turn), *{0: (0, 0), 90: (0, 500), 180: (500, 500), 270: (500, 0)}[turn])
+
+
+def _baked_lines(page, turn=0) -> list[tuple[float, float, float]]:
+    """``(x, baseline, bottom)`` of each line ``page`` shows, top first, once its marks are baked, as the page is when
+    it is turned by ``turn``."""
     page.parent.bake()
     lines = {}
     for block in page.get_text("rawdict")["blocks"]:
         for line in block.get("lines", []):
-            x, y = line["spans"][0]["chars"][0]["origin"]
-            lines[round(y, 3)] = (x, y, line["bbox"][3])
+            x, y = turned_point(line["spans"][0]["chars"][0]["origin"], turn)
+            lines[round(y, 3)] = (x, y, turned_box(line["bbox"], turn)[3])
     return [lines[y] for y in sorted(lines)]
 
 
@@ -84,19 +93,23 @@ def _saved_lines(box: TextBox) -> list[tuple[float, float, float]]:
     doc = fitz.open()
     page = doc.new_page()
     apply_annotations(page, (box,))
-    lines = _baked_lines(page)
+    lines = _baked_lines(page, box.turn)
     doc.close()
     return lines
 
 
 def _painted_lines(win, box: TextBox) -> list[tuple[float, float]]:
-    """``(x, baseline)`` of each line the view paints for ``box``, top first, in page points."""
+    """``(x, baseline)`` of each line the view paints for ``box``, top first, in the points of :func:`_saved_lines`."""
     win.vdoc.add_annotation(0, box)
     win.view.annotations.repaint()
     frames = [it for it in win.view.annotations._items if isinstance(it, _TextBoxFrame)]
-    items = sorted((c for c in frames[-1].childItems() if isinstance(c, QGraphicsSimpleTextItem)),
-                   key=lambda it: it.pos().y())
-    return [(it.pos().x(), it.pos().y() + QFontMetricsF(it.font()).ascent()) for it in items]
+    lines = []
+    for item in frames[-1].childItems():
+        if isinstance(item, QGraphicsSimpleTextItem):
+            start = item.mapToScene(QPointF(0, QFontMetricsF(item.font()).ascent()))
+            spot = start - win.view.scene_point_for(0, (0, 0))
+            lines.append(turned_point((spot.x() / win.view.scene_scale, spot.y() / win.view.scene_scale), box.turn))
+    return sorted(lines, key=lambda line: line[1])
 
 
 def _ink_gaps(box: TextBox) -> tuple[float, float]:
@@ -210,13 +223,15 @@ def test_a_saved_box_keeps_its_fill_and_its_outline_where_they_were():
 
 @pytest.mark.parametrize("box", [
     TextBox((150, 82, 230, 102), "JANE DOE", fontsize=12.0),                 # the reported box
-    TextBox((100, 100, 400, 300), "one\ntwo\nthree", fontsize=24.0, fontname="tiro"),
+    _at_turn(TextBox((100, 100, 400, 300), "one\ntwo\nthree", fontsize=24.0, fontname="tiro"), 180),
     TextBox((100, 100, 400, 300), "bordered\nnote", fontsize=8.0, fontname="cour",
             border_width=1.0),
-    TextBox((100, 100, 400, 300), "a thick border", fontsize=12.0, border_width=4.0),
+    _at_turn(TextBox((100, 100, 400, 300), "a thick border", fontsize=12.0, border_width=4.0), 270),
     TextBox((100, 100, 180, 200), "some words that wrap in a narrow box", fontsize=12.0,
             auto_width=False),
-], ids=["reported", "three-lines", "outlined", "thick-border", "wrapped"])
+    _at_turn(TextBox((100, 100, 180, 200), "some words that wrap in a narrow box", fontsize=12.0, border_width=1.0,
+                     auto_width=False), 90),
+], ids=["reported", "three-lines", "outlined", "thick-border", "wrapped", "wrapped-turned"])
 def test_the_view_puts_each_line_where_the_file_does(win, box):
     painted = _painted_lines(win, box)
     saved = [(x, y) for x, y, _ in _saved_lines(box)]
@@ -478,20 +493,23 @@ def test_resizing_a_saved_box_gives_it_the_even_layout(win, old_pdf):
     assert win.vdoc.page_annotations(0)[-1].origin is None
 
 
-@pytest.mark.parametrize("box", [
-    TextBox((100, 100, 300, 137), "centred", fontsize=12.0),
-    TextBox((100, 100, 300, 137), "outlined", fontsize=12.0, border_width=1.0),
-    TextBox((100, 100, 300, 200), "two\nlines", fontsize=12.0, fontname="tiro"),
-    TextBox((100, 100, 300, 200), "\n\nblank lines above", fontsize=12.0),
-    TextBox((100, 100, 300, 200), " \n \nspaces above", fontsize=12.0),
-    TextBox((100, 100, 300, 200), "   \nmore spaces above", fontsize=12.0),
-    TextBox((100, 100, 180, 200), "some words that wrap in a narrow box", fontsize=12.0,
-            auto_width=False),
-], ids=["plain", "outlined", "two-lines", "blank-above", "space-above", "spaces-above", "wrapped"])
-@pytest.mark.parametrize("rotation", [0, 90, 270])
-def test_saving_a_box_over_and_over_does_not_move_its_text(box, rotation, tmp_path):
+@pytest.mark.parametrize("box, turn, rotation", [
+    (TextBox((100, 100, 300, 137), "centred", fontsize=12.0), 0, 0),
+    (TextBox((100, 100, 300, 137), "outlined", fontsize=12.0, border_width=1.0), 90, 90),
+    (TextBox((100, 100, 300, 200), "two\nlines", fontsize=12.0, fontname="tiro"), 270, 270),
+    (TextBox((100, 100, 300, 200), "\n\nblank lines above", fontsize=12.0), 180, 0),
+    (TextBox((100, 100, 300, 200), " \n \nspaces above", fontsize=12.0), 0, 90),
+    (TextBox((100, 100, 300, 200), "   \nmore spaces above", fontsize=12.0), 0, 270),
+    (TextBox((100, 100, 180, 200), "some words that wrap in a narrow box", fontsize=12.0,
+             auto_width=False), 90, 0),
+    (TextBox((100, 100, 180, 200), "some words that wrap in a narrow box", fontsize=12.0,
+             auto_width=False), 0, 0),
+], ids=["plain", "outlined", "two-lines", "blank-above", "space-above", "spaces-above", "wrapped", "wrapped-unturned"])
+def test_saving_a_box_over_and_over_does_not_move_its_text(box, turn, rotation, tmp_path):
     """A new box reads back at the place the layout gave it, so the two agree. If they did not,
-    every save would walk the text across the box."""
+    every save would walk the text across the box. It also reads back with the ``turn`` it had, whatever the page's own
+    rotation is (M238): a box that an earlier version saved has none on a turned page, and it stays so."""
+    box = _at_turn(box, turn)
     doc, page, back = _reopened(box, tmp_path, "first.pdf", rotation)
     laid_out = textbox_origin(box, len(textbox_lines(box)))
     assert textbox_origin(back, 0) == pytest.approx(laid_out, abs=0.01)
@@ -505,9 +523,10 @@ def test_saving_a_box_over_and_over_does_not_move_its_text(box, rotation, tmp_pa
 # ---- the editor ---------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("zoom", [1.0, 1.3, 1.75, 2.4])
-@pytest.mark.parametrize("border", [0.0, 1.0])
-def test_the_editor_shows_the_text_where_it_will_stay(win, zoom, border):
+@pytest.mark.parametrize("zoom, border, turn", [
+    (1.0, 0.0, 0), (1.3, 1.0, 0), (1.75, 0.0, 0), (1.75, 1.0, 90), (2.4, 0.0, 180), (2.4, 1.0, 270),
+])
+def test_the_editor_shows_the_text_where_it_will_stay(win, zoom, border, turn):
     """While typing, the first line sits where the committed box, and the file, will put it, so
     committing the edit does not move the text.
 
@@ -515,11 +534,14 @@ def test_the_editor_shows_the_text_where_it_will_stay(win, zoom, border):
     allowed a pixel and still failed at 175% on Linux, by 0.016 px. It rounded the box's corner and
     its offset separately, and the test's own target a third time."""
     view = win.view
+    win.vdoc.rotate_pages([0], turn)
+    view.reload()
     view.set_zoom(zoom)
     view.arm(ArmedTool.TEXTBOX)
     ov = view.annotations
     ov._on_style_changed(TextBoxStyle(fontsize=12.0, border_width=border))
-    ov.place_textbox(view.scene_rect_for_box(0, (100, 120, 120, 140)).center())
+    # With room to its right at every turn: letters are wide where a computer has no fonts, and must not wrap.
+    ov.place_textbox(view.scene_rect_for_box(0, (200, 300, 220, 320)).center())
     editor = ov._editor
     editor.setPlainText("JANE DOE")
     win.repaint()
@@ -529,10 +551,26 @@ def test_the_editor_shows_the_text_where_it_will_stay(win, zoom, border):
     baseline = origin.y() + QFontMetricsF(editor.font()).ascent()
     left, drawn = textbox_origin(TextBox(ov._editor_rect, "JANE DOE", fontsize=12.0,
                                          border_width=border), 1)
-    want = view.viewportTransform().map(
-        view.scene_rect_for_box(0, (left, drawn, left + 1, drawn + 1)).topLeft())
+    want = view.viewportTransform().map(view.scene_point_for(0, turned_point((left, drawn), -turn)))
     assert abs(origin.x() - want.x()) <= 0.5 + 1e-6
     assert abs(baseline - want.y()) <= 0.5 + 1e-6
+
+
+def test_the_editor_of_a_box_on_its_side_stays_in_the_window(win):
+    """The page was turned after the box was added. The editor is then as wide as the box is high, and would reach past
+    the window here (M238)."""
+    win.vdoc.rotate_pages([0], 90)
+    win.view.reload()
+    win.view.set_zoom(2.0)
+    box = TextBox((40, 20, 240, 40), "in a box of a set width", fontsize=12.0, auto_width=False)
+    win.vdoc.add_annotation(0, box)
+    win.view.annotations.repaint()
+    shown = win.view.scene_rect_for_box(0, box.rect)
+    win.view.centerOn(shown.left() - win.view.viewport().width() / 2, shown.center().y())
+    assert win.view.annotations.edit_textbox_at(shown.center())
+    editor = win.view.annotations._editor
+    assert editor.width() > shown.width() * 2
+    assert win.view.viewport().rect().contains(editor.geometry())
 
 
 def test_the_text_starts_the_same_pad_in_from_the_edge():

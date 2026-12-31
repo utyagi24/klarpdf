@@ -657,7 +657,7 @@ class PdfView(QGraphicsView):
         crop = self._vdoc.ordered[index].crop_override
         return (crop[0], crop[1]) if crop is not None else (0.0, 0.0)
 
-    def _display_rotation(self, index: int) -> int:
+    def page_turn(self, index: int) -> int:
         """**Absolute** rotation of the displayed page vs its MediaBox: the per-page override if
         set, else the source page's own ``/Rotate``. Overlays rotate boxes by this so they align
         whether the rotation is an in-session override or baked in."""
@@ -671,7 +671,7 @@ class PdfView(QGraphicsView):
     def _natural_size(self, index: int) -> tuple[float, float]:
         """Unscaled displayed page size in points (MediaBox with rotation axis swaps)."""
         w, h = self._unrotated_size(index)
-        return (h, w) if self._display_rotation(index) in (90, 270) else (w, h)
+        return (h, w) if self.page_turn(index) in (90, 270) else (w, h)
 
     @staticmethod
     def _box_to_display(W: float, H: float, total: int, box: Sequence[float]) -> Box:
@@ -861,7 +861,7 @@ class PdfView(QGraphicsView):
         dx = (scene_pt.x() - p["x"]) / self.scene_scale
         dy = (scene_pt.y() - p["y"]) / self.scene_scale
         w, h = self._unrotated_size(i)
-        lx, ly = self._point_to_source(w, h, self._display_rotation(i), dx, dy)
+        lx, ly = self._point_to_source(w, h, self.page_turn(i), dx, dy)
         ox, oy = self._crop_origin(i)  # displayed frame → content coords
         return i, QPointF(lx + ox, ly + oy)
 
@@ -889,7 +889,7 @@ class PdfView(QGraphicsView):
         w, h = self._unrotated_size(page_index)
         ox, oy = self._crop_origin(page_index)
         box = (box[0] - ox, box[1] - oy, box[2] - ox, box[3] - oy)
-        dx0, dy0, dx1, dy1 = self._box_to_display(w, h, self._display_rotation(page_index), box)
+        dx0, dy0, dx1, dy1 = self._box_to_display(w, h, self.page_turn(page_index), box)
         return QRectF(p["x"] + dx0 * z, p["y"] + dy0 * z, (dx1 - dx0) * z, (dy1 - dy0) * z)
 
     def scene_point_for(self, page_index: int, point: Point) -> QPointF:
@@ -939,7 +939,7 @@ class PdfView(QGraphicsView):
         p = self._pages[page_index]
         z = self.scene_scale
         w, h = self._unrotated_size(page_index)
-        rot = self._display_rotation(page_index)
+        rot = self.page_turn(page_index)
         ox, oy = self._crop_origin(page_index)
         corners = (
             (scene_rect.left(), scene_rect.top()),
@@ -959,7 +959,7 @@ class PdfView(QGraphicsView):
         its text) render rotated *with* the page, instead of axis-aligned in scene space."""
         p = self._pages[page_index]
         w, h = self._unrotated_size(page_index)
-        total = self._display_rotation(page_index)
+        total = self.page_turn(page_index)
         tr = QTransform()
         tr.translate(p["x"], p["y"])
         tr.scale(self.scene_scale, self.scene_scale)
@@ -986,7 +986,7 @@ class PdfView(QGraphicsView):
         dx = (scene_pt.x() - p["x"]) / self.scene_scale
         dy = (scene_pt.y() - p["y"]) / self.scene_scale
         w, h = self._unrotated_size(page_index)
-        lx, ly = self._point_to_source(w, h, self._display_rotation(page_index), dx, dy)
+        lx, ly = self._point_to_source(w, h, self.page_turn(page_index), dx, dy)
         ox, oy = self._crop_origin(page_index)
         return QPointF(lx + ox, ly + oy)
 

@@ -70,7 +70,6 @@ def test_find_gives_the_same_matches_before_and_after_a_save(opener, tmp_path):
     page.add_text_annot((400, 300), "alpha deleted")
     page.set_cropbox(fitz.Rect(50, 100, 550, 700))
     page.set_rotation(90)
-    doc.new_page().set_rotation(90)
     doc.save(tmp_path / "marks.pdf")
     before = opener(tmp_path / "marks.pdf")
     source = before.vdoc.sources[before.vdoc.ordered[0].source_id][0]
@@ -83,9 +82,9 @@ def test_find_gives_the_same_matches_before_and_after_a_save(opener, tmp_path):
         NewField((60, 420, 260, 440), "answer", value="alpha answered"),
         ForeignMove(ids["alpha moved"], 20.0, 100.0),
         ForeignDeletion(ids["alpha deleted"]),
+        Stamp((60, 340, 260, 380), "alpha stamped"),
     ):
         before.vdoc.add_annotation(0, edit)
-    before.vdoc.add_annotation(1, Stamp((60, 340, 260, 380), "alpha stamped"))   # not on page 1: #602
     PyMuPDFEngine().materialize(before.vdoc, str(tmp_path / "saved.pdf"))
     after = opener(tmp_path / "saved.pdf")
     found = []

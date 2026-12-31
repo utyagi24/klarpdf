@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias, TypeVar
 import pymupdf as fitz
 
 from klarpdf.model.button_answers import fill_button, is_button, on_state, shown_state, states_of
+from klarpdf.model.field_drawing import field_turn
 from klarpdf.model.form_choices import Choices, choices_of, fill_choice, stored_answer
 from klarpdf.model.mark_ids import new_mark_id, write_mark_id
 from klarpdf.model.markup_palette import as_rgb
@@ -59,6 +60,7 @@ from klarpdf.model.pymupdf_constants import (
 )
 from klarpdf.model.text_answers import fill_text_field
 from klarpdf.model.tuples import Box, Color, Point, Quad
+from klarpdf.model.upright import turned_box, turned_point
 
 # Widget types we treat as fillable (text, the button family, and the choice family).
 FILLABLE_TYPES = frozenset(
@@ -96,6 +98,7 @@ class FormField:
     max_len: int | None = None       # a text field's /MaxLen, else None
     hidden: bool = False             # the page does not show it
     size: float = 0.0                # the size of its letters in points, or 0 when the form leaves it open
+    turn: int = 0                    # how far the page has to be turned for it to read upright: see `upright`
 
     # `read_only` / `required` are /Ff bits 1 and 2 and mean the same on every field type; the
     # rest do not, which is why only these four are named. Bit 13 is `multiline` on a text field,
@@ -151,6 +154,7 @@ def read_form_fields(vdoc: VirtualDocument) -> list[FormField]:
                         rect=mark.rect,
                         choices=choices,
                         current_value=mark.value if choices is None else choices.answer(mark.chosen),
+                        turn=mark.turn,
                     )
                 )
         for widget in page.widgets() or []:
@@ -173,6 +177,7 @@ def read_form_fields(vdoc: VirtualDocument) -> list[FormField]:
                     max_len=widget.text_maxlen or None,
                     hidden=bool(widget._annot.flags & (PDF_ANNOT_IS_HIDDEN | PDF_ANNOT_IS_NO_VIEW)),
                     size=widget.text_fontsize or 0.0,
+                    turn=field_turn(widget),
                 )
             )
     return fields
@@ -402,6 +407,9 @@ class TextBox:
     # Not compared: it says where the text was drawn, not what the box is, so a box re-opened and
     # left as it was is still the same box.
     origin: tuple[float, float] | None = field(default=None, compare=False)
+    # How far the page was turned when the box was added (M238): the text reads upright on that page. ``origin`` and the
+    # layout below are in the box's upright frame. See `upright`.
+    turn: int = 0
     id: str = field(default_factory=new_mark_id, compare=False)  # the lasting ID (M112): see `mark_ids`
 
 
@@ -560,6 +568,23 @@ def translate_mark(mark: _M, dx: float, dy: float) -> _M:
     if isinstance(mark, InkStroke):
         return replace(mark, paths=tuple(tuple((x + dx, y + dy) for x, y in path)
                                          for path in mark.paths))
+    raise TypeError(f"not a movable mark: {type(mark).__name__}")
+
+
+def turned_mark(mark: _M, by: int) -> _M:
+    """``mark`` for a page that shows turned ``by`` degrees further clockwise than its own, so that it looks the same
+    there (M238). Where it is has to be set after this."""
+    from klarpdf.model.content_marks import CONTENT_MARK_TYPES
+    from klarpdf.model.form_fields import NewField
+
+    if isinstance(mark, (TextBox, NewField) + CONTENT_MARK_TYPES):
+        return replace(mark, rect=turned_box(mark.rect, -by), turn=(mark.turn + by) % 360)
+    if isinstance(mark, Shape):
+        return replace(mark, rect=turned_box(mark.rect, -by))
+    if isinstance(mark, Line):
+        return replace(mark, start=turned_point(mark.start, -by), end=turned_point(mark.end, -by))
+    if isinstance(mark, InkStroke):
+        return replace(mark, paths=tuple(tuple(turned_point(point, -by) for point in path) for path in mark.paths))
     raise TypeError(f"not a movable mark: {type(mark).__name__}")
 
 
@@ -1127,7 +1152,8 @@ def textbox_lines(box: TextBox) -> list[str]:
     its pad, and an auto-width box keeps its explicit lines and hugs the longest."""
     if box.auto_width:
         return box.text.split("\n")
-    width = box.rect[2] - box.rect[0] - 2 * textbox_pad(box.border_width)
+    x0, _y0, x1, _y1 = turned_box(box.rect, box.turn)
+    width = x1 - x0 - 2 * textbox_pad(box.border_width)
     return wrap_text(box.text, box.fontname, box.fontsize, max(1.0, width))
 
 
@@ -1141,12 +1167,12 @@ def textbox_height(lines: int, fontsize: float, border_width: float) -> float:
 
 
 def textbox_origin(box: TextBox, lines: int) -> tuple[float, float]:
-    """Where ``box``'s first line starts, as ``(x, baseline)`` in page points.
+    """Where ``box``'s first line starts, as ``(x, baseline)`` in its upright frame (:mod:`~klarpdf.model.upright`).
 
     A box read back from a file keeps the place its drawing gave it (:attr:`TextBox.origin`). Any
     other box has its ``lines`` lines centred by their capitals, and never starts higher than the
     top of the box, so text too tall for its box runs off the bottom, as PyMuPDF's does."""
-    x0, y0, _x1, y1 = box.rect
+    x0, y0, _x1, y1 = turned_box(box.rect, box.turn)
     if box.origin is not None:
         return x0 + box.origin[0], y0 + box.origin[1]
     cap = _CAP_HEIGHT.get(box.fontname, _CAP_HEIGHT["helv"]) * box.fontsize
@@ -1164,8 +1190,8 @@ def _place_textbox_text(doc: fitz.Document, annot: fitz.Annot, box: TextBox, lin
     xref = int(doc.xref_get_key(annot.xref, "AP/N")[1].split()[0])
     x, baseline = textbox_origin(box, len(lines))
     inset = _FREETEXT_INSET * box.border_width
-    dx = x - (box.rect[0] + inset)
-    dy = baseline - (box.rect[1] + inset + _FREETEXT_BASELINE * box.fontsize)
+    left, top, _right, _bottom = turned_box(box.rect, box.turn)
+    dx, dy = turned_point((x - (left + inset), baseline - (top + inset + _FREETEXT_BASELINE * box.fontsize)), -box.turn)
     drawing = doc.xref_stream(xref).decode("latin-1")
     moved = _TEXT_MATRIX.sub(
         lambda m: f"{m[1]} {float(m[2]) + dx:.5f} {float(m[3]) - dy:.5f} cm", drawing, count=1)
@@ -1237,6 +1263,7 @@ def apply_annotations(page: fitz.Page, annotations: tuple[PageEdit, ...]) -> Non
                 text_color=annotation.color,
                 fill_color=annotation.fill_color,      # None → no background fill
                 border_width=annotation.border_width,  # 0 → no outline (black when > 0)
+                rotate=annotation.turn,
             )
             annot.set_info(title=KLARPDF_AUTHOR)
             annot.update()
@@ -1288,10 +1315,10 @@ def textbox_min_width(box: TextBox) -> float:
     return widest + 2 * textbox_pad(box.border_width) + _WRAP_SLACK
 
 
-def fitted_to_its_lines(box: TextBox, page_height: float | None = None) -> TextBox:
+def fitted_to_its_lines(box: TextBox, page: Box | None = None) -> TextBox:
     """``box`` with room for the lines it shows: wider if a line would not fit, taller if one would
     be clipped. Its left and top edges, and its text, stay where they are, and a box that already
-    has room is returned as it was.
+    has room is returned as it was. All of this is meant as the box reads upright.
 
     The drawing is clipped to the box, so whatever does not fit is lost in every viewer while
     KlarPDF still shows it. Three ways in, one rule:
@@ -1304,12 +1331,16 @@ def fitted_to_its_lines(box: TextBox, page_height: float | None = None) -> TextB
     * **A box shorter than its lines**, which a word broken into pieces makes of a box read back
       from a file, and which a line cut off by an earlier save already is.
 
-    It grows no lower than ``page_height``, the bottom of the page, as the editor and the width
+    It grows no lower than the bottom of ``page``, as the editor and the width
     handle already stop there. Lines that still do not fit are cut off at the box, in the view as in
     the file.
 
     Applied where boxes enter the model, as a file is read and as the editor commits (#434), so that
     the view, a selection and a save all see the same box."""
+    if box.turn:
+        upright = replace(box, rect=turned_box(box.rect, box.turn), turn=0)
+        fitted = fitted_to_its_lines(upright, page and turned_box(page, box.turn))
+        return box if fitted is upright else replace(fitted, rect=turned_box(fitted.rect, -box.turn), turn=box.turn)
     x0, y0, x1, y1 = box.rect
     if box.auto_width:
         longest = max(fitz.get_text_length(line.rstrip(), fontname=box.fontname,
@@ -1336,25 +1367,32 @@ def fitted_to_its_lines(box: TextBox, page_height: float | None = None) -> TextB
     # keeps where its drawing put the text, so it grows to the last line and the gap below it.
     height = (textbox_height(len(lines), box.fontsize, box.border_width) if box.origin is None
               else bottom - y0 + textbox_pad(box.border_width))
-    lowest = y0 + height if page_height is None else min(y0 + height, max(page_height, y1))
+    lowest = y0 + height if page is None else min(y0 + height, max(page[3], y1))
     return replace(box, rect=(x0, y0, x1, lowest))
 
 
-def _drawn_lines(annot: fitz.Annot) -> list[tuple[float, float]]:
-    """Where a FreeText's drawing starts each line that has ink, as ``(x, baseline)`` in unrotated
-    page points, top first.
+def _drawn_lines(annot: fitz.Annot) -> tuple[int, list[tuple[float, float]]]:
+    """How far a page has to be turned for a FreeText's text to read upright, and where its drawing starts each line
+    that has ink, as ``(x, baseline)`` in that upright frame, top first.
 
     Read from what MuPDF finds when it runs the drawing, so another program's drawing reads the
     same way ours does. A line wholly outside the box is clipped away and does not appear. A line of
-    only spaces is left out, because MuPDF reports some of those and not others."""
+    only spaces is left out, because MuPDF reports some of those and not others. The first line that has ink says
+    how the text reads. Text at an angle, such as 45 degrees, counts as upright on the unturned page."""
+    turn: int | None = None
     starts: dict[float, tuple[float, float]] = {}
+    back = annot.parent.derotation_matrix
     for block in annot.get_text("rawdict")["blocks"]:
         for line in block.get("lines", []):
             chars = [char for span in line["spans"] for char in span["chars"]]
             if "".join(char["c"] for char in chars).strip():
-                point = fitz.Point(chars[0]["origin"]) * annot.parent.derotation_matrix
-                starts.setdefault(round(point.y, 2), (point.x, point.y))  # one baseline, one line
-    return [starts[y] for y in sorted(starts)]
+                if turn is None:
+                    along = fitz.Point(line["dir"]) * fitz.Matrix(back.a, back.b, back.c, back.d, 0, 0)
+                    turn = {(0, -1): 90, (-1, 0): 180, (0, 1): 270}.get((round(along.x, 3), round(along.y, 3)), 0)
+                point = fitz.Point(chars[0]["origin"]) * back
+                x, y = turned_point((point.x, point.y), turn)
+                starts.setdefault(round(y, 2), (x, y))  # one baseline, one line
+    return turn or 0, [starts[y] for y in sorted(starts)]
 
 
 def _parse_freetext_da(da: str) -> tuple[float, tuple[float, float, float], str]:
@@ -1665,13 +1703,14 @@ def _parse_annotation(annot: fitz.Annot) -> AdditiveMark | None:
         # What the drawing shows decides both of these, not what the text's width suggests: more
         # lines than the text has paragraphs means it wrapped, and the first line says where the
         # text sits. Blank lines above that line are counted back, or a redraw would move it down.
-        drawn = _drawn_lines(annot)
+        turn, drawn = _drawn_lines(annot)
+        left, top, _right, _bottom = turned_box(rect, turn)
         paragraphs = content.split("\n")
         filled = [row for row, line in enumerate(paragraphs) if line.strip()]
         if drawn and filled:
             auto_width = len(drawn) <= len(filled)
             x, baseline = drawn[0]
-            origin = (x - rect[0], baseline - rect[1] - filled[0] * TEXTBOX_PITCH * fontsize)
+            origin = (x - left, baseline - top - filled[0] * TEXTBOX_PITCH * fontsize)
         else:
             auto_width = _textbox_fits_one_line(content, fontname, fontsize, rect)
             origin = None
@@ -1686,7 +1725,8 @@ def _parse_annotation(annot: fitz.Annot) -> AdditiveMark | None:
                 border_width=border_width,
                 auto_width=auto_width,
                 origin=origin,
-            ), page_height=(annot.parent.rect * annot.parent.derotation_matrix).height)
+                turn=turn,
+            ), page=tuple(annot.parent.rect * annot.parent.derotation_matrix))
         )
     return result[0] if result else None
 
