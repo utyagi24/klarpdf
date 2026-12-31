@@ -755,13 +755,14 @@ def harbour_chart(path: Path) -> None:
 
 
 def odd_link(path: Path) -> None:
-    """One page with a web link whose address holds what looks like the code of a web page."""
+    """One page with a web link. Its address, and the name of the program that made the file, hold what looks like the
+    code of a web page."""
     doc = fitz.open()
     page = doc.new_page(width=_WIDTH, height=_HEIGHT)
     at = _Sheet(page, "A link with an odd address").sample("A web link", "Search for a quay")
     page.insert_link({"kind": fitz.LINK_URI, "from": _around(at, 120),
                       "uri": "https://ashdown.example/search?for=<b>quay</b>&amp;page=2"})
-    _save(doc, path)
+    _save(doc, path, creator="Offer <b>maker</b> 2")
 
 
 _FILES: dict[str, Callable[[Path], None]] = {

@@ -23,7 +23,6 @@ import time
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from html import escape
 from itertools import pairwise
 from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 
@@ -46,7 +45,6 @@ from PySide6.QtGui import (
     QTransform,
     QWheelEvent,
 )
-from PySide6.QtGui import Qt as GuiQt
 from PySide6.QtWidgets import (
     QApplication,
     QGraphicsPixmapItem,
@@ -68,6 +66,7 @@ from viewer.pieces import TILE, Sizer, Tiles
 from viewer.pixmap_cache import MOST_HELPER_PIXELS, pixmap_cache
 from viewer.redaction_lock import RedactionLock
 from viewer.resize_handles import cursor_for
+from viewer.tips import as_written
 from viewer.tools import ArmedTool, InteractionMode
 
 if TYPE_CHECKING:  # named in annotations only: each of these modules imports this one
@@ -2094,18 +2093,14 @@ class PdfView(QGraphicsView):
 
     def _show_link_tooltip(self, event: QHelpEvent) -> None:
         """Show the URL under the pointer, or nothing. Gated on the same state as the pointing-hand
-        cursor: a link that this mode would not follow must not advertise itself either.
-
-        Qt reads a tip that looks like HTML as HTML, and an address can hold ``<b>``. Such an address is written as
-        HTML that shows it letter for letter (M236)."""
+        cursor: a link that this mode would not follow must not advertise itself either."""
         uri = None
         if self._armed is None and self._mode == InteractionMode.SELECT and self.links is not None:
             uri = self.links.openable_uri_at(self.mapToScene(event.pos()))
         if uri is None:
             QToolTip.hideText()
         else:
-            shown = f"<p style='white-space:pre'>{escape(uri)}</p>" if GuiQt.mightBeRichText(uri) else uri
-            QToolTip.showText(event.globalPos(), shown, self.viewport())
+            QToolTip.showText(event.globalPos(), as_written(uri), self.viewport())
 
     def _update_hover_cursor(self, scene_pt: QPointF) -> None:
         """Show a pointing-hand over an internal link (SELECT — it's clickable) and a move cursor

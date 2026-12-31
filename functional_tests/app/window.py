@@ -190,7 +190,8 @@ class Shown:
         buttons = [b for b in dialog.findChildren(QPushButton) if b.text().replace("&", "") == self.button]
         if dialog.windowTitle() != self.title or not buttons:
             return False
-        self.text = "\n".join(label.text() for label in dialog.findChildren(QLabel) if label.isVisible())
+        self.text = "\n".join(label.text() if label.textFormat() == Qt.TextFormat.PlainText else as_seen(label.text())
+                              for label in dialog.findChildren(QLabel) if label.isVisible())
         self.rows = [listed.item(row).text() for listed in dialog.findChildren(QListWidget)
                      for row in range(listed.count())]
         self.boxes = [box.toPlainText() for box in dialog.findChildren(QTextEdit)]
@@ -317,9 +318,23 @@ class DialogWatch:
         self._timer.stop()
 
 
+def as_seen(text: str) -> str:
+    """What a reader sees of a text that Qt reads as HTML if it looks like HTML."""
+    return QTextDocumentFragment.fromHtml(text).toPlainText() if GuiQt.mightBeRichText(text) else text
+
+
 def settle(ms: int = SETTLE_MS) -> None:
     """Wait as a person does, while the window finishes what the last step started."""
     QTest.qWait(ms)
+
+
+def _comes_true(asked: Callable[[], bool]) -> bool:
+    """Whether it does within 3 seconds."""
+    for _ in range(3000 // SETTLE_MS):
+        if asked():
+            return True
+        settle()
+    return asked()
 
 
 class User:
@@ -614,20 +629,18 @@ class Window:
 
     def tip_on_page(self, position: int, x: float, y: float) -> str:
         """Rest the mouse on a place on a page, and read the tip that shows."""
-        spot, viewport = self._on_screen(position, x, y), self.qt.view.viewport()
-        QTest.mouseMove(viewport, spot - QPoint(3, 0))
-        QTest.mouseMove(viewport, spot)
-        for _ in range(3000 // SETTLE_MS):
-            if QToolTip.isVisible():
-                break
-            settle()
-        assert QToolTip.isVisible(), "no tip shows there"
-        tip = QToolTip.text()
-        # Qt reads a tip as HTML if it looks like HTML. This is what the reader then sees.
-        seen = QTextDocumentFragment.fromHtml(tip).toPlainText() if GuiQt.mightBeRichText(tip) else tip
-        QToolTip.hideText()
+        return self.tip_over(self.qt.view.viewport(), self._on_screen(position, x, y))
+
+    def tip_over(self, part: QWidget, spot: QPoint) -> str:
+        """Rest the mouse on a place in a part of the window, and read the tip that shows."""
+        QTest.mouseMove(part, spot - QPoint(3, 0))
+        QTest.mouseMove(part, spot)
+        assert _comes_true(QToolTip.isVisible), "no tip shows there"
+        tip = as_seen(QToolTip.text())
+        QToolTip.hideText()   # Qt waits a moment before it does. Until then, the next place would seem to have this tip
+        assert _comes_true(lambda: not QToolTip.isVisible()), "the tip stays"
         self.step_done()
-        return seen
+        return tip
 
     def draw_region(self, position: int, box: tuple[float, float, float, float]) -> None:
         """Choose Tools ▸ Redact, and drag over ``box``, in points on the unturned page. The drag starts at a corner
@@ -800,6 +813,13 @@ class Window:
         bar, (names, _open) = self._tabs().tabBar(), self.sidebar_tabs()
         QTest.mouseClick(bar, Qt.MouseButton.LeftButton, pos=bar.tabRect(names.index(name)).center())
         self.step_done()
+
+    def tip_in_annotations(self, row: int) -> str:
+        """Rest the mouse on a row of the Annotations tab, counting from 1, and read the tip that shows."""
+        rows = self._tabs().currentWidget()   # the Pages tab holds a list too
+        assert self.sidebar_tabs()[1] == "Annotations" and isinstance(rows, QListWidget), "the tab is not open"
+        line = rows.visualItemRect(rows.item(row - 1))   # it can be wider than the tab
+        return self.tip_over(rows.viewport(), QPoint(line.left() + 20, line.center().y()))
 
     def add_tab(self, name: str) -> None:
         """Click the small arrow beside the Sidebar button in the toolbar, and choose a tab."""
