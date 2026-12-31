@@ -20,10 +20,8 @@ from functional_tests.app.redact_panel import (
     MATCHES,
     NO_MARK,
     NOT_POSSIBLE,
-    NOTHING,
     QUESTION,
     STAYS,
-    Left,
     Listed,
     RedactPanel,
 )
@@ -396,7 +394,7 @@ def test_a_region_over_a_report_and_a_change(user: User, copy_pdf: CopyPdf, tmp_
 
     window.save_as(tmp_path / "redacted.pdf")
     assert panel.marks_applied() == 1
-    assert panel.stays() == {"44179902": Left("44179902", "", {NOTHING: []})}
+    assert panel.sections() == {MARKS: 0, STAYS: 0} and not panel.stays()
 
 
 @pytest.mark.case("REDACT-33")
@@ -427,7 +425,7 @@ def test_several_words_and_one_save(user: User, copy_pdf: CopyPdf, tmp_path: Pat
 
     assert marks_in(window.save_as(tmp_path / "redacted.pdf")) == 12
     left = panel.stays()
-    assert {words: one.counts() for words, one in left.items()} == {**both, ACCOUNT: {NOTHING: 0}}
+    assert {words: one.counts() for words, one in left.items()} == both
     assert left["Harkness"].options == "whole words" and "Harknesses" in left["Harkness"].groups[LEFT_OUT][0].text
 
 
@@ -603,7 +601,7 @@ def test_marks_go_with_their_pages(user: User, copy_pdf: CopyPdf, tmp_path: Path
     assert [row.page for row in window.panel.marks()["\u201cheron\u201d"]] == [1, 5, 10, 10, 11, 11, 19]
 
     assert marks_in(window.save_as(tmp_path / "redacted.pdf")) == 7
-    assert window.panel.stays()["heron"].counts() == {NOTHING: 0}
+    assert window.panel.marks_applied() == 7 and not window.panel.stays()
     with fitz.open(window.path) as doc:
         assert len(doc) == 30 and doc[18].rotation == 90
         text = [plain(page.get_text()) for page in doc.pages()]
@@ -824,7 +822,7 @@ def test_a_page_with_no_text(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> N
     assert [row.page for row in panel.matches()] == [1, 2, 4]
     panel.click("Mark for Redaction")
     window.save_as(tmp_path / "redacted.pdf")
-    assert panel.stays()["Penhaligon"].counts() == {NOTHING: 0}
+    assert panel.marks_applied() == 3 and not panel.stays()
     assert re.search(r"[Pp]age 3 is a picture", panel.says())
 
 

@@ -42,7 +42,6 @@ STAYS = "Stays in the file"
 NO_MARK = "matches with no mark"
 LEFT_OUT = "left out by the options"
 NOT_POSSIBLE = "no mark possible"
-NOTHING = "nothing is left"
 
 #: What the panel says while it reads the pages, before the marks and after a save.
 _BUSY = ("Searching", "Looking for the words again")

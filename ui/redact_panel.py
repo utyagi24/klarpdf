@@ -365,8 +365,7 @@ class RedactPanel(QDockWidget):
         for asked in finds.shown():
             found = finds.up_to_date(asked)
             if found is not None:
-                groups += groups_of_what_stays(asked, found, is_last=asked == finds.last,
-                                               was_saved=asked in finds.saved)
+                groups += groups_of_what_stays(asked, found, is_last=asked == finds.last)
         last = finds.of(finds.last)
         self._looking.setVisible(finds.is_running() and (last is None or last.done))
         self._looking.setText("Looking for the words again…")

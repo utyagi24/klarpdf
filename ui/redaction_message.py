@@ -32,6 +32,10 @@ if TYPE_CHECKING:  # named in annotations only
     from viewer.redacting import Done
 
 
+#: How high the window is when something stays in the file.
+_WITH_A_LIST = 420
+
+
 class AfterClosing(QDialog):
     def __init__(self, parent: QWidget, done: Done, path: str, password: str | None) -> None:
         super().__init__(parent)
@@ -54,17 +58,15 @@ class AfterClosing(QDialog):
         column.addWidget(self._stays, 1)
         column.addWidget(self._notes)
         column.addWidget(buttons)
-        has_list = bool(done.searches or done.left_whole)
-        self._stays.setVisible(has_list)
-        if not has_list:
-            column.insertStretch(column.count() - 1)
+        column.insertStretch(column.count() - 1)   # it takes the space while there is no list
+        self._stays.hide()
         self._steps = QTimer(self)
         self._steps.setInterval(0)
         self._steps.timeout.connect(self._step)
         self._again.setText("Looking for the words again…" if self._to_do else "")
         self._show_all()
         self.setMinimumSize(520, column.totalHeightForWidth(520))   # Qt leaves room for lines of a few words
-        self.resize(520, 420 if has_list else self.minimumHeight())
+        self.resize(520, self.minimumHeight() if self._stays.isHidden() else _WITH_A_LIST)
         if search.SEARCH_IN_STEPS:
             self._steps.start()
         else:
@@ -98,8 +100,11 @@ class AfterClosing(QDialog):
         found = {asked: look.found for asked, look in self._looks.items()}
         groups = shapes_left_whole(self._whole)
         for asked, one in found.items():
-            groups += groups_of_what_stays(asked, one, was_saved=True)
+            groups += groups_of_what_stays(asked, one)
         self._stays.show_groups([replace(group, button="") for group in groups])   # the file is not open to be marked
+        if groups and self._stays.isHidden():
+            self._stays.show()
+            self.resize(self.width(), max(self.height(), _WITH_A_LIST))
         self._notes.setText(not_checked(sorted({page for one in found.values() for page in one.not_checked})))
 
     def done(self, result: int) -> None:
