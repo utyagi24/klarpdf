@@ -431,6 +431,10 @@ class Window:
         """Save with Ctrl+S."""
         self.press("Ctrl+S")
 
+    def is_open(self) -> bool:
+        """Whether the window is still on the screen."""
+        return self.qt.isVisible()
+
     # ---- the page ------------------------------------------------------------------------------
 
     def go_to_page(self, number: int) -> None:
