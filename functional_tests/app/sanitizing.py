@@ -48,7 +48,8 @@ class Place:
 
 @dataclass
 class Kinds:
-    """The window with the kinds. A case says what to do with it, and it then has what the window showed."""
+    """The window with the kinds. A case says what to do with it, and it then has what the window showed. With no
+    ``button``, the window stays open, and is in ``dialog``."""
 
     name: str
     button: str = GO_ON
@@ -64,6 +65,7 @@ class Kinds:
     window: Window | None = None
     #: What the document showed after each of them.
     places: list[Place] = field(default_factory=list)
+    dialog: QWidget | None = None
 
     def give(self, dialog: QWidget) -> bool | None:
         if dialog.windowTitle() != f"Sanitize {self.name}":
@@ -87,6 +89,11 @@ class Kinds:
             self.places.append(Place(self.window.page_shown(), highlights(self.window, (PURPLE,), lines=True),
                                      "".join(chosen)))
             return None   # a person looks at the page now
+        if not self.button and self.window is not None:
+            assert dialog.windowModality() == Qt.WindowModality.WindowModal, "it locks the other documents too"
+            self.window.user.watch.left_open.append(dialog)
+            self.dialog = dialog
+            return True
         for kind in (*self.tick, *self.untick):
             _click_box(lists[0], rows[kind], ticked=kind in self.tick)
         # A moment later: the click opens the window that asks for a name, and waits until that one is closed.
@@ -166,6 +173,38 @@ def look(window: Window, *, from_the_panel: bool = False, clicks: Sequence[tuple
     window.user.watch.expect(kinds)
     _open(window, from_the_panel)
     return kinds
+
+
+def leave_open(window: Window) -> Kinds:
+    """Open the window with the kinds, and leave it open."""
+    kinds = Kinds(window.path.name, "", window=window)
+    window.user.watch.expect(kinds)
+    _open(window, from_the_panel=False)
+    return kinds
+
+
+def go_on(window: Window, kinds: Kinds) -> tuple[Path, str, Says]:
+    """Go on in the window that was left open. Gives the new file, the title of the window that the question for its
+    name lay over, and what the message says."""
+    watch, message = window.user.watch, _After(MESSAGE, "Close")
+    named = watch.save_to(None)
+    watch.expect(message)
+    _click(kinds, GO_ON)
+    window.step_done()
+    return window.path.with_name(f"{window.path.stem} (sanitized).pdf"), named.over, _says(message)
+
+
+def cancel(window: Window, kinds: Kinds) -> None:
+    """Choose Cancel in the window that was left open."""
+    _click(kinds, CANCEL)
+    window.step_done()
+
+
+def _click(kinds: Kinds, name: str) -> None:
+    assert kinds.dialog is not None and kinds.dialog.isVisible(), "the window with the kinds is not open"
+    [button] = [b for b in kinds.dialog.findChildren(QPushButton) if b.text().replace("&", "") == name]
+    spot = button.mapTo(kinds.dialog, button.rect().center())   # to the window, as a click with a mouse goes
+    QTest.mouseClick(kinds.dialog.windowHandle(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, spot)
 
 
 def cancel_the_name(window: Window, *, untick: Collection[str], from_the_panel: bool) -> tuple[Kinds, Kinds]:

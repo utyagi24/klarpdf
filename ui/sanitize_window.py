@@ -5,10 +5,10 @@ removes it (:mod:`klarpdf.model.sanitized_copy`). ``functional_tests/cases/SANIT
 
 **The reader decides by kind.** So this is a window, and not a panel beside the page. Each kind can be opened, to see
 its pages and its words. The document waits behind the window, and a click on something that has a page shows its place
-there.
+there. The other documents do not wait: the reader can work in them while the window is open (M219.5).
 
 **A long file takes minutes to read and to write.** The core says again and again how far it is. The window shows that,
-and lets Qt work off what waits, such as a click on Cancel.
+and lets Qt work off what waits, such as a click on Cancel, or what the reader does in another document.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import html
 import os
 import time
 from collections import Counter
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt, QTimer
@@ -76,7 +77,8 @@ class _Row(QTreeWidgetItem):
 
 
 class SanitizeWindow(QDialog):
-    """``place`` shows something in the document that the window lies over."""
+    """``place`` shows something in the document that the window lies over. Show it with ``open``, which locks only that
+    document. ``exec`` locks them all. The window is gone after it was closed."""
 
     def __init__(self, parent: QWidget, vdoc: VirtualDocument, place: ShownPlace, put_in_place: PutInPlace) -> None:
         super().__init__(parent)
@@ -86,6 +88,7 @@ class SanitizeWindow(QDialog):
         self.sanitized: Sanitized | None = None
         self._copy: SanitizedCopy | None = None
         self._stopped = False
+        self._at_work = False
         self._last = 0.0   # when Qt had its last turn
 
         self._says = wrapped_text(bold=True)
@@ -143,6 +146,18 @@ class SanitizeWindow(QDialog):
         self._go_on.setEnabled(False)
         self._found.setEnabled(False)
 
+    @contextmanager
+    def _work(self) -> Iterator[None]:
+        """While KlarPDF reads or writes. The click that started it is not over yet, so Qt must not destroy the window,
+        also when the reader closes it."""
+        self._at_work = True
+        try:
+            yield
+        finally:
+            self._at_work = False
+            if self._stopped:
+                self.deleteLater()
+
     def _step(self, part: float) -> None:
         """Show how much is done, and let Qt work off what waits."""
         self._bar.setValue(round(100 * part))
@@ -157,8 +172,9 @@ class SanitizeWindow(QDialog):
         ticks = {kind: row.checkState(0) for kind, row in self._kinds()}
         self._show_work("KlarPDF is reading the pages…")
         try:
-            self._step(0)
-            self._copy = SanitizedCopy(self._vdoc, self._step)
+            with self._work():
+                self._step(0)
+                self._copy = SanitizedCopy(self._vdoc, self._step)
         except _Stopped:
             return
         except Exception:
@@ -177,8 +193,9 @@ class SanitizeWindow(QDialog):
             assert copy is not None
             self._show_work("KlarPDF is writing the new file, and looks through it again…")
             try:
-                self._step(0)
-                return copy.write(path, kinds)
+                with self._work():
+                    self._step(0)
+                    return copy.write(path, kinds)
             except _Stopped:
                 return None
             finally:
@@ -198,6 +215,8 @@ class SanitizeWindow(QDialog):
             self._copy.close()
             self._copy = None
         super().done(result)
+        if not self._at_work:
+            self.deleteLater()   # its list can have thousands of rows
 
     # ---- what it shows -----------------------------------------------------------------------------
 

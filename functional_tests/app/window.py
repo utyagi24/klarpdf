@@ -120,17 +120,20 @@ class _Answer:
         return True
 
 
-@dataclass(frozen=True)
+@dataclass
 class _FileName:
     """The window that asks where to save a file: type a name, and click Save. With no path, leave the name that it
     suggests."""
 
     path: Path | None
     button: str = "Save"
+    #: The title of the window that it lies over.
+    over: str = ""
 
     def give(self, dialog: QWidget) -> bool:
         if not isinstance(dialog, QFileDialog):
             return False
+        self.over = dialog.parentWidget().windowTitle()
         box = dialog.findChild(QLineEdit, "fileNameEdit")
         if self.path is not None:
             box.setText(str(self.path))
@@ -239,6 +242,8 @@ class DialogWatch:
         self.unexpected: list[str] = []
         self.errors: list[str] = []
         self._answers: list[Expected] = []
+        #: The windows that a case leaves open, to work in another document.
+        self.left_open: list[QWidget] = []
         self._timer = QTimer()
         self._timer.setInterval(100)
         self._timer.timeout.connect(self._look)
@@ -246,7 +251,7 @@ class DialogWatch:
 
     def _look(self) -> None:
         dialog = QApplication.activeModalWidget()
-        if dialog is None:
+        if dialog is None or dialog in self.left_open:
             return
         if self._answers:
             expected = self._answers.pop(0)  # before the click, which can open the next window
@@ -292,10 +297,12 @@ class DialogWatch:
         """Expect the next step to open a window that another module knows how to work."""
         self._answers.append(window)
 
-    def save_to(self, path: Path | None, button: str = "Save") -> None:
+    def save_to(self, path: Path | None, button: str = "Save") -> _FileName:
         """Expect the next step to ask where to save a file, and give ``path``, or leave the name that it suggests. The
-        ``button`` can be Cancel."""
-        self._answers.append(_FileName(path, button))
+        ``button`` can be Cancel. Which window it lay over is in the answer afterwards."""
+        answer = _FileName(path, button)
+        self._answers.append(answer)
+        return answer
 
     def read(self, title: str, button: str) -> Shown:
         """Expect the next step to open the window named ``title``, and click ``button``. What the window said is in
@@ -303,6 +310,17 @@ class DialogWatch:
         shown = Shown(title, button)
         self._answers.append(shown)
         return shown
+
+    def wait(self) -> None:
+        """Wait until each window that the case expects has opened, and is closed again. Not every window makes the step
+        that opens it wait. With none on the screen, it gives up after 10 seconds."""
+        seen = time.monotonic()
+        while not self.unexpected and not self.errors:
+            if QApplication.activeModalWidget() not in (None, *self.left_open):
+                seen = time.monotonic()
+            elif not self._answers or time.monotonic() - seen > 10:
+                return
+            settle()
 
     def check(self) -> None:
         """Fail the case if something in the app stopped with an error, if a window opened that the case did not
@@ -361,6 +379,7 @@ class User:
         """Wait after a step, as a person does, and fail the case if a window opened that it does
         not expect."""
         settle(SETTLE_MS + self.pause_ms)
+        self.watch.wait()
         self.watch.check()
 
 
@@ -383,6 +402,19 @@ class Window:
             self.qt.activateWindow()
         self.find_bar.wait_until_searched()
         self.panel.wait_until_searched()
+
+    def takes_a_click(self) -> bool:
+        """Click the page box in the toolbar, and see whether the keyboard goes there. It does not while a window that
+        waits for an answer locks this one. The click goes to the window, as one with a mouse does. The other clicks
+        here go straight to a part of the window, which no lock stops."""
+        box, qt = self.qt.page_widget.field, self.qt
+        qt.activateWindow()
+        qt.view.setFocus()
+        settle()
+        QTest.mouseClick(qt.windowHandle(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                         box.mapTo(qt, box.rect().center()))
+        settle()
+        return qt.focusWidget() is box
 
     def make_narrow(self) -> None:
         """Drag the edge of the window, to make it as narrow as it goes."""
