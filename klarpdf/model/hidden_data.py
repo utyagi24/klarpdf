@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import pymupdf as fitz
@@ -30,7 +31,7 @@ from klarpdf.model.tag_tree import TagTree
 from klarpdf.model.unseen import COVERS, CUT_OFF, HIDDEN, INVISIBLE, LAYERS, SCAN, PageUnseen, what_stays
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Collection, Iterator, Sequence
+    from collections.abc import Callable, Collection, Iterator, Sequence
 
     from klarpdf.model.page_parts import Part
     from klarpdf.model.tuples import Quad
@@ -135,10 +136,13 @@ def _where_to(action: Any) -> str:
 class HiddenData:
     """What ``doc`` holds and its pages do not show. ``doc`` is not changed.
 
-    ``stayed`` says for each page what was to stay, when ``doc`` was just written."""
+    ``stayed`` says for each page what was to stay, when ``doc`` was just written. ``step`` is called again and again
+    with the part of the pages that was looked at, from 0 to 1."""
 
-    def __init__(self, doc: fitz.Document, stayed: Sequence[Stayed] = ()) -> None:
+    def __init__(self, doc: fitz.Document, stayed: Sequence[Stayed] = (),
+                 step: Callable[[float], None] = lambda part: None) -> None:
         self._doc = doc
+        self._step = step
         self._stayed = stayed
         #: Everything, by kind and then by page.
         self.found: list[Thing] = []
@@ -172,7 +176,8 @@ class HiddenData:
     def _look(self) -> None:
         boxes: dict[str, list[tuple[int, Part]]] = defaultdict(list)
         for number in range(self._doc.page_count):
-            page = PageUnseen(self._doc[number], self._stayed[number] if self._stayed else None)
+            page = PageUnseen(self._doc[number], self._stayed[number] if self._stayed else None,
+                              partial(self._step, number / self._doc.page_count))
             self.pages.append(page)
             self._look_at_page(number, page, boxes)
             page.forget_drawings()

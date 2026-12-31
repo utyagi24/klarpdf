@@ -74,7 +74,7 @@ signature.
 
 [`pdfs/README.md`](../pdfs/README.md) says what each test PDF holds.
 
-## SANITIZE-01: One name, all over an agreement (app and bridge, not built yet in the app)
+## SANITIZE-01: One name, all over an agreement (app and bridge)
 
 Scope table: `sanitize-by-category`, `sanitize-looks-first`, `sanitize-categories`, `sanitize-summary`, `comments`, `highlight-marks`, `text-boxes-and-stamps`, `metadata`, `bookmarks`, `clipped-text`, `outside-visible-area`, `field-hidden`, `xfa-data`, `alt-text`, `actualtext`, `visible-text`, `clean-file`
 
@@ -109,7 +109,7 @@ Scope table: `sanitize-by-category`, `sanitize-looks-first`, `sanitize-categorie
 7. In the app, choose Tools ▸ Remove Crop on page 1. The paper gets larger, and what was not on the page before is empty.
    In the bridge, look through every part of the file. It does not hold "harkness-settlement-v3".
 
-## SANITIZE-02: What a file holds apart from its pages (app and bridge, not built yet in the app)
+## SANITIZE-02: What a file holds apart from its pages (app and bridge)
 
 Scope table: `sanitize-categories`, `metadata`, `bookmarks`, `attachments`, `xfa-data`, `media`, `javascript`, `search-index`, `app-private-data`, `links`, `earlier-versions`, `unused-objects`, `clean-file`
 
@@ -140,7 +140,7 @@ other kinds as still there.
 | `leftovers` | INDEXWORD, PRIVATEWORD |
 | `web_links` | LINKWORD. "click here" stays on the page |
 
-## SANITIZE-04: Other ticks than those that KlarPDF suggests (app, not built yet)
+## SANITIZE-04: Other ticks than those that KlarPDF suggests (app)
 
 Scope table: `sanitize-looks-first`, `sanitize-summary`, `comments`, `bookmarks`, `field-filled`, `field-blank`
 
@@ -153,7 +153,7 @@ Scope table: `sanitize-looks-first`, `sanitize-summary`, `comments`, `bookmarks`
    Picture description and 2 Bookmark. Two of Form data are gone: the code of a choice, and a default answer.
 5. On page 3, "Pay the money to" still shows "The claimant". Choose "The solicitor" in its list. It shows that.
 
-## SANITIZE-05: Every way to hide a word (app and bridge, not built yet in the app)
+## SANITIZE-05: Every way to hide a word (app and bridge)
 
 Scope table: `hidden-text`, `covered-content`, `clipped-text`, `outside-visible-area`, `ocr-text`, `invisible-characters`, `sanitize-keeps-the-look`
 
@@ -183,7 +183,7 @@ Scope table: `hidden-text`, `covered-content`, `clipped-text`, `outside-visible-
 
 4. On page 1, copy "SPACEWORD". You get 9 letters, and no invisible character among them.
 
-## SANITIZE-06: Letters under a photograph, a seal and other text (app and bridge, not built yet in the app)
+## SANITIZE-06: Letters under a photograph, a seal and other text (app and bridge)
 
 Scope table: `covered-content`, `clipped-text`, `sanitize-keeps-the-look`
 
@@ -204,7 +204,7 @@ Sanitize each of these files. No page looks different afterwards. Then search th
 | | Friday | Nothing. A large "DRAFT" hides its "i" |
 | | PASSPORT | 1 match, as before. It is printed twice to look bold |
 
-## SANITIZE-07: Pictures and drawings that show in part, or not at all (app and bridge, not built yet in the app)
+## SANITIZE-07: Pictures and drawings that show in part, or not at all (app and bridge)
 
 Scope table: `images`, `covered-content`, `vector-graphics`, `shared-drawing`, `outside-visible-area`, `sanitize-keeps-the-look`
 
@@ -222,7 +222,7 @@ Scope table: `images`, `covered-content`, `vector-graphics`, `shared-drawing`, `
    * The old signature is not there. The five other pictures are.
 4. Look through every part of the file. It does not hold "39,500" or "31 percent".
 
-## SANITIZE-08: Links (app and bridge, not built yet in the app)
+## SANITIZE-08: Links (app and bridge)
 
 Scope table: `links`, `bookmarks`
 
@@ -235,7 +235,7 @@ Scope table: `links`, `bookmarks`
 4. Look through every part of the file. It does not hold "nora.lindqvist" or "pelican".
 5. Sanitize `offer.pdf` again, and tick Web links too. In that file, only the three lines under "Contents" go somewhere.
 
-## SANITIZE-09: A form that adds up (app and bridge, not built yet in the app)
+## SANITIZE-09: A form that adds up (app and bridge)
 
 Scope table: `javascript`, `sanitize-categories`
 
@@ -251,7 +251,7 @@ scripts, and KlarPDF does not.
 4. Sanitize `offer.pdf` again, and tick Field checks and calculations too. Open that file in Acrobat, and type 10 for the
    days. The total stays 48000.
 
-## SANITIZE-10: What form fields hold and never show (app and bridge, not built yet in the app)
+## SANITIZE-10: What form fields hold and never show (app and bridge)
 
 Scope table: `field-filled`, `field-blank`, `field-hidden`, `sanitize-does-not-flatten`
 
@@ -265,7 +265,7 @@ Scope table: `field-filled`, `field-blank`, `field-hidden`, `sanitize-does-not-f
 6. Look through every part of the file. It does not hold SECRETWORD, EXPORTWORD, DEFAULTWORD or HIDDENWORD. It holds NAMEWORD
    and TIPWORD, the name and the tip of a field.
 
-## SANITIZE-11: Layers that are on, and layers that are off (app and bridge, not built yet in the app)
+## SANITIZE-11: Layers that are on, and layers that are off (app and bridge)
 
 Scope table: `layer-off`, `layer-on`, `covered-content`, `sanitize-one-category`
 
@@ -277,7 +277,7 @@ Scope table: `layer-off`, `layer-on`, `covered-content`, `sanitize-one-category`
 5. Open the new file in a program that lists the layers, such as Acrobat. It has "Street names" and "Screen only". Turn off
    "Street names", and ONWORD goes. "Internal notes" and "Paper only" are not in the list.
 
-## SANITIZE-12: Comments, attached files and tags in a report (app and bridge, not built yet in the app)
+## SANITIZE-12: Comments, attached files and tags in a report (app and bridge)
 
 Scope table: `comments`, `drawn-shapes`, `highlight-marks`, `text-boxes-and-stamps`, `attachments`, `tags-to-nothing`, `field-hidden`, `layer-off`, `abbreviation`, `actualtext`, `alt-text`
 
@@ -307,7 +307,7 @@ Scope table: `comments`, `drawn-shapes`, `highlight-marks`, `text-boxes-and-stam
    Search the new file. "LOSTWORD" gives nothing. "Doctor Lee", "John Smith" and "123-45-6789" give 1 match each, as before,
    and "ALTWORD" gives 1 report. These are what the other tags say.
 
-## SANITIZE-13: Text boxes and stamps that nobody sees, and a sticky note on a word (app and bridge, not built yet in the app)
+## SANITIZE-13: Text boxes and stamps that nobody sees, and a sticky note on a word (app and bridge)
 
 Scope table: `text-boxes-and-stamps`, `drawn-shapes`, `covered-content`, `hidden-text`, `tags-to-nothing`, `comments`, `sanitize-keeps-the-look`
 
@@ -322,7 +322,7 @@ Scope table: `text-boxes-and-stamps`, `drawn-shapes`, `covered-content`, `hidden
 5. On page 1 of `offer.pdf`, the icon of the note lies over the word "twelve". In the new file, the icon is gone, and the page
    shows "The work takes twelve days." Search for "twelve". There is 1 match.
 
-## SANITIZE-14: A scan with its text (app and bridge, not built yet in the app)
+## SANITIZE-14: A scan with its text (app and bridge)
 
 Scope table: `ocr-text`, `covered-content`
 
@@ -336,7 +336,7 @@ On page 2, it is painted under the picture. Page 3 has none.
    Search again. There is 1 match, on page 2.
 4. All four pages look the same in both files.
 
-## SANITIZE-15: A signed file (app and bridge, not built yet in the app)
+## SANITIZE-15: A signed file (app and bridge)
 
 Scope table: `signatures`, `flatten-confirm`, `sanitize-looks-first`, `images`, `metadata`, `page-thumbnail`
 
@@ -368,7 +368,7 @@ Scope table: `unapplied-redactions`, `bridge-marks-first`, `text-boxes-and-stamp
 3. Call `apply_redactions` on `annotations.pdf`, with an `out`, and sanitize the file that it wrote. Search for "WORD" in the
    new file. There are 5 matches, MARKEDWORD, ECHOWORD, TYPEDWORD, SHOWNWORD and STAMPWORD, and no reports.
 
-## SANITIZE-17: A file with a password (app and bridge, not built yet in the app)
+## SANITIZE-17: A file with a password (app and bridge)
 
 Scope table: `lock-kept`
 
@@ -379,7 +379,7 @@ Use a copy of `settlement.pdf` that is protected as in step 1 of REDACT-40.
 3. The new file asks for a password too, and opens with "harbour-27". Copying text is still not allowed. KlarPDF listed the
    same kinds and numbers as in SANITIZE-01.
 
-## SANITIZE-18: Nothing to remove (app and bridge, not built yet in the app)
+## SANITIZE-18: Nothing to remove (app and bridge)
 
 Scope table: `sanitize-nothing-found`, `sanitize-two-calls`
 
@@ -389,7 +389,7 @@ Scope table: `sanitize-nothing-found`, `sanitize-two-calls`
    That is no mistake, because an agent can use one list for many files.
 3. KlarPDF says that nothing was removed. The file is written, and has the same 6 pages.
 
-## SANITIZE-19: Changes that are not saved yet (app, not built yet)
+## SANITIZE-19: Changes that are not saved yet (app)
 
 Scope table: `sanitize-looks-first`, `outside-visible-area`, `field-hidden`, `highlight-marks`
 
@@ -408,7 +408,7 @@ Scope table: `sanitize-looks-first`, `outside-visible-area`, `field-hidden`, `hi
 5. In the window of `berth-form.pdf`, all your changes are still there, and still not saved. The note has its text. Remove Crop
    brings the field "Postcode" back.
 
-## SANITIZE-20: The file that is open is replaced (app, not built yet)
+## SANITIZE-20: The file that is open is replaced (app)
 
 Scope table: `flatten-open-file`, `clean-file`
 
@@ -418,7 +418,7 @@ Scope table: `flatten-open-file`, `clean-file`
 2. The window now shows the new file. The sticky note is gone, and the sidebar has no Outline tab any more. KlarPDF does not say
    that another program changed the file. Edit ▸ Undo is greyed out.
 
-## SANITIZE-21: From Find and Redact to Sanitize, and Cancel (app, not built yet)
+## SANITIZE-21: From Find and Redact to Sanitize, and Cancel (app)
 
 Scope table: `reports-only`, `export-while-marks-wait`, `sanitize-looks-first`
 
@@ -447,7 +447,7 @@ Each of these is refused, and no file is written or changed. The answer says wha
 
 A call with `out` and without `remove` only looks. The reply lists the kinds, and says that no file was written.
 
-## SANITIZE-23: An answer that nobody sees (app and bridge, not built yet in the app)
+## SANITIZE-23: An answer that nobody sees (app and bridge)
 
 Scope table: `field-filled`, `hidden-text`, `sanitize-keeps-the-look`
 

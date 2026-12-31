@@ -45,7 +45,7 @@ from klarpdf.model.page_parts import PageParts
 from klarpdf.model.page_text import boxes_touch, centre, shown_area
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from klarpdf.model.page_parts import Part
     from klarpdf.model.tuples import Box, Point
@@ -294,10 +294,11 @@ class LettersShown:
 
 class Drawings:
     """The drawings of a page, all it shows and less some of it, and what it draws where. Each is made once, for
-    all the letters judged with it."""
+    all the letters judged with it. ``pause`` is called before each piece of work: one page can take a minute."""
 
-    def __init__(self, parts: PageParts) -> None:
+    def __init__(self, parts: PageParts, pause: Callable[[], None] = lambda: None) -> None:
         self.page = parts.page
+        self._pause = pause
         self._parts = parts
         self._rect = parts.page.rect
         self._made: dict[tuple[bool, int | None], _Drawing] = {}
@@ -308,7 +309,7 @@ class Drawings:
         that call."""
         key = (text, until)
         if key not in self._made:
-            self._made[key] = _Drawing(self._record(text=text, until=until), self._rect)
+            self._made[key] = _Drawing(self._record(text=text, until=until), self._rect, self._pause)
         return self._made[key]
 
     def forget(self) -> None:
@@ -320,13 +321,14 @@ class Drawings:
         """The page's drawing without ``calls``. Only the last one asked for is kept: the letters of a match are mostly
         painted by one call, and a page can have a great many."""
         if self._less is None or self._less[0] != calls:
-            self._less = (calls, _Drawing(self._record(less=calls), self._rect))
+            self._less = (calls, _Drawing(self._record(less=calls), self._rect, self._pause))
         return self._less[1]
 
     def _record(self, *, text: bool = True, until: int | None = None,
                 less: frozenset[int] = frozenset()) -> fitz.DisplayList:
         """The page's drawing as MuPDF records it, without its text, when ``text`` is off, without what is drawn after
         call ``until``, and without the calls in ``less``."""
+        self._pause()
         drawing = fitz.DisplayList(self.page.this.fz_bound_page())
         into = _mupdf.fz_new_list_device(drawing.this)
         if text and until is None and not less:
@@ -424,9 +426,10 @@ def _place(letters: PageLetters, letter: int) -> tuple[float, ...]:
 class _Drawing:
     """A page's drawing, kept as MuPDF records it, so that a small piece of it can be drawn on its own."""
 
-    def __init__(self, drawing: fitz.DisplayList, rect: fitz.Rect) -> None:
+    def __init__(self, drawing: fitz.DisplayList, rect: fitz.Rect, pause: Callable[[], None]) -> None:
         self._drawing = drawing
         self._rect = rect
+        self._pause = pause
 
     def flat(self, letters: list[tuple[int, _Pixels | None]]) -> list[int]:
         """Those of ``letters`` whose pixels hold one flat colour, or are all outside the page."""
@@ -502,6 +505,7 @@ class _Drawing:
         return self._draw(_ZOOM / smaller, fitz.Rect(x0 / _ZOOM, y0 / _ZOOM, x1 / _ZOOM, y1 / _ZOOM))
 
     def _draw(self, zoom: float, clip: fitz.Rect) -> _Piece:
+        self._pause()
         drawn = self._drawing.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False, clip=clip & self._rect)
         return _Piece(drawn.samples, drawn.stride, (drawn.x, drawn.y, drawn.x + drawn.width, drawn.y + drawn.height))
 

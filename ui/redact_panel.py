@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from klarpdf.model.page_edits import Searched
+from klarpdf.model.reports import RUN_SANITIZE, Report
 from ui.redact_parts import (
     CHECKED,
     ENTER,
@@ -73,6 +74,8 @@ class RedactPanel(QDockWidget):
     marksRefused = Signal(list)
     #: Apply and Save As… was clicked.
     saveWanted = Signal()
+    #: Sanitize… was clicked.
+    sanitizeWanted = Signal()
 
     def __init__(self, view: PdfView, parent: QWidget) -> None:
         super().__init__("Find and Redact", parent)
@@ -121,6 +124,7 @@ class RedactPanel(QDockWidget):
                                         "under the marks")
         self._looking = wrapped_text()
         self._stays = PlaceTree("Stays in the file")
+        self._sanitize_button = push_button("Sanitize…", "Write a copy without what the file holds and does not show")
 
         self._search_part = Section("Search", self._matches)
         self._marks_part = Section("Marks", self._marks)
@@ -140,6 +144,7 @@ class RedactPanel(QDockWidget):
         self._marks_part.column.addLayout(row_of(None, self._save_button))
         self._stays_part.column.addWidget(self._looking)
         self._stays_part.column.addWidget(self._stays, 1)
+        self._stays_part.column.addLayout(row_of(None, self._sanitize_button))
         self._parts = Sections([self._search_part, self._marks_part, self._stays_part])
         body = _Body()
         outer = QVBoxLayout(body)
@@ -168,6 +173,7 @@ class RedactPanel(QDockWidget):
         self._stays.buttonClicked.connect(lambda places: self.marksWanted.emit(edits_for(places)))
         self._marks.buttonClicked.connect(self.marksRefused)
         self._save_button.clicked.connect(self.saveWanted)
+        self._sanitize_button.clicked.connect(self.sanitizeWanted)
         self._show_all()
         self.hide()
 
@@ -374,6 +380,9 @@ class RedactPanel(QDockWidget):
         self._stays_part.heading.setText(f"Stays in the file{many}")
         self._stays.show_groups(groups)
         self._show_list(self._stays, bool(groups))
+        self._sanitize_button.setVisible(any(
+            isinstance(place.found, Report) and place.found.advice == RUN_SANITIZE
+            for group in groups for place in group.places))
 
     def _show_list(self, places: PlaceTree, has_rows: bool) -> None:
         """A list with no rows does not show. One that has the focus waits for its new rows, or the focus would jump to

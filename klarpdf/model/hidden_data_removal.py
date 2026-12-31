@@ -40,7 +40,7 @@ from klarpdf.model.tag_tree import TagTree
 from klarpdf.model.unseen import HIDDEN, ICONS, LAYERS, UnderNothing
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Collection
+    from collections.abc import Callable, Collection
 
     from klarpdf.model.hidden_data import HiddenData
     from klarpdf.model.page_parts import Part
@@ -54,10 +54,11 @@ _WORDS_IN_JPEG = (0xE1, 0xED, 0xFE)
 _KEPT_OUTSIDE = ("F", "FFilter", "FDecodeParms", "OPI", "Ref")
 
 
-def remove(data: HiddenData, doc: fitz.Document, kinds: Collection[str], gone: Collection[int]) -> None:
+def remove(data: HiddenData, doc: fitz.Document, kinds: Collection[str], gone: Collection[int],
+           step: Callable[[float], None]) -> None:
     """Take ``kinds`` out of ``doc``, which ``data`` has looked through. ``gone`` are the numbers of the fields that are
-    off the pages already."""
-    _Removal(data, doc, kinds).run(gone)
+    off the pages already. ``step`` is called for each page, with the part of the pages that is done, from 0 to 1."""
+    _Removal(data, doc, kinds).run(gone, step)
 
 
 def _names_one(rule: Any, layers: set[int]) -> bool:
@@ -81,7 +82,7 @@ class _Removal:
         self._pdf = _mupdf.pdf_document_from_fz_document(doc.this)
         self._catalog = catalog_of(doc)
 
-    def run(self, gone: Collection[int]) -> None:
+    def run(self, gone: Collection[int], step: Callable[[float], None]) -> None:
         if BOOKMARKS in self._kinds:
             self._settle_places()
         applying = Applying(self._doc)
@@ -89,6 +90,7 @@ class _Removal:
         areas = {xref: stays for xref in self._data.shots
                  if (stays := self._data.what_stays(xref, self._kinds)) is not None}
         for number, page in enumerate(self._data.pages):
+            step(number / len(self._data.pages))
             under = UnderNothing(self._doc[number], page, self._kinds, areas)
             if under.any:
                 applying.cut(self._doc[number], under)

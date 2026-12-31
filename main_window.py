@@ -96,6 +96,7 @@ from klarpdf.model.page_edits import (
 from klarpdf.model.picture_size import most_dpi
 from klarpdf.model.pymupdf_constants import PDF_ANNOT_TEXT
 from klarpdf.model.redacted_copy import NotRedacted
+from klarpdf.model.sanitized_copy import StillThere
 from klarpdf.model.virtual_document import (
     IMAGE_EXTENSIONS,
     PageRef,
@@ -142,6 +143,7 @@ if TYPE_CHECKING:  # imported where they are built, so a document that needs nei
     from klarpdf.model.foreign_annots import ForeignAnnot
     from klarpdf.model.page_edits import Mark, PageEdit
     from klarpdf.model.redaction_warnings import Warned
+    from klarpdf.model.sanitized_copy import Sanitized
     from klarpdf.model.tuples import Box, Color, Point
     from organize.annotations_panel import AnnotationsPanel
     from organize.outline_panel import OutlinePanel
@@ -352,6 +354,7 @@ class MainWindow(QMainWindow):
         self.redact_panel.marksWanted.connect(self._add_marks)
         self.redact_panel.marksRefused.connect(self._remove_marks)
         self.redact_panel.saveWanted.connect(self._apply_and_save_as)
+        self.redact_panel.sanitizeWanted.connect(self._export_sanitized_pdf)
         self.view.to_redact = self.redact_panel.finds
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.redact_panel)
         # Which optional tabs the reader has asked for (M79.1) — the sidebar button's ▾ menu writes
@@ -656,6 +659,7 @@ class MainWindow(QMainWindow):
         # materialise path (that one stays editable — a Save-like artifact); Image rasterises.
         export_menu = file_menu.addMenu("&Export")
         act("Flattened PDF…", self._export_flattened_pdf, to_menu=export_menu)
+        act("Sanitized PDF…", self._export_sanitized_pdf, to_menu=export_menu)
         act("Selected Pages as PDF…", self._export_selected_pages, to_menu=export_menu)
         act("Reduced Size PDF…", self._export_reduced_pdf, to_menu=export_menu)
         act("Image…", self._export_images, to_menu=export_menu)
@@ -3162,10 +3166,10 @@ class MainWindow(QMainWindow):
         if isinstance(why, NotRedacted):
             said = ("KlarPDF checked the new file and removed it again, because the redaction is not right in it.\n\n"
                     f"{why}\n\nNothing was saved. The marks are still on the pages.")
-        elif isinstance(why, NotClean):
+        elif isinstance(why, NotClean | StillThere):
             said = ("KlarPDF checked the new file and removed it again, because something is still in it that should "
                     f"be gone.\n\n{why}\n\nNothing was saved.")
-        QMessageBox.critical(self, title, said)
+        QMessageBox.critical(QApplication.activeModalWidget() or self, title, said)
 
     # ---- export (a derived copy, not the editable document) ---------------------
 
@@ -3201,7 +3205,8 @@ class MainWindow(QMainWindow):
         if default:
             base, _ext = os.path.splitext(default)
             default = f"{base} ({default_tag}).pdf"
-        path, _ = QFileDialog.getSaveFileName(self, title, default, "PDF files (*.pdf)")
+        on_top = QApplication.activeModalWidget() or self   # the window with what Sanitize found stays open
+        path, _ = QFileDialog.getSaveFileName(on_top, title, default, "PDF files (*.pdf)")
         if not path:
             return None
         return path if path.lower().endswith(".pdf") else f"{path}.pdf"
@@ -3245,6 +3250,32 @@ class MainWindow(QMainWindow):
         if self._is_the_open_file(path):
             self._reset_to_file(path)
         AfterFlatten(self, flattened, path).exec()
+
+    def _export_sanitized_pdf(self) -> None:
+        """Export → Sanitized PDF… (M219.3): a copy without what the file holds and its pages do not show. A window
+        lists that first, by kind, and the reader chooses the kinds. The document in the window stays as it is. When
+        the reader replaces the file that is open, the window shows the new file, as with Flattened PDF."""
+        from ui.sanitize_window import AfterSanitize, SanitizeWindow
+
+        if self._marks_come_first():
+            return
+        if self._form_filler is not None:
+            self._form_filler.commit_pending()   # an answer that is still being typed counts
+        path: str | None = None
+
+        def put_in_place(make: Callable[[str], Sanitized | None]) -> Sanitized | None:
+            nonlocal path
+            path = self._ask_where("Export Sanitized PDF", "sanitized")
+            return None if path is None else self._put_in_place(path, make)
+
+        window = SanitizeWindow(self, self.vdoc, put_in_place)
+        window.exec()
+        window.deleteLater()   # its list can have thousands of rows
+        if window.sanitized is None or path is None:
+            return
+        if self._is_the_open_file(path):
+            self._reset_to_file(path)
+        AfterSanitize(self, window.sanitized, path).exec()
 
     def _export_selected_pages(self) -> None:
         """Export → Selected Pages as PDF… (M51): the selected pages — or the current page when

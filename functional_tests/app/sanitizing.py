@@ -13,12 +13,13 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QLabel, QPushButton, QTreeWidget, QTreeWidgetItem, QWidget
+from PySide6.QtWidgets import QLabel, QProgressBar, QPushButton, QTreeWidget, QTreeWidgetItem, QWidget
 
+from functional_tests.app.window import Shown
 from functional_tests.sanitize_expected import KINDS, Found, Says
 
 if TYPE_CHECKING:
-    from functional_tests.app.window import Shown, Window
+    from functional_tests.app.window import Window
 
 ITEM = "File ▸ Export ▸ Sanitized PDF…"
 #: The button in the Find and Redact panel that opens the same window.
@@ -66,6 +67,15 @@ class Kinds:
         return True
 
 
+@dataclass
+class _After(Shown):
+    """The message after. Until it comes, the window with the kinds shows how far KlarPDF is."""
+
+    def give(self, dialog: QWidget) -> bool | None:
+        busy = any(bar.isVisible() for bar in dialog.findChildren(QProgressBar))
+        return None if busy and dialog.windowTitle().startswith("Sanitize ") else super().give(dialog)
+
+
 def _tops(rows: QTreeWidget) -> list[QTreeWidgetItem]:
     return [rows.topLevelItem(n) for n in range(rows.topLevelItemCount())]
 
@@ -108,7 +118,8 @@ def sanitize(window: Window, to: Path | None = None, *, tick: Collection[str] = 
     watch.save_to(to)
     if replaces:
         watch.answer("Yes", "already exists")
-    message = watch.read(MESSAGE, "Close")
+    message = _After(MESSAGE, "Close")
+    watch.expect(message)
     _open(window, from_the_panel)
     assert out.exists(), f"{out.name} was not written"
     return out, kinds, _says(message)

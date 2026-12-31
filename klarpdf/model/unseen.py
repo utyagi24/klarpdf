@@ -37,7 +37,7 @@ from klarpdf.model.redact_page import Under
 from klarpdf.model.unnamed_letters import NamedLetters
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Collection, Iterable, Iterator, Mapping, Set
+    from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Set
 
     from klarpdf.model.letters_shown import _Drawing, _Pixels
     from klarpdf.model.page_calls import Painted
@@ -217,10 +217,13 @@ class PageUnseen:
     #: The reasons of a letter that is not in the part of the page that shows.
     CUT = frozenset({OUTSIDE, CLIPPED})
 
-    def __init__(self, page: fitz.Page, stayed: Stayed | None = None) -> None:
+    def __init__(self, page: fitz.Page, stayed: Stayed | None = None, pause: Callable[[], None] = lambda: None) -> None:
         """``stayed`` is for a page of a file that was just written. MuPDF writes the numbers of a page again, so what
-        showed by next to nothing can show by nothing at all. Such a thing does not count as unseen."""
+        showed by next to nothing can show by nothing at all. Such a thing does not count as unseen. ``pause`` is called
+        again and again, because one page can take a minute."""
+        pause()
         self.page = page
+        self._pause = pause
         self._stayed = stayed
         #: How large the page is drawn to see where its pictures show.
         self._zoom = zoom_within(page.rect, 1, _PAGE_SIZE_PIXELS)
@@ -228,7 +231,7 @@ class PageUnseen:
         self.over = [part for part in self.parts[1:] if kind_of(part) not in ("Link", "Popup")]
         drawn = [part for part in self.parts if part.annot is None or part in self.over
                  and kind_of(part) not in ICONS]
-        self.drawings = Drawings(PageParts(page, drawn))
+        self.drawings = Drawings(PageParts(page, drawn), pause)
         self.drawn = drawn
         #: The marks and fields that were found to show nothing.
         self._unseen: list[Part] = []
@@ -504,6 +507,7 @@ class PageUnseen:
         numbers = frozenset().union(*(one.numbers for one in several))
         drawn = []
         for grey in (0.0, 1.0):
+            self._pause()
             listed = fitz.DisplayList(self.page.this.fz_bound_page())
             into = _mupdf.fz_new_list_device(listed.this)
             device = _Flat(into.m_internal, numbers, grey, less)
@@ -562,12 +566,12 @@ class PageUnseen:
             self._drawn_with([self.parts[0], part]).differs(self._bare.of(), area))
 
     def _drawn_with(self, parts: list[Part]) -> Any:
-        return Drawings(PageParts(self.page, parts)).of()
+        return Drawings(PageParts(self.page, parts), self._pause).of()
 
     @cached_property
     def _bare(self) -> Drawings:
         """The page without its marks and fields."""
-        return Drawings(PageParts(self.page, self.parts[:1]))
+        return Drawings(PageParts(self.page, self.parts[:1]), self._pause)
 
     @staticmethod
     def _bounds(part: Part) -> fitz.Rect:

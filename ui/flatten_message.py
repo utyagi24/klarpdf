@@ -6,37 +6,25 @@
 
 from __future__ import annotations
 
-import os
 from collections import Counter
 from typing import TYPE_CHECKING, get_args
 
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QVBoxLayout, QWidget
-
 from klarpdf.model.flattened_copy import FlatKind
 from klarpdf.model.redaction_warnings import ADOBES_SEAL
-from ui.redact_parts import count, listed, wrapped_text
+from ui.after_export import AfterExport
+from ui.redact_parts import count, listed
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Iterable, Iterator
 
+    from PySide6.QtWidgets import QWidget
+
     from klarpdf.model.flattened_copy import Flattened, Thing
 
 
-class AfterFlatten(QDialog):
+class AfterFlatten(AfterExport):
     def __init__(self, parent: QWidget, done: Flattened, path: str) -> None:
-        super().__init__(parent)
-        self.setWindowTitle("File flattened")
-        column = QVBoxLayout(self)
-        for number, line in enumerate((f"KlarPDF wrote {os.path.basename(path)}.", *summary(done))):
-            text = wrapped_text(bold=not number)
-            text.setText(line)
-            column.addWidget(text)
-        column.addStretch()
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        buttons.rejected.connect(self.reject)
-        column.addWidget(buttons)
-        self.setMinimumSize(520, column.totalHeightForWidth(520))   # Qt leaves room for lines of a few words
-        self.resize(self.minimumSize())
+        super().__init__(parent, "File flattened", path, summary(done))
 
 
 def summary(done: Flattened) -> Iterator[str]:
@@ -60,7 +48,7 @@ def summary(done: Flattened) -> Iterator[str]:
         yield f"Signature{'' if len(signed) == 1 else 's'} removed: {listed([name or 'no name' for name in signed])}"
     if done.in_layers_off:
         yield (f"Still in a layer that is off: {_counts(done.in_layers_off)}. No page shows this. A reader who turns "
-               "the layer on sees it. Sanitize removes it, which KlarPDF does not have yet.")
+               "the layer on sees it. To remove it, use Sanitized PDF.")
 
 
 def _counts(things: Iterable[Thing]) -> str:
