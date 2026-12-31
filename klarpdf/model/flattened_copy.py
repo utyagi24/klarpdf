@@ -9,9 +9,8 @@
 * A file attached to a place on a page is attached to the whole document from then on.
 * The signatures go, and so does the second copy of a form's answers. Every link stays.
 
-**Redaction marks are applied first**, and that file is checked, as in every redaction
-(:class:`~klarpdf.model.redacted_copy.RedactedCopy`). A caller shows the reader what is in
-:attr:`FlattenedCopy.applied`, and writes the copy when they agree.
+**A document with redaction marks is refused.** The reader applies or removes them first (``export-while-marks-wait``
+and ``bridge-marks-first``). Flatten would take such a mark off its page, and leave the words that are under it.
 
 **A clean file.** It is always written whole. What nothing points to any more is left out of it, and that is checked in
 the file as it was written. It keeps the lock that the document has.
@@ -29,6 +28,7 @@ from klarpdf.model.apply_marks import Applied
 from klarpdf.model.edit_engine import PyMuPDFEngine
 from klarpdf.model.find_text import touches
 from klarpdf.model.flatten import draw_into, fields_of, forget_fields, items_of, take_off
+from klarpdf.model.marks_in_file import marks_in
 from klarpdf.model.page_items import (
     break_seals,
     catalog_of,
@@ -44,18 +44,15 @@ from klarpdf.model.page_items import (
 )
 from klarpdf.model.page_parts import parts_of
 from klarpdf.model.redact_page import Applying
-from klarpdf.model.redacted_copy import RedactedCopy
 from klarpdf.model.redaction_checks import faults_in_file
 from klarpdf.model.shared_drawings import place_of
-from klarpdf.model.virtual_document import VirtualDocument
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Iterator, Sequence
 
-    from klarpdf.model.apply_marks import Item
     from klarpdf.model.page_parts import Part
     from klarpdf.model.redaction_checks import Fault
-    from klarpdf.model.tuples import Box
+    from klarpdf.model.virtual_document import VirtualDocument
 
 _mupdf = fitz.mupdf
 #: What the reader calls each kind of item.
@@ -68,8 +65,6 @@ _KINDS: dict[str, FlatKind] = {
     "Caret": "drawn shape", "FileAttachment": "paperclip", "Screen": "video", "Movie": "video", "RichMedia": "video",
     "Sound": "sound", "3D": "3D model", "Text": "note",
 }
-#: The kinds that a redaction mark removes whole, although a page can show them.
-_GO_UNDER_A_MARK = ("highlight", "underline", "strikeout", "paperclip", "note")
 
 
 class Thing(NamedTuple):
@@ -103,9 +98,6 @@ class Flattened(NamedTuple):
     signed_by: tuple[str, ...] = ()
     #: The file had extensions for Adobe Reader.
     reader_extensions: bool = False
-    #: How many redaction marks were applied, and the shapes that cross the edge of one and are left whole.
-    marks: int = 0
-    left_whole: tuple[tuple[int, Box], ...] = ()
 
     @property
     def nothing(self) -> bool:
@@ -121,56 +113,37 @@ class NotClean(Exception):
 
 
 class FlattenedCopy:
-    """A flattened copy of ``vdoc``, as it is now. All its redaction marks are applied, also those that the file
-    holds."""
+    """A flattened copy of ``vdoc``, as it is now. Raises ``ValueError`` when that has a redaction mark."""
 
     def __init__(self, vdoc: VirtualDocument) -> None:
         self._vdoc = vdoc
-        self._redacted = RedactedCopy(vdoc)
-        #: How many redaction marks are applied.
-        self.marks = self._redacted.own_marks + self._redacted.applied.marks_in_file
-        #: What the reader has to agree to first: what applying the marks does, and that the signatures go. The second
-        #: copy of a form's answers is not in it, because Flatten removes that.
-        self.applied = self._redacted.applied._replace(answers_kept=False) if self.marks else Applied(
-            signed_by=tuple(signers(self._redacted.doc).values()), reader_extensions=is_sealed(self._redacted.doc))
+        self._doc = PyMuPDFEngine().render_output(vdoc)
+        if marks_in(self._doc):
+            self._doc.close()
+            raise ValueError("this document has redaction marks that are not applied: apply or remove them first")
+        #: What the reader has to agree to first: that the signatures go.
+        self.applied = Applied(signed_by=tuple(signers(self._doc).values()), reader_extensions=is_sealed(self._doc))
 
     @property
     def asks_first(self) -> bool:
         """Whether the reader has to agree before the copy is written."""
-        return bool(self.marks or self.applied.signed_by or self.applied.reader_extensions)
+        return bool(self.applied.signed_by or self.applied.reader_extensions)
 
     def write(self, path: str) -> Flattened:
-        """Write the copy to ``path``. Raises :class:`NotClean`, or
-        :class:`~klarpdf.model.redacted_copy.NotRedacted`, when a check finds something, and no file is left there
+        """Write the copy to ``path``. Raises :class:`NotClean` when a check finds something, and no file is left there
         then."""
         try:
-            if not self.marks:
-                return _write(self._vdoc, self._redacted.doc, path)
-            self._redacted.write(path)
-            clean = VirtualDocument.from_path(path, lambda _path, again: None if again else self._vdoc.password)
-            try:
-                doc = PyMuPDFEngine().render_output(clean)
-            finally:
-                clean.close()
-            try:
-                return _with_marks(_write(clean, doc, path), self.applied, self.marks)
-            finally:
-                doc.close()
+            done = flatten_all(self._doc)
+            self._doc.save(path, **PyMuPDFEngine().save_keywords(self._vdoc))
+            if faults := faults_in_file(Path(path).read_bytes(), self._vdoc.password):
+                raise NotClean(faults)
+            return done
         except BaseException:
             Path(path).unlink(missing_ok=True)
             raise
 
     def close(self) -> None:
-        self._redacted.close()
-
-
-def _write(vdoc: VirtualDocument, doc: fitz.Document, path: str) -> Flattened:
-    """Flatten ``doc``, which holds what a save of ``vdoc`` would write, and write it to ``path``."""
-    done = flatten_all(doc)
-    doc.save(path, **PyMuPDFEngine().save_keywords(vdoc))
-    if faults := faults_in_file(Path(path).read_bytes(), vdoc.password):
-        raise NotClean(faults)
-    return done
+        self._doc.close()
 
 
 # ---- the document ----------------------------------------------------------------------------------
@@ -309,27 +282,6 @@ def _shows(part: Part) -> bool:
     shapes = part.shapes()
     return (part.on_screen and kind_of(part) != "Text" and touches(shapes, part.shown)
             and all(x0 < x1 and y0 < y1 for (x0, y0, x1, y1), _outline in shapes))
-
-
-def _with_marks(done: Flattened, applied: Applied, marks: int) -> Flattened:
-    """``done``, with what applying the marks did before."""
-    shown: list[Thing] = []
-    unseen: list[Thing] = []
-    notes: list[Thing] = []
-    for items, into in ((applied.flattened, shown), (applied.removed, unseen)):
-        for item in items:
-            thing = _of(item)
-            if into is shown or thing.kind not in _GO_UNDER_A_MARK:
-                into.append(thing)
-            if _has_a_note(thing):
-                notes.append(thing)
-    return done._replace(shown=(*shown, *done.shown), unseen=(*unseen, *done.unseen), notes=(*notes, *done.notes),
-                         signed_by=applied.signed_by, reader_extensions=applied.reader_extensions, marks=marks,
-                         left_whole=applied.left_whole)
-
-
-def _of(item: Item) -> Thing:
-    return Thing(_KINDS.get(item.kind, "other annotation"), item.text, item.pages)
 
 
 # ---- the attached files ----------------------------------------------------------------------------

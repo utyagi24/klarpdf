@@ -41,7 +41,7 @@ def flatten(agent: Agent, path: Path, out: Path, **settings: Any) -> Flattened:
         return Flattened(False, warned(reply["when_flattened"]), Summary(), [], [], reply["note"])
     kinds = {part: Counter(one["kind"] for one in reply[part]) for part in ("flattened", "unseen", "in_layers_off")}
     summary = Summary(
-        kinds["flattened"], kinds["unseen"], kinds["in_layers_off"], marks=reply["applied"],
+        kinds["flattened"], kinds["unseen"], kinds["in_layers_off"],
         notes=len(reply["notes_removed"]), files=len(reply["files_moved"]), scripts=len(reply["scripts_removed"]),
         answers=reply["second_copy_removed"], signed=tuple(reply["signatures_removed"]))
     notes, unseen = ([(one["text"], one["pages"]) for one in reply[part]] for part in ("notes_removed", "unseen"))

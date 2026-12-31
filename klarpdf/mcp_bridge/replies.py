@@ -351,9 +351,6 @@ class FlattenReply(TypedDict):
     scripts_removed_not_listed: NotRequired[int]
     second_copy_removed: NotRequired[bool]
     signatures_removed: NotRequired[list[str]]
-    applied: NotRequired[int]
-    left_whole: NotRequired[list[ShapeLeftWhole]]
-    left_whole_not_listed: NotRequired[int]
 
 
 class XfaInfo(TypedDict):

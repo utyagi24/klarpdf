@@ -27,9 +27,8 @@ baseline it never actually wrote (M111).
 Every format shares the edits-applied render (:meth:`PyMuPDFEngine.render_output`), so an export
 reflects the same page order / rotation / annotations / fills a Save would write.
 
-**Marks for redaction.** The images show them applied (:func:`~klarpdf.model.redacted_copy.as_saved`). The three that
-write a PDF are given a document whose marks are applied already: the window writes that one first, and checks it, so
-nothing that a mark covers can come into the export (M216.3). The document in the window keeps its marks.
+**Redaction marks come first** (M218.5). The app and the bridge export nothing while the document has one: the reader
+applies or removes them first (``export-while-marks-wait`` and ``bridge-marks-first`` in ``docs/redaction-scope.md``).
 
 Headless and GUI-free; the ``File ▸ Export`` menu wiring lives in ``main_window``.
 """
@@ -48,7 +47,6 @@ from klarpdf.model.edit_engine import (
     write_options,
 )
 from klarpdf.model.picture_size import check_picture
-from klarpdf.model.redacted_copy import as_saved
 from klarpdf.model.virtual_document import VirtualDocument
 
 _JPEG_EXTS = (".jpg", ".jpeg")
@@ -212,8 +210,8 @@ def export_page_images(
     one, the document page number is appended, zero-padded — ``report.png`` → ``report-01.png`` …
     Returns the written paths in order.
 
-    Rasterised from :func:`~klarpdf.model.redacted_copy.as_saved` at ``dpi`` (1 pt = dpi/72 px), so each image
-    reflects the page order / rotation / annotations / fills / redactions a Save would write.
+    Rasterised from :meth:`PyMuPDFEngine.render_output` at ``dpi`` (1 pt = dpi/72 px), so each image
+    reflects the page order / rotation / annotations / fills a Save would write.
 
     ``clip`` (M99) narrows every exported page to the same ``[x0, y0, x1, y1]`` region in page
     points. It is validated **per page**, not once: page sizes vary within a document, so a region
@@ -243,7 +241,7 @@ def export_page_images(
     pad = len(str(widest))
     matrix = fitz.Matrix(dpi / 72.0, dpi / 72.0)
 
-    out = as_saved(vdoc)
+    out = PyMuPDFEngine().render_output(vdoc)
     written: list[str] = []
     try:
         # Validate the whole set before writing anything: a clip that fails on page 7 of 10 would

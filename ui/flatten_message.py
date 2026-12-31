@@ -1,22 +1,42 @@
 """What the app says after Flatten: a summary of everything that it changed (M218.3).
 
 ``docs/redaction-scope.md`` decides what is in it (``flatten-summary``). The table "What KlarPDF says after" in
-``functional_tests/cases/FLATTEN.md`` has each line. The window that shows it is :mod:`ui.redaction_message`.
+``functional_tests/cases/FLATTEN.md`` has each line.
 """
 
 from __future__ import annotations
 
+import os
 from collections import Counter
 from typing import TYPE_CHECKING, get_args
 
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QVBoxLayout, QWidget
+
 from klarpdf.model.flattened_copy import FlatKind
 from klarpdf.model.redaction_warnings import ADOBES_SEAL
-from ui.redact_parts import count, listed
+from ui.redact_parts import count, listed, wrapped_text
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Iterable, Iterator
 
     from klarpdf.model.flattened_copy import Flattened, Thing
+
+
+class AfterFlatten(QDialog):
+    def __init__(self, parent: QWidget, done: Flattened, path: str) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("File flattened")
+        column = QVBoxLayout(self)
+        for number, line in enumerate((f"KlarPDF wrote {os.path.basename(path)}.", *summary(done))):
+            text = wrapped_text(bold=not number)
+            text.setText(line)
+            column.addWidget(text)
+        column.addStretch()
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(self.reject)
+        column.addWidget(buttons)
+        self.setMinimumSize(520, column.totalHeightForWidth(520))   # Qt leaves room for lines of a few words
+        self.resize(self.minimumSize())
 
 
 def summary(done: Flattened) -> Iterator[str]:
@@ -25,8 +45,6 @@ def summary(done: Flattened) -> Iterator[str]:
         yield "Nothing in the file had to be flattened."
     if done.shown:
         yield f"Part of the pages now: {_counts(done.shown)}"
-    if done.marks:
-        yield f"Redaction marks applied: {done.marks}"
     if done.unseen:
         yield f"Removed, because no page showed them: {_counts(done.unseen)}"
     if done.notes:

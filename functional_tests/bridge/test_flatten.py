@@ -11,7 +11,7 @@ import pytest
 from functional_tests import flatten_expected as expected
 from functional_tests.bridge.conftest import Agent
 from functional_tests.bridge.flattening import flatten, wrong_reply
-from functional_tests.bridge.redaction import call, refused
+from functional_tests.bridge.redaction import apply, call, mark_text, refused
 from functional_tests.bridge.test_redact import differences
 from functional_tests.conftest import fingerprint
 from functional_tests.flatten_expected import Flattening
@@ -54,21 +54,36 @@ def test_what_flatten_keeps(agent: Agent, copy_pdf: CopyPdf, tmp_path: Path, nam
                                         }.get(one.pdf, ([], []))
 
 
-@pytest.mark.parametrize(("name", "one", "warns"), [
-    pytest.param("FLATTEN-10", expected.SIGNED, Warned(SIGNATURE, ("Edda Varn",)),
-                 marks=pytest.mark.case("FLATTEN-10"), id="signature")])
-def test_a_warning_comes_first(agent: Agent, copy_pdf: CopyPdf, tmp_path: Path, name: str, one: Flattening,
-                               warns: Warned) -> None:
+@pytest.mark.case("FLATTEN-10")
+def test_a_warning_comes_first(agent: Agent, copy_pdf: CopyPdf, tmp_path: Path) -> None:
+    one = expected.SIGNED
     path, out = copy_pdf(one.pdf), tmp_path / "flat.pdf"
     before = fingerprint(path)
     reply = flatten(agent, path, out)
     assert not reply.written and "confirm" in reply.says
-    wrong = wrong_warnings(reply.warnings, Removal(one.pdf, warns=(warns,), inside=None))
+    wrong = wrong_warnings(reply.warnings, Removal(
+        one.pdf, warns=(Warned(SIGNATURE, ("Edda Varn",)),), inside=None))
     wrong += wrong_reply(flatten(agent, path, out, confirm=True), one.says)
     wrong += wrong_in(one, path, out) + searched(agent, out, one.after)
     assert not wrong, "\n" + "\n".join(wrong)
-    check_the_rest(name, one, path, out)
+    check_the_rest("FLATTEN-10", one, path, out)
     assert fingerprint(path) == before, "the file given changed"
+
+
+@pytest.mark.case("FLATTEN-08")
+def test_a_file_with_marks(agent: Agent, copy_pdf: CopyPdf, tmp_path: Path) -> None:
+    one = expected.WITH_MARKS
+    path, marked, out = copy_pdf(one.pdf), tmp_path / "marked.pdf", tmp_path / "flat.pdf"
+    mark_text(agent, copy_pdf("settlement.pdf"), "Harkness", out=marked)
+    for file, count, settings in ((path, 2, {}), (path, 2, {"confirm": True}), (marked, 12, {})):
+        refused(tmp_path, f"{count} redaction marks.*apply_redactions", call, agent, "flatten", path=file, out=out,
+                **settings)
+    applied = tmp_path / "applied.pdf"
+    apply(agent, path, applied)
+    wrong = wrong_reply(flatten(agent, applied, out), one.says) + wrong_in(one, path, out)
+    wrong += searched(agent, out, one.after)
+    assert not wrong, "\n" + "\n".join(wrong)
+    check_the_rest("FLATTEN-08", one, path, out)
 
 
 @pytest.mark.case("FLATTEN-13")

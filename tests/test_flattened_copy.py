@@ -17,7 +17,7 @@ from klarpdf.model.flattened_copy import Flattened, FlattenedCopy, NotClean, Thi
 from klarpdf.model.page_edits import Highlight
 from klarpdf.model.redaction_checks import Fault
 from klarpdf.model.virtual_document import VirtualDocument
-from tests.built_pdf import File, everything, flatten_to, letters, same, sealed_pdf
+from tests.built_pdf import PDFS, File, everything, flatten_to, letters, same, sealed_pdf
 from tests.test_apply_marks import SAYS, add, item, number_of, on_page
 
 
@@ -189,3 +189,10 @@ def test_a_file_that_is_not_clean_is_not_kept(a_pdf, tmp_path, monkeypatch):
         copy.write(out)
     copy.close()
     assert not os.path.exists(out)
+
+
+def test_a_document_with_marks_for_redaction_is_refused():
+    """Another program's marks. Flatten would take them off, and leave the words that are under them."""
+    vdoc = VirtualDocument.from_path(str(PDFS / "annotations.pdf"))
+    with pytest.raises(ValueError, match="redaction marks that are not applied"):
+        FlattenedCopy(vdoc)

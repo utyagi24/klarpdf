@@ -14,7 +14,7 @@ import pytest
 import main_window as mw
 from app import PdfApp
 from klarpdf.model.export import export_page_images
-from klarpdf.model.page_edits import Redaction, TextBox
+from klarpdf.model.page_edits import TextBox
 from klarpdf.model.virtual_document import VirtualDocument
 from main_window import MainWindow
 from store.settings import Settings
@@ -112,13 +112,11 @@ def test_export_dpi_scales_pixel_dimensions(vdoc, tmp_path):
 
 
 def test_export_image_is_edits_aware(vdoc, tmp_path):
-    """A large redaction is applied in the exported raster, so the page image is dark. Nothing shows over it: not the
-    text box either, which only the app holds (M216.3)."""
+    """A large text box that only the app holds is in the exported raster, so the page image is dark."""
     clean = export_page_images(vdoc, [0], str(tmp_path / "clean.png"))[0]
-    vdoc.add_annotation(0, Redaction(((0, 0, 1000, 1000),)))  # cover the whole page
-    vdoc.add_annotation(0, TextBox((72, 200, 520, 700), "on top", fill_color=(1.0, 1.0, 1.0)))
-    redacted = export_page_images(vdoc, [0], str(tmp_path / "redacted.png"))[0]
-    assert _dark_fraction(redacted) > 0.9 > _dark_fraction(clean)
+    vdoc.add_annotation(0, TextBox((0, 0, 612, 792), "", fill_color=(0.0, 0.0, 0.0)))  # cover the whole page
+    covered = export_page_images(vdoc, [0], str(tmp_path / "covered.png"))[0]
+    assert _dark_fraction(covered) > 0.9 > _dark_fraction(clean)
 
 
 def test_export_no_pages_writes_nothing(vdoc, tmp_path):

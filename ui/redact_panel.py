@@ -179,6 +179,11 @@ class RedactPanel(QDockWidget):
         self.words.setFocus()
         self.words.selectAll()
 
+    def show_marks(self) -> None:
+        """Go to the list of the marks, also when the reader has folded it."""
+        self._marks_part.open()
+        self._marks.setFocus()
+
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
         if not event.spontaneous():   # not when the window comes back to the screen

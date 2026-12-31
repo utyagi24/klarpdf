@@ -877,11 +877,13 @@ def agree(monkeypatch):
     Gives those windows, to see what they said."""
     from PySide6.QtWidgets import QDialog
 
-    from ui.redaction_message import AfterExport
+    from ui.flatten_message import AfterFlatten
+    from ui.redaction_message import AfterClosing
     from ui.redaction_question import FlattenQuestion, RedactionQuestion
 
     windows = []
     for question in (FlattenQuestion, RedactionQuestion):
         monkeypatch.setattr(question, "exec", lambda one: windows.append(one) or QDialog.DialogCode.Accepted)
-    monkeypatch.setattr(AfterExport, "exec", lambda one: windows.append(one) or one.reject())
+    for message in (AfterClosing, AfterFlatten):
+        monkeypatch.setattr(message, "exec", lambda one: windows.append(one) or one.reject())
     return windows

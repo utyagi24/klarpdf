@@ -2,13 +2,9 @@
 
 from __future__ import annotations
 
-from collections import Counter
-
-import pymupdf as fitz
 import pytest
 
 from klarpdf.mcp_bridge.flattening import flatten
-from klarpdf.mcp_bridge.redaction import mark_text
 from klarpdf.model import flattened_copy
 from klarpdf.model.redaction_checks import Fault
 from tests.built_pdf import PDFS, sealed_pdf
@@ -23,23 +19,6 @@ def test_the_user_agrees_that_the_seal_for_adobe_reader_goes(tmp_path):
     assert not asked["written"] and one["kind"] == "Signature" and "Adobe" in one["found"][0]["about"]
     assert "signature" in asked["note"] and "mark" not in asked["note"]
     assert flatten(sealed, out, confirm=True)["signatures_removed"] == [one["found"][0]["about"]]
-
-
-def test_a_marked_copy(tmp_path):
-    """The first reply says what applying the marks does, but not that the second copy of the answers stays: Flatten
-    removes it. The second reply also has what the marks changed. The file needs a password."""
-    locked, copy, out = (str(tmp_path / name) for name in ("locked.pdf", "marked.pdf", "flat.pdf"))
-    fitz.open(SETTLEMENT).save(locked, encryption=fitz.PDF_ENCRYPT_AES_256, user_pw="open", owner_pw="own")
-    marked = mark_text(locked, ["Harkness"], copy, password="open")
-    asked = flatten(copy, out, password="open")
-    kinds = [one["kind"] for one in marked["when_applied"]]
-    assert "Inside a longer word" in kinds and "12 redaction marks" in asked["note"]
-    kinds.remove("Second copy of the answers")
-    assert [one["kind"] for one in asked["when_flattened"]] == [*kinds, "Marks that were there before"]
-    done = flatten(copy, out, confirm=True, password="open")
-    assert (done["applied"], done["second_copy_removed"]) == (12, True)
-    assert Counter(one["kind"] for one in done["flattened"]) == {"form field": 7, "highlight": 1, "text box": 1}
-    assert {"kind": "form field", "text": "claimant", "pages": [3]} in done["flattened"]
 
 
 @pytest.mark.parametrize(("path", "lists"), [

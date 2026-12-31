@@ -104,13 +104,11 @@ def test_render_output_applies_edits(qapp, vdoc):
 
 
 def test_print_reflects_the_edits(qapp, vdoc, tmp_path):
-    """render_to_printer prints the edits-applied render, not the raw source pages. A mark for redaction prints as
-    applied: nothing shows over it (M216.3)."""
-    from klarpdf.model.page_edits import Redaction, TextBox
+    """render_to_printer prints the edits-applied render, not the raw source pages."""
+    from klarpdf.model.page_edits import TextBox
 
     vdoc.delete_pages([1])  # 3 -> 2 pages
-    vdoc.add_annotation(0, Redaction(((0, 0, 1000, 1000),)))
-    vdoc.add_annotation(0, TextBox((72, 200, 520, 700), "on top", fill_color=(1.0, 1.0, 1.0)))
+    vdoc.add_annotation(0, TextBox((0, 0, 612, 792), "", fill_color=(0.0, 0.0, 0.0)))
     out = str(tmp_path / "edited.pdf")
     printer = _pdf_printer(out)
     assert render_to_printer(printer, vdoc, current_page=0) is True

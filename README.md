@@ -97,9 +97,9 @@ Source / Donate… — which is handed to your own browser.
 - **Fill forms** right on the page: text of one line or several, checkboxes, radio buttons, dropdowns, and lists that take one answer or several. **Create fields** too — text, checkbox or dropdown.
 
 **Redact — for real**
-- **Destructive redaction** — drag over text or a region, and everything under the mark is permanently removed at save: text, pictures, drawings, comments, and what a form field holds. What is under a mark, such as a text box, cannot be moved or changed until the mark is removed, so its words cannot slip out from under it. KlarPDF checks the new file before it takes the place of the old one, and has PDFium, the PDF engine of Chrome, read it too. Exports and prints have the marks applied as well.
+- **Destructive redaction** — drag over text or a region, and everything under the mark is permanently removed at save: text, pictures, drawings, comments, and what a form field holds. What is under a mark, such as a text box, cannot be moved or changed until the mark is removed, so its words cannot slip out from under it. KlarPDF checks the new file before it takes the place of the old one, and has PDFium, the PDF engine of Chrome, read it too. No export and no printing starts while there are marks: apply them or remove them first.
 - **Find and Redact** — a panel beside the page, with three lists. **Search** has the matches to decide on: mark the ones you tick, in one undo step. **Marks** has every mark in the document, by search, so you can search for one name after another, go to any mark, and take one or a whole group away. **Stays in the file** has what no mark will remove: matches you left alone, words that the options leave out, and places where no mark can go, such as the file's properties and hidden comments, each with what to do about it.
-- **You know what happens, before and after** — before a save or an export applies the marks, KlarPDF lists what else goes: other words under a mark, form fields that turn into plain text, a signature that breaks. When the save would replace the file you opened, it warns you and offers another name. Afterwards it searches the new file for the same words, and says what is still there.
+- **You know what happens, before and after** — before a save applies the marks, KlarPDF lists what else goes: other words under a mark, form fields that turn into plain text, a signature that breaks. When the save would replace the file you opened, it warns you and offers another name. Afterwards it searches the new file for the same words, and says what is still there.
 
 **Foreign annotations** — marks left by another PDF tool
 - **Delete**, **move** (appearance preserved exactly), or **adopt** one into an ordinary editable KlarPDF mark, in the colour you see. A warning first lists anything adopting would lose.
@@ -108,9 +108,9 @@ Source / Donate… — which is handed to your own browser.
 - **An agent can change marks too** — through the MCP bridge it can delete, recolour or re-note any mark. Another tool's mark is left as it is until an agent changes its colour or note; then it becomes a KlarPDF mark, the way a double-click does here, and the agent is told anything the mark could not keep.
 
 **Export, print & images**
-- **Print** with your annotations, form values and redactions baked in.
-- **Export → Flattened PDF** — a final copy that nobody can edit: what the pages show of form fields, text boxes, highlights, stamps and drawings becomes a part of the page, and its text can still be copied. Comments, hidden fields, scripts and stored answers are not in the new file. KlarPDF asks first when the file is signed or has marks for redaction, and says afterwards what it changed.
-- **Import** a PNG/JPEG as a page; **export** pages as PNG/JPEG at a chosen DPI; **Reduced-Size PDF** for email. When marks for redaction are waiting, an export to PDF asks whether to apply them.
+- **Print** with your annotations and form values baked in.
+- **Export → Flattened PDF** — a final copy that nobody can edit: what the pages show of form fields, text boxes, highlights, stamps and drawings becomes a part of the page, and its text can still be copied. Comments, hidden fields, scripts and stored answers are not in the new file. KlarPDF asks first when the file is signed, and says afterwards what it changed.
+- **Import** a PNG/JPEG as a page; **export** pages as PNG/JPEG at a chosen DPI; **Reduced-Size PDF** for email.
 
 **Files, security & Windows**
 - **Properties** — edit or strip metadata (both stores cleared, not just the visible one).

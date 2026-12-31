@@ -477,8 +477,8 @@ class PyMuPDFEngine:
         build as :meth:`materialize`, so what gets rendered (print / preview / print-to-PDF) matches
         exactly what a Save would write. The caller owns the returned document and must close it.
 
-        It refuses a document with marks for redaction, and so does :meth:`materialize`. Print those
-        with :func:`~klarpdf.model.redacted_copy.as_saved`.
+        It refuses a document with marks for redaction, and so does :meth:`materialize`. The app has
+        the reader apply or remove those before it prints or exports (M218.5).
         """
         return self._build_output(vdoc)
 

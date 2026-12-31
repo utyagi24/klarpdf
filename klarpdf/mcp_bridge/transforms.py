@@ -883,6 +883,15 @@ def _outline_entries(entries: list[dict[str, object]]) -> list[_OutlineIn]:
     return prepared
 
 
+def refuse_marks(vdoc: VirtualDocument, tool: str) -> None:
+    """Refuse a file with redaction marks, KlarPDF's own or another program's (M218.5, ``bridge-marks-first`` in
+    ``docs/redaction-scope.md``). What ``tool`` writes is for others to read."""
+    if many := len(marks_in(_file_of(vdoc))):
+        marks = "1 redaction mark that is" if many == 1 else f"{many} redaction marks that are"
+        raise ValueError(f"the file has {marks} not applied. Call `apply_redactions` first, and then `{tool}` on the "
+                         "file that it writes. Nothing was written.")
+
+
 def export_images(
     path: str,
     out_dir: str,
@@ -929,6 +938,7 @@ def export_images(
     stem = _safe_stem(name) if name is not None else os.path.splitext(os.path.basename(path))[0]
     base = os.path.join(os.path.abspath(out_dir), f"{stem}.{fmt.lower()}")
     with open_document(path, password) as vdoc:
+        refuse_marks(vdoc, "export_images")
         indices = resolve_pages(vdoc, pages)
         if not overwrite:
             # export_page_images decides the final names itself (it appends page numbers only when
