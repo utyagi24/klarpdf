@@ -67,6 +67,7 @@ from viewer.pixmap_cache import MOST_HELPER_PIXELS, pixmap_cache
 from viewer.redaction_lock import RedactionLock
 from viewer.resize_handles import cursor_for
 from viewer.shown_place import ShownPlace
+from viewer.tips import as_written
 from viewer.tools import ArmedTool, InteractionMode
 
 if TYPE_CHECKING:  # named in annotations only: each of these modules imports this one
@@ -291,7 +292,7 @@ class PdfView(QGraphicsView):
     foreignMoved = Signal(int, object, float, float)  # a foreign annotation was dragged — M67
     foreignAdopt = Signal(int, object)  # a foreign annotation was double-clicked — M68
     noteGlyphClicked = Signal(int, object)  # an on-page note badge or sticky note was clicked: (page, mark) — M90.2
-    externalLinkClicked = Signal(str)  # a web link was clicked — MainWindow hands it to the browser (M149)
+    externalLinkClicked = Signal(str)  # a web link was clicked — MainWindow asks, then opens it (M149, M236)
 
     def __init__(self, vdoc: VirtualDocument, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -2102,7 +2103,7 @@ class PdfView(QGraphicsView):
         if uri is None:
             QToolTip.hideText()
         else:
-            QToolTip.showText(event.globalPos(), uri, self.viewport())
+            QToolTip.showText(event.globalPos(), as_written(uri), self.viewport())
 
     def _update_hover_cursor(self, scene_pt: QPointF) -> None:
         """Show a pointing-hand over an internal link (SELECT — it's clickable) and a move cursor

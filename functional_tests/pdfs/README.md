@@ -509,3 +509,10 @@ Made for M234, for REDACT-60 in [`REDACT.md`](../cases/REDACT.md). One page, a b
   wrong: a "9" says that it is 36 high, and draws 8.64. Some real bills are like this (#708).
 * In the part to send back, the lines are 17.3 points apart. With the wrong size, the letters of one line seem to stand on
   the line above it.
+
+## odd-link.pdf
+
+Made for M236, for LINK-02 in [`LINK.md`](../cases/LINK.md) and NOTE-02 in [`NOTE.md`](../cases/NOTE.md). The file says that
+the program "Offer `<b>`maker`</b>` 2" made it. It has one page, with one web link, "Search for a quay". Its address is
+`https://ashdown.example/search?for=<b>quay</b>&amp;page=2`. In a web page, `<b>` and `</b>` make the word between them bold,
+and `&amp;` stands for "&". Here they are only letters.

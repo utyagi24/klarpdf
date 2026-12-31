@@ -37,7 +37,9 @@ from PySide6.QtGui import (
     QKeyEvent,
     QKeySequence,
     QMouseEvent,
+    QTextDocumentFragment,
 )
+from PySide6.QtGui import Qt as GuiQt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -55,7 +57,9 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QTabWidget,
+    QTextEdit,
     QToolButton,
+    QToolTip,
     QTreeWidget,
     QWidget,
 )
@@ -173,6 +177,8 @@ class Shown:
     text: str = ""
     #: The rows of its list.
     rows: list[str] = field(default_factory=list)
+    #: The text in each of its boxes, such as the address of a link.
+    boxes: list[str] = field(default_factory=list)
     #: The names of its buttons, and the one that Enter chooses.
     buttons: list[str] = field(default_factory=list)
     enter: str = ""
@@ -182,9 +188,11 @@ class Shown:
         buttons = [b for b in dialog.findChildren(QPushButton) if b.text().replace("&", "") == self.button]
         if dialog.windowTitle() != self.title or not buttons:
             return False
-        self.text = "\n".join(label.text() for label in dialog.findChildren(QLabel) if label.isVisible())
+        self.text = "\n".join(label.text() if label.textFormat() == Qt.TextFormat.PlainText else as_seen(label.text())
+                              for label in dialog.findChildren(QLabel) if label.isVisible())
         self.rows = [listed.item(row).text() for listed in dialog.findChildren(QListWidget)
                      for row in range(listed.count())]
+        self.boxes = [box.toPlainText() for box in dialog.findChildren(QTextEdit)]
         names = {b.text().replace("&", ""): b.isDefault() for b in dialog.findChildren(QPushButton)}
         self.buttons, self.enter = sorted(names), "".join(name for name, default in names.items() if default)
         QTest.mouseClick(buttons[0], Qt.MouseButton.LeftButton)
@@ -308,9 +316,23 @@ class DialogWatch:
         self._timer.stop()
 
 
+def as_seen(text: str) -> str:
+    """What a reader sees of a text that Qt reads as HTML if it looks like HTML."""
+    return QTextDocumentFragment.fromHtml(text).toPlainText() if GuiQt.mightBeRichText(text) else text
+
+
 def settle(ms: int = SETTLE_MS) -> None:
     """Wait as a person does, while the window finishes what the last step started."""
     QTest.qWait(ms)
+
+
+def _comes_true(asked: Callable[[], bool]) -> bool:
+    """Whether it does within 3 seconds."""
+    for _ in range(3000 // SETTLE_MS):
+        if asked():
+            return True
+        settle()
+    return asked()
 
 
 class User:
@@ -430,6 +452,10 @@ class Window:
     def save(self) -> None:
         """Save with Ctrl+S."""
         self.press("Ctrl+S")
+
+    def is_open(self) -> bool:
+        """Whether the window is still on the screen."""
+        return self.qt.isVisible()
 
     # ---- the page ------------------------------------------------------------------------------
 
@@ -555,8 +581,8 @@ class Window:
         self._click(spot, second=True)
         self.step_done()
 
-    def right_click_on_page(self, position: int, x: float, y: float, choose: str) -> None:
-        """Right-click a place on a page, and choose an item of the menu that opens."""
+    def right_click_on_page(self, position: int, x: float, y: float, choose: str) -> list[str]:
+        """Right-click a place on a page, and choose an item of the menu that opens. Gives all that the menu says."""
         spot, viewport = self._on_screen(position, x, y), self.qt.view.viewport()
         offered: list[str] = []
 
@@ -564,7 +590,8 @@ class Window:
             menu = QApplication.activePopupWidget()
             if not isinstance(menu, QMenu):
                 return
-            items = {a.text().replace("&", ""): a for a in menu.actions() if not a.isSeparator()}
+            # In a menu, "&" underlines the next letter, and "&&" shows as one "&".
+            items = {re.sub("&(.)", r"\1", a.text()): a for a in menu.actions() if not a.isSeparator()}
             offered.extend(items)
             if choose in items:
                 QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.actionGeometry(items[choose]).center())
@@ -576,6 +603,22 @@ class Window:
         QApplication.sendEvent(viewport, event)
         assert choose in offered, f"a right-click there offers {offered}, not {choose!r}"
         self.step_done()
+        return offered
+
+    def tip_on_page(self, position: int, x: float, y: float) -> str:
+        """Rest the mouse on a place on a page, and read the tip that shows."""
+        return self.tip_over(self.qt.view.viewport(), self._on_screen(position, x, y))
+
+    def tip_over(self, part: QWidget, spot: QPoint) -> str:
+        """Rest the mouse on a place in a part of the window, and read the tip that shows."""
+        QTest.mouseMove(part, spot - QPoint(3, 0))
+        QTest.mouseMove(part, spot)
+        assert _comes_true(QToolTip.isVisible), "no tip shows there"
+        tip = as_seen(QToolTip.text())
+        QToolTip.hideText()   # Qt waits a moment before it does. Until then, the next place would seem to have this tip
+        assert _comes_true(lambda: not QToolTip.isVisible()), "the tip stays"
+        self.step_done()
+        return tip
 
     def draw_region(self, position: int, box: tuple[float, float, float, float]) -> None:
         """Choose Tools ▸ Redact, and drag over ``box``, in points on the unturned page. The drag starts at a corner
@@ -716,6 +759,13 @@ class Window:
         bar, (names, _open) = self._tabs().tabBar(), self.sidebar_tabs()
         QTest.mouseClick(bar, Qt.MouseButton.LeftButton, pos=bar.tabRect(names.index(name)).center())
         self.step_done()
+
+    def tip_in_annotations(self, row: int) -> str:
+        """Rest the mouse on a row of the Annotations tab, counting from 1, and read the tip that shows."""
+        rows = self._tabs().currentWidget()   # the Pages tab holds a list too
+        assert self.sidebar_tabs()[1] == "Annotations" and isinstance(rows, QListWidget), "the tab is not open"
+        line = rows.visualItemRect(rows.item(row - 1))   # it can be wider than the tab
+        return self.tip_over(rows.viewport(), QPoint(line.left() + 20, line.center().y()))
 
     def add_tab(self, name: str) -> None:
         """Click the small arrow beside the Sidebar button in the toolbar, and choose a tab."""

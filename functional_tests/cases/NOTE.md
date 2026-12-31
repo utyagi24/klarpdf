@@ -6,9 +6,10 @@ highlight, an underline or a strikeout are in the group HUS.
 
 KlarPDF cannot add or change a sticky note yet. The ones it shows were added in another program.
 
-The cases use [`annotations.pdf`](../pdfs/README.md#annotationspdf). At the top of its page is the icon of
+NOTE-01 uses [`annotations.pdf`](../pdfs/README.md#annotationspdf). At the top of its page is the icon of
 a sticky note, beside the words "A sticky note". The note is Priya's, and Sam has replied to it. A reply
-is stored as another note in the same place, so both are under the one icon.
+is stored as another note in the same place, so both are under the one icon. NOTE-02 uses
+[`odd-link.pdf`](../pdfs/README.md#odd-linkpdf).
 
 ## NOTE-01: Open and close a sticky note (app)
 
@@ -34,3 +35,18 @@ Choose Tools ▸ Grab, and click the icon twice. The note closes, then opens aga
 Objects.
 
 Edit ▸ Undo is greyed out, because opening a note changes nothing in the file.
+
+## NOTE-02: Words that look like the code of a web page show as they are (app)
+
+In a web page, `<b>` and `<i>` make the words after them bold and slanted. In a note, they are only letters, and KlarPDF must
+not leave them out.
+
+Open `odd-link.pdf`. Highlight its title, "A link with an odd address". Right-click the highlight, and choose Add Note…. Type
+`Use <b> here, not <i>.`, and click an empty place on the page. The note then shows letter for letter in each of these places:
+
+1. Rest the mouse on the small icon beside the highlight, at the right edge of the page. The tip shows the note.
+2. Open the **Annotations** tab of the sidebar, and rest the mouse on its row. The tip shows the note.
+3. Choose Tools ▸ Find and Redact…, and search for "here". The note is listed under "Stays in the file". Rest the mouse on
+   its row. The tip shows the note.
+
+Choose File ▸ Properties…. Beside "Creator", the program that made the file, it says `Offer <b>maker</b> 2`.

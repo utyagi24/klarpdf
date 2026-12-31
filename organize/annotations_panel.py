@@ -36,6 +36,7 @@ from klarpdf.model.page_text import PageText
 from klarpdf.model.tuples import Box
 from klarpdf.model.virtual_document import VirtualDocument
 from organize.thumbnail_panel import _SIDEBAR_W  # one default width for all sidebar tabs
+from viewer.tips import as_written
 
 if TYPE_CHECKING:  # named in annotations only
     from klarpdf.model.foreign_annots import ForeignAnnot
@@ -137,7 +138,7 @@ class AnnotationsPanel(QListWidget):
         item.setData(_ROLE, (page_index, mark, tuple(bounds)))
         # The **full** note is the tooltip when there is one (M90.3): the row clips it to keep the
         # passage readable, and a remark you can only read half of is worse than one you can hover.
-        item.setToolTip(note or f"Page {page_index + 1}")
+        item.setToolTip(as_written(note) or f"Page {page_index + 1}")
         self.addItem(item)
 
     def _describe(self, page_index: int, mark: TextMarkup) -> str:

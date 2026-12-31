@@ -90,6 +90,7 @@ from viewer.page_shapes import shape_item
 from viewer.pixmap_cache import MOST_HELPER_PIXELS, pixmap_bytes
 from viewer.resize_handles import ResizeHandles, resized_rect
 from viewer.text_format_bar import TextBoxStyle, TextFormatBar, qt_font
+from viewer.tips import as_written
 from viewer.tools import ArmedTool
 
 if TYPE_CHECKING:  # named in annotations only
@@ -672,7 +673,7 @@ class AnnotationOverlay:
         item.setBrush(QBrush(wash(color, 0.62)))
         item.setPen(QPen(QColor(25, 25, 25), 1.2))
         item.setZValue(_NOTE_GLYPH_Z)
-        item.setToolTip(note)           # hover reads the note without opening anything
+        item.setToolTip(as_written(note))   # hover reads the note without opening anything
         scene.addItem(item)
         self._items.append(item)
         self._note_glyphs.append((page_index, target, box))
