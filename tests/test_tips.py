@@ -26,7 +26,7 @@ def _height(text: str) -> int:
 
 def test_a_short_line_stays_whole_and_a_long_one_is_broken(qapp):
     """Without a break, the end of a long comment is past the edge of the screen."""
-    line = _height("Use")
+    line = _height("<b>")   # Qt may give a line of ordinary text another height
     assert _height("Use <b> here, not <i>.") == line
     assert _height("Use <b> here, not <i>.\nSam agrees.") > line
     assert _height("Use <b> here, not <i>. " * 20) > 3 * line
