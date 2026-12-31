@@ -110,7 +110,7 @@ Source / Donate… — which is handed to your own browser.
 **Export, print & images**
 - **Print** with your annotations and form values baked in.
 - **Export → Flattened PDF** — a final copy that nobody can edit: what the pages show of form fields, text boxes, highlights, stamps and drawings becomes a part of the page, and its text can still be copied. Comments, hidden fields, scripts and stored answers are not in the new file. KlarPDF asks first when the file is signed, and says afterwards what it changed.
-- **Export → Sanitized PDF** — a copy without what the file holds and its pages do not show: comments and author names, document properties, bookmarks, attached files, text that is hidden, covered or cut off, layers that are off, scripts and more. KlarPDF first lists what it found, by kind, and you choose the kinds that go. The pages look as they did, and form fields can still be filled in. KlarPDF then looks through the new file again, and keeps it only when nothing that you chose is left.
+- **Export → Sanitized PDF** — a copy without what the file holds and its pages do not show: comments and author names, document properties, bookmarks, attached files, text that is hidden, covered or cut off, layers that are off, scripts and more. KlarPDF first lists what it found, by kind, and you choose the kinds that go. A click on something in the list shows its place on the page. The pages look as they did, and form fields can still be filled in. KlarPDF then looks through the new file again, and keeps it only when nothing that you chose is left.
 - **Import** a PNG/JPEG as a page; **export** pages as PNG/JPEG at a chosen DPI; **Reduced-Size PDF** for email.
 
 **Files, security & Windows**

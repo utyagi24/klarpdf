@@ -32,16 +32,18 @@ from klarpdf.model.page_calls import PageCalls
 from klarpdf.model.page_items import kind_of
 from klarpdf.model.page_letters import SAME_PLACE, Spots, spot_of
 from klarpdf.model.page_parts import PageParts, Part, parts_of
+from klarpdf.model.page_text import box_outline
 from klarpdf.model.picture_size import zoom_within
 from klarpdf.model.redact_page import Under
 from klarpdf.model.unnamed_letters import NamedLetters
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Set
+    from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence, Set
 
     from klarpdf.model.letters_shown import _Drawing, _Pixels
     from klarpdf.model.page_calls import Painted
     from klarpdf.model.page_instructions import Drawing, Paint
+    from klarpdf.model.page_letters import PageLetters
     from klarpdf.model.ready_page import ReadyPage
     from klarpdf.model.tuples import Box, Point, Quad
 
@@ -159,6 +161,8 @@ _Corners = tuple[tuple[float, float], ...]
 class Piece(NamedTuple):
     kind: str
     text: str
+    #: Where it is, on the unturned page.
+    outlines: tuple[Quad, ...] = ()
 
 
 class Shape(NamedTuple):
@@ -268,7 +272,7 @@ class PageUnseen:
                   if one.call.is_picture and None not in one.numbers]
         in_patterns = self._letters_of_patterns(letters)
         kinds: list[str | None] = [None] * len(letters.chars)
-        scan: list[str] = []
+        scan: list[Piece] = []
         for line in letters.lines:
             ink = [i for i in line if not letters.chars[i].isspace()]
             shown.hidden(ink)   # all of a line at once: one by one takes many times as long
@@ -294,19 +298,18 @@ class PageUnseen:
             run: list[int] = []
             for i in [*line, None]:
                 if i is not None and kinds[i] == INVISIBLE:
-                    self.pieces.append(Piece(INVISIBLE, "".join(letters.chars[j] for j in line).strip()))
+                    self.pieces.append(_piece(INVISIBLE, letters, line))
                     continue
                 if run and (i is None or kinds[i] != kinds[run[0]]):
-                    text, kind = "".join(letters.chars[j] for j in run).strip(), kinds[run[0]]
-                    if kind == SCAN:
-                        scan.append(text)
-                    elif kind and text:
-                        self.pieces.append(Piece(kind, text))
+                    kind = kinds[run[0]]
+                    if kind and (piece := _piece(kind, letters, run)).text:
+                        (scan if kind == SCAN else self.pieces).append(piece)
                     run = []
                 if i is not None:
                     run.append(i)
         if scan:
-            self.pieces.append(Piece(SCAN, " ".join(scan)))
+            self.pieces.append(Piece(SCAN, " ".join(piece.text for piece in scan),
+                                     tuple(outline for piece in scan for outline in piece.outlines)))
         self.letters = [(char, at, kind) for char, at, kind in zip(letters.chars, letters.origins, kinds, strict=True)]
         if any(n is None and call.letters for call, n in self._calls.every):
             self._letters_of_layers()
@@ -330,8 +333,8 @@ class PageUnseen:
         showing = frozenset(n for n, (_call, number) in enumerate(self._calls.every) if number is not None)
         off = NamedLetters(self.page, _InLayersOff("page", self.page, every_layer=True, showing=showing))
         for line in off.lines:
-            if text := "".join(off.chars[i] for i in line).strip():
-                self.pieces.append(Piece(LAYERS, text))
+            if (piece := _piece(LAYERS, off, line)).text:
+                self.pieces.append(piece)
         read: dict[bool, list[tuple[str, Point, str | None]]] = {
             True: self.letters, False: [(char, at, LAYERS) for char, at in zip(off.chars, off.origins, strict=True)]}
         spots = {True: Spots(), False: Spots()}
@@ -347,6 +350,16 @@ class PageUnseen:
                 if here:   # two prints of one letter are read as one
                     x, y = spot[0] / 10, spot[1] / 10
                     self.letters.append(min(here, key=lambda one: math.dist(one[1], (x, y))))
+
+    def outline(self, corners: Sequence[Point]) -> Quad:
+        """Four ``corners``, as the file has them, on the unturned page."""
+        ul, ur, ll, lr = ((at.x, at.y) for at in (fitz.Point(corner) * ~self.to_file for corner in corners))
+        return ul, ur, ll, lr
+
+    def outline_of(self, box: Box) -> Quad:
+        """The outline of ``box``, which the file has, on the unturned page."""
+        rect = fitz.Rect(box) * ~self.to_file
+        return box_outline((rect.x0, rect.y0, rect.x1, rect.y1))
 
     # ---- shapes
 
@@ -396,8 +409,8 @@ class PageUnseen:
             if not self._showed_before(self.shapes[one.at]):
                 self.shapes[one.at] = self.shapes[one.at]._replace(kind=COVERS)
         for kind in (COVERS, CUT_OFF, LAYERS):
-            if any(shape.kind == kind for shape in self.shapes):
-                self.pieces.append(Piece(kind, "Drawn shapes"))
+            if boxes := [shape.box for shape in self.shapes if shape.kind == kind]:
+                self.pieces.append(Piece(kind, "Drawn shapes", tuple(self.outline_of(box) for box in boxes)))
 
     def _showed_before(self, one: Shape) -> bool:
         """Was every shape that is still in the place of ``one`` to stay?"""
@@ -606,6 +619,12 @@ def _all_around(several: Iterable[_Pixels]) -> _Pixels:
     """The smallest box around ``several``, or an empty one for none."""
     sides = list(zip(*several, strict=True)) or [(0,)] * 4
     return min(sides[0]), min(sides[1]), max(sides[2]), max(sides[3])
+
+
+def _piece(kind: str, letters: PageLetters, run: Sequence[int]) -> Piece:
+    """The letters of ``run``, which are on one line."""
+    return Piece(kind, "".join(letters.chars[i] for i in run).strip(),
+                 tuple(outline for _box, outline in letters.shapes(list(run))))
 
 
 def _size(area: _Pixels) -> int:

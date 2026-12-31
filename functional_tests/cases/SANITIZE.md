@@ -456,3 +456,27 @@ Scope table: `field-filled`, `hidden-text`, `sanitize-keeps-the-look`
 3. In the new file, "Remarks" still has its frame, and it is empty. In the app, click it. There is nothing in it. The total
    still says 48000.
 4. Look through every part of the file. It does not hold "44,000".
+
+## SANITIZE-24: A click on a finding shows its place (app)
+
+Scope table: `sanitize-looks-first`, `covered-content`, `comments`, `field-filled`, `bookmarks`, `metadata`
+
+1. Open `settlement.pdf`, and choose File ▸ Export ▸ Sanitized PDF…. Open the kinds, and click these findings, one after the
+   other. The window stays open. The document behind it goes to the page, and a purple outline shows the place. Only the last
+   one that you clicked has an outline.
+
+   | Kind | Click | The document shows | The outline is around |
+   | --- | --- | --- | --- |
+   | Covered text and pictures | p. 2 "I. Harkness, 5520-1187-0346" | Page 2 | The part of the black box where these words are |
+   | Comments and author names | p. 1 "J. Abara: Ask Harkness to sign both copies." | Page 1 | The icon of the sticky note |
+   | Form data that never shows | p. 3 "reference" | Page 3 | The field "Reference" |
+   | Bookmarks | p. 4 "Exhibit A" | Page 4 | None. A bookmark goes to a page |
+
+2. Press the Up arrow. "p. 3 Claim form" is chosen, and the document shows page 3.
+3. Click "I. Harkness, 5520-1187-0346" again, and then "File  J. Abara" in Document properties. That one is about the whole
+   file, and has no page. It cannot be chosen, the document stays at page 2, and there is no outline any more.
+4. Click "I. Harkness, 5520-1187-0346" again, and choose Cancel. The outline is gone. The document is still at page 2, and there
+   is nothing to undo.
+5. Open `berth-form.pdf`. Choose Tools ▸ Crop Pages, drag over the part of page 1 from just above "Home port" to below
+   "Postcode", and choose This Page. Do not save. Choose File ▸ Export ▸ Sanitized PDF…. In Form data that never shows, click
+   p. 1 "service". The outline is around that field, and not beside it.

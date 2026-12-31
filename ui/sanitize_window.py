@@ -4,7 +4,8 @@
 removes it (:mod:`klarpdf.model.sanitized_copy`). ``functional_tests/cases/SANITIZE.md`` says all that the window shows.
 
 **The reader decides by kind.** So this is a window, and not a panel beside the page. Each kind can be opened, to see
-its pages and its words.
+its pages and its words. The document waits behind the window, and a click on something that has a page shows its place
+there.
 
 **A long file takes minutes to read and to write.** The core says again and again how far it is. The window shows that,
 and lets Qt work off what waits, such as a click on Cancel.
@@ -43,6 +44,7 @@ if TYPE_CHECKING:  # named in annotations only
     from klarpdf.model.hidden_data import NeedsFlatten, Thing
     from klarpdf.model.sanitized_copy import Sanitized
     from klarpdf.model.virtual_document import VirtualDocument
+    from viewer.shown_place import ShownPlace
 
     #: Asks for a name, and has a file of that name written. ``None`` when there is no such file in the end.
     PutInPlace = Callable[[Callable[[str], Sanitized | None]], Sanitized | None]
@@ -53,17 +55,33 @@ _LONGEST = 300
 _A_MOMENT = 0.05
 #: How many fields and text boxes that need Flatten the message names.
 _NAMED = 5
+#: What stays free between the window and the edge of the screen, in pixels.
+_EDGE = 16
 
 
 class _Stopped(Exception):
     """The reader chose Cancel while KlarPDF read or wrote."""
 
 
+class _Row(QTreeWidgetItem):
+    """One finding. Only one that has a page can be chosen."""
+
+    def __init__(self, thing: Thing) -> None:
+        text = on_one_line(thing.text)
+        super().__init__([f"{'File' if thing.page is None else f'p. {thing.page + 1}'}  {text[:_LONGEST]}"])
+        self.thing = thing
+        self.setToolTip(0, f"<p>{html.escape(text[:4 * _LONGEST])}</p>")   # with a "<p>", Qt breaks long lines
+        self.setFlags(Qt.ItemFlag.ItemIsEnabled if thing.page is None else
+                      Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+
+
 class SanitizeWindow(QDialog):
-    def __init__(self, parent: QWidget, vdoc: VirtualDocument, put_in_place: PutInPlace) -> None:
+    """``place`` shows something in the document that the window lies over."""
+
+    def __init__(self, parent: QWidget, vdoc: VirtualDocument, place: ShownPlace, put_in_place: PutInPlace) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"Sanitize {os.path.basename(vdoc.path) if vdoc.path else 'the document'}")
-        self._vdoc, self._put_in_place = vdoc, put_in_place
+        self._vdoc, self._place, self._put_in_place = vdoc, place, put_in_place
         #: What was written in the end. ``None`` as long as there is no file.
         self.sanitized: Sanitized | None = None
         self._copy: SanitizedCopy | None = None
@@ -76,6 +94,9 @@ class SanitizeWindow(QDialog):
         self._found.setAccessibleName("What the file holds and does not show")
         self._found.setHeaderHidden(True)
         self._found.setUniformRowHeights(True)
+        self._found.currentItemChanged.connect(self._go_to)
+        self._how = wrapped_text()
+        self._how.setText("Click a finding with a page number to see its place in the document.")
         self._bar = QProgressBar()
         self._bar.setTextVisible(False)
         self._stays = wrapped_text()
@@ -92,17 +113,26 @@ class SanitizeWindow(QDialog):
         column.addWidget(self._says)
         column.addWidget(self._signed)
         column.addWidget(self._bar)
+        column.addWidget(self._how)
         column.addWidget(self._found, 1)
         column.addWidget(self._stays)
         column.addStretch()   # it takes the space while there is no list
         column.addWidget(buttons)
         self.setMinimumWidth(420)
-        self.resize(560, 520)
+        self.resize(480, 560)
+        self._stand_aside(parent)
         self._show_work("KlarPDF is reading the pages…")
         self._signed.hide()
+        self._how.hide()
         self._found.hide()
         self._stays.hide()
         QTimer.singleShot(0, self, self._read)   # once the window is on screen
+
+    def _stand_aside(self, parent: QWidget) -> None:
+        """Beside the document where the screen has room, and else at the right edge, to cover little of the page."""
+        there, room = parent.frameGeometry(), parent.screen().availableGeometry()
+        self.move(max(room.left(), min(there.right(), room.right() - self.width() - _EDGE)),
+                  max(room.top(), min(there.center().y() - self.height() // 2, room.bottom() - self.height() - _EDGE)))
 
     # ---- the work ----------------------------------------------------------------------------------
 
@@ -163,6 +193,7 @@ class SanitizeWindow(QDialog):
     def done(self, result: int) -> None:
         """The window closes. Work that still goes on ends at its next step."""
         self._stopped = True
+        self._place.clear()
         if self._copy is not None:
             self._copy.close()
             self._copy = None
@@ -177,17 +208,20 @@ class SanitizeWindow(QDialog):
             assert row is not None
             yield row.data(0, Qt.ItemDataRole.UserRole), row
 
+    def _go_to(self, row: QTreeWidgetItem | None) -> None:
+        """Show the finding that is chosen, with a click or with the arrow keys."""
+        if isinstance(row, _Row) and row.thing.page is not None:
+            self._place.show(row.thing.page, row.thing.outlines)
+        else:
+            self._place.clear()
+
     def _show(self, found: Iterable[Thing], applied: Applied, ticks: dict[str, Qt.CheckState]) -> None:
         """List ``found``. ``ticks`` has those that the reader left in the list before, when there was one."""
         self._bar.hide()
         self._found.clear()
-        rows: dict[str, list[QTreeWidgetItem]] = {}
+        rows: dict[str, list[_Row]] = {}
         for thing in found:
-            text = on_one_line(thing.text)
-            row = QTreeWidgetItem([f"{'File' if thing.page is None else f'p. {thing.page + 1}'}  {text[:_LONGEST]}"])
-            row.setToolTip(0, f"<p>{html.escape(text[:4 * _LONGEST])}</p>")   # with a "<p>", Qt breaks long lines
-            row.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-            rows.setdefault(thing.kind, []).append(row)
+            rows.setdefault(thing.kind, []).append(_Row(thing))
         for kind, things in rows.items():
             top = QTreeWidgetItem(self._found, [f"{KINDS[kind]} ({len(things)})"])
             top.setData(0, Qt.ItemDataRole.UserRole, kind)
@@ -202,6 +236,7 @@ class SanitizeWindow(QDialog):
         self._signed.setVisible(bool(self._signed.text()))
         self._found.setVisible(bool(rows))
         self._stays.setVisible(bool(rows))
+        self._how.setVisible(any(row.thing.page is not None for things in rows.values() for row in things))
         self._found.setEnabled(True)
         self._go_on.setEnabled(True)
         if first := self._found.topLevelItem(0):

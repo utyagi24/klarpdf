@@ -325,3 +325,54 @@ def test_answers_in_white_letters(tmp_path):
     drawn = [doc.xref_stream(int(doc.xref_get_key(field.xref, "AP/N")[1].split()[0])) for field in doc[0].widgets()]
     assert [b"Tj" in one for one in drawn] == [False, False, True, True] and b" S" in drawn[0]
     assert doc.xref_get_key(next(doc[0].widgets()).xref, "AP/D")[0] == "null"
+
+
+# ---- where it is -----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("turned", [0, 90])
+def test_where_each_thing_is(turned, tmp_path):
+    """On the unturned page, from the corner of its crop. The app draws an outline there (SANITIZE-24)."""
+    def picture(grey):
+        pixmap = fitz.Pixmap(fitz.csGRAY, (0, 0, 8, 8), 0)
+        pixmap.clear_with(grey)
+        pixmap.set_pixel(1, 1, (200,))
+        return pixmap
+
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((100, 200), "White", color=(1, 1, 1))
+    page.draw_line((100, 250), (200, 250), color=(1, 0, 0))
+    page.insert_image((100, 300, 140, 340), pixmap=picture(0))
+    page.insert_image((180, 300, 220, 340), pixmap=picture(50))
+    page.draw_rect((90, 240, 200, 350), fill=(0, 0, 1), color=None)
+    page.insert_image((300, 300, 340, 340), pixmap=picture(100), oc=doc.add_ocg("Old", on=False))
+    page.insert_link({"kind": fitz.LINK_URI, "from": fitz.Rect(100, 400, 200, 420), "uri": "https://example.com/"})
+    box = fitz.Widget()
+    box.field_name, box.field_type, box.rect = "hidden", fitz.PDF_WIDGET_TYPE_TEXT, fitz.Rect(100, 450, 200, 470)
+    page.add_widget(box)
+    doc.xref_set_key(next(page.widgets()).xref, "F", "2")
+    page.add_text_annot((300, 100), "A note").set_info(title="")
+    page.add_highlight_annot((100, 500, 200, 520)).set_info(title="Dana", content="On a highlight")
+    page.set_cropbox(fitz.Rect(50, 40, 500, 700))
+    page.set_rotation(turned)
+    doc.save(tmp_path / "places.pdf")
+    copy = SanitizedCopy(VirtualDocument.from_path(str(tmp_path / "places.pdf")))
+    found = {(thing.kind, thing.text): thing.outlines for thing in copy.found if thing.page == 0}
+    copy.close()
+    where = {
+        ("hidden_text", "White"): (100, 188.2, 128.1, 203.3),   # as high as the font's letters can be
+        ("covered", "Drawn shapes"): (99.5, 249.5, 200.5, 250.5),
+        ("covered", "A picture"): (100, 300, 140, 340),
+        ("covered", "A part of a picture"): (180, 300, 220, 340),
+        ("hidden_layers", "A picture"): (300, 300, 340, 340),
+        ("web_links", "https://example.com/"): (100, 400, 200, 420),
+        ("hidden_fields", "hidden"): (100, 450, 200, 470),
+        ("comments", "A note"): (300, 84, 316, 100) if turned else (300, 100, 316, 116),   # its icon stays upright
+        ("comments", "Dana: On a highlight"): (100, 500, 200, 520)}
+    assert found.keys() == where.keys()
+    for thing, area in where.items():
+        [outline] = found[thing]
+        x, y = zip(*outline, strict=True)
+        assert (min(x), min(y), max(x), max(y)) == pytest.approx(
+            (area[0] - 50, area[1] - 40, area[2] - 50, area[3] - 40), abs=0.6), thing

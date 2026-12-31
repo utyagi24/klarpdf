@@ -66,6 +66,7 @@ from viewer.pieces import TILE, Sizer, Tiles
 from viewer.pixmap_cache import MOST_HELPER_PIXELS, pixmap_cache
 from viewer.redaction_lock import RedactionLock
 from viewer.resize_handles import cursor_for
+from viewer.shown_place import ShownPlace
 from viewer.tools import ArmedTool, InteractionMode
 
 if TYPE_CHECKING:  # named in annotations only: each of these modules imports this one
@@ -371,6 +372,8 @@ class PdfView(QGraphicsView):
         self.selection: TextSelection | None = None
         self.search: SearchController | None = None
         self.to_redact: RedactFinds | None = None
+        #: Set by a window beside the document that names a place in it (M219.3).
+        self.shown_place = ShownPlace(self)
         self.form: FormFiller | None = None
         self.annotations: AnnotationOverlay | None = None
         self.links: LinkNavigator | None = None  # internal-link navigation (M33), set by MainWindow
@@ -760,7 +763,7 @@ class PdfView(QGraphicsView):
         scene.setSceneRect(0, 0, scene_w, scene_h)
         self._render_visible()
         # scene.clear() above discarded any overlay items; repaint them from logical state.
-        for overlay in (self.annotations, self.form, self.selection, self.search, self.to_redact):
+        for overlay in (self.annotations, self.form, self.selection, self.search, self.to_redact, self.shown_place):
             if overlay is not None:
                 overlay.repaint()
         self._reposition_overlay_editors()  # an open inline editor follows the zoom

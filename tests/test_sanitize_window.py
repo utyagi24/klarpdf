@@ -53,7 +53,7 @@ def new_file(tmp_path):
 
 
 def opened(win, new_file):
-    window = SanitizeWindow(win, win.vdoc, lambda make: win._put_in_place(str(new_file), make))
+    window = SanitizeWindow(win, win.vdoc, win.view.shown_place, lambda make: win._put_in_place(str(new_file), make))
     window.show()
     return window
 
@@ -109,10 +109,23 @@ def test_a_check_fails(win, new_file, monkeypatch):
         assert doc.metadata["title"] == "Plan" and not doc[0].get_text().strip()
 
 
+def test_the_pages_are_laid_out_again(win, new_file):
+    """The outline comes back, at the new size. Another screen can do that while the window is open."""
+    window = opened(win, new_file)
+    QApplication.processEvents()
+    window._found.setCurrentItem(dict(window._kinds())["hidden_text"].child(0))
+    [before] = [item.boundingRect().width() for item in win.view.shown_place._items]
+    win.view.set_zoom(2 * win.view.zoom)
+    [item] = win.view.shown_place._items
+    assert item.scene() is win.view.scene() and item.boundingRect().width() > 1.8 * before
+    window.reject()
+    assert item.scene() is None
+
+
 def test_a_file_that_it_cannot_read(win, new_file, monkeypatch):
     """There is nothing to agree to."""
     monkeypatch.setattr(sanitize_window, "SanitizedCopy", lambda *_asked: 1 / 0)
-    window = SanitizeWindow(win, win.vdoc, lambda make: None)
+    window = SanitizeWindow(win, win.vdoc, win.view.shown_place, lambda make: None)
     with pytest.raises(ZeroDivisionError):
         window._read()
     assert not window._go_on.isEnabled()

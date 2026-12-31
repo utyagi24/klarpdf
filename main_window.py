@@ -3268,7 +3268,7 @@ class MainWindow(QMainWindow):
             path = self._ask_where("Export Sanitized PDF", "sanitized")
             return None if path is None else self._put_in_place(path, make)
 
-        window = SanitizeWindow(self, self.vdoc, put_in_place)
+        window = SanitizeWindow(self, self.vdoc, self.view.shown_place, put_in_place)
         window.exec()
         window.deleteLater()   # its list can have thousands of rows
         if window.sanitized is None or path is None:

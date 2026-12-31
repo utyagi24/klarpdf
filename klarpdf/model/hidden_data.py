@@ -31,7 +31,7 @@ from klarpdf.model.tag_tree import TagTree
 from klarpdf.model.unseen import COVERS, CUT_OFF, HIDDEN, INVISIBLE, LAYERS, SCAN, PageUnseen, what_stays
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Callable, Collection, Iterator, Sequence
+    from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 
     from klarpdf.model.page_parts import Part
     from klarpdf.model.tuples import Quad
@@ -71,6 +71,8 @@ class Thing(NamedTuple):
     #: Its page, counted from 0. ``None`` for the whole file.
     page: int | None
     text: str
+    #: Where it is, on the unturned page. Empty when it has no place there.
+    outlines: tuple[Quad, ...] = ()
 
 
 class NeedsFlatten(NamedTuple):
@@ -170,8 +172,8 @@ class HiddenData:
         self._texts = FileTexts(doc)
         self._look()
 
-    def _add(self, kind: str, page: int | None, text: str) -> None:
-        self.found.append(Thing(kind, page, " ".join(text.split())))
+    def _add(self, kind: str, page: int | None, text: str, outlines: Iterable[Quad] = ()) -> None:
+        self.found.append(Thing(kind, page, " ".join(text.split()), tuple(outlines)))
 
     def _look(self) -> None:
         boxes: dict[str, list[tuple[int, Part]]] = defaultdict(list)
@@ -196,10 +198,10 @@ class HiddenData:
 
     def _look_at_page(self, number: int, page: PageUnseen, boxes: dict[str, list[tuple[int, Part]]]) -> None:
         for piece in page.pieces:
-            self._add(piece.kind, number, piece.text)
+            self._add(piece.kind, number, piece.text, piece.outlines)
         for shot in page.shots:
             if shot.in_layer_off:
-                self._add(LAYERS, number, "A picture")
+                self._add(LAYERS, number, "A picture", [page.outline(shot.corners)])
             self.shots[shot.xref].append((number, shot))
         for part in page.over:
             if part.kind == "field":
@@ -221,7 +223,7 @@ class HiddenData:
 
     def _item(self, kind: str, number: int, part: Part, text: str) -> None:
         self.items[kind].add(part.xref)
-        self._add(kind, number, text)
+        self._add(kind, number, text, _outlines_of(part))
 
     def _look_at_mark(self, number: int, page: PageUnseen, part: Part) -> None:
         kind, author, text = kind_of(part), part.text("T"), part.text("Contents")
@@ -246,34 +248,40 @@ class HiddenData:
             # A text box keeps a plain copy of what it shows. It is a note only when it says something else.
             note = text.strip() if kind != "FreeText" or squeezed(text) != squeezed(drawn) else ""
             if note or author or any(part.text(key) for key in ("CreationDate", "M")):
-                self._add(COMMENTS, number, f"{author}: {note}" if author and note else note or author or "A date")
+                self._add(COMMENTS, number, f"{author}: {note}" if author and note else note or author or "A date",
+                          _outlines_of(part))
 
     def _look_at_link(self, number: int, item: Any) -> None:
+        rect = _mupdf.pdf_to_rect(get(item, "Rect"))
+        place = self.pages[number].outline_of((rect.x0, rect.y0, rect.x1, rect.y1))
         for action in actions_from(get(item, "A")):
             if kind := kind_of_action(action):
                 self.items[kind].add(int(_mupdf.pdf_to_num(item)))
                 self._add(kind, number, text_in(get(action, "URI")) if kind == WEB_LINKS else _where_to(action)
-                          if kind == FILE_LINKS else f"A link that runs something: {script_of(action)}")
+                          if kind == FILE_LINKS else f"A link that runs something: {script_of(action)}", [place])
 
     # ---- the pictures
 
     def _look_at_picture(self, xref: int, several: list[tuple[int, Shot]]) -> None:
-        shown = []
+        shown: list[tuple[int, Quad]] = []
         for number, shot in several:
+            place = self.pages[number].outline(shot.corners)
             if shot.kind:
-                self._add(shot.kind, number, "A picture")
+                self._add(shot.kind, number, "A picture", [place])
             else:
-                shown.append((number, shot))
+                shown.append((number, place))
         if not shown:
             return
-        pages = {number for number, _shot in shown}
+        pages = {number for number, _place in shown}
+        first, places = shown[0][0], [place for number, place in shown if number == shown[0][0]]
         covered = self.what_stays(xref, {COVERS}) is not None
         if covered or self.what_stays(xref, {COVERS, CUT_OFF}) is not None:
-            self._add(COVERS if covered else CUT_OFF, pages.pop() if len(pages) == 1 else None, "A part of a picture")
+            self._add(COVERS if covered else CUT_OFF, first if len(pages) == 1 else None, "A part of a picture",
+                      places if len(pages) == 1 else ())
         if xref > 0 and is_there(get(object_of(self._doc, xref), "Alternates")):
-            self._add(LEFTOVERS, shown[0][0], "A second version of a picture")
+            self._add(LEFTOVERS, first, "A second version of a picture", places)
         if xref > 0 and self._texts.has_picture_details(xref):
-            self._add(PROPERTIES, shown[0][0], "The details of a picture")
+            self._add(PROPERTIES, first, "The details of a picture", places)
 
     def what_stays(self, xref: int, kinds: Collection[str]) -> list[Quad] | None:
         """The areas of the stored picture ``xref`` that stay when ``kinds`` go. ``None`` when all of it stays, also
@@ -349,25 +357,26 @@ class HiddenData:
             name = field_name(field)
             places = boxes.get(name, [])
             page = places[0][0] if places else None
+            there = [outline for number, part in places if number == page for outline in _outlines_of(part)]
             if why := self._why_unseen(places):
                 if (why, name) not in self.fields:   # two can have one name, and are one field then
-                    self._add(why, page, name)
+                    self._add(why, page, name, there)
                 self.fields.add((why, name))
                 self.items[why] |= {part.xref for _number, part in places}
                 continue
             if any(is_there(get(field, "AA", key)) for key in CHECKS):
-                self._add(FIELD_SCRIPTS, page, name)
+                self._add(FIELD_SCRIPTS, page, name, there)
             pressed = [*(part.object for _number, part in places), field]
             if any(kind_of_action(get(one, "A")) or any(
                     key not in CHECKS for key, _action in entries_of(get(one, "AA"))) for one in pressed):
                 self.pressed += pressed
-                self._add(SCRIPTS, page, text_in(get(pressed[0], "MK", "CA")) or name)
+                self._add(SCRIPTS, page, text_in(get(pressed[0], "MK", "CA")) or name, there)
             if self._holds_unshown_data(field):
                 self.form_data.append(field)
-                self._add(FORM_DATA, page, name)
+                self._add(FORM_DATA, page, name, there)
             if answer := self._unseen_answer(places):
                 self.unseen_answers.append((field, [part for _number, part in places]))
-                self._add(HIDDEN, page, answer)
+                self._add(HIDDEN, page, answer, there)
             elif places and self._shows_something_else(field, *places[0]):
                 pages = tuple(number for number, _part in places)
                 self.differing_fields.append(NeedsFlatten("form field", name, pages))
@@ -418,6 +427,10 @@ class HiddenData:
         if kind == "Ch" and not _mupdf.pdf_to_int(_inherited(field, "Ff")) & _DROPDOWN:
             return answer not in drawn
         return drawn != answer
+
+
+def _outlines_of(part: Part) -> list[Quad]:
+    return [outline for _box, outline in part.shapes()]
 
 
 def _has_an_answer(field: Any) -> bool:

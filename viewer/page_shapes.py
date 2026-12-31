@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QPointF
-from PySide6.QtGui import QPolygonF
+from PySide6.QtGui import QColor, QPolygonF
 from PySide6.QtWidgets import QAbstractGraphicsShapeItem, QGraphicsPolygonItem, QGraphicsRectItem
 
 from klarpdf.model.page_letters import union
@@ -20,6 +20,9 @@ if TYPE_CHECKING:  # named in annotations only
 
     from klarpdf.model.tuples import Point, Quad
     from viewer.pdf_view import PdfView
+
+#: The line around something that is only reported, and around the place that the reader went to.
+OUTLINE = QColor(142, 36, 170)
 
 
 def polygon(outline: Quad, place: Callable[[Point], QPointF]) -> QPolygonF:
