@@ -98,6 +98,11 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-30 · M235 · After a save, Find and Redact lists only what is still in the file · Done
+
+A word that is gone from the file had a row that said "nothing is left". Now it has none. App only.
+Done: [M235](docs/milestones/M235.md).
+
 ### 2026-12-30 · M234 · The right size for letters that a PDF draws itself · Done
 
 Done: [M234](docs/milestones/M234.md). In some bills, Find and Redact reported words twice and could not save a redaction

@@ -184,9 +184,12 @@ def test_a_save_that_closes_the_window_has_its_message_in_a_window(win, out, agr
     _question, after = agree
     assert after.windowTitle() == "Redactions applied" and "1 mark was applied." in says(after)
     assert not after._stays.isVisibleTo(after)
+    after = AfterClosing(win, Done(1, 0, (), (Searched("SECRET"),)), str(out), "open")
+    assert not after._stays.isVisibleTo(after), "the word is gone, so there is no list"
     after = AfterClosing(win, Done(1, 0, ((0, MARK),), (Searched("SECRET"), Searched("Page"))), str(out), "open")
+    assert after._stays.isVisibleTo(after)
     shape = "1 drawn shape was left whole, because it crosses the edge of a mark"
-    assert groups(after._stays) == {shape: ["p. 1  A drawn shape"], "\u201cSECRET\u201d\nnothing is left": [],
+    assert groups(after._stays) == {shape: ["p. 1  A drawn shape"],
                                     "\u201cPage\u201d\nmatches with no mark (2)": ["p. 1  Page 1", "p. 2  Page 2"]}
     assert not any(row.text(1) for rows in after._stays._rows.values() for row in rows)
 

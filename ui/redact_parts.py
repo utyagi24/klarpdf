@@ -63,7 +63,7 @@ class Group:
     #: What it is known by, as long as the list shows it.
     key: Hashable
     heading: str
-    places: Sequence[Place] = ()
+    places: Sequence[Place]
     button: str = ""
 
     def with_button(self) -> list[Place]:
@@ -300,10 +300,9 @@ def groups_of_marks(groups: dict[Searched | str, list[Place]]) -> list[Group]:
             for key, places in groups.items()]
 
 
-def groups_of_what_stays(asked: Searched, found: Found, *, is_last: bool = False, was_saved: bool = False
-                         ) -> list[Group]:
+def groups_of_what_stays(asked: Searched, found: Found, *, is_last: bool = False) -> list[Group]:
     """What no mark will remove of the words that somebody searched for. ``is_last``: its matches are in the list of
-    the search. ``was_saved``: it was made again after a save, and says so when nothing is left."""
+    the search. With nothing left of the words, there is no group, also after a save (M235)."""
     name = name_of(asked)
     kinds = (("matches with no mark", [] if is_last else found.matches, MARK),
              ("left out by the options", found.left_out, MARK), ("no mark possible", found.reports, ""))
@@ -312,8 +311,6 @@ def groups_of_what_stays(asked: Searched, found: Found, *, is_last: bool = False
         there = [place for place in places if not place.marked]
         if there:
             groups.append(Group((asked, kind), f"{name}\n{kind} ({len(there)})", there, button))
-    if was_saved and found.done and not groups:
-        groups.append(Group((asked, "nothing"), f"{name}\nnothing is left"))
     return groups
 
 

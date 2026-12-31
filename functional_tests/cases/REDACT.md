@@ -175,9 +175,10 @@ what is still there:
 
 * the shapes left whole, in a group of their own;
 * for each search that had a mark applied, and for each that found only reports: the matches with no mark, what the
-  options leave out, and the reports. When there is none of these, it says so: "5520-1187-0346: nothing is left".
+  options leave out, and the reports.
 
-A search whose matches you all left alone is not there.
+Words that are gone from the file are not there. When all the words are gone, the section says 0 and has no list. A
+search whose matches you all left alone is not there either.
 
 When the save closes the window, all this shows in a window of its own.
 
@@ -828,8 +829,8 @@ Scope table: `visible-text`, `highlight-marks`
    the highlighted words, and delete the highlight. KlarPDF searches again without being asked. You should see 12
    matches and 23 reports: the note on that highlight is gone. The list is still scrolled down, and the mark on page 3
    is still in Marks.
-5. Save under a new name. The panel says that 1 mark was applied, and that nothing is left of "44179902". It does not
-   name "Harkness", because you left all its matches alone.
+5. Save under a new name. The panel says that 1 mark was applied. "Stays in the file" says 0, and has no list. It does
+   not name "44179902", because that is gone. It does not name "Harkness", because you left all its matches alone.
 
 ## REDACT-33: Several words, and one save (app)
 
@@ -848,10 +849,9 @@ Scope table: `visible-text`, `covered-content`
    | Words | What is still in the file |
    | --- | --- |
    | Harkness, whole words | 24 places where no mark is possible, and 1 left out by Whole words: Harknesses |
-   | 5520-1187-0346 | Nothing |
    | Tobias Harkness | 5 places where no mark is possible |
 
-   It does not name "Trust".
+   It does not name "5520-1187-0346", because that is gone, and it does not name "Trust".
 
 ## REDACT-34: Marks made by selecting text (app)
 
@@ -885,7 +885,8 @@ Scope table: `visible-text`, `outside-visible-area`
    * drag page 22, which was page 21, above page 1.
 
    Open Find and Redact. The section Marks follows the pages. Its 7 rows are on pages 1, 5, 10, 10, 11, 11 and 19.
-4. Save under a new name. The question speaks of 7 marks. The panel then says that nothing is left of "heron".
+4. Save under a new name. The question speaks of 7 marks. The panel then says that 7 marks were applied, and
+   "Stays in the file" says 0.
 5. In the new file, page 1 has one black shape, pages 10 and 11 have two each, and page 19, which is turned, has one.
    Each is where "heron" was, and the words beside it are whole.
 6. In the Pages tab, click page 5, and choose Tools ▸ Remove Crop. The upper half shows again. It reads "A ▇ stood on the slipway."
@@ -973,8 +974,8 @@ Scope table: `ocr-text`, `images`
 1. Open `scanned-letter.pdf`, and choose Tools ▸ Find and Redact…. The panel says that page 3 is a picture, with no text
    in the file. So KlarPDF cannot find words on it. To remove something there, choose Tools ▸ Redact, and drag over it.
 2. Search for "Penhaligon", and mark the 3 matches, on pages 1, 2 and 4. Save under a new name.
-3. The panel then says that nothing is left of "Penhaligon". It also says that page 3 is a picture with no
-   text, so you have to look at it yourself. Page 3 still shows "Thomas Penhaligon".
+3. The panel then says that 3 marks were applied, and "Stays in the file" says 0. It also says that page 3 is a
+   picture with no text, so you have to look at it yourself. Page 3 still shows "Thomas Penhaligon".
 
 ## REDACT-42: Marks that another program made (app)
 
