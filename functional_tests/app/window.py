@@ -55,6 +55,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QTabWidget,
+    QTextEdit,
     QToolButton,
     QTreeWidget,
     QWidget,
@@ -173,6 +174,8 @@ class Shown:
     text: str = ""
     #: The rows of its list.
     rows: list[str] = field(default_factory=list)
+    #: The text in each of its boxes, such as the address of a link.
+    boxes: list[str] = field(default_factory=list)
     #: The names of its buttons, and the one that Enter chooses.
     buttons: list[str] = field(default_factory=list)
     enter: str = ""
@@ -185,6 +188,7 @@ class Shown:
         self.text = "\n".join(label.text() for label in dialog.findChildren(QLabel) if label.isVisible())
         self.rows = [listed.item(row).text() for listed in dialog.findChildren(QListWidget)
                      for row in range(listed.count())]
+        self.boxes = [box.toPlainText() for box in dialog.findChildren(QTextEdit)]
         names = {b.text().replace("&", ""): b.isDefault() for b in dialog.findChildren(QPushButton)}
         self.buttons, self.enter = sorted(names), "".join(name for name, default in names.items() if default)
         QTest.mouseClick(buttons[0], Qt.MouseButton.LeftButton)

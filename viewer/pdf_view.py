@@ -290,7 +290,7 @@ class PdfView(QGraphicsView):
     foreignMoved = Signal(int, object, float, float)  # a foreign annotation was dragged — M67
     foreignAdopt = Signal(int, object)  # a foreign annotation was double-clicked — M68
     noteGlyphClicked = Signal(int, object)  # an on-page note badge or sticky note was clicked: (page, mark) — M90.2
-    externalLinkClicked = Signal(str)  # a web link was clicked — MainWindow hands it to the browser (M149)
+    externalLinkClicked = Signal(str)  # a web link was clicked — MainWindow asks, then opens it (M149, M236)
 
     def __init__(self, vdoc: VirtualDocument, parent: QWidget | None = None) -> None:
         super().__init__(parent)

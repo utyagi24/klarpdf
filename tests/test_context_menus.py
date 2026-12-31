@@ -172,15 +172,6 @@ def test_web_link_menu_opens_and_copies(app, menu_pdf):
     assert QGuiApplication.clipboard().text() == _URI
 
 
-def test_web_link_menus_open_action_hands_the_url_to_the_browser(app, menu_pdf, monkeypatch):
-    win = _win(app, menu_pdf)
-    handed: list[str] = []
-    monkeypatch.setattr("ui.about.QDesktopServices.openUrl", lambda url: handed.append(url.toString()))
-    menu = win._view_context_menu(win.view.scene_rect_for_box(0, _URI_BOX).center())
-    menu.actions()[0].trigger()
-    assert handed == [_URI]
-
-
 def test_a_refused_scheme_keeps_only_the_copy(app, menu_pdf):
     """The menu offers exactly what a click would do, so a scheme a click refuses has no Open Link."""
     win = _win(app, menu_pdf)

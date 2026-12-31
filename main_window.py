@@ -1244,16 +1244,20 @@ class MainWindow(QMainWindow):
         _open_url(SOURCE_URL)
 
     def _open_external_link(self, uri: str) -> None:
-        """Hand a web link the reader clicked *in the document* to the system browser (M149, #333).
+        """Ask about a web link the reader chose *in the document*, and then hand it to the system browser (M149, #333;
+        the question is M236, #505).
 
         Same policy as View Source and Donate…, and the same one function: the browser is handed a
-        URL only because the reader clicked, so the app still opens no socket of its own. Which URIs
-        get this far is ``viewer.links.OPENABLE_SCHEMES``' decision, made before the click — a
-        ``file:`` or ``javascript:`` link never reaches here.
+        URL only because the reader chose it, so the app still opens no socket of its own. Those two
+        go to a page of KlarPDF's own, so nothing is asked there. Which URIs get this far is
+        ``viewer.links.OPENABLE_SCHEMES``' decision, made before the click — a ``file:`` or
+        ``javascript:`` link never reaches here.
         """
         from ui.about import _open_url
+        from ui.link_question import may_open
 
-        _open_url(uri)
+        if may_open(self, uri):
+            _open_url(uri)
 
     def _open_donate_url(self) -> None:
         """Open the sponsors page in the system browser (G6). Same policy as View Source: the browser

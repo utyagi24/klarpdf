@@ -24,7 +24,8 @@ maps the pointer into the page once, rather than each link onto the screen: the 
 every mouse move since M175, and placing one box on the screen reads the page from the file twice.
 
 **External (URI) links are clickable too, since M149** (#333) — the click hands the URL to the
-system browser, exactly as Help ▸ View Source and Help ▸ Donate… already do. This reverses M33/M46's
+system browser, as Help ▸ View Source and Help ▸ Donate… already do. Since M236 (#505) the window shows
+the address and asks first. This reverses M33/M46's
 copy-only rule, and it does not weaken the offline guarantee, which is about what *the app* does:
 KlarPDF still opens no socket of its own, and a URL leaves it only because the reader clicked a link
 in the document in front of them. The hand-off itself stays out of this module — see
