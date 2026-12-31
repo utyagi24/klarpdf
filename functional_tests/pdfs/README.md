@@ -4,7 +4,8 @@ The cases in [`../cases/`](../cases/) use these files. We make them ourselves, w
 [`make_pdfs.py`](make_pdfs.py), [`documents.py`](documents.py), [`settlement.py`](settlement.py),
 [`overlaps.py`](overlaps.py), [`pieces.py`](pieces.py), [`survey.py`](survey.py),
 [`downwards.py`](downwards.py), [`released.py`](released.py), [`berth_form.py`](berth_form.py),
-[`inspection.py`](inspection.py) and [`offer.py`](offer.py), and keep them here (M212):
+[`inspection.py`](inspection.py), [`offer.py`](offer.py) and [`harbour_bill.py`](harbour_bill.py), and keep them here
+(M212):
 
 * **Only files we make.** A document such as a company's annual report is not ours to publish. Once
   added, it stays in the repository's history for good. A case can name a public document as an extra
@@ -494,3 +495,14 @@ Made for M232, for the cases in [`EXPORT.md`](../cases/EXPORT.md). Two pages.
 * Page 1 is a cover, US Letter, with "Harbour chart" at the top.
 * Page 2 is a chart, 200 inches wide and 200 inches high. It has a pale line for each 10 inches, "Harbour chart" in letters
   that are more than a foot high, a dark blue coastline, and "Berth 4" in letters of ordinary size, just past the middle.
+
+## harbour-bill.pdf
+
+Made for M234, for REDACT-60 in [`REDACT.md`](../cases/REDACT.md). One page, a bill for a berth.
+
+* The account number, 551203847, is at the top after "Berth Account #:", in the part to send back after "Berth Account #",
+  and inside the long number at the foot.
+* Each letter is a small picture in the file, in a font of the kind that PDF calls Type 3. The size that a letter states is
+  wrong: a "9" says that it is 36 high, and draws 8.64. Some real bills are like this (#708).
+* In the part to send back, the lines are 17.3 points apart. With the wrong size, the letters of one line seem to stand on
+  the line above it.

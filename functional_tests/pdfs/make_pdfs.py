@@ -24,6 +24,7 @@ from documents import add_content as _add_content
 from documents import add_tags as _tag
 from documents import annual_report, draw_lines, scanned_letter, tables, wrap
 from downwards import downwards
+from harbour_bill import harbour_bill
 from inspection import inspection
 from offer import offer
 from overlaps import overlaps, two_labels
@@ -777,6 +778,7 @@ _FILES: dict[str, Callable[[Path], None]] = {
     "released.pdf": lambda path: _save(released(), path),
     "inspection.pdf": lambda path: _save(inspection(), path),
     "offer.pdf": lambda path: offer().save(path, garbage=3, deflate=True),
+    "harbour-bill.pdf": lambda path: _save(harbour_bill(), path),
 }
 
 
