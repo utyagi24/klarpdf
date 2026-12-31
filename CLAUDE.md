@@ -400,6 +400,10 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
 - **MuPDF reads the signs of the font ZapfDingbats as letters** (M218.2). Most forms draw their ticks with it. A tick
   reads as "3", or as a character that nobody can print, depending on the file. `read_page` and `PageLetters` give the
   sign that shows, such as "✓". Any other reading, such as `page.get_text`, does not.
+- **PDFium believes the size that a letter states about itself** (M234, #708). In a Type 3 font, the letters are drawings in
+  the file, and each says how large it is. Some bills say it wrong, and PDFium's boxes are then four times too large and
+  too high. MuPDF measures the drawing. `SecondReader` (`klarpdf/model/second_reader.py`) corrects the sizes first. Any
+  other use of PDFium's boxes does not.
 - **MuPDF gives the letters in the order the file draws them, and starts a new line where the file goes
   back** (M224.4, #629). A file can draw most letters of a line, and then the ones between them. So
   `get_text` and `search_for` read "Your policy" as "Yo", "po cy", "ur" and "li". Read a page's letters

@@ -1260,3 +1260,20 @@ Scope table: `more-than-one-label`, `text-boxes-and-stamps`, `field-filled`, `ac
 1. Open `two-labels.pdf`, and search for "quay". You should see 6 matches and no report. All but the first have two
    labels, the same as in FIND-50. In the panel, each label is in a blue tag of its own.
 2. In the app, mark all 6. In Marks, the rows have the same labels.
+
+## REDACT-60: Letters that state a wrong size (app and bridge)
+
+Scope table: `visible-text`, `second-check`, `nothing-left-under-marks`
+
+Some billing programs draw each letter as a small picture, and state a size for it that is about four times too large.
+`harbour-bill.pdf` is such a bill. It has the account number at the top, in the part to send back, and inside the long
+number at the foot.
+
+1. Open `harbour-bill.pdf`. Search for "Account # 551203847". You should see 1 match, in the part to send back, and no
+   report. The line at the top has a colon, so it is not a match.
+2. Search for "551203847". You should see 3 matches and no report. Mark them, and apply the marks. The file is written.
+   The number is gone from all three places. The lines below still read "Bill Date: 12 May 2025" and "DUE TODAY", and the
+   long number reads "1048090▇0000004761".
+3. In a fresh copy, draw a region over "Account #" and the number in the part to send back. Start it well above the line,
+   and end it above "DUE TODAY". In the bridge, the box is 345, 505, 575, 545. Apply it. The file is written, and "Due
+   Date" and "DUE TODAY" are still there. So is the number at the top.

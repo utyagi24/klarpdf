@@ -184,6 +184,10 @@ CASES: dict[str, tuple[Search, ...]] = {
     "REDACT-59": (
         Search("two-labels.pdf", "quay", (6,), tuple(label for _text, label in FIND_50["quay"] if label)),
     ),
+    "REDACT-60": (
+        Search("harbour-bill.pdf", "Account # 551203847", (1,)),
+        Search("harbour-bill.pdf", "551203847", (3,)),
+    ),
 }
 
 
@@ -409,6 +413,13 @@ REMOVALS: dict[str, tuple[Removal, ...]] = {
                 reads=((1, "(b)(6)"), (1, "Exemption 6"), (1, "Ask Mr Holm"),
                        (1, "Exemption 5, the advice of a lawyer"), (1, "Exemption 4"), (1, "WITHHELD"),
                        (1, "Removed by the Records Office"), (2, "Exemption 4"), (2, "\u975e\u516c\u958b"))),
+    ),
+    "REDACT-60": (
+        Removal("harbour-bill.pdf", ("551203847",), inside=("10480905512038470000004761",), gone=("551203847",), reads=(
+            (1, "Berth Account #: \u2587"), (1, "Bill Date: 12 May 2025"), (1, "DUE TODAY"),
+            (1, "1048090\u25870000004761"))),
+        Removal("harbour-bill.pdf", regions=((1, (345, 505, 575, 545)),), reads=(
+            (1, "Berth Account #: 551203847"), (1, "Due Date"), (1, "DUE TODAY"), (1, "10480905512038470000004761"))),
     ),
 }
 

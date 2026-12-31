@@ -98,6 +98,11 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-30 · M234 · The right size for letters that a PDF draws itself · Done
+
+Done: [M234](docs/milestones/M234.md). In some bills, Find and Redact reported words twice and could not save a redaction
+(#708).
+
 ### 2026-12-29 · M233 · A match can have two labels · Done
 
 Done: [M233](docs/milestones/M233.md). A covered word in a text box is labelled "Text box" and "Covered text". Before, it

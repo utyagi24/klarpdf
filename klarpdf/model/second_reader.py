@@ -5,7 +5,8 @@ words (``docs/redaction-scope.md``, "Checks"). PDFium is the PDF engine of Chrom
 the page and has no mark, and :mod:`klarpdf.model.reports` tells the user.
 
 PDFium reads the file, and not the changes to it that are not saved yet. It reads what the page itself draws, also in a
-layer that is off, but no comments and no form fields.
+layer that is off, but no comments and no form fields. Letters that a file draws itself can state a wrong size, and
+PDFium believes it. So their sizes are corrected first (:mod:`klarpdf.model.letter_sizes`).
 
 **One thread at a time.** PDFium keeps one state for the whole program, and the bridge runs each tool call in a thread
 of its own. So every call to PDFium is made here, under one lock, and a page is closed before the lock is let go. No
@@ -24,6 +25,7 @@ import pypdfium2 as pdfium  # type: ignore[import-untyped]  # it has no type inf
 import pypdfium2.raw as pdfium_c  # type: ignore[import-untyped]  # the same
 
 from klarpdf.model.crops import from_file
+from klarpdf.model.letter_sizes import with_drawn_sizes
 from klarpdf.model.spelling import SOFT_HYPHEN
 
 if TYPE_CHECKING:  # named in annotations only
@@ -45,6 +47,7 @@ class SecondReader:
         self._file: pdfium.PdfDocument | None = None
         # A document is opened from its bytes, which PyMuPDF keeps. A blank page or a picture was never a file.
         data = doc.stream if isinstance(doc.stream, bytes) else doc.tobytes()
+        data = with_drawn_sizes(doc, data, password)
         with _ONE_AT_A_TIME:
             try:
                 self._file = pdfium.PdfDocument(data, password)
