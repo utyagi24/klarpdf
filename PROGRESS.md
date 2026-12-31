@@ -215,7 +215,7 @@ file, what KlarPDF says before and after it applies the marks, and a lock on wha
 `mark_regions` and `apply_redactions` in place of `redact_text` and `redact_regions`, and `get_pictures`, which says
 where each picture is. [M218](docs/milestones/M218.md), Flatten and the other exports, in five parts, M218.1 to M218.5:
 what Flatten keeps and removes, what it says about it, and no export and no printing while the document has redaction marks.
-[M219](docs/milestones/M219.md), Sanitize in the app and in the bridge, in three parts, M219.1 to M219.3: it lists what the
+[M219](docs/milestones/M219.md), Sanitize in the app and in the bridge, in four parts, M219.1 to M219.4: it lists what the
 file holds and its pages do not show, by kind, and writes a copy without the kinds that the reader chooses.
 
 ### 2026-12-19 · M212 · Functional tests in the development process · Done
@@ -901,6 +901,11 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Should the bridge remember what `sanitize` found, too?** (M219.4, 2026-12-31). An agent calls `sanitize` twice: first to
+  see what the file holds, and then to write the new file. The second call reads all pages again, which takes 24 seconds for a
+  file of 98 pages. The app remembers what it found. The bridge could do the same for the last file, and compare the file's
+  bytes to know that it is still the same one. Then the words of that file would stay in the bridge's memory between two calls,
+  about 1 to 20 MB. Today nothing does.
 - **Should Find and Redact name a table line that only the edge of a mark covers?** (the owner, 2026-12-31: "I am not hugely
   concerned by this"). In a bill, the mark for a number in a table also covers a little of the line above it: the mark is
   16.6 points high, and the digits are 8.6. The number is gone, and the line stays. "Stays in the file" then says "1 drawn

@@ -313,9 +313,12 @@ class Drawings:
         return self._made[key]
 
     def forget(self) -> None:
-        """Drop the drawings, which take megabytes for each page. The next one asked for is made again."""
+        """Drop the drawings, and the lists of what is where. They take megabytes for each page. The next one asked for
+        is made again."""
         self._made.clear()
         self._less = None
+        for name in ("_log", "_painted"):
+            self.__dict__.pop(name, None)
 
     def less(self, calls: frozenset[int]) -> _Drawing:
         """The page's drawing without ``calls``. Only the last one asked for is kept: the letters of a match are mostly
