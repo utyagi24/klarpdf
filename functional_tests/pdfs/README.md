@@ -342,7 +342,9 @@ a quay. The firm made it from an older offer, to Pelican Dredging, and parts of 
 | On the button "Send the order" | It sends the form to a web address |
 | On the button "Print" | It prints the file |
 
-The file's title is "Offer 25-031 to Pelican Dredging", and its author is N. Lindqvist. It has three bookmarks.
+The file's title is "Offer 25-031 to Pelican Dredging", and its author is N. Lindqvist. It names two programs, as most
+files do: the one that the text was written with, "make_pdfs.py", and the one that wrote the PDF, "Harbour Office 4.1". It has
+three bookmarks.
 
 ## The PDFs for the scope table
 
