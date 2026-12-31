@@ -36,7 +36,8 @@ KEEP: dict[tuple[str, str], str] = {
         "an attribute of PyMuPDF's Widget: writing the field reads it"),
     # ---- called by MuPDF, by name, as it runs a page through a device (M213) ---------------------
     **dict.fromkeys(
-        [("klarpdf/model/letters_shown.py", name) for name in ("end_mask", "begin_tile")],
+        [*(("klarpdf/model/letters_shown.py", name) for name in ("end_mask", "begin_tile")),
+         *(("klarpdf/model/page_calls.py", name) for name in ("begin_mask", "end_mask", "pop_clip"))],
         "a device callback: MuPDF calls it at that point of the page's drawing"),
     **dict.fromkeys(
         [("klarpdf/model/signs.py", name) for name in (

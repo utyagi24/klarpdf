@@ -114,6 +114,8 @@ class Paint(NamedTuple):
     filled: Filled | None = None
     #: Whether its line is drawn with such a pattern.
     drawn_with_things: bool = False
+    #: The number of the shape. All its parts have the same one.
+    shape: int = 0
 
 
 class Inner(NamedTuple):
@@ -198,10 +200,13 @@ class Drawing:
         self.draws = 0
         #: Every shape on the page, in the order MuPDF asks for them.
         self.paints: list[Paint] = around.paints if around else []
+        first = len(self.paints)
         #: The same for the gaps that can be wrong.
         self.gaps: list[Gap] = around.gaps if around else []
         self.start = start
         self._read(state or _State())
+        #: The numbers of its own shapes, and of those in the drawings inside.
+        self.shapes = range(first, len(self.paints))
 
     def names(self, which: str) -> Any:
         """One of the lists of names that the instructions use: ``XObject``, ``ExtGState``, ``Pattern`` and others."""
@@ -273,7 +278,7 @@ class Drawing:
                 drawn = int(text != b"n")
                 numbers = range(len(self.paints), len(self.paints) + parts)
                 fill, line = _painted_with(state, fill="f" in _ENDS[text], line="s" in _ENDS[text])
-                paint = Paint(drawn_with_things=line is not None and line.of_things)
+                paint = Paint(drawn_with_things=line is not None and line.of_things, shape=numbers.start)
                 if fill is not None and fill.of_things:
                     paint = paint._replace(filled=Filled(fill, self, (shape_at, token.start(), token.end()),
                                                          joined(state.moved, self.start), len(self.inner)))
@@ -286,7 +291,7 @@ class Drawing:
                 parts, clips_at = 0, None
             elif text == b"sh":
                 drawn = 1
-                self.paints.append(Paint(gradient_in=state.clips))
+                self.paints.append(Paint(gradient_in=state.clips, shape=len(self.paints)))
             elif text == b"q":
                 saved.append(state)
             elif text == b"Q":   # MuPDF writes one for each q

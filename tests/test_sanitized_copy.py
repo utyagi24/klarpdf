@@ -1,0 +1,277 @@
+"""The sanitized copy of a document (M219.2, ``klarpdf/model/sanitized_copy.py``): files that no test PDF has.
+
+The cases in ``functional_tests/cases/SANITIZE.md`` check the rest from the outside, on whole files.
+"""
+
+from __future__ import annotations
+
+import pymupdf as fitz
+import pytest
+
+from klarpdf.model import sanitized_copy
+from klarpdf.model.hidden_data import KINDS, NOT_TICKED
+from klarpdf.model.sanitized_copy import SanitizedCopy, StillThere
+from klarpdf.model.unseen import PageUnseen
+from klarpdf.model.virtual_document import VirtualDocument
+from tests.built_pdf import File, everything, letters, same, sealed_pdf, unspaced
+from tests.test_apply_marks import SAYS, add, item, number_of, on_page
+from tests.test_flattened_copy import layers, with_a_form
+
+TICKED = [kind for kind in KINDS if kind not in NOT_TICKED]
+SQUARE = "q 40 0 0 40 {} {} cm /{} Do Q".format
+
+
+def look(page):
+    return page.get_pixmap(matrix=fitz.Matrix(3, 3), alpha=False).samples
+
+
+def sanitized(doc, folder, *kinds, looks_the_same=True):
+    """``doc`` after Sanitize with ``kinds``, or with those that have a tick. And what it found, but for what a program
+    wrote about the file. The pages look the same."""
+    doc.save(folder / "before.pdf")
+    copy = SanitizedCopy(VirtualDocument.from_path(str(folder / "before.pdf")))
+    try:
+        found = [(thing.kind, thing.page, thing.text) for thing in copy.found]
+        copy.write(str(folder / "after.pdf"), kinds or TICKED)
+    finally:
+        copy.close()
+    after = fitz.open(folder / "after.pdf")
+    if looks_the_same:
+        assert all(same(look(one), look(other)) for one, other in zip(doc, after, strict=True))
+    return after, found
+
+
+# ---- what the file keeps about itself --------------------------------------------------------------
+
+
+def test_what_runs_by_itself_and_what_a_part_of_the_file_keeps(tmp_path):
+    """A script runs when page 2 opens, and another when the file is closed. A font and page 1 have details of their
+    own. The samples of a picture are in another file, which the picture names."""
+    def about(words):
+        return f"/Metadata {add(doc, '<</Type/Metadata/Subtype/XML>>', f'<a:title>{words}</a:title>'.encode())}"
+
+    file = File()
+    outside = file.picture("/Width 8/Height 8/ColorSpace/DeviceGray/BitsPerComponent 8/F(harbour-photo.bin)", b"\0")
+    doc = file.pages(b"BT /C 9 Tf 9 9 Td (page) Tj ET", b"/Out Do", resources=f"/XObject<</Out {outside}>>")
+    script = "<</S/JavaScript/JS(app.alert\\('{}'\\))>>".format
+    doc.xref_set_key(doc[1].xref, "AA", f"<</O {script('opens')}>>")
+    doc.xref_set_key(doc.pdf_catalog(), "AA", f"<</WC {script('closes')}>>")
+    font = next(n for n in range(1, doc.xref_length()) if "Courier" in doc.xref_object(n))
+    for xref, words in ((font, "Font made by Dana"), (doc[0].xref, "Page made by Dana")):
+        doc.xref_set_key(xref, "Metadata", about(words).split(" ", 1)[1])
+    doc, found = sanitized(doc, tmp_path)
+    assert found == [
+        ("properties", None, "The details of a part of the file"), ("properties", 0, "The details of the page"),
+        ("scripts", None, "When the file is closed, saved or printed: app.alert('closes')"),
+        ("scripts", 1, "When the page opens or closes: app.alert('opens')"),
+        ("file_links", None, "A picture kept outside the file: harbour-photo.bin")]
+    said = everything(doc)
+    assert not [words for words in (b"alert", b"Dana", b"harbour", b"/AA") if words in said]
+
+
+def test_the_extensions_for_adobe_reader_go(tmp_path):
+    copy = SanitizedCopy(VirtualDocument.from_path(sealed_pdf(tmp_path)))
+    try:
+        assert copy.asks_first and copy.write(str(tmp_path / "after.pdf"), TICKED).reader_extensions
+    finally:
+        copy.close()
+    after = fitz.open(tmp_path / "after.pdf")
+    assert after.xref_get_key(after.pdf_catalog(), "Perms")[0] == "null"
+
+
+def test_no_file_is_left_when_something_is_still_there(tmp_path, monkeypatch):
+    """KlarPDF looks through the new file again. Here, the removal does nothing."""
+    monkeypatch.setattr(sanitized_copy, "remove", lambda *_all: None)
+    doc = File().pages(b"1 g BT /C 9 Tf 9 9 Td (white) Tj ET")
+    with pytest.raises(StillThere, match=r"still in it: Hidden text: white\.$"):
+        sanitized(doc, tmp_path)
+    assert [one.name for one in tmp_path.iterdir()] == ["before.pdf"]
+
+
+# ---- letters ---------------------------------------------------------------------------------------
+
+
+def test_a_soft_hyphen_that_shows_is_not_an_invisible_character(tmp_path):
+    """The space after it is one: it has no width in the text."""
+    doc = File().pages(b"BT /C 9 Tf 9 9 Td (co- op) Tj ET")
+    says = add(doc, "<<>>", b"1 begincodespacerange <00> <ff> endcodespacerange "
+                            b"2 beginbfchar <2d> <00ad> <20> <200b> endbfchar")
+    for font, *_about in doc[0].get_fonts():
+        doc.xref_set_key(font, "ToUnicode", says)
+    doc, found = sanitized(doc, tmp_path, "invisible_characters")
+    assert [kind for kind, _page, _text in found] == ["invisible_characters"]
+    assert unspaced(letters(doc[0])) == "co\u00adop"
+
+
+def test_the_same_words_in_two_layers(tmp_path):
+    """A bill has its words in a layer for each language, and only one is on. A number is the same in both, and stands
+    on the same place. Another layer rule shows a word while the layer "two" is off."""
+    doc = File().pages(b"/OC /One BDC BT /C 9 Tf 9 9 Td (No. 42) Tj ET EMC "
+                       b"/OC /Two BDC BT /C 9 Tf 9 9 Td (Nr. 42) Tj ET EMC "
+                       b"/OC /Rule BDC BT /C 9 Tf 9 50 Td (Rule) Tj ET EMC")
+    both = layers(doc, off="two")
+    rule = add(doc, f"<</Type/OCMD/OCGs[{both['two']}]/P/AllOff>>")
+    doc.xref_set_key(number_of(doc.xref_get_key(doc[0].xref, "Resources")[1]), "Properties",
+                     f"<</One {both['one']}/Two {both['two']}/Rule {rule}>>")
+    doc, found = sanitized(doc, tmp_path)
+    assert found == [("hidden_layers", 0, "Nr. 42")]
+    assert letters(doc[0]) == "No. 42Rule" and [layer["name"] for layer in doc.get_ocgs().values()] == ["one"]
+
+
+# ---- shapes ----------------------------------------------------------------------------------------
+
+
+def test_shapes_under_other_shapes(tmp_path):
+    """All of these are covered: a ring, which is one shape with two outlines, a grey square with a smaller one in the
+    same grey on it, the black square over them, and a square filled with a pattern that draws a letter. A second square
+    with that pattern shows. A white shape on the paper is not covered."""
+    file = File()
+    tile = file.pattern(20, b"0 g BT /C 9 Tf 2 5 Td (t) Tj ET")
+    ring = b"0 0 1 rg 20 20 40 40 re 30 30 20 20 re f* "
+    doc = file.pages(ring + b"0 g 10 10 60 60 re f .5 g 110 30 20 20 re f 115 35 9 9 re f 0 g 100 20 40 40 re f "
+                            b"1 g 90 10 60 60 re f /Pattern cs /T scn 200 20 40 40 re f 0 g 190 10 60 60 re f "
+                            b"/Pattern cs /T scn 300 20 40 40 re f 1 g 300 100 20 20 re f",
+                     resources=f"/Pattern<</T {tile}>>")
+    doc, found = sanitized(doc, tmp_path)
+    assert found == [("covered", 0, "Drawn shapes")]
+    shapes = [tuple(round(v) for v in one["rect"]) for one in doc[0].get_cdrawings()]
+    assert shapes == [(10, 130, 70, 190), (90, 130, 150, 190), (190, 130, 250, 190), (300, 80, 320, 100)]
+    assert letters(doc[0]) == "t"
+
+
+def test_shapes_that_nearly_go(tmp_path):
+    """Two black squares lie on a grey one. The page looks the same without either of the black ones, but not without
+    both, so one stays. Beside them, a red square is under a black one that is not quite solid. It shows by a few levels
+    of 255, so it stays. A line on both places makes sure that something is drawn after them."""
+    doc = File().pages(b".5 g 30 30 20 20 re f 0 g 20 20 60 60 re f 20 20 60 60 re f 1 0 0 rg 210 30 20 20 re f "
+                       b"q /Thin gs 0 g 200 20 60 60 re f Q 0 0 1 rg 20 22 280 2 re f",
+                       resources="/ExtGState<</Thin<</ca .98>>>>")
+    doc, found = sanitized(doc, tmp_path)
+    assert found == [("covered", 0, "Drawn shapes")]
+    assert [one["fill"] for one in doc[0].get_cdrawings()] == [(0, 0, 0), (1, 0, 0), (0, 0, 0), (0, 0, 1)]
+
+
+def test_a_shape_and_its_edge(tmp_path):
+    """A program can fill a square and draw its edge in one instruction, or in two. A black square covers one of each.
+    Beside them, a square is filled with a change of colour, and a black one covers all of it but its edge. That one is
+    one shape, so it stays."""
+    file = File()
+    fade = file.add("<</Type/Pattern/PatternType 2/Shading<</ShadingType 2/ColorSpace/DeviceGray/Coords[130 0 170 0]"
+                    "/Function<</FunctionType 2/Domain[0 1]/C0[0]/C1[1]/N 1>>>>>>")
+    doc = file.pages(b"5 w 1 0 0 rg 30 30 20 20 re f 30 30 20 20 re S 60 30 20 20 re B 0 g 20 20 70 40 re f "
+                     b"/Pattern cs /Fade scn 0 0 1 RG 130 30 40 40 re B 0 g 132 32 36 36 re f",
+                     resources=f"/Pattern<</Fade {fade}>>")
+    doc, found = sanitized(doc, tmp_path)
+    assert found == [("covered", 0, "Drawn shapes")]
+    assert doc[0].read_contents().count(b" re") == 3
+
+
+# ---- pictures --------------------------------------------------------------------------------------
+
+
+def test_pictures_on_one_place(tmp_path):
+    """The second picture covers the left half of the first one, and is see-through in its right half. Each loses what
+    does not show, and a picture that shows whole elsewhere on the page loses nothing. A last one is black, and only its
+    mask says what it shows, as with a signature. A box covers its left half."""
+    file = File()
+    half = file.picture(samples=bytes(255 if n % 8 < 4 else 0 for n in range(64)))
+    under, whole, signed = (file.picture(samples=bytes(range(first, first + 64))) for first in (10, 80, 180))
+    over = file.picture(f"/Width 8/Height 8/ColorSpace/DeviceGray/BitsPerComponent 8/SMask {half}",
+                        bytes(range(150, 214)))
+    signature = file.picture(f"/Width 8/Height 8/ColorSpace/DeviceGray/BitsPerComponent 8/SMask {signed}", bytes(64))
+    doc = file.pages(" ".join([SQUARE(20, 20, "A"), SQUARE(20, 20, "B"), SQUARE(100, 20, "W"), SQUARE(100, 20, "B"),
+                               SQUARE(200, 20, "W"), SQUARE(300, 20, "S"), "300 20 20 40 re f"]).encode(),
+                     resources=f"/XObject<</A {under}/B {over}/W {whole}/S {signature}>>")
+    doc, found = sanitized(doc, tmp_path)
+    assert found == [*[("covered", 0, "A part of a picture")] * 2, ("cut_off", 0, "A part of a picture")]
+    pictures = {item[7]: item for item in doc[0].get_images()}
+    rows = {doc.xref_stream(xref)[:8] for xref, mask, *_about in pictures.values() for xref in (xref, mask) if xref}
+    # The point next to the edge of what shows stays: where that is, is known to about a pixel of the screen.
+    assert rows == {bytes([0, 0, 0, 13, 14, 15, 16, 17]), bytes([150, 151, 152, 153, 154, 0, 0, 0]),
+                    bytes([255] * 4 + [0] * 4), bytes(range(80, 88)), bytes(8),
+                    bytes([0, 0, 0, 183, 184, 185, 186, 187])}
+
+
+def test_what_a_soft_mask_draws(tmp_path):
+    """A mask says where something else shows. It draws a square and a picture, and three grey bars use it. The first is
+    in a layer that is off, and each of the others shows in one of the two. So nothing of the mask goes. A triangle that
+    reaches as far as the square is under a black one, and goes. A picture at the edge of the page has a mask of its
+    own, so it does not use the one that the page sets for it, which has the same outlines. The half that is cut off
+    goes in all three. A gradient in a mask stays, also outside the page."""
+    file = File()
+    own, set_for_it, in_mask = (file.picture(samples=bytes(range(first, first + 64))) for first in (180, 100, 150))
+    picture = file.picture(f"/Width 8/Height 8/ColorSpace/DeviceGray/BitsPerComponent 8/SMask {own}",
+                           bytes(range(10, 74)))
+    group = "/Group<</S/Transparency/CS/DeviceGray>>"
+    both = file.drawing(f"1 g 50 100 20 20 re f {SQUARE(150, 100, 'I')}".encode(), f"/XObject<</I {in_mask}>>", group)
+    outlines = file.drawing(SQUARE(380, 20, "O").encode(), f"/XObject<</O {set_for_it}>>", group)
+    fades = ("/Shading<</S<</ShadingType 2/ColorSpace/DeviceGray/Coords[0 0 9 0]/Function<</FunctionType 2/Domain[0 1]"
+             "/C0[0]/C1[1]/N 1>>>>>>")
+    fading = file.drawing(b"1 g 0 0 30 30 re f 500 9 9 9 re W n /S sh", fades, group)
+    masks = "".join(f"/{name}<</SMask<</Type/Mask/S/Luminosity/G {mask}>>>>"
+                    for name, mask in (("Both", both), ("Outlines", outlines), ("Fading", fading)))
+    body = (b"0.5 g q /Both gs /OC /Off BDC 40 90 160 60 re f EMC Q q /Fading gs 9 9 5 5 re f Q "
+            b"q /Both gs 40 90 60 60 re f 140 90 60 60 re f Q "
+            b"1 0 0 rg 50 100 m 70 100 l 70 120 l f 0 g 46 98 m 73 98 l 73 125 l f "
+            b"q /Outlines gs "
+            + SQUARE(380, 20, "P").encode() + b" Q")
+    doc = file.pages(body, resources=f"/ExtGState<<{masks}>>/XObject<</P {picture}>>")
+    doc.xref_set_key(number_of(doc.xref_get_key(doc[0].xref, "Resources")[1]), "Properties",
+                     f"<</Off {layers(doc, off='two')['two']}>>")
+    doc, found = sanitized(doc, tmp_path)
+    assert found == [("covered", 0, "Drawn shapes"), ("cut_off", 0, "A part of a picture"),
+                     ("hidden_layers", 0, "Drawn shapes")]
+    rows = {doc.xref_stream(xref)[:8] for xref in range(1, doc.xref_length())
+            if doc.xref_get_key(xref, "Subtype")[1] == "/Image"}
+    halves = {bytes([*range(first, first + 4), 0, 0, 0, 0]) for first in (10, 100, 180)}
+    assert rows == {*halves, bytes(range(150, 158))}
+
+
+def test_what_shows_by_next_to_nothing(tmp_path):
+    """MuPDF writes the numbers of a page again, and can round them. Then a grey line beside a black box, and the edge
+    of a picture, show no more. The look at the new file does not take them for something that was to go."""
+    file = File()
+    pages = [f"0.5 g 20 20 40.{more} 40 re f 0 g 20 20 40 40 re f q 100 20 20.{more} 40 re W n "
+             + SQUARE(100, 20, "P") + " Q" for more in ("09", "00")]
+    doc = file.pages(*map(str.encode, pages), resources=f"/XObject<</P {file.picture()}>>")
+    before = PageUnseen(doc[0])
+    alone, after = PageUnseen(doc[1]), PageUnseen(doc[1], before.staying(TICKED))
+    assert [[shape.kind for shape in one.shapes] for one in (before, alone, after)] == [
+        [None, None], ["covered", None], [None, None]]
+    assert after.shots[0].cells == before.shots[0].cells != alone.shots[0].cells
+
+
+def test_the_details_of_a_photograph_that_is_packed_twice(tmp_path):
+    pixels = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 8, 8))
+    pixels.clear_with(90)
+    jpeg = pixels.tobytes("jpeg")
+    comment = b"Taken by Dana"
+    jpeg = jpeg[:2] + b"\xff\xfe" + (len(comment) + 2).to_bytes(2, "big") + comment + jpeg[2:]
+    file = File()
+    photo = file.picture("/Width 8/Height 8/ColorSpace/DeviceRGB/BitsPerComponent 8", b"-")
+    doc = file.pages(SQUARE(20, 20, "P").encode(), resources=f"/XObject<</P {photo}>>")
+    [(xref, *_about)] = doc[0].get_images()
+    doc.update_stream(xref, jpeg)   # it packs the photograph once more
+    doc.xref_set_key(xref, "Filter", "[/FlateDecode/DCTDecode]")
+    doc, found = sanitized(doc, tmp_path)
+    assert found == [("properties", 0, "The details of a picture")]
+    assert comment not in doc.extract_image(doc[0].get_images()[0][0])["image"]
+
+
+# ---- the form --------------------------------------------------------------------------------------
+
+
+def test_fields_in_a_black_box(tmp_path):
+    """Two of them have one name, and their black letters are lost in the box. An empty field in the box can still be
+    filled in, so it stays. So does one beside the box, which has a default answer, and which the form lists twice."""
+    doc = File().pages(b"")
+    under, again, empty, shows = (
+        item(doc, "Widget", f"{x} 20 {x + 40} 40", f"/FT/Tx/T({name})/V({says})", SAYS(says).encode() if says else b"")
+        for x, name, says in ((20, "one", "under"), (70, "one", "under"), (120, "empty", ""), (200, "shows", "shows")))
+    doc.xref_set_key(number_of(shows), "DV", "(first)")
+    box = item(doc, "Square", "10 10 170 50", "/BS<</W 0>>/IC[0]", b"0 g 0 0 40 20 re f")
+    on_page(doc, 1, under, again, empty, shows, box)
+    doc, found = sanitized(with_a_form(doc, under, again, empty, shows, shows), tmp_path)
+    assert found == [("covered", 0, "one"), ("form_data", 0, "shows")]
+    assert [field.field_name for field in doc[0].widgets()] == ["empty", "shows"]
+    assert b"(under)" not in everything(doc)

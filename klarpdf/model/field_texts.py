@@ -75,7 +75,7 @@ def _texts(value: Any) -> list[str]:
     if _mupdf.pdf_is_name(value):
         return [_mupdf.pdf_to_name(value)]
     if _mupdf.pdf_is_stream(value):
-        return [_mupdf.pdf_load_stream_as_utf8(value)]
+        return [_mupdf.pdf_load_stream_or_string_as_utf8(value)]
     return [_mupdf.pdf_to_text_string(value)] if _mupdf.pdf_is_string(value) else []
 
 

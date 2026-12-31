@@ -84,7 +84,7 @@ class Applying:
         #: The number of the first part that is added to the file from here on.
         self._first_new = int(doc.xref_length())
         #: The copy of a picture for each picture and what is blank in it.
-        self._blanked: dict[tuple[int, tuple[Quad, ...]], int] = {}
+        self._blanked: dict[tuple[int, bool, tuple[Quad, ...]], int] = {}
         #: The numbers of the pieces that a mark touches, by the page and the drawing they are in.
         self._touched: dict[tuple[int, int], set[int]] = defaultdict(set)
         #: The copy of a shared drawing that a page has instead of it.
@@ -117,6 +117,7 @@ class Applying:
         if len(uses) != len(copies):
             raise RuntimeError(f"page {page.number + 1} draws {len(uses) - 1} shared drawings, and MuPDF copied "
                                f"{len(copies) - 1}")
+        under.learn(content, whole)
         touched: list[set[int]] = [set() for _drawing in copies]
         if any(drawing.pieces for drawing in copies):
             less = content.try_out(Cut(whole, under.letter, under.touches, under.no_picture))
@@ -180,11 +181,12 @@ class Applying:
                 self.gone.add(number)
             _mupdf.pdf_array_delete(items, n)
 
-    def blank(self, picture: int, areas: Sequence[Quad]) -> int:
-        """A copy of the stored picture ``picture`` that is blank in ``areas``. Asked again, it gives the same one."""
-        key = picture, tuple(map(_rounded, areas))
+    def blank(self, picture: int, areas: Sequence[Quad], *, outside: bool = False) -> int:
+        """A copy of the stored picture ``picture`` that is blank in ``areas``, or ``outside`` of them. Asked again, it
+        gives the same one."""
+        key = picture, outside, tuple(map(_rounded, areas))
         if key not in self._blanked:
-            self._blanked[key] = blanked(self._doc, picture, areas)
+            self._blanked[key] = blanked(self._doc, picture, areas, outside=outside)
         return self._blanked[key]
 
     def use(self, drawing: Drawing, name: str, picture: int) -> None:
@@ -244,6 +246,9 @@ class Applying:
 class Under:
     """What is under the ``outlines`` of some marks on ``page``. All of it is placed as the file places it."""
 
+    #: :meth:`on_picture` gives the parts of a picture that go, or those that stay (M219.2).
+    gives_what_stays = False
+
     def __init__(self, outlines: Iterable[Quad], page: fitz.Page) -> None:
         self._page = page
         #: How a place on the unturned page is turned into one in the file's own measure.
@@ -257,6 +262,9 @@ class Under:
         for char, origin, goes in self._which_go():
             at = _point(origin, self.to_file)
             self._letters[_cell(at)].append((at, char, goes))
+
+    def learn(self, content: ReadyPage, whole: Drawing) -> None:
+        """Look at the ``whole`` page, as it is written now, before the passes ask what goes."""
 
     def _which_go(self) -> Iterator[tuple[str, Point, bool]]:
         """Each letter on the page, where it stands, and whether it goes."""
@@ -321,7 +329,7 @@ class Under:
         """``picture``, or nothing where a mark touches it."""
         return None if self._any(moved(WHOLE_PICTURE, placed)) else picture
 
-    def on_picture(self, placed: fitz.Matrix) -> list[Quad] | None:
+    def on_picture(self, _number: int, placed: fitz.Matrix) -> list[Quad] | None:
         """The marks on a picture that is ``placed`` so, on the picture's own square. ``None`` when one of them covers
         all of it."""
         shape = moved(WHOLE_PICTURE, placed)
@@ -381,17 +389,19 @@ class _Pictures:
     def cut(self, number: int, placed: fitz.Matrix, picture: Any) -> Any:
         """What MuPDF is to draw for ``picture``: the same, or nothing. :meth:`put_in` puts the copy in later. MuPDF
         gives each picture a name of its own, so the same one can be on the page twice, with a mark on only one."""
-        areas = self._under.on_picture(placed)
+        areas = self._under.on_picture(number, placed)
         if areas == []:
             return picture
         drawing, stored = self._whole[number]
         if stored.name is not None:
             self._applying.touched(self._applying.stored(drawing, stored), self._page)
-        if areas is None or stored.of_things:   # what shows in a stencil is in a pattern, and stays in the file whole
+        stays = self._under.gives_what_stays
+        if areas is None or stored.of_things and not stays:
+            # What shows in a stencil is in a pattern, and stays in the file whole.
             return None
         xref = self._applying.stored(drawing, stored)
         self._applying.replaced(xref)
-        self._copies[number] = self._applying.blank(xref, areas)
+        self._copies[number] = self._applying.blank(xref, areas, outside=stays)
         return picture
 
     def put_in(self, cut: Drawing, removed: set[int]) -> dict[int, list[tuple[int, int, bytes]]]:

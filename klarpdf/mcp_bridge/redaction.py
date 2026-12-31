@@ -317,7 +317,7 @@ def _region(vdoc: VirtualDocument, number: int, region: object) -> tuple[int, Ma
         if not any(overlap(outline, box_outline(shows)) for outline in outlines):
             raise ValueError(f"the box is outside the page, which goes from {shows[0]:g}, {shows[1]:g} to "
                              f"{shows[2]:g}, {shows[3]:g}. Text can still be there, where nobody sees it. A region "
-                             "cannot remove it. That is for Sanitize, which KlarPDF does not have yet.")
+                             "cannot remove it. `sanitize` removes such text.")
     except ValueError as why:
         raise ValueError(f"Region {number}: {why} Nothing was written.") from why
     return page, Mark(outlines, is_area=True)

@@ -103,6 +103,7 @@ _CHILD = textwrap.dedent(
             "fill_form", {"path": PDF, "values": {"name": "x"}, "out": out("f.pdf")}
         )
         await server.call_tool("flatten", {"path": PDF, "out": out("fl.pdf")})
+        await server.call_tool("sanitize", {"path": PDF, "remove": ["comments"], "out": out("sa.pdf")})
         await server.call_tool(
             "set_outline",
             {

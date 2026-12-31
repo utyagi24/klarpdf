@@ -89,6 +89,9 @@
       "name": "flatten"
     },
     {
+      "name": "sanitize"
+    },
+    {
       "name": "set_outline"
     },
     {

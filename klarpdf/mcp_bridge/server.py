@@ -46,7 +46,16 @@ from mcp.server.mcpserver import Image
 from mcp.server.mcpserver.exceptions import ResourceError, ToolError
 from mcp_types import CallToolRequestParams, CallToolResult, TextContent
 
-from klarpdf.mcp_bridge import annotation_edits, flattening, headings, queries, redaction, tables, transforms
+from klarpdf.mcp_bridge import (
+    annotation_edits,
+    flattening,
+    headings,
+    queries,
+    redaction,
+    sanitizing,
+    tables,
+    transforms,
+)
 from klarpdf.mcp_bridge import annotations as annotation_tools
 from klarpdf.mcp_bridge.config import Config, PathNotAllowed, PathPolicy
 from klarpdf.mcp_bridge.environment import environment
@@ -698,6 +707,26 @@ def create_server(config: Config | None = None) -> MCPServer:
         return _sent(flattening.flatten(
             check(path),
             check(out),
+            confirm=confirm,
+            password=password,
+            overwrite=overwrite,
+            max_chars=limits.max_redaction_chars,
+        ))
+
+    # The description: text/tools/sanitize.md
+    @register_tool()
+    def sanitize(
+        path: str,
+        remove: list[str] | None = None,
+        out: str | None = None,
+        confirm: bool = False,
+        password: str | None = None,
+        overwrite: bool = False,
+    ) -> dict[str, Any]:
+        return _sent(sanitizing.sanitize(
+            check(path),
+            remove,
+            check(out) if out else None,
             confirm=confirm,
             password=password,
             overwrite=overwrite,

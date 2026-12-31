@@ -220,7 +220,8 @@ def test_places_the_test_pdfs_do_not_have(tmp_path):
     field("off", "offWORD", OC=f"{layer} 0 R")
     field("beside", "besideWORD", left=-90)
     field("old", "it was far too long, oldWORD", V="(new)")
-    field("rich", "plain", RV='(<body xmlns="http://www.w3.org/1999/xhtml"><p>One.</p><p>rich<b>WORD</b></p></body>)')
+    rich = new("<<>>", b'<body xmlns="http://www.w3.org/1999/xhtml"><p>One.</p><p>rich<b>WORD</b></p></body>')
+    field("rich", "plain", RV=f"{rich} 0 R")   # a long answer can be in a part of its own
     field("list", "no", kind=fitz.PDF_WIDGET_TYPE_LISTBOX, choices=["WORD, and all the rest of it, WORD", "no"])
     tick = field("tick", False, kind=fitz.PDF_WIDGET_TYPE_CHECKBOX)
     states = doc.xref_get_key(tick, "AP/N")[1]
