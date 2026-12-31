@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cleans up after pull requests were merged. Run it from any folder of the repository:
+# Cleans up after pull requests were merged. Run it from any folder:
 #     bash ~/pdfproj/tools/after_merge.sh
 # It brings main up to date. It then deletes each local branch that GitHub merged into main, with its worktree, also
 # those that an earlier run missed. It says what it removed and what it left.
@@ -9,6 +9,7 @@
 set -uo pipefail
 export GIT_TERMINAL_PROMPT=0
 
+cd "$(dirname "$0")" || exit 1
 root=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 cd "$root" || exit 1   # the folder that this was started in may go
 if ! git fetch --quiet --prune origin || ! gh pr list --limit 1 >/dev/null; then
