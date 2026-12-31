@@ -33,15 +33,18 @@ def test_a_bridge_save_leaves_a_top_aligned_box_where_it_was(tmp_path):
 
 
 def test_a_bridge_save_leaves_a_centred_box_where_it_was(tmp_path):
+    """The box was added on a page that showed turned, so its text runs up the unturned page (M238)."""
     src = str(tmp_path / "new.pdf")
     doc = fitz.open()
     page = doc.new_page()
-    apply_annotations(page, (TextBox((150, 82, 230, 102), "JANE DOE", fontsize=12.0),))
+    apply_annotations(page, (TextBox((150, 82, 170, 162), "JANE DOE", fontsize=12.0, turn=90),))
     doc.save(src)
     doc.close()
     out = str(tmp_path / "rotated.pdf")
     T.rotate(src, 90, out)
-    assert _one_box(out).origin == pytest.approx(_one_box(src).origin, abs=0.01)
+    before, after = _one_box(src), _one_box(out)
+    assert (after.turn, after.rect) == (90, (150, 82, 170, 162))
+    assert after.origin == pytest.approx(before.origin, abs=0.01)
 
 
 def test_a_bridge_save_keeps_a_wrapped_box_s_own_text(tmp_path):

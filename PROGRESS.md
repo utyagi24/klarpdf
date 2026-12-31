@@ -98,11 +98,12 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
-### 2026-12-31 · M238 · Stamps on cropped pages, links by name, and marks at the page's edge · Done
+### 2026-12-31 · M238 · Marks that read upright, links by name, and marks at the page's edge · Done
 
-A stamp is saved where the window shows it, also on a page that is cropped and turned (#602). The bridge's `get_links` finds the
-page of a link whose place has a name in UTF-16 (#517). Another program's mark at the edge of the page is moved and not stretched
-(#399). The README says what the app remembers (#383). Done: [M238](docs/milestones/M238.md).
+A new text box, form field, stamp, signature or watermark reads upright on the page as you see it, also when the page is turned
+(#718). A stamp is saved where the window shows it, also on a page that is cropped and turned (#602). The bridge's `get_links`
+finds the page of a link whose place has a name in UTF-16 (#517). Another program's mark at the edge of the page is moved and not
+stretched (#399). The README says what the app remembers (#383). Done: [M238](docs/milestones/M238.md).
 
 ### 2026-12-31 · M237 · KlarPDF says so when a folder refuses the new file · Done
 

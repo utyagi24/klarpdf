@@ -228,6 +228,17 @@ launcher.py "%1"` when running from source in dev):
     It is saved in the file and not used (`PdfView.view_state`).
   * **The scroll position** within the page is not saved.
 
+#### Marks on a turned page
+
+The owner's decision (2026-12-31, M238). It covers text boxes, form fields, stamps, signatures, pictures and watermarks.
+
+1. A new mark reads upright on the page as the reader sees it when they add it.
+2. A page that is turned later takes its marks with it, like ink on paper.
+3. A mark that is already in a file stays as it is. Nothing is turned.
+
+A mark keeps how far the page was turned when it was added (`turn`, `klarpdf/model/upright.py`). Its place stays in points of the
+unturned page, as every place on a page is. A new kind of mark with text or a picture needs the same number.
+
 ## Development environment (Hybrid: WSL + Windows)
 
 The owner develops in **WSL2** (Ubuntu, Python 3.12.3, with WSLg so GUIs display on Windows) but

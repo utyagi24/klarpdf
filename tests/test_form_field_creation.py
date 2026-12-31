@@ -605,7 +605,7 @@ def test_a_created_field_grabs_from_its_middle_not_just_its_border(win, qapp):
 
 @pytest.mark.parametrize("turn", [0, 90])
 def test_a_field_on_a_page_turned_later_opens_as_wide_as_it_was_drawn(win, turn):
-    """A field added before the turn is on its side, and too narrow for its words. It opens at the same corner (M238)."""
+    """A field added before the turn is on its side, and too narrow for its words. It opens at its corner (M238)."""
     win.vdoc.rotate_pages([0], 90)
     win.view.reload()
     win.vdoc.add_annotation(0, NewField(RECT, "name", turn=turn))

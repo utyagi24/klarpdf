@@ -65,8 +65,13 @@ class FieldBox:
         return max(1.0, self.width - 4 * self.edge)
 
 
+def field_turn(widget: fitz.Widget) -> int:
+    """How far a page has to be turned, clockwise, for the field to read upright."""
+    return _mupdf.pdf_to_int(_mupdf.pdf_dict_getp(field_dictionary(widget), "MK/R")) // 90 * 90 % 360
+
+
 def field_box(widget: fitz.Widget) -> FieldBox:
-    turn = _mupdf.pdf_to_int(_mupdf.pdf_dict_getp(field_dictionary(widget), "MK/R")) // 90 * 90 % 360
+    turn = field_turn(widget)
     rect = fitz.Rect(widget.rect)
     width, height = rect.width, rect.height
     if turn % 180 == 90:

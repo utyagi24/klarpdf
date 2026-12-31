@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias, TypeVar
 import pymupdf as fitz
 
 from klarpdf.model.button_answers import fill_button, is_button, on_state, shown_state, states_of
-from klarpdf.model.field_drawing import field_box
+from klarpdf.model.field_drawing import field_turn
 from klarpdf.model.form_choices import Choices, choices_of, fill_choice, stored_answer
 from klarpdf.model.mark_ids import new_mark_id, write_mark_id
 from klarpdf.model.markup_palette import as_rgb
@@ -177,7 +177,7 @@ def read_form_fields(vdoc: VirtualDocument) -> list[FormField]:
                     max_len=widget.text_maxlen or None,
                     hidden=bool(widget._annot.flags & (PDF_ANNOT_IS_HIDDEN | PDF_ANNOT_IS_NO_VIEW)),
                     size=widget.text_fontsize or 0.0,
-                    turn=field_box(widget).turn,
+                    turn=field_turn(widget),
                 )
             )
     return fields
