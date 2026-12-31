@@ -4,7 +4,8 @@ Filling in a form's fields, and creating fields. In the app, a person clicks a f
 chooses. In the bridge, an agent reads the fields with `get_form_fields` and fills them in with `fill_form`.
 
 These cases were written for [M227](../../docs/milestones/M227.md). They are about filling in fields. FORM-24, written for
-[M238](../../docs/milestones/M238.md), is the first about creating them. The rest is written later.
+[M238](../../docs/milestones/M238.md), is the first about creating them. FORM-25, for
+[M239](../../docs/milestones/M239.md), is about a form whose pages are moved and copied. The rest is written later.
 
 They use [`berth-form.pdf`](../pdfs/README.md#berth-formpdf), an application for a berth in a harbour that is partly filled
 in. FORM-06, FORM-08, FORM-09 and FORM-22 also use [`form-fields.pdf`](../pdfs/README.md#form-fieldspdf).
@@ -317,3 +318,19 @@ a quarter turn.
 4. Click the first field, and type "Tom Whitcombe" in place of its answer. All of it shows while you type. Click beside the
    field. The page shows it upright.
 5. Save, and open the file again. It still does.
+
+## FORM-25: Move and copy the pages of a form whose fields are in groups (app and bridge, not built yet)
+
+`mooring-permit.pdf` is the form of [PAGES-25](PAGES.md). Its fields are in groups, one for each page, and "permit.number" is
+on all three pages.
+
+1. Move page 3 to the front. In the app, drag it in the Pages tab, save, close the window, and open the file again. In the
+   bridge, call `organize_pages` with `pages` [3, 1, 2]. Every field has the name and the answer that it had. The button on
+   the page that is now second jumps to the first.
+2. In that file, fill in "permit.number" with "MP-2290" on one page. All three pages show it.
+3. Take the first file again, and copy page 1. In the app, choose Edit ▸ Duplicate Pages, save, and open the file again. In
+   the bridge, call `organize_pages` with `pages` [1, 1, 2, 3].
+4. Fill in "Name" on the copy, which is page 2, with "Tobias Reed". Page 1 still shows "Eleanor Whitcombe".
+5. The fields of the first page 1 have the names they had. The names of the copy's fields start with them.
+
+Today the answer in step 4 changes on both pages, and the fields of page 1 get other names.

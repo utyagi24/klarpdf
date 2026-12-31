@@ -98,6 +98,13 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-31 · M239 · Moved, copied and deleted pages: the file keeps what stays, and nothing of what goes · Not started
+
+A deleted page can stay in the file, with all its text, where nobody sees it. That was found while seven open issues were looked into, and it
+comes first. The seven are about what a file loses when its pages are moved or merged: #689, #673, #606, #514, #551, #518 and #509.
+Four parts, one PR each: form fields and deleted pages, layers, replies to notes, and a file that is added to itself.
+*Core, app and bridge.* Design: [`docs/milestones/M239.md`](docs/milestones/M239.md).
+
 ### 2026-12-31 · M238 · Marks that read upright, links by name, and marks at the page's edge · Done
 
 A new text box, form field, stamp, signature or watermark reads upright on the page as you see it, also when the page is turned
@@ -948,8 +955,9 @@ raising a question again.
   notes without HUS, can we atleast just support opening, closing and optionally editing it?", and then
   "no need for editing support for now". Editing needs a new kind of change in the core, one that keeps the note's icon, author
   and replies. [M194](docs/milestones/M194.md) does not cover it: that is for notes on a mark. **Open
-  question:** which milestone adds it. [#606](https://github.com/utyagi24/klarpdf/issues/606) and
-  [#607](https://github.com/utyagi24/klarpdf/issues/607), about notes with replies, belong with it.
+  question:** which milestone adds it. [#607](https://github.com/utyagi24/klarpdf/issues/607), about moving
+  and deleting a note that has a reply, belongs with it. #606, about replies that a save loses, is in
+  [M239](docs/milestones/M239.md).
 
 - **Mistakes in the code that no test would notice** (M210.3, 2026-12-18). The review of the tests
   made 5,398 small deliberate mistakes in copies of the code. No test noticed 1,528 of them. Many
