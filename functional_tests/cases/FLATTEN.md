@@ -187,7 +187,7 @@ Page 1 of `inspection.pdf` has tags for screen readers: one for each of its thre
 3. The tag of the sticky note is gone. The three sentences have their tags as before.
 4. No tag leads to a field or to an annotation that is no longer in the file.
 
-## FLATTEN-08: A file with redaction marks (bridge, not built yet)
+## FLATTEN-08: A file with redaction marks (bridge)
 
 Scope table: `unapplied-redactions`, `bridge-marks-first`, `text-boxes-and-stamps`, `drawn-shapes`, `flatten-summary`
 

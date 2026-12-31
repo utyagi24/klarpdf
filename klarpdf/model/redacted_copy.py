@@ -1,8 +1,7 @@
 """A redacted copy of a document: what the redaction does to it, and the file (M215.5).
 
 A caller makes a :class:`RedactedCopy`, shows the reader what is in :attr:`~RedactedCopy.applied`, and writes it when
-they agree. The document itself does not change. To print a document or to make pictures of it, :func:`as_saved` gives
-it as a save would write it.
+they agree. The document itself does not change.
 
 **A clean file** (``docs/redaction-scope.md``, "Every write that removes content makes a clean file"). It is always
 written whole, and never added to the end of the old one. What nothing points to any more is left out of it, and so is
@@ -47,8 +46,6 @@ class RedactedCopy:
     def __init__(self, vdoc: VirtualDocument) -> None:
         self._vdoc = vdoc.without_redactions()
         self._marks = {number: areas for number, ref in enumerate(vdoc.ordered) if (areas := areas_on(ref))}
-        #: How many of the marks are the document's own, and not in the file yet.
-        self.own_marks = sum(isinstance(edit, Redaction) for ref in vdoc.ordered for edit in ref.annotations)
         #: The copy itself.
         self.doc = PyMuPDFEngine().render_output(self._vdoc)
         #: What the redaction does besides removing what is under the marks.
@@ -85,8 +82,3 @@ def areas_on(ref: PageRef) -> list[Area]:
     to_corner = fitz.Matrix(1, 0, 0, 1, -left, -top)
     return [Area(moved(shape, to_corner), edit.fill)
             for edit in ref.annotations if isinstance(edit, Redaction) for shape in edit.shapes]
-
-
-def as_saved(vdoc: VirtualDocument) -> fitz.Document:
-    """``vdoc`` as a save would write it, to print it or to make pictures of it. The caller closes it."""
-    return RedactedCopy(vdoc).doc if vdoc.has_redactions() else PyMuPDFEngine().render_output(vdoc)

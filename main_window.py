@@ -115,7 +115,7 @@ from viewer.annotations import (
     AnnotationOverlay,
     mark_noun,
 )
-from viewer.edited_page import marks_in_file
+from viewer.edited_page import marks_not_applied
 from viewer.form_fill import FormFiller
 from viewer.links import LinkNavigator, openable_uri
 from viewer.markup_style import (
@@ -130,7 +130,7 @@ from viewer.markup_style import (
 from viewer.page_widget import PageWidget
 from viewer.pdf_view import PdfView
 from viewer.redact_marks import Made
-from viewer.redacting import busy, marks_in, marks_on_selection, redacted_file, write_flattened, write_redacted
+from viewer.redacting import busy, marks_in, marks_on_selection, write_flattened, write_redacted
 from viewer.search import FindBar, SearchController, SearchResultsPanel
 from viewer.text_selection import TextSelection
 from viewer.tools import REDACT_TOOLS, ArmedTool, InteractionMode
@@ -139,7 +139,6 @@ from viewer.zoom_widget import ZoomWidget
 if TYPE_CHECKING:  # imported where they are built, so a document that needs neither never loads them
     from app import PdfApp
     from klarpdf.model.content_marks import ContentMark
-    from klarpdf.model.flattened_copy import Flattened
     from klarpdf.model.foreign_annots import ForeignAnnot
     from klarpdf.model.page_edits import Mark, PageEdit
     from klarpdf.model.redaction_warnings import Warned
@@ -336,7 +335,6 @@ class MainWindow(QMainWindow):
         self._chrome_state: _ChromeState | None = None
         self._applied: Done | None = None   # what the last save did, if it applied marks for redaction
         self._elsewhere = False   # the last save wrote nothing, because the reader wants another name for the file
-        self._without = False     # the reader wants the last export without redacting
         self.pages_dock = QDockWidget("Sidebar", self)
         # Closable (hide/show via View ▸ Sidebar) but NOT floatable or movable — it must stay
         # docked, never tear off into a separate window the user can lose (the inherited M2 bug).
@@ -1267,6 +1265,8 @@ class MainWindow(QMainWindow):
     def _print(self) -> None:
         from viewer.printing import print_document
 
+        if self._marks_come_first():
+            return
         if self._form_filler is not None:
             self._form_filler.commit_pending()  # print what's on screen, incl. a pending fill
         print_document(self.vdoc, self.view.current_page, self)
@@ -1945,6 +1945,18 @@ class MainWindow(QMainWindow):
         if self.find_bar.isVisible():
             self.find_bar.hide_bar()
         self.redact_panel.open()
+
+    def _marks_come_first(self) -> bool:
+        """True while the document has marks for redaction, the reader's own or another program's. Nothing is exported
+        or printed then (M218.5, ``export-while-marks-wait`` in ``docs/redaction-scope.md``). This says so, and offers
+        to show them. Each export and Print ask this before anything else."""
+        from ui.redaction_question import marks_come_first
+
+        marks = marks_not_applied(self.view)
+        if marks and marks_come_first(self, marks):
+            self._find_and_redact()
+            self.redact_panel.show_marks()
+        return bool(marks)
 
     def _add_marks(self, marks: dict[int, list[Redaction]]) -> None:
         """Put these marks for redaction on the pages, as one step to undo."""
@@ -3096,8 +3108,7 @@ class MainWindow(QMainWindow):
         os.close(fd)
         try:
             if redacting:
-                self._applied = self._apply_marks(self.vdoc, range(self.vdoc.page_count), tmp, target_path,
-                                                  agreed=agreed)
+                self._applied = self._apply_marks(tmp, target_path, agreed=agreed)
                 if self._applied is None:
                     os.remove(tmp)
                     return False
@@ -3124,41 +3135,26 @@ class MainWindow(QMainWindow):
                 self._chrome_state["redact"] = True
         return True
 
-    def _apply_marks(self, vdoc: VirtualDocument, pages: Sequence[int], tmp: str, path: str, *, export: bool = False,
-                     agreed: bool = False) -> Done | None:
-        """Ask the reader, and write ``vdoc`` to ``tmp`` with its marks applied. It has these ``pages`` of the document,
-        and will be at ``path``. ``None`` if the reader does not agree. ``_elsewhere`` and ``_without`` then say whether
-        they want a file of another name, or one that is not redacted."""
+    def _apply_marks(self, tmp: str, path: str, *, agreed: bool) -> Done | None:
+        """Ask the reader, and write the document to ``tmp`` with its marks applied. It will be at ``path``. ``None`` if
+        the reader does not agree. ``_elsewhere`` then says whether they want a file of another name."""
         from ui.redaction_question import RedactionQuestion
 
-        replaces = not export and self._is_the_open_file(path)
+        replaces = self._is_the_open_file(path)
 
         def asked(said: list[Warned]) -> bool:
             if agreed and not replaces:
                 return True
-            question = RedactionQuestion(self, marks_in(vdoc), said, path, replaces=replaces, without=export,
-                                         window=self._keeps_marks(path) if export else "",
-                                         stamps=not export and vdoc.has_content_marks())
+            question = RedactionQuestion(self, marks_in(self.vdoc), said, path, replaces=replaces,
+                                         stamps=self.vdoc.has_content_marks())
             answer = question.exec()
             self._elsewhere = answer == RedactionQuestion.ELSEWHERE
-            self._without = answer == RedactionQuestion.WITHOUT
             return answer == QDialog.DialogCode.Accepted
 
-        return write_redacted(vdoc, tmp, self.view, pages, asked)
+        return write_redacted(self.vdoc, tmp, self.view, asked)
 
     def _is_the_open_file(self, path: str) -> bool:
         return self.vdoc.path is not None and normalize_path(path) == normalize_path(self.vdoc.path)
-
-    def _keeps_marks(self, path: str) -> str:
-        """What becomes of the marks in the window, when an export writes ``path``."""
-        until = " until you load the new file" if self._is_the_open_file(path) else ""
-        return f"The document in this window keeps its marks{until}."
-
-    def _say_applied(self, done: Done, path: str, flattened: Flattened | None = None) -> None:
-        """Say what was done, and what is still in the file at ``path``, in a window of its own."""
-        from ui.redaction_message import AfterExport
-
-        AfterExport(self, done, path, self.vdoc.password, flattened).exec()
 
     def _say_failed(self, title: str, why: Exception) -> None:
         """Say that nothing was written, and why. A check of the new file can be what stopped it."""
@@ -3173,54 +3169,29 @@ class MainWindow(QMainWindow):
 
     # ---- export (a derived copy, not the editable document) ---------------------
 
-    def _export_pdf(
-        self,
-        title: str,
-        default_tag: str,
-        write: Callable[[VirtualDocument, str], _Written],
-        confirm: Callable[[str], bool] | None = None,
-        pages: Iterable[int] | None = None,
-    ) -> tuple[str, _Written] | None:
+    def _export_pdf(self, title: str, default_tag: str, write: Callable[[str], _Written],
+                    confirm: Callable[[str], bool] | None = None) -> _Written | None:
         """Export Selected Pages and Reduced Size: ask for the target (default name = the document's, tagged
-        ``default_tag``), then ``write(vdoc, tmp_path)``. Each is a *derived* artifact like Print: the working
+        ``default_tag``), then ``write`` a file of its own. Each is a *derived* artifact like Print: the working
         document's path, undo history and file watcher are untouched.
 
         ``confirm(path)``, when given, runs after the target is chosen and vetoes the export by
-        returning False (the reduced export's overwrite-the-original guard). Returns ``(path,
-        write's result)`` on success, else ``None`` — so a caller can report on the written file.
-
-        ``pages`` are those to export, or all of them. ``write`` gets a document with only those, and with the marks
-        for redaction on them applied already (M216.3). The reader is asked before, as for a save (M216.5), also when
-        all the marks are another program's. They can have the file without redacting too: it then has none of their own
-        marks, and those that the file held as they were (M218.4). When it is the file that is open, the caller asks
-        afterwards whether to load it again, as for any other change on the disk (``_prompt_external_change``)."""
+        returning False (the reduced export's overwrite-the-original guard). Returns the write's
+        result on success, else ``None`` — so a caller can report on the written file. When it is the file that is open,
+        the caller asks afterwards whether to load it again, as for any other change on the disk
+        (``_prompt_external_change``)."""
         path = self._ask_where(title, default_tag)
         if path is None or (confirm is not None and not confirm(path)):
             return None
-        numbers = range(self.vdoc.page_count) if pages is None else [*pages]
-        vdoc = self.vdoc if pages is None else self.vdoc.subset(numbers)
 
-        def make(tmp: str) -> tuple[Done | None, _Written] | None:
-            if vdoc.has_redactions() or any(True for page in numbers for _mark in marks_in_file(self.view, page)):
-                with redacted_file(vdoc, os.path.dirname(tmp), lambda clean: self._apply_marks(
-                        vdoc, numbers, clean, path, export=True)) as made:
-                    if made is not None:
-                        clean, done = made
-                        with busy():
-                            return done, write(clean, tmp)
-                if not self._without:
-                    return None
+        def make(tmp: str) -> _Written:
             with busy():
-                return None, write(vdoc.without_redactions(), tmp)
+                return write(tmp)
 
-        if (made := self._put_in_place(path, make)) is None:
-            return None
-        done, result = made
-        if self._is_the_open_file(path):
+        made = self._put_in_place(path, make)
+        if made is not None and self._is_the_open_file(path):
             self._watcher.record_export()
-        if done is not None:
-            self._say_applied(done, path)
-        return path, result
+        return made
 
     def _ask_where(self, title: str, default_tag: str) -> str | None:
         """Ask for the file that an export writes. The name it suggests is that of the document, and ``default_tag``."""
@@ -3254,29 +3225,26 @@ class MainWindow(QMainWindow):
 
     def _export_flattened_pdf(self) -> None:
         """Export → Flattened PDF… (M218.3): a final copy, in which what the pages show of the fields and annotations is
-        a part of the pages, and the marks for redaction are applied. The document in the window stays as it is. When
-        the reader replaces the file that is open, the window shows the new file (``flatten-open-file`` in
-        ``docs/redaction-scope.md``)."""
-        from ui.redaction_question import FlattenQuestion, RedactionQuestion
+        a part of the pages. The document in the window stays as it is. When the reader replaces the file that is open,
+        the window shows the new file (``flatten-open-file`` in ``docs/redaction-scope.md``)."""
+        from ui.flatten_message import AfterFlatten
+        from ui.redaction_question import FlattenQuestion
 
+        if self._marks_come_first():
+            return
         path = self._ask_where("Export Flattened PDF", "flattened")
         if path is None:
             return
-        is_open = self._is_the_open_file(path)
 
-        def agreed(said: list[Warned], has_marks: bool) -> bool:
-            question = (RedactionQuestion(self, marks_in(self.vdoc), said, path,
-                                          window="" if is_open else self._keeps_marks(path)) if has_marks else
-                        FlattenQuestion(self, said, path))
-            return question.exec() == QDialog.DialogCode.Accepted
+        def agreed(said: list[Warned]) -> bool:
+            return FlattenQuestion(self, said, path).exec() == QDialog.DialogCode.Accepted
 
-        made = self._put_in_place(path, lambda tmp: write_flattened(self.vdoc, tmp, self.view, agreed))
-        if made is None:
+        flattened = self._put_in_place(path, lambda tmp: write_flattened(self.vdoc, tmp, agreed))
+        if flattened is None:
             return
-        flattened, done = made
-        if is_open:
+        if self._is_the_open_file(path):
             self._reset_to_file(path)
-        self._say_applied(done, path, flattened)
+        AfterFlatten(self, flattened, path).exec()
 
     def _export_selected_pages(self) -> None:
         """Export → Selected Pages as PDF… (M51): the selected pages — or the current page when
@@ -3284,14 +3252,15 @@ class MainWindow(QMainWindow):
         forms / our annotations carried; origin bookmarks + internal links remapped)."""
         from klarpdf.model.export import export_selected_pages
 
+        if self._marks_come_first():
+            return
         indices = self.thumbs.selected_rows() or [self.view.current_page]
-        outcome = self._export_pdf(
-            "Export Selected Pages",
-            "extracted",
-            lambda vdoc, tmp: export_selected_pages(vdoc, range(vdoc.page_count), tmp),
-            pages=indices,
-        )
-        if outcome is not None:
+
+        def write(tmp: str) -> bool:
+            export_selected_pages(self.vdoc, indices, tmp)
+            return True
+
+        if self._export_pdf("Export Selected Pages", "extracted", write):
             self._prompt_external_change()
 
     def _export_reduced_pdf(self) -> None:
@@ -3302,19 +3271,18 @@ class MainWindow(QMainWindow):
         from klarpdf.model.export import export_reduced_pdf
         from ui.reduce_dialog import ReduceSizeDialog, human_size
 
+        if self._marks_come_first():
+            return
         dialog = ReduceSizeDialog(self)
         if not dialog.exec():
             return
         dpi, quality = dialog.chosen()
-        outcome = self._export_pdf(
-            "Export Reduced Size PDF",
-            "reduced",
-            lambda vdoc, tmp: export_reduced_pdf(vdoc, tmp, dpi, quality),
-            confirm=self._confirm_reduce_overwrite,
-        )
-        if outcome is None:
+        sizes = self._export_pdf("Export Reduced Size PDF", "reduced",
+                                 lambda tmp: export_reduced_pdf(self.vdoc, tmp, dpi, quality),
+                                 confirm=self._confirm_reduce_overwrite)
+        if sizes is None:
             return
-        _path, (before, after) = outcome
+        before, after = sizes
         if after < before:
             percent = round(100 * (before - after) / before)
             message = f"Reduced from {human_size(before)} to {human_size(after)} (−{percent}%)."
@@ -3348,9 +3316,11 @@ class MainWindow(QMainWindow):
     def _export_images(self) -> None:
         """Export → Image (M36): rasterise the selected page(s) — or the current page when nothing
         is selected — to PNG / JPEG at a chosen DPI, one file per page. Edits-aware like the flatten
-        export (each image shows the annotations / fills / redactions a Save would write); a side
+        export (each image shows the annotations / fills a Save would write); a side
         artifact that leaves the working document untouched. To export every page, select all in the
         Pages sidebar (Ctrl+A) first."""
+        if self._marks_come_first():
+            return
         if self._form_filler is not None:
             self._form_filler.commit_pending()
         indices = self.thumbs.selected_rows() or [self.view.current_page]
@@ -3612,7 +3582,9 @@ class MainWindow(QMainWindow):
                     return
                 if self._applied is not None:   # its message is in the panel, which closes with the window
                     self.redact_panel.clear()
-                    self._say_applied(self._applied, self.path)
+                    from ui.redaction_message import AfterClosing
+
+                    AfterClosing(self, self._applied, self.path, self.vdoc.password).exec()
             elif choice == QMessageBox.StandardButton.Cancel:
                 event.ignore()
                 return

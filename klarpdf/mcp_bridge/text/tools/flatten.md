@@ -13,10 +13,12 @@ stored answer that differs from the one that shows, and the second copy of a for
 reply lists it all. Links, bookmarks, attached files and the title stay. So do the fields and
 comments in a layer that is turned off, and the reply names them.
 
-**Some files need the user's agreement first.** If the file has redaction marks, they are applied:
-everything under them is removed for good. If the file is signed, the new file does not have the
-signature. For such a file, the first call writes nothing, and the reply has `written: false` and
-`when_flattened`. Show that to the user. Only when they agree, call again with `confirm: true`.
+**A file with redaction marks is refused.** Call `apply_redactions` first, and flatten the file that it
+writes.
+
+**A signed file needs the user's agreement first**, because the new file does not have the signature.
+The first call writes nothing, and the reply has `written: false` and `when_flattened`. Show that to
+the user. Only when they agree, call again with `confirm: true`.
 
 **It is a clean file.** It is written whole, and never added to the end of the old one. It holds no
 earlier version of the document, no part that nothing uses any more, and nothing after its end.
@@ -32,7 +34,7 @@ It is not a redaction. Words that the pages do not show can still be in the file
 - `path` (string, required): the PDF to flatten. It is never changed.
 - `out` (string, required): where to write the new PDF.
 - `confirm` (boolean, default false): the user has seen what `when_flattened` says about this file, and
-  agrees. It makes no difference for a file with no redaction marks and no signature.
+  agrees. It makes no difference for a file with no signature, or for one with redaction marks.
 - `password` (string or null, default null): the password, if the file needs one to open. The new file
   keeps it.
 - `overwrite` (boolean, default false): replace `out` if it already exists. The input is never
@@ -47,10 +49,10 @@ It is not a redaction. Words that the pages do not show can still be in the file
 - `source_unchanged` (boolean): always `true`: the input file was not changed.
 - `when_flattened` (array of objects, sometimes): what the user has to agree to. Only when the new PDF
   was not written. One entry for each kind. Each one has:
-  - `kind` (string): the kind, such as `Marks that were there before` or `Signature`.
+  - `kind` (string): the kind, `Signature`.
   - `means` (string): what that means.
   - `found` (array of objects): what it is about. Each one has:
-    - `about` (string): the words, or the name of the thing. For a signature, who signed.
+    - `about` (string): who signed.
     - `pages` (array of integers): its pages, numbered from 1. Empty for the whole file.
     - `marks` (integer): how many marks it is about.
   - `not_listed` (integer, sometimes): how many this reply leaves out, to stay short. Only when there
@@ -99,10 +101,3 @@ It is not a redaction. Words that the pages do not show can still be in the file
   (XFA). That copy is gone.
 - `signatures_removed` (array of strings, sometimes): who had signed the file. The new PDF does not have
   the signature.
-- `applied` (integer, sometimes): how many redaction marks were applied.
-- `left_whole` (array of objects, sometimes): the drawn shapes that cross the edge of a redaction mark.
-  A drawn line or box cannot be cut there, so it stays whole. Look at each place with `render_page`.
-  Each one has:
-  - `page` (integer): the page, numbered from 1.
-  - `box` (array of numbers): the shape's place, `[x0, y0, x1, y1]` in page points from the top left.
-- `left_whole_not_listed` (integer, sometimes): as `flattened_not_listed`, for `left_whole`.

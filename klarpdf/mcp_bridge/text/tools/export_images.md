@@ -10,6 +10,8 @@ Use `render_page` instead when you want to *look* at a page — that hands the i
 inline. This one is for when the image files are the deliverable. A png has at most 140
 million pixels, and a jpg 100 million. Past that, the error names the dpi that works.
 
+A file with redaction marks is refused. Call `apply_redactions` first.
+
 `clip` crops every exported page to the same `[x0, y0, x1, y1]` region in page points — for
 cutting one card, figure or signature out as a file. It is checked against each page
 separately, so a region that overhangs any page in the set is an error rather than one file
@@ -31,8 +33,7 @@ the rest.
 
 The rendered pixel size rounds **outward** to whole device pixels:
 `ceil(x1 x dpi/72) - floor(x0 x dpi/72)`, so a 100 pt square at 150 dpi is 209 px, not the
-208.33 the naive formula gives. That is deliberate — no partial pixel of the region you
-asked for is dropped — but do not assert on `(x1-x0) x dpi/72`.
+208.33 the naive formula gives.
 
 # Parameters
 

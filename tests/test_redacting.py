@@ -12,16 +12,17 @@ from app import PdfApp
 from klarpdf.model import flattened_copy, redacted_copy
 from klarpdf.model.flattened_copy import Flattened, Thing
 from klarpdf.model.page_edits import Highlight, Redaction, Searched, TextBox
-from klarpdf.model.redacted_copy import as_saved
+from klarpdf.model.redacted_copy import RedactedCopy
 from klarpdf.model.redaction_checks import Fault
 from klarpdf.model.redaction_warnings import ADOBES_SEAL
 from store.settings import Settings
 from tests.built_pdf import sealed_pdf
 from ui.flatten_message import summary
-from ui.redaction_message import AfterExport
+from ui.redaction_message import AfterClosing
 from ui.redaction_question import RedactionQuestion
 from ui.reduce_dialog import ReduceSizeDialog
 from viewer import search
+from viewer.edited_page import marks_not_applied
 from viewer.redacting import Done
 
 #: Over the text box below.
@@ -82,44 +83,31 @@ def groups(places):
     return {top.text(0): [top.child(row).text(0) for row in range(top.childCount())] for top in tops}
 
 
-def test_an_export_of_a_page_with_marks(win, out, agree):
-    """The mark covers something that only the app holds, and the window keeps both. The question has the page's number
-    in the window. The message has to open the new file, which has the password."""
-    win.view.goto_page(1)
-    win._export_selected_pages()
-    assert reads(out) == "Page 2" and [path.name for path in out.parent.iterdir()] == ["out.pdf"]
-    assert win.vdoc.has_redactions() and len(win.vdoc.page_annotations(1)) == 2
-    question, message = agree
-    assert "p. 2  text box \u201cSECRET\u201d" in rows(question)
-    assert "1 mark was applied." in says(message)
-
-    win._say_applied(Done(1, 0, ((0, MARK),), (Searched("SECRET"), Searched("Page"))), str(out))
-    shape = "1 drawn shape was left whole, because it crosses the edge of a mark"
-    assert groups(agree[-1]._stays) == {shape: ["p. 1  A drawn shape"], "\u201cSECRET\u201d\nnothing is left": [],
-                                        "\u201cPage\u201d\nmatches with no mark (1)": ["p. 1  Page 2"]}
-    assert not any(row.text(1) for rows in agree[-1]._stays._rows.values() for row in rows)
-
-
-def test_an_export_asks_only_about_its_own_pages(qapp, out, agree, tmp_path):
-    """Another program's mark is on page 2."""
-    doc = fitz.open()
-    for number in (1, 2):
-        doc.new_page().insert_text((72, 100), f"Page {number}")
-    page = doc[1]
-    page.add_redact_annot(MARK)
-    doc.save(tmp_path / "marked.pdf")
-    window = qapp.open_document(str(tmp_path / "marked.pdf"))
-    window._export_selected_pages()
-    assert out.exists() and not agree
-    window.view.goto_page(1)
-    window._export_selected_pages()
-    assert [one.windowTitle() for one in agree] == ["Apply redactions?", "Redactions applied"]
-    window.close()
+def test_the_marks_of_a_folded_list(qapp, win, tmp_path, monkeypatch):
+    """The window about the marks shows the list of them, also when the reader has folded it. Another program has
+    written a mark into the page's own list, so the mark has no number (#677)."""
+    path = tmp_path / "listed.pdf"
+    with fitz.open() as doc:
+        page = doc.new_page()
+        doc.xref_set_key(page.xref, "Annots", "[<</Type/Annot/Subtype/Redact/Rect[60 190 330 250]>>]")
+        doc.save(path)
+    said = []
+    monkeypatch.setattr(QMessageBox, "exec", lambda box: said.append(box.text()))
+    monkeypatch.setattr(QMessageBox, "clickedButton", lambda box: box.defaultButton())
+    listed = qapp.open_document(str(path))
+    assert marks_not_applied(listed.view) == 1
+    listed.close()
+    win.redact_panel.open()
+    part = win.redact_panel._marks_part
+    part.heading.click()
+    assert not win.redact_panel._marks.isVisibleTo(part)
+    win._print()
+    assert said == ["This document has 1 redaction mark that is not applied."]
+    assert win.redact_panel._marks.isVisibleTo(part)
 
 
 @pytest.mark.parametrize(("write", "stopped_by"), [
-    ("save_as", "a check"), ("save_as", "the reader"), ("_export_flattened_pdf", "a check"),
-    ("_export_flattened_pdf", "the check of the flattened file"), ("_export_flattened_pdf", "the reader")])
+    ("save_as", "a check"), ("save_as", "the reader"), ("_export_flattened_pdf", "a check")])
 def test_nothing_is_written(win, out, write, stopped_by, monkeypatch):
     """In Save As, the check stops a save to the other name that the reader chose in the question. KlarPDF does not ask
     for one more."""
@@ -130,18 +118,18 @@ def test_nothing_is_written(win, out, write, stopped_by, monkeypatch):
         said.append(text)
 
     monkeypatch.setattr(QMessageBox, "critical", show)
-    if stopped_by == "a check":
-        if write == "save_as":
-            monkeypatch.setattr(RedactionQuestion, "exec", lambda _question: RedactionQuestion.ELSEWHERE)
-        monkeypatch.setattr(redacted_copy, "faults_in", lambda *_asked: [Fault("text under a mark", 1)])
-    elif stopped_by == "the check of the flattened file":
+    if write != "save_as":
+        win.undo_stack.undo()   # the mark, which comes before every export
         monkeypatch.setattr(flattened_copy, "faults_in_file", lambda *_asked: [Fault("text under a mark", 1)])
+    elif stopped_by == "a check":
+        monkeypatch.setattr(RedactionQuestion, "exec", lambda _question: RedactionQuestion.ELSEWHERE)
+        monkeypatch.setattr(redacted_copy, "faults_in", lambda *_asked: [Fault("text under a mark", 1)])
     else:
         monkeypatch.setattr(RedactionQuestion, "exec", lambda _question: QDialog.DialogCode.Rejected)
     assert not getattr(win, write)()
     assert [("Page 2: there is still text under a mark." in one, "Nothing was saved." in one) for one in said] == [
         (True, True)] * (stopped_by != "the reader")
-    assert not list(out.parent.iterdir()) and win.vdoc.has_redactions()
+    assert not list(out.parent.iterdir()) and win.vdoc.has_redactions() == (write == "save_as")
 
 
 # ---- the message ------------------------------------------------------------------------------------------
@@ -171,23 +159,6 @@ def test_what_ends_the_message(win, out):
     assert [*groups(panel._stays)] == ["\u201cPage\u201d\nmatches with no mark (2)"]
 
 
-def test_the_open_file_is_flattened_with_its_marks(win, out, agree):
-    """Flatten replaces it, so the window has no marks any more, and the question does not say that it keeps them.
-    Nobody searched for the text that was marked, so the message does not say that it looks for words again."""
-    out.write_bytes(b"")
-    win.vdoc.path = str(out)
-    win._export_flattened_pdf()
-    question, message = agree
-    asked = " ".join(says(question))
-    assert "and replace out.pdf." in asked and "You cannot undo this afterwards." in asked
-    assert says(message) == [
-        "KlarPDF wrote out.pdf.", "Part of the pages now: 1 text box", "Redaction marks applied: 1",
-        "KlarPDF checked the new file. Nothing that was under the marks is left on its pages."]
-    assert not win.vdoc.has_redactions() and not win.undo_stack.canUndo() and reads(out) == "Page 1 Page 2"
-    left_whole = AfterExport(win, Done(1, 0, ((0, MARK),), ()), str(out), "open", Flattened(marks=1))
-    assert left_whole._stays.isVisibleTo(left_whole) and not message._stays.isVisibleTo(message)
-
-
 def test_a_file_that_adobe_sealed_is_flattened(qapp, win, out, agree, tmp_path):
     """The seal goes, as a signature does, and nobody signed it by name."""
     window = qapp.open_document(sealed_pdf(tmp_path))
@@ -206,12 +177,18 @@ def test_what_the_summary_says_of_one_file_and_of_two_signatures():
 
 
 def test_a_save_that_closes_the_window_has_its_message_in_a_window(win, out, agree, monkeypatch):
-    """Or nobody would see it."""
+    """Or nobody would see it. It opens the new file, which has the password, and makes the searches again."""
     monkeypatch.setattr(win, "_confirm_discard", lambda: QMessageBox.StandardButton.Save)
     win.vdoc.path = str(out)
     assert win.close()
     _question, after = agree
     assert after.windowTitle() == "Redactions applied" and "1 mark was applied." in says(after)
+    assert not after._stays.isVisibleTo(after)
+    after = AfterClosing(win, Done(1, 0, ((0, MARK),), (Searched("SECRET"), Searched("Page"))), str(out), "open")
+    shape = "1 drawn shape was left whole, because it crosses the edge of a mark"
+    assert groups(after._stays) == {shape: ["p. 1  A drawn shape"], "\u201cSECRET\u201d\nnothing is left": [],
+                                    "\u201cPage\u201d\nmatches with no mark (2)": ["p. 1  Page 1", "p. 2  Page 2"]}
+    assert not any(row.text(1) for rows in after._stays._rows.values() for row in rows)
 
 
 def test_in_full_screen_the_message_waits(win, out):
@@ -221,16 +198,12 @@ def test_in_full_screen_the_message_waits(win, out):
     assert win.redact_panel.isVisibleTo(win) and "1 mark was applied." in says(win.redact_panel)
 
 
-def test_a_search_in_an_exported_file_that_fails_says_so(win, out, agree, monkeypatch):
+def test_a_search_in_the_new_file_that_fails_says_so(win, out, monkeypatch):
     """Or the reader would take what is missing in the window for gone. That the panel says so is in
     ``test_redact_panel.py``."""
-    win.redact_panel.words.setText("Page")
-    win.redact_panel._search_button.click()
-    win.redact_panel._mark_button.click()
+    assert win.save_as()
     monkeypatch.setattr(search, "SEARCH_IN_STEPS", True)
-    monkeypatch.setattr(AfterExport, "exec", lambda one: agree.append(one) or 0)
-    win._export_flattened_pdf()
-    _question, after = agree
+    after = AfterClosing(win, Done(1, 0, (), (Searched("Page"),)), str(out), "open")
     assert "Looking for the words again\u2026" in says(after)
     monkeypatch.setattr("klarpdf.model.reports.RedactionSearch.on_page", lambda *_: 1 / 0)
     with pytest.raises(ZeroDivisionError):
@@ -261,7 +234,7 @@ def test_a_mark_on_a_thumbnail(win):
     win.thumbs._ensure_rendered(1)
     icon = win.thumbs.item(1).icon()
     shown = icon.pixmap(icon.availableSizes()[0]).toImage().convertToFormat(QImage.Format.Format_Grayscale8)
-    saved = as_saved(win.vdoc)
+    saved = RedactedCopy(win.vdoc).doc
     zoom = shown.width() / saved[1].rect.width
     right = saved[1].get_pixmap(matrix=fitz.Matrix(zoom, zoom), colorspace=fitz.csGRAY)
     dark = [(x, y) for x in range(right.width) for y in range(right.height) if right.pixel(x, y)[0] < 128]

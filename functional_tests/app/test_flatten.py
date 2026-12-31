@@ -9,7 +9,7 @@ import pymupdf as fitz
 import pytest
 
 from functional_tests import flatten_expected as expected
-from functional_tests.app.flattening import SIGNED, cancel, do_not_replace, flatten, wrong_message
+from functional_tests.app.flattening import cancel, do_not_replace, flatten, wrong_message
 from functional_tests.app.form import Form
 from functional_tests.app.test_redact import differences, select, warnings_in
 from functional_tests.app.window import User, Window, settle
@@ -67,23 +67,20 @@ def test_what_flatten_keeps(user: User, copy_pdf: CopyPdf, name: str, one: Flatt
     check_the_rest(name, one, path, out)
 
 
-@pytest.mark.parametrize(("name", "one", "asks", "warns"), [
-    pytest.param("FLATTEN-10", expected.SIGNED, SIGNED, Warned(SIGNATURE, ("Edda Varn",)),
-                 marks=pytest.mark.case("FLATTEN-10"), id="signature")])
-def test_a_warning_comes_first(user: User, copy_pdf: CopyPdf, tmp_path: Path, name: str, one: Flattening, asks: str,
-                               warns: Warned) -> None:
+@pytest.mark.case("FLATTEN-10")
+def test_a_warning_comes_first(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
+    one = expected.SIGNED
     path, new = copy_pdf(one.pdf), tmp_path / "flat.pdf"
     before = fingerprint(path)
     window = user.open(path)
-    right = Removal(one.pdf, warns=(warns,), inside=None)
-    wrong = wrong_warnings(warnings_in(cancel(window, new, asks)), right)
-    out, message, asked = flatten(window, new, asks)
+    right = Removal(one.pdf, warns=(Warned(SIGNATURE, ("Edda Varn",)),), inside=None)
+    wrong = wrong_warnings(warnings_in(cancel(window, new)), right)
+    out, message, asked = flatten(window, new, signed=True)
     assert asked is not None and asked.buttons == sorted(["Cancel", asked.button])
-    assert "Looking for the words again" not in message.text
     wrong += wrong_warnings(warnings_in(asked), right) + wrong_message(message, one.says) + wrong_in(one, path, out)
     wrong += searched(user.open(out), one.after)
     assert not wrong, "\n" + "\n".join(wrong)
-    check_the_rest(name, one, path, out)
+    check_the_rest("FLATTEN-10", one, path, out)
     assert fingerprint(path) == before, "the file from before changed"
 
 

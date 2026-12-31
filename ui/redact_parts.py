@@ -374,6 +374,10 @@ class Section(QWidget):
         outer.addWidget(self._body, 1)
         self.heading.clicked.connect(self._fold)
 
+    def open(self) -> None:
+        if self._body.isHidden():
+            self._fold()
+
     def _fold(self) -> None:
         folds = not self._body.isHidden()
         self._body.setHidden(folds)

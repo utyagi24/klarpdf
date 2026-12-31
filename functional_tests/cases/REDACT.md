@@ -7,7 +7,8 @@ REDACT-01 to REDACT-12 are for M214: the words that a search finds in the file a
 are for M215: what each mark covers, and what goes when the marks are applied. REDACT-31 to REDACT-46 are for M216: the
 app's windows, and marks together with the app's other features. REDACT-47 to REDACT-57 are for M217: the bridge's
 tools. [M216](../../docs/milestones/M216.md) builds this for the app, and [M217](../../docs/milestones/M217.md) for the
-bridge. REDACT-39 is for M218.5: no export and no printing while there are marks. REDACT-58 is dropped.
+bridge. REDACT-39 is for [M218](../../docs/milestones/M218.md): no export and no printing while there are marks. REDACT-58 is
+dropped.
 
 **"Search for"** means this in every case here:
 
@@ -930,7 +931,7 @@ Scope table: `highlight-marks`, `text-boxes-and-stamps`
    can select it, and you cannot move it or type in it. Page 2 shows the stamp.
 5. Search for "Holt". You should see 1 match with no label, and no report.
 
-## REDACT-39: No export and no printing while there are marks (app, not built yet)
+## REDACT-39: No export and no printing while there are marks (app)
 
 Scope table: `unapplied-redactions`, `export-while-marks-wait`
 

@@ -4,7 +4,7 @@ Pages written to a file of another kind, and pages printed. In the app, these ar
 bridge has `export_images`.
 
 This group has four cases so far. EXPORT-01 and EXPORT-02 are for [M232](../../docs/milestones/M232.md), and EXPORT-03 and
-EXPORT-04 for M218.5 ([M218](../../docs/milestones/M218.md)). The rest is written later. REDACT-39 has the rule that no
+EXPORT-04 for [M218](../../docs/milestones/M218.md). The rest is written later. REDACT-39 has the rule that no
 export starts while the document has redaction marks.
 
 The first two use [`harbour-chart.pdf`](../pdfs/README.md#harbour-chartpdf). Its page 2 is a chart, 200 inches wide and 200 inches
@@ -58,7 +58,7 @@ Scope table: `export-open-document`
    say that it may be replaced. KlarPDF asks as in step 3. Choose Reload. The window shows the new file: 2 pages, and no
    note.
 
-## EXPORT-04: Pictures of a file with redaction marks (bridge, not built yet)
+## EXPORT-04: Pictures of a file with redaction marks (bridge)
 
 Scope table: `bridge-marks-first`
 

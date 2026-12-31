@@ -10,6 +10,7 @@ import pytest
 
 from functional_tests.bridge.conftest import Agent, Refused
 from functional_tests.bridge.redaction import apply, call, mark_text, refused
+from functional_tests.redacted_file import black_all_over
 
 
 @pytest.mark.case("EXPORT-01")
@@ -57,8 +58,7 @@ def test_pictures_of_a_file_with_marks(agent: Agent, copy_pdf: Callable[..., Pat
     apply(agent, marked)
     files = call(agent, "export_images", path=marked, out_dir=folder)["files"]
     assert len(files) == 4
-    picture = fitz.Pixmap(files[0])
-    assert not any(is_red(*one) for here in colours(picture) for one in here)
-    scale = picture.width / 612
-    assert all([*picture.color_count(colors=1, clip=((place + (1, 1, -1, -1)) * scale).irect)] == [(0, 0, 0)]
-               for place in places)
+    assert not any(is_red(*one) for here in colours(fitz.Pixmap(files[0])) for one in here)
+    with fitz.open(files[0]) as picture:
+        scale = picture[0].rect.width / 612
+    assert all(black_all_over(Path(files[0]), 1, place * scale) for place in places)
