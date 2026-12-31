@@ -5,13 +5,17 @@ The cases in ``functional_tests/cases/SANITIZE.md`` check the rest from the outs
 
 from __future__ import annotations
 
+import gc
+
 import pymupdf as fitz
 import pytest
 
-from klarpdf.model import sanitized_copy
-from klarpdf.model.hidden_data import KINDS, NOT_TICKED
+from klarpdf.model import sanitized_copy, unseen
+from klarpdf.model.hidden_data import KINDS, NOT_TICKED, HiddenData
+from klarpdf.model.letters_shown import Drawings
+from klarpdf.model.page_letters import PageLetters
 from klarpdf.model.sanitized_copy import SanitizedCopy, StillThere
-from klarpdf.model.unseen import PageUnseen
+from klarpdf.model.unseen import PageUnseen, Stayed
 from klarpdf.model.virtual_document import VirtualDocument
 from tests.built_pdf import File, everything, letters, same, sealed_pdf, unspaced
 from tests.test_apply_marks import FONT, SAYS, add, item, number_of, on_page
@@ -256,10 +260,10 @@ def test_what_shows_by_next_to_nothing(tmp_path):
              + SQUARE(100, 20, "P") + " Q" for more in ("09", "00")]
     doc = file.pages(*map(str.encode, pages), resources=f"/XObject<</P {file.picture()}>>")
     before = PageUnseen(doc[0])
-    alone, after = PageUnseen(doc[1]), PageUnseen(doc[1], before.staying(TICKED))
-    assert [[shape.kind for shape in one.shapes] for one in (before, alone, after)] == [
+    alone, after = PageUnseen(doc[1]), HiddenData(doc, [Stayed([], []), before.staying(TICKED)]).pages[1]
+    assert [[shape.kind for shape in one.seen.shapes] for one in (before, alone, after)] == [
         [None, None], ["covered", None], [None, None]]
-    assert after.shots[0].cells == before.shots[0].cells != alone.shots[0].cells
+    assert after.seen.shots[0].cells == before.seen.shots[0].cells != alone.seen.shots[0].cells
 
 
 def test_the_details_of_a_photograph_that_is_packed_twice(tmp_path):
@@ -376,3 +380,50 @@ def test_where_each_thing_is(turned, tmp_path):
         x, y = zip(*outline, strict=True)
         assert (min(x), min(y), max(x), max(y)) == pytest.approx(
             (area[0] - 50, area[1] - 40, area[2] - 50, area[3] - 40), abs=0.6), thing
+
+
+def test_no_page_is_read_twice(tmp_path, monkeypatch):
+    """As long as nothing changes, also when the reader chose Cancel halfway. Then the look goes on where it stopped.
+    Of a page that was read, only what was found is kept. The rest takes many times as much memory."""
+    reads, parts, whole = [], [], unseen._Look
+    monkeypatch.setattr(unseen, "_Look", lambda of, stayed: reads.append(of.page.number) or whole(of, stayed))
+
+    def written(word):
+        doc = fitz.open()
+        for number in range(4):
+            page = doc.new_page()
+            page.insert_text((100, 200), "An old price")
+            page.draw_rect((90, 180, 200, 210), fill=(1, 1, 1), color=None)
+            page.insert_text((100, 200), "A new price")
+            page.insert_text((100, 300), f"{word} {number}", color=(1, 1, 1))
+        doc.save(tmp_path / "words.pdf")
+        return str(tmp_path / "words.pdf")
+
+    def step(part):
+        if part not in parts:   # another page begins
+            parts.append(part)
+            assert not [one for one in gc.get_objects() if isinstance(one, (whole, PageLetters)) or isinstance(
+                one, Drawings) and (one._made or one._less or vars(one).keys() & {"_log", "_painted"})]
+
+    def cancel(part):
+        if part >= 0.5:
+            raise InterruptedError
+
+    def look(step):
+        reads.clear()
+        copy = SanitizedCopy(vdoc, step)
+        copy.close()
+        return reads, [thing.text for thing in copy.found if thing.kind == "hidden_text"]
+
+    vdoc = VirtualDocument.from_path(written("White"))
+    with pytest.raises(InterruptedError):
+        look(cancel)
+    assert reads == [0, 1]
+    white = ["White 0", "White 1", "White 2", "White 3"]
+    assert look(step) == ([2, 3], white)
+    assert look(step) == ([], white)
+    vdoc.reload_from_file(written("Paper"))
+    parts.clear()
+    assert look(step) == ([0, 1, 2, 3], [word.replace("White", "Paper") for word in white])
+    vdoc.close()
+    assert vdoc.last_look is None   # something else can keep the document in memory

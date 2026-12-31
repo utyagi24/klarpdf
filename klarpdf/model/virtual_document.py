@@ -42,6 +42,7 @@ from klarpdf.util.paths import normalize_path
 if TYPE_CHECKING:  # named in annotations only: these modules import this one
     from klarpdf.model.destinations import Destination
     from klarpdf.model.page_edits import PageEdit
+    from klarpdf.model.sanitized_copy import Look
     from klarpdf.model.toc_remap import TocEntry
 
 # A snapshot is the full mutable state captured for undo: the pages in order, the form values,
@@ -272,6 +273,8 @@ class VirtualDocument:
         # :meth:`edits_are_additive`.
         self._source_bytes: dict[str, bytes] = {}
         self._source_marks: dict[str, tuple[tuple[PageEdit, ...], ...]] = {}
+        # What Sanitize found on each page (M219.4), with the state that this document had then.
+        self.last_look: Look | None = None
         # How to obtain a password for an encrypted source (set by from_path). Stored so a later
         # reload_from_file (Revert of an encrypted original) can re-prompt the same way. GUI-free:
         # callers inject a callable (the GUI's password dialog; a lambda in tests). None = no prompt.
@@ -1506,6 +1509,7 @@ class VirtualDocument:
         # "arrived" with. Re-seeded by open_source / _seed_ordered below.
         self._source_bytes = {}
         self._source_marks = {}
+        self.last_look = None   # it holds words of the old file
 
         def known_then_prompt(path_: str, retry: bool) -> str | None:
             # A carry-through save (M54) wrote the file with the password we hold, so try it
@@ -1577,3 +1581,4 @@ class VirtualDocument:
         # ``_seed_ordered`` if this document is ever reloaded.
         self._source_bytes.clear()
         self._source_marks.clear()
+        self.last_look = None

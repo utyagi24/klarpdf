@@ -482,3 +482,18 @@ Scope table: `sanitize-looks-first`, `covered-content`, `comments`, `field-fille
 5. Open `berth-form.pdf`. Choose Tools ▸ Crop Pages, drag over the part of page 1 from just above "Home port" to below
    "Postcode", and choose This Page. Do not save. Choose File ▸ Export ▸ Sanitized PDF…. In Form data that never shows, click
    p. 1 "service". The outline is around that field, and not beside it.
+
+## SANITIZE-25: The list follows the document (app)
+
+Scope table: `sanitize-looks-first`, `outside-visible-area`
+
+KlarPDF remembers what it found, and reads the pages again only when the document has changed. Unit tests check that it does not
+read them twice. This case checks that the list is never an old one.
+
+1. Open `settlement.pdf`, and choose File ▸ Export ▸ Sanitized PDF…. The kinds and the numbers are as in SANITIZE-01. Choose
+   Cancel, and open the window again. The list is the same.
+2. Choose Cancel. Choose Tools ▸ Crop Pages, drag over the upper part of page 2, down to just below the table, and choose This
+   Page. Do not save. Open the window again. Cut-off text and pictures now has the line "Payments to Ms Harkness are made by
+   bank transfer", on page 2.
+3. Choose Cancel, and Edit ▸ Undo. Open the window again. The list is the one from step 1. Choose Sanitize and Save As…. The new
+   file is as in SANITIZE-01.

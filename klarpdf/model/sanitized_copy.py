@@ -34,7 +34,7 @@ if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Callable, Collection, Sequence
 
     from klarpdf.model.hidden_data import NeedsFlatten, Thing
-    from klarpdf.model.virtual_document import VirtualDocument
+    from klarpdf.model.virtual_document import State, VirtualDocument
 
 _mupdf = fitz.mupdf
 #: How many of the things that are still there an error names.
@@ -64,12 +64,24 @@ class StillThere(Exception):
         super().__init__(f"This was to go, and is still in it: {named}{more}.")
 
 
+class Look(NamedTuple):
+    """What the last look at a document found on its pages. It counts as long as the document is the same."""
+
+    #: The document as it was (:meth:`~klarpdf.model.virtual_document.VirtualDocument.snapshot`).
+    state: State
+    #: For each page, in packed form (:class:`~klarpdf.model.unseen.Seen`). Fewer when the reader chose Cancel.
+    pages: list[bytes]
+
+
 class SanitizedCopy:
     """A copy of ``vdoc``, as it is now, to be sanitized. Raises ``ValueError`` when that has a redaction mark.
 
     A file with many pages takes long to look through and to write. So ``step`` is called again and again with the part
     that is done, from 0 to 1. An error that it raises stops the work, and no file is left. It is never called while
-    MuPDF draws or reads something, so it may do that too."""
+    MuPDF draws or reads something, so it may do that too.
+
+    ``vdoc`` remembers what was found on each page. The next copy of it does not look at a page again, as long as
+    nothing in ``vdoc`` has changed."""
 
     def __init__(self, vdoc: VirtualDocument, step: Callable[[float], None] = lambda part: None) -> None:
         self._vdoc = vdoc
@@ -83,7 +95,9 @@ class SanitizedCopy:
             self.applied = Applied(signed_by=tuple(signers(self._doc).values()), reader_extensions=is_sealed(self._doc))
             number_items(self._doc)
             self._signatures = _draw_signatures(self._doc)
-            self._data = HiddenData(self._doc, step=self._on_page)
+            if vdoc.last_look is None or vdoc.last_look.state != vdoc.snapshot():
+                vdoc.last_look = Look(vdoc.snapshot(), [])
+            self._data = HiddenData(self._doc, step=self._on_page, known=vdoc.last_look.pages)
         except BaseException:
             self._doc.close()
             raise
@@ -125,7 +139,7 @@ class SanitizedCopy:
             if written.needs_pass:
                 written.authenticate(self._vdoc.password or "")
             number_items(written)
-            again = HiddenData(written, [page.staying(kinds) for page in self._data.pages],
+            again = HiddenData(written, (page.staying(kinds) for page in self._data.pages),
                                lambda part: self._step((1 + 2 * part) / 3))
             if left := [thing for thing in again.found if thing.kind in kinds]:
                 raise StillThere(left)

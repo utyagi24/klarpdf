@@ -23,6 +23,7 @@ from functional_tests.sanitize_expected import (
     BOOKMARKS,
     COMMENTS,
     COVERS,
+    CUT_OFF,
     FORM_DATA,
     PROPERTIES,
     WEB_LINKS,
@@ -187,6 +188,23 @@ def test_a_click_on_a_finding_shows_its_place(user: User, copy_pdf: CopyPdf) -> 
         page = doc[0]
         area = next(box.rect for box in page.widgets() if box.field_name == "service")
     assert outline.around(area) and outline.width() < area.width + 4 and outline.height() < area.height + 4
+
+
+@pytest.mark.case("SANITIZE-25")
+def test_the_list_follows_the_document(user: User, copy_pdf: CopyPdf) -> None:
+    one, path = expected.SETTLEMENT, copy_pdf("settlement.pdf")
+    window = user.open(path)
+    first = look(window).found
+    assert look(window).found == first
+    window.crop(2, (50, 20, 560, 240))
+    line = "Payments to Ms Harkness are made by bank transfer"
+    for found, is_there in ((first, False), (look(window).found, True)):
+        cut_off = next(kind.things for kind in found if kind.kind == CUT_OFF)
+        assert any(page == 2 and text.startswith(line) for page, text in cut_off) == is_there
+    window.choose("Edit ▸ Undo")
+    out, kinds, says, wrong = sanitized(window, one)
+    new, more = wrong_file(user, one, path, out, kinds)
+    assert kinds.found == first and not (wrong := wrong + more), "\n" + "\n".join(wrong)
 
 
 # ---- the window with the kinds -----------------------------------------------------------------------
