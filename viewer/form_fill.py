@@ -122,7 +122,11 @@ class FormFiller:
     # ---- inline editors ---------------------------------------------------------
 
     def _editor_geometry(self, field: FormField) -> QRect:
+        """Where an editor goes: over its field. A field that does not read upright on the page as it shows, because the
+        page was turned later, gets one that is as wide and as high as the field would be upright (M238)."""
         scene_rect = self._view.scene_rect_for_box(field.page_index, field.rect)
+        if (self._view.page_turn(field.page_index) - field.turn) % 180 == 90:
+            scene_rect.setSize(scene_rect.size().transposed())
         top_left = self._view.mapFromScene(scene_rect.topLeft())
         bottom_right = self._view.mapFromScene(scene_rect.bottomRight())
         return QRect(top_left, bottom_right)

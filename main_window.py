@@ -90,11 +90,14 @@ from klarpdf.model.page_edits import (
     reorder_marks,
     resolve_note_host,
     translate_mark,
+    turned_mark,
     with_new_ids,
 )
+from klarpdf.model.page_letters import union
 from klarpdf.model.picture_size import most_dpi
 from klarpdf.model.pymupdf_constants import PDF_ANNOT_TEXT
 from klarpdf.model.redacted_copy import NotRedacted
+from klarpdf.model.upright import turned_box, turned_point
 from klarpdf.model.virtual_document import (
     IMAGE_EXTENSIONS,
     PageRef,
@@ -150,6 +153,7 @@ if TYPE_CHECKING:  # imported where they are built, so a document that needs nei
 
 #: Whatever an export's writer returns; `_export_pdf` hands it back beside the path.
 _Written = TypeVar("_Written")
+_M = TypeVar("_M", bound="Mark")
 
 
 def _why_not_written(why: Exception, path: str) -> str:
@@ -1363,8 +1367,9 @@ class MainWindow(QMainWindow):
         target = self._clipboard_target(hit)
         if target is None:
             return False
-        _page_index, marks = target
+        page_index, marks = target
         self._app.object_clipboard = list(marks)
+        self._app.objects_from = self._page_as_seen(page_index)
         texts = [mark.text for mark in marks if isinstance(mark, TextBox)]
         if texts:
             QGuiApplication.clipboard().setText("\n".join(texts))  # text/plain rides along
@@ -1393,18 +1398,15 @@ class MainWindow(QMainWindow):
         if not marks or self.vdoc.page_count == 0:
             return
         page = self.view.current_page if page_index is None else page_index
-        boxes = [mark_bounds(mark) for mark in marks]
-        x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
-        x1, y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
-        w, h = x1 - x0, y1 - y0
+        if self._app.objects_from is not None:
+            marks = self._as_seen_on(page, marks, self._app.objects_from)
+        x0, y0, x1, y1 = union([mark_bounds(mark) for mark in marks])
         if at_point is not None:
-            tx, ty = at_point[0] - w / 2.0, at_point[1] - h / 2.0  # centred on the click
+            to = at_point[0] - (x1 - x0) / 2.0, at_point[1] - (y1 - y0) / 2.0  # centred on the click
         else:
-            tx, ty = x0 + 12.0, y0 + 12.0  # the classic paste offset
-        left, top, right, bottom = self.view.page_box(page)
-        tx = min(max(left, tx), max(left, right - w))
-        ty = min(max(top, ty), max(top, bottom - h))
-        dx, dy = tx - x0, ty - y0                      # one delta for the set → arrangement kept
+            right, down = turned_point((12.0, 12.0), -self.view.page_turn(page))  # the classic paste offset
+            to = x0 + right, y0 + down
+        dx, dy = self._step_onto(page, marks, to)      # one delta for the set → arrangement kept
         # A copy gets a new ID where the original is still in the document (M112); a mark that was
         # cut keeps its own, since a cut and paste is a move.
         pasted = list(with_new_ids((translate_mark(mark, dx, dy) for mark in marks),
@@ -1855,7 +1857,7 @@ class MainWindow(QMainWindow):
             self._note_edit_on(pages[0])
         self.undo_stack.beginMacro(f"Add mark to {len(pages)} pages")
         for page_index in pages:
-            mark = dialog.mark(self.view.page_box(page_index))
+            mark = replace(dialog.mark(self.view.page_box(page_index)), turn=self.view.page_turn(page_index))
             self.undo_stack.push(AddAnnotationCommand(self.vdoc, page_index, mark))
         self.undo_stack.endMacro()
 
@@ -2042,19 +2044,21 @@ class MainWindow(QMainWindow):
         """
         pages, self._pending_stamp_pages = self._pending_stamp_pages, None
         if pages and is_content_mark(annotation) and len(pages) > 1:
-            self._apply_to_pages(annotation, pages)
+            self._apply_to_pages(annotation, index, pages)
             return
         self._note_edit_on(index)
         self.undo_stack.push(AddAnnotationCommand(self.vdoc, index, annotation))
 
-    def _apply_to_pages(self, mark: ContentMark, pages: Iterable[int]) -> None:
-        """Add one content mark to each of ``pages`` as a single undo step (M62).
+    def _apply_to_pages(self, mark: ContentMark, placed_on: int, pages: Iterable[int]) -> None:
+        """Add one content mark, placed on the page ``placed_on``, to each of ``pages`` as a single undo step (M62).
 
-        The same descriptor object on every page: it is a frozen value, and the placement rect is in
-        page points, so a stamp lands in the same spot on each — which is what "initials on every
+        The same descriptor object on every page that is turned as that one: it is a frozen value, and the
+        placement rect is in page points, so a stamp lands in the same spot on each — which is what "initials on every
         page" means. Pages of differing size keep the rect, not a proportion; the mark is clamped by
         nothing here because the user placed it on a real page and pages in one document rarely
-        differ. The range itself is the UI's, never model state (PLAN.md §R4, M61).
+        differ. A page turned in another way gets the mark in the same spot as it shows, and there it is kept on the
+        page, because such a page often is as wide as the other is high (M238). The range itself is the UI's, never
+        model state (PLAN.md §R4, M61).
         """
         pages = [p for p in pages if 0 <= p < self.vdoc.page_count]
         if not pages:
@@ -2062,8 +2066,35 @@ class MainWindow(QMainWindow):
         self.undo_stack.beginMacro(f"Add {mark_noun(mark)} to {len(pages)} pages")
         for page_index in pages:
             self._note_edit_on(page_index)
-            self.undo_stack.push(AddAnnotationCommand(self.vdoc, page_index, mark))
+            there = mark
+            if self.view.page_turn(page_index) != self.view.page_turn(placed_on):
+                [there] = self._as_seen_on(page_index, [mark], self._page_as_seen(placed_on))
+                there = translate_mark(there, *self._step_onto(page_index, [there]))
+            self.undo_stack.push(AddAnnotationCommand(self.vdoc, page_index, there))
         self.undo_stack.endMacro()
+
+    def _page_as_seen(self, page_index: int) -> tuple[int, Box]:
+        """How far a page shows turned, and the part of it that shows, as :meth:`_as_seen_on` needs them."""
+        return self.view.page_turn(page_index), self.view.page_box(page_index)
+
+    def _as_seen_on(self, page_index: int, marks: Sequence[_M], source: tuple[int, Box]) -> list[_M]:
+        """``marks`` from a page that is ``source``, for a page turned in another way, so that they look the same there
+        (M238). They are as far from its top left corner as they were from the other page's, as both pages show."""
+        (was, old), (now, new) = source, self._page_as_seen(page_index)
+        if was == now:
+            return list(marks)
+        (x0, y0, *_), (x1, y1, *_) = turned_box(old, was), turned_box(new, now)
+        step = turned_point((x1 - x0, y1 - y0), -now)
+        return [translate_mark(turned_mark(mark, now - was), *step) for mark in marks]
+
+    def _step_onto(self, page_index: int, marks: Sequence[Mark], to: Point | None = None) -> tuple[float, float]:
+        """How far to move ``marks``, as one group, to have their top left corner at ``to``, or where they are. It keeps
+        them on the page."""
+        x0, y0, x1, y1 = union([mark_bounds(mark) for mark in marks])
+        left, top, right, bottom = self.view.page_box(page_index)
+        x, y = to or (x0, y0)
+        return (min(max(left, x), max(left, right - (x1 - x0))) - x0,
+                min(max(top, y), max(top, bottom - (y1 - y0))) - y0)
 
     def _remove_annotation(self, index: int, annotation: object) -> None:
         """Remove an annotation (from the right-click menu) as an undoable command."""

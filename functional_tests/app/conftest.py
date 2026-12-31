@@ -59,6 +59,7 @@ def user(qt_app: PdfApp, tmp_path: Path, request: pytest.FixtureRequest, monkeyp
     qt_app.settings = Settings(tmp_path / "settings.json")
     qt_app.page_clipboard = []
     qt_app.object_clipboard = []
+    qt_app.objects_from = None
     watch = DialogWatch()
     # Python prints an error in a menu item or a button, and the app goes on. A person sees that nothing happens.
     monkeypatch.setattr(sys, "excepthook", lambda _kind, error, _where: watch.errors.append(

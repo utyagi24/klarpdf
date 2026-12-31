@@ -25,6 +25,7 @@ if TYPE_CHECKING:  # named in annotations only
     import pymupdf as fitz
 
     from klarpdf.model.page_edits import Mark
+    from klarpdf.model.tuples import Box
     from klarpdf.model.virtual_document import PageRef
     from main_window import MainWindow
 
@@ -139,6 +140,8 @@ class PdfApp(QApplication):
         # A whole multi-selection copies at once and pastes as a group, keeping its arrangement, so
         # this mirrors `page_clipboard`: a list, empty when there is nothing to paste.
         self.object_clipboard: list[Mark] = []
+        # How the page they came from showed: how far it was turned, and the part of it that showed (M238).
+        self.objects_from: tuple[int, Box] | None = None
         self._server: QLocalServer | None = None
         self._incoming: dict[QLocalSocket, bytes] = {}
 

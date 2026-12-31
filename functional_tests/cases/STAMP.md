@@ -32,8 +32,8 @@ and 6 do not.
 1. Open `six-pages.pdf` and go to page 6. Choose Tools ▸ Crop Pages, drag over the middle of the page, so that all four
    sides are cut off, and choose This Page. Save, and close the window.
 2. Open the file again and go to page 6. It shows only the part you kept.
-3. Choose Tools ▸ Stamp / Watermark…, choose "Confidential", and click near the lower left corner of the page. The stamp is
-   centred where you clicked.
+3. Choose Tools ▸ Stamp / Watermark…, choose "Confidential", and click in the lower part of the page, a little to the left
+   of its middle. The stamp is centred where you clicked.
 4. Save, close the window, and open the file again. The stamp is centred on the same place. How it looks there is STAMP-03.
 
 ## STAMP-03: A stamp looks the same on a page that is turned (app)

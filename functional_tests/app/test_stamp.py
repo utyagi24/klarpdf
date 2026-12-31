@@ -41,7 +41,7 @@ def test_a_page_range_it_cannot_read_adds_nothing(user: User, copy_pdf: Callable
 @pytest.mark.case("STAMP-02")
 def test_a_stamp_on_a_page_that_is_stored_cropped_and_turned(user: User, copy_pdf: Callable[..., Path]) -> None:
     path = copy_pdf("six-pages.pdf")
-    kept, at = (100, 80, 700, 520), (440, 380)   # points on the unturned page: the part to keep, and in it the stamp
+    kept, at = (100, 80, 700, 520), (440, 270)   # points on the unturned page: the part to keep, and in it the stamp
     window = user.open(path)
     window.crop(6, kept)
     window.save()
@@ -89,7 +89,8 @@ def test_a_stamp_on_a_turned_page_looks_as_the_window_showed_it(user: User, copy
 
 
 def stamps(path: Path, page: int, words: str = "CONFIDENTIAL") -> list[tuple[str, tuple[float, float]]]:
-    """How each stamp with these words on a page of a saved file reads, and where its middle is, as a viewer shows it."""
+    """How each stamp with these words on a page of a saved file reads, and where its middle is, as a viewer shows
+    it."""
     return [(reads, ((place.x0 + place.x1) / 2, (place.y0 + place.y1) / 2))
             for text, reads, place in as_shown(path, page) if text == words]
 

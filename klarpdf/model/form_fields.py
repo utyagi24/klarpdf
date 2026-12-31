@@ -66,6 +66,7 @@ class NewField:
     kind: str = "text"
     value: str = ""
     options: tuple[str, ...] = ()
+    turn: int = 0  # how far the page was turned when it was added: see `upright`
 
     def bounding_rect(self) -> tuple[float, float, float, float]:
         """So the viewer's shared hit-test / outline helpers work on it unchanged."""
@@ -100,8 +101,12 @@ def apply_new_fields(page: fitz.Page, annotations: tuple[PageEdit, ...]) -> int:
             widget.choice_values = list(mark.options)
         widget.field_value = bool(mark.value) if mark.kind == "checkbox" else mark.chosen
         page.add_widget(widget)
+        *_, added = page.widgets()
+        if mark.turn:
+            page.parent.xref_set_key(added.xref, "MK/R", str(mark.turn))
         if mark.kind != "checkbox" and mark.chosen:
-            *_, added = page.widgets()
             draw_answer(added, mark.chosen)
+        elif mark.turn:
+            added.update()  # draw it anew, turned
         made += 1
     return made
