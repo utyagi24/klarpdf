@@ -30,10 +30,11 @@ from klarpdf.model.hidden_text import CLIPPED, COVERED, OUTSIDE
 from klarpdf.model.letters_shown import _PAGE_SIZE_PIXELS, Drawings, LettersShown, _too_large_by, _Without
 from klarpdf.model.page_calls import PageCalls
 from klarpdf.model.page_items import kind_of
-from klarpdf.model.page_letters import PageLetters, Spots, spot_of
+from klarpdf.model.page_letters import SAME_PLACE, Spots, spot_of
 from klarpdf.model.page_parts import PageParts, Part, parts_of
 from klarpdf.model.picture_size import zoom_within
 from klarpdf.model.redact_page import Under
+from klarpdf.model.unnamed_letters import NamedLetters
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Collection, Iterable, Iterator, Mapping, Set
@@ -146,6 +147,9 @@ def _by_what_comes_later(several: list[_Drawn]) -> Iterator[tuple[list[_Drawn], 
         several = rest
 
 
+#: How many pixels around what shows of a picture stay as well, also outside the page. What shows is known to about a
+#: pixel, and a viewer mixes each point of a picture with the ones beside it.
+_MORE = 2
 #: Where something shows: a width, a height, and 1 or 0 for each pixel.
 _Map = tuple[int, int, bytes]
 #: Where the corners of a picture are, as the file places it.
@@ -255,7 +259,7 @@ class PageUnseen:
 
     def _letters_look(self) -> None:
         part = self.parts[0]
-        letters = PageLetters(self.page, part)
+        letters = NamedLetters(self.page, part)
         shown = LettersShown(letters, drawings=self.drawings)
         images = [fitz.Rect(one.call.box) * ~self.to_file for one in self._calls.painted
                   if one.call.is_picture and None not in one.numbers]
@@ -304,7 +308,7 @@ class PageUnseen:
         if any(n is None and call.letters for call, n in self._calls.every):
             self._letters_of_layers()
 
-    def _letters_of_patterns(self, letters: PageLetters) -> set[int]:
+    def _letters_of_patterns(self, letters: NamedLetters) -> set[int]:
         """The letters that only patterns draw. They go with the shape that the pattern fills, or stay."""
         inside = self._calls.in_patterns
         if not any(self._calls.every[n][0].letters for n in inside):
@@ -321,7 +325,7 @@ class PageUnseen:
         a bill can have the same words in a layer for each language. So each letter is known by the call that draws
         it."""
         showing = frozenset(n for n, (_call, number) in enumerate(self._calls.every) if number is not None)
-        off = PageLetters(self.page, _InLayersOff("page", self.page, every_layer=True, showing=showing))
+        off = NamedLetters(self.page, _InLayersOff("page", self.page, every_layer=True, showing=showing))
         for line in off.lines:
             if text := "".join(off.chars[i] for i in line).strip():
                 self.pieces.append(Piece(LAYERS, text))
@@ -583,7 +587,7 @@ class PageUnseen:
 
     def text_of(self, part: Part) -> tuple[str, set[str | None]]:
         """What ``part`` draws, and why its letters do not show."""
-        letters = PageLetters(self.page, part)
+        letters = NamedLetters(self.page, part)
         shown = LettersShown(letters, drawings=self.drawings)
         text = " ".join("".join(letters.chars[i] for i in line).strip() for line in letters.lines)
         return text, {shown.hidden([i]) for i, char in enumerate(letters.chars) if not char.isspace()}
@@ -642,24 +646,25 @@ def _cells(shot: Shot, on_page: fitz.Matrix, final: _Map, first: _Map) -> bytes:
         for column in range(shot.across):
             at = (column + 0.5) / shot.across
             px, py = math.floor(x + on_page.a * at), math.floor(y + on_page.b * at)
-            if not (0 <= px < width and 0 <= py < height):
+            if not (-_MORE <= px < width + _MORE and -_MORE <= py < height + _MORE):
                 cells[row * shot.across + column] = 2
-            elif not shows[py * width + px]:
-                cells[row * shot.across + column] = 1 if showed[py * width + px] else 2
+                continue
+            here = min(max(py, 0), height - 1) * width + min(max(px, 0), width - 1)
+            if not shows[here]:
+                cells[row * shot.across + column] = 1 if showed[here] else 2
     return bytes(cells)
 
 
 def _wider(map_: _Map) -> _Map:
-    """The same places, and two pixels on each side of them. What shows is known to about a pixel, and a picture must
-    not lose any of it."""
+    """The same places, and :data:`_MORE` pixels on each side of them."""
     width, height, shows = map_
     whole, rows = (1 << 8 * width) - 1, []
     for y in range(height):
         row = int.from_bytes(shows[y * width:(y + 1) * width], "big")
-        for _pixel in range(2):
+        for _pixel in range(_MORE):
             row |= row << 8 | row >> 8
         rows.append(row & whole)
-    for _pixel in range(2):
+    for _pixel in range(_MORE):
         rows = [above | row | below for above, row, below in zip([0, *rows], rows, [*rows[1:], 0], strict=False)]
     return width, height, b"".join(row.to_bytes(width, "big") for row in rows)
 
@@ -740,9 +745,12 @@ class UnderNothing(Under):
     def letter(self, chars: str, at: Any, box: Any) -> bool:
         if all(unicodedata.category(char) == "Cf" and char != "\u00ad" for char in chars):
             return INVISIBLE in self._kinds
-        found = [(max(abs(place[0] - at[0]), abs(place[1] - at[1])), goes) for x in (-1, 0, 1) for y in (-1, 0, 1)
-                 for place, char, goes in self._letters.get((round(at[0]) + x, round(at[1]) + y), ()) if char in chars]
-        found = [one for one in found if one[0] < 0.5]
+        near = [(max(abs(place[0] - at[0]), abs(place[1] - at[1])), char in chars, goes) for x in (-1, 0, 1)
+                for y in (-1, 0, 1)
+                for place, char, goes in self._letters.get((round(at[0]) + x, round(at[1]) + y), ())]
+        # The reading of the page can have another letter there: the tick of a form, for a "3".
+        found = ([(far, goes) for far, is_it, goes in near if is_it and far < 0.5]
+                 or [(far, goes) for far, _is_it, goes in near if far < SAME_PLACE])
         if not found:
             return HIDDEN in self._kinds and (box[2] - box[0] < 0.01 or box[3] - box[1] < 0.01)
         nearest = min(far for far, _goes in found)

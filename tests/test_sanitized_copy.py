@@ -103,6 +103,26 @@ def test_a_soft_hyphen_that_shows_is_not_an_invisible_character(tmp_path):
     assert unspaced(letters(doc[0])) == "co\u00adop"
 
 
+def test_signs_of_a_font_that_does_not_name_them(tmp_path):
+    """A chart can have a font that does not say which letter each sign is. Its signs have the numbers 24, 28, 30 and
+    32 here. Python counts 28 to 32 as spaces. The first one draws nothing, the others a square. On the first line the
+    black ones show. On the second line all are white but the last. So nobody sees them, and nor a white tick, which
+    reads as another letter in the file."""
+    file = File()
+    square, nothing = file.add("<<>>", b"9 0 0 0 7 7 d1 0 0 7 7 re f"), file.add("<<>>", b"9 0 0 0 0 0 d1")
+    font = file.add("<</Type/Font/Subtype/Type3/FontBBox[0 0 9 9]/FontMatrix[.1 0 0 .1 0 0]/CharProcs"
+                    f"<</qA {nothing}/qB {square}/qC {square}/qD {square}>>"
+                    "/Encoding<</Differences[24/qA 28/qB 30/qC 32/qD]>>"
+                    "/FirstChar 24/LastChar 32/Widths[9 0 0 0 9 0 9 0 9]>>")
+    ticks = file.add("<</Type/Font/Subtype/Type1/BaseFont/ZapfDingbats>>")
+    file.fonts += f"/Signs {font}/Ticks {ticks}"
+    doc = file.pages(b"BT /Signs 10 Tf 20 60 Td <1C181E1820> Tj 1 g 0 -20 Td <1C181E18> Tj 0 g <20> Tj 1 g <201C> Tj "
+                     b"/Ticks 10 Tf 0 -20 Td (3) Tj ET")
+    doc, found = sanitized(doc, tmp_path)
+    assert found == [("hidden_text", 0, words) for words in ("\ufffd \ufffd", "\ufffd\ufffd", "✓")]
+    assert letters(doc[0]) == "\x1c\x18\x1e\x18 " "\x18 "
+
+
 def test_the_same_words_in_two_layers(tmp_path):
     """A bill has its words in a layer for each language, and only one is on. A number is the same in both, and stands
     on the same place. Another layer rule shows a word while the layer "two" is off."""
@@ -223,7 +243,8 @@ def test_what_a_soft_mask_draws(tmp_path):
                      ("hidden_layers", 0, "Drawn shapes")]
     rows = {doc.xref_stream(xref)[:8] for xref in range(1, doc.xref_length())
             if doc.xref_get_key(xref, "Subtype")[1] == "/Image"}
-    halves = {bytes([*range(first, first + 4), 0, 0, 0, 0]) for first in (10, 100, 180)}
+    # The point next to the page stays: a viewer mixes it with the last one on the page.
+    halves = {bytes([*range(first, first + 5), 0, 0, 0]) for first in (10, 100, 180)}
     assert rows == {*halves, bytes(range(150, 158))}
 
 
