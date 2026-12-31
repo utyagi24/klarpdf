@@ -216,6 +216,8 @@ select = [
 "ctypes.windll".msg = "OS-specific code belongs in platform_integration.py (CLAUDE.md, Keep OS-specific code quarantined)"
 "ctypes.WinDLL".msg = "OS-specific code belongs in platform_integration.py (CLAUDE.md, Keep OS-specific code quarantined)"
 "ctypes.wintypes".msg = "OS-specific code belongs in platform_integration.py (CLAUDE.md, Keep OS-specific code quarantined)"
+# Not about the OS quarantine: this one hangs (M237, #697).
+"tempfile.mkstemp".msg = "On Windows it never ends in a folder where the reader may not write. Use new_file_beside (klarpdf/util/atomic.py)"
 
 # mypy, the type checker (M172). It checks klarpdf/, the wheel that both the app and the bridge
 # stand on, and nothing else: whether the app is checked too is M173's decision. PLAN.md §M172 has

@@ -15,7 +15,6 @@ in the source.
 from __future__ import annotations
 
 import os
-import tempfile
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
@@ -102,7 +101,7 @@ from klarpdf.model.virtual_document import (
     PasswordRequired,
     VirtualDocument,
 )
-from klarpdf.util.atomic import atomic_replace
+from klarpdf.util.atomic import atomic_replace, new_file_beside
 from klarpdf.util.paths import normalize_path
 from organize.thumbnail_panel import ThumbnailPanel
 from store.file_watch import FileWatcher
@@ -151,6 +150,21 @@ if TYPE_CHECKING:  # imported where they are built, so a document that needs nei
 
 #: Whatever an export's writer returns; `_export_pdf` hands it back beside the path.
 _Written = TypeVar("_Written")
+
+
+def _why_not_written(why: Exception, path: str) -> str:
+    """Why the file ``path`` could not be written, in words for the reader. The error itself names a temporary file,
+    which the reader never chose."""
+    folder = os.path.dirname(os.path.abspath(path))
+    if not isinstance(why, OSError):
+        return str(why) or type(why).__name__
+    if not os.path.isdir(folder):
+        return f"The folder {folder} is no longer there."
+    if isinstance(why, PermissionError):
+        if why.filename2:   # two names: the new file was complete, and could not take the place of the old one
+            return "The file with that name cannot be replaced. It may be open in another program, or be read-only."
+        return f"KlarPDF is not allowed to write in the folder {folder}.\n\nSave it in another folder."
+    return f"{why.strerror or why}."
 
 
 class _ChromeState(TypedDict):
@@ -3094,7 +3108,7 @@ class MainWindow(QMainWindow):
         return True
 
     def _write_to(self, target_path: str, *, redact: bool = False, agreed: bool = False) -> bool:
-        """Materialize to a temp file in the same directory, then atomically os.replace it in.
+        """Materialize to a temp file in the same directory, then atomically os.replace it in (``_put_in_place``).
 
         A save that applies **any** redaction is a *point of no return*: the redaction is destructive
         in the output, but the in-memory sources still hold the original bytes, so removing the
@@ -3114,24 +3128,18 @@ class MainWindow(QMainWindow):
         redacting, stamping = redact or self.vdoc.has_redactions(), self.vdoc.has_content_marks()
         if stamping and not redacting and not self._confirm_stamps():
             return False
-        directory = os.path.dirname(os.path.abspath(target_path)) or "."
-        fd, tmp = tempfile.mkstemp(suffix=".pdf", dir=directory)
-        os.close(fd)
-        try:
-            if redacting:
-                self._applied = self._apply_marks(tmp, target_path, agreed=agreed)
-                if self._applied is None:
-                    os.remove(tmp)
-                    return False
-            else:
+        if redacting:
+            self._applied = self._put_in_place(
+                target_path, lambda tmp: self._apply_marks(tmp, target_path, agreed=agreed), failed="Save failed")
+            saved = self._applied is not None
+        else:
+            def make(tmp: str) -> bool:
                 with busy():
                     PyMuPDFEngine().materialize(self.vdoc, tmp)
-            atomic_replace(tmp, target_path)
-        except Exception as exc:  # noqa: BLE001 — report any failure; the original file is left intact
-            if os.path.exists(tmp):
-                os.remove(tmp)
-            self._applied = None
-            self._say_failed("Save failed", exc)
+                return True
+
+            saved = self._put_in_place(target_path, make, failed="Save failed") is not None
+        if not saved:
             return False
         self.undo_stack.setClean()
         if redacting and self.find_bar.isVisible():
@@ -3167,9 +3175,9 @@ class MainWindow(QMainWindow):
     def _is_the_open_file(self, path: str) -> bool:
         return self.vdoc.path is not None and normalize_path(path) == normalize_path(self.vdoc.path)
 
-    def _say_failed(self, title: str, why: Exception) -> None:
-        """Say that nothing was written, and why. A check of the new file can be what stopped it."""
-        said = str(why)
+    def _say_failed(self, title: str, path: str, why: Exception) -> None:
+        """Say that ``path`` was not written, and why. A check of the new file can be what stopped it."""
+        said = f"“{os.path.basename(path)}” was not saved.\n\n{_why_not_written(why, path)}"
         if isinstance(why, NotRedacted):
             said = ("KlarPDF checked the new file and removed it again, because the redaction is not right in it.\n\n"
                     f"{why}\n\nNothing was saved. The marks are still on the pages.")
@@ -3217,22 +3225,24 @@ class MainWindow(QMainWindow):
             return None
         return path if path.lower().endswith(".pdf") else f"{path}.pdf"
 
-    def _put_in_place(self, path: str, make: Callable[[str], _Written | None]) -> _Written | None:
+    def _put_in_place(self, path: str, make: Callable[[str], _Written | None], *, failed: str = "Export failed"
+                      ) -> _Written | None:
         """``make`` a file in the folder of ``path``, and give it that name when it is complete. A file that is there
-        stays as it was when that fails, or when ``make`` gives ``None`` because the reader did not agree."""
-        fd, tmp = tempfile.mkstemp(suffix=".pdf", dir=os.path.dirname(os.path.abspath(path)))
-        os.close(fd)
+        stays as it was when that fails, or when ``make`` gives ``None`` because the reader did not agree. A message
+        with the title ``failed`` says why it failed. The folder can be what refuses the new file (#697)."""
         try:
-            made = make(tmp)
-            if made is not None:
-                atomic_replace(tmp, path)
-            return made
+            tmp = new_file_beside(path)
+            try:
+                made = make(tmp)
+                if made is not None:
+                    atomic_replace(tmp, path)
+                return made
+            finally:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
         except Exception as exc:  # noqa: BLE001 — report any failure; an existing target is left intact
-            self._say_failed("Export failed", exc)
+            self._say_failed(failed, path, exc)
             return None
-        finally:
-            if os.path.exists(tmp):
-                os.remove(tmp)
 
     def _export_flattened_pdf(self) -> None:
         """Export → Flattened PDF… (M218.3): a final copy, in which what the pages show of the fields and annotations is

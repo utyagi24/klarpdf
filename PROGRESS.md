@@ -98,6 +98,11 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-31 · M237 · KlarPDF says so when a folder refuses the new file · Done
+
+Saving to a folder where you may not write did nothing, and closing the window then lost the changes. On Windows, KlarPDF and
+the bridge stopped answering (#697). Done: [M237](docs/milestones/M237.md).
+
 ### 2026-12-31 · M236 · KlarPDF asks before it opens a web link · Done
 
 A click on a web link in a document shows the whole address, and the reader chooses whether to open it (#505). App only.
