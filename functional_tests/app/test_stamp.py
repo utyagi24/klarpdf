@@ -85,14 +85,14 @@ def test_a_stamp_on_a_turned_page_looks_as_the_window_showed_it(user: User, copy
     assert saved[0] == upright, "page 2, which is not turned"
     assert shown[1] == upright, "page 6 in the window: as on page 2"
     assert saved[1] == upright, "page 6 in the saved file: as on page 2"
-    assert [stamps(path, page)[0][0] for page in (2, 6)] == ["upright", "upright"]
+    assert [stamp(path, page)[0] for page in (2, 6)] == ["upright", "upright"]
 
 
-def stamps(path: Path, page: int, words: str = "CONFIDENTIAL") -> list[tuple[str, tuple[float, float]]]:
-    """How each stamp with these words on a page of a saved file reads, and where its middle is, as a viewer shows
-    it."""
-    return [(reads, ((place.x0 + place.x1) / 2, (place.y0 + place.y1) / 2))
-            for text, reads, place in as_shown(path, page) if text == words]
+def stamp(path: Path, page: int, words: str = "CONFIDENTIAL") -> tuple[str, tuple[float, float], tuple[float, float]]:
+    """How the stamp with these words on a page of a saved file reads, where its middle is, and how wide and high its
+    words are, as a viewer shows it."""
+    [(reads, place)] = [(reads, place) for text, reads, place in as_shown(path, page) if text == words]
+    return reads, ((place.x0 + place.x1) / 2, (place.y0 + place.y1) / 2), (place.width, place.height)
 
 
 @pytest.mark.case("STAMP-04")
@@ -111,10 +111,13 @@ def test_stamp_pages_that_are_turned_in_different_ways(user: User, copy_pdf: Cal
     user.watch.answer("Save", says="can no longer be moved or removed")
     window.save()
 
+    sizes = []
     for page in (2, 6):
-        [(reads, middle)] = stamps(path, page)
+        reads, middle, _ = stamp(path, page)
         assert reads == "upright", f"the stamp on page {page}"
         assert middle == pytest.approx((430, 700), abs=6), f"the stamp on page {page} is where the click was"
-        [(reads, middle)] = stamps(path, page, "DRAFT")
+        reads, middle, size = stamp(path, page, "DRAFT")
         assert reads == "45", f"the watermark on page {page}"
         assert middle == pytest.approx((306, 396), abs=15), f"the watermark is in the middle of page {page}"
+        sizes.append(size)
+    assert sizes[1] == pytest.approx(sizes[0], abs=2), "the watermark is as large on both pages"

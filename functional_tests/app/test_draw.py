@@ -70,5 +70,5 @@ def test_copy_a_text_box_to_a_page_turned_another_way(user: User, copy_pdf: Call
     window.save()
     (_, _, first), (words, reads, copy) = box_on(path, 2), box_on(path, 6)
     assert (words, reads) == (WORDS, "upright")
-    size, copied = ((place[2] - place[0], place[3] - place[1]) for place in (first, copy))
-    assert copied == pytest.approx(size, abs=0.5)
+    x0, y0, x1, y1 = first
+    assert copy == pytest.approx((x0 + 12, y0 + 12, x1 + 12, y1 + 12), abs=0.5), "as large, and a little beside it"

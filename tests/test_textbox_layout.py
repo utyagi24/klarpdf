@@ -106,7 +106,8 @@ def _painted_lines(win, box: TextBox) -> list[tuple[float, float]]:
     lines = []
     for item in frames[-1].childItems():
         if isinstance(item, QGraphicsSimpleTextItem):
-            spot = item.mapToScene(QPointF(0, QFontMetricsF(item.font()).ascent())) - win.view.scene_point_for(0, (0, 0))
+            start = item.mapToScene(QPointF(0, QFontMetricsF(item.font()).ascent()))
+            spot = start - win.view.scene_point_for(0, (0, 0))
             lines.append(turned_point((spot.x() / win.view.scene_scale, spot.y() / win.view.scene_scale), box.turn))
     return sorted(lines, key=lambda line: line[1])
 
@@ -552,6 +553,23 @@ def test_the_editor_shows_the_text_where_it_will_stay(win, zoom, border, turn):
     want = view.viewportTransform().map(view.scene_point_for(0, turned_point((left, drawn), -turn)))
     assert abs(origin.x() - want.x()) <= 0.5 + 1e-6
     assert abs(baseline - want.y()) <= 0.5 + 1e-6
+
+
+def test_the_editor_of_a_box_on_its_side_stays_in_the_window(win):
+    """The page was turned after the box was added. The editor is then as wide as the box is high, and would reach past
+    the window here (M238)."""
+    win.vdoc.rotate_pages([0], 90)
+    win.view.reload()
+    win.view.set_zoom(2.0)
+    box = TextBox((40, 20, 240, 40), "words that need all of this width", fontsize=12.0)
+    win.vdoc.add_annotation(0, box)
+    win.view.annotations.repaint()
+    shown = win.view.scene_rect_for_box(0, box.rect)
+    win.view.centerOn(shown.left() - win.view.viewport().width() / 2, shown.center().y())
+    assert win.view.annotations.edit_textbox_at(shown.center())
+    editor = win.view.annotations._editor
+    assert editor.width() > shown.width() * 2
+    assert win.view.viewport().rect().contains(editor.geometry())
 
 
 def test_the_text_starts_the_same_pad_in_from_the_edge():

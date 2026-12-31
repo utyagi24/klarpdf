@@ -49,5 +49,5 @@ Open `six-pages.pdf`.
 1. Choose Tools ▸ Stamp / Watermark… and choose "Confidential". For Apply to, choose "Pages…", and type "2, 6". Click near the
    lower right corner of page 2. Both pages have the stamp in their lower right corner, upright and equally large.
 2. Do the same with "Draft" for Preset and "Watermark (whole page)" for Place. On both pages, DRAFT runs from the lower left to
-   the upper right.
+   the upper right, and is as large.
 3. Save, close the window, and open the file again. All of it is still so.

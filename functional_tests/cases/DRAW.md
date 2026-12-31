@@ -25,5 +25,5 @@ Open `six-pages.pdf`. Go to page 2, and choose Edit ▸ Rotate Right. The page n
 ## DRAW-02: Copy a text box to a page that is turned in another way (app)
 
 Open `six-pages.pdf`. On page 2, add a text box that says "Check the depth here". Click it once, and press Ctrl+C. Go to page
-6, and press Ctrl+V. The copy is upright there, and as wide and as high as the first one. Save, and open the file again. It
-still is.
+6, and press Ctrl+V. The copy is upright there, and as wide and as high as the first one. It is in the same place on the page,
+or a little below it to the right. Save, and open the file again. It still is so.

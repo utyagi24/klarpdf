@@ -603,14 +603,16 @@ def test_a_created_field_grabs_from_its_middle_not_just_its_border(win, qapp):
     assert win.view.annotations.moving is True
 
 
-def test_a_field_on_a_page_turned_later_opens_as_wide_as_it_was_drawn(win):
-    """The field is on its side then, and too narrow for its words. It opens at the same corner (M238)."""
-    win.vdoc.add_annotation(0, NewField(RECT, "name"))
+@pytest.mark.parametrize("turn", [0, 90])
+def test_a_field_on_a_page_turned_later_opens_as_wide_as_it_was_drawn(win, turn):
+    """A field added before the turn is on its side, and too narrow for its words. It opens at the same corner (M238)."""
     win.vdoc.rotate_pages([0], 90)
     win.view.reload()
+    win.vdoc.add_annotation(0, NewField(RECT, "name", turn=turn))
     form = win.view.form
+    form.repaint()
     place = win.view.scene_rect_for_box(0, RECT)
     form.handle_press(place.center())
-    opened = form._editor.geometry()
-    assert (opened.width(), opened.height()) == pytest.approx((place.height(), place.width()), abs=2)
+    opened, drawn = form._editor.geometry(), place.size() if turn == 90 else place.size().transposed()
+    assert (opened.width(), opened.height()) == pytest.approx((drawn.width(), drawn.height()), abs=2)
     assert opened.topLeft() == win.view.mapFromScene(place.topLeft())
