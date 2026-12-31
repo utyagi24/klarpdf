@@ -107,6 +107,7 @@ def apply_new_fields(page: fitz.Page, annotations: tuple[PageEdit, ...]) -> int:
         if mark.kind != "checkbox" and mark.chosen:
             draw_answer(added, mark.chosen)
         elif mark.turn:
+            added.border_width = widget.border_width  # read back, no border counts as one of 1 point
             added.update()  # draw it anew, turned
         made += 1
     return made

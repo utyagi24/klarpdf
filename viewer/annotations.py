@@ -1159,7 +1159,7 @@ class AnnotationOverlay:
         x0 = min(x, max(left, right - _MIN_BOX_W))
         y0 = min(y, max(top, bottom - _MIN_BOX_H))
         self._editing = None
-        self._open_editor(page_index, (x0, y0, min(x0 + w, right), min(y0 + h, bottom)), turn, text="")
+        self._open_editor(page_index, (x0, y0, min(x0 + w, right), min(y0 + h, bottom)), text="", turn=turn)
         return True
 
     def edit_textbox_at(self, scene_pt: QPointF) -> bool:
@@ -1172,14 +1172,14 @@ class AnnotationOverlay:
         if self._view.lock.refuses(page_index, (box,)):
             return True
         self._editing = (page_index, box)
-        self._open_editor(page_index, turned_box(box.rect, box.turn), box.turn, text=box.text,
-                          style=TextBoxStyle.from_textbox(box), auto_width=box.auto_width)
+        self._open_editor(page_index, turned_box(box.rect, box.turn), text=box.text,
+                          style=TextBoxStyle.from_textbox(box), auto_width=box.auto_width, turn=box.turn)
         if self._editor is not None:
             self._editor.selectAll()
         return True
 
-    def _open_editor(self, page_index: int, rect: Box, turn: int, text: str,
-                     style: TextBoxStyle | None = None, auto_width: bool = True) -> None:
+    def _open_editor(self, page_index: int, rect: Box, text: str,
+                     style: TextBoxStyle | None = None, auto_width: bool = True, turn: int = 0) -> None:
         """Open the editor on a box with this ``turn``. ``rect`` is in the box's upright frame, in which the editor
         does all of its layout."""
         self._close_editor()
@@ -1333,7 +1333,7 @@ class AnnotationOverlay:
             return new
         return None
 
-    def _fitted(self, page_index: int, box: TextBox, turn: int) -> TextBox:
+    def _fitted(self, page_index: int, box: TextBox, turn: int = 0) -> TextBox:
         """``box`` as it will save, so that the view shows the lines the file will (#434). It comes as the editor laid
         it out, in the upright frame, and goes onto the page with its ``turn``.
 
