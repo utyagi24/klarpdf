@@ -3,8 +3,8 @@
 The cases in [`../cases/`](../cases/) use these files. We make them ourselves, with
 [`make_pdfs.py`](make_pdfs.py), [`documents.py`](documents.py), [`settlement.py`](settlement.py),
 [`overlaps.py`](overlaps.py), [`pieces.py`](pieces.py), [`survey.py`](survey.py),
-[`downwards.py`](downwards.py), [`released.py`](released.py), [`berth_form.py`](berth_form.py) and
-[`inspection.py`](inspection.py), and keep them here (M212):
+[`downwards.py`](downwards.py), [`released.py`](released.py), [`berth_form.py`](berth_form.py),
+[`inspection.py`](inspection.py) and [`offer.py`](offer.py), and keep them here (M212):
 
 * **Only files we make.** A document such as a company's annual report is not ours to publish. Once
   added, it stays in the repository's history for good. A case can name a public document as an extra
@@ -308,6 +308,39 @@ attached to the whole document.
 | Repair: 9,400 | A field "price", in the layer that is off | Nothing |
 | Turning circle, 14 metres | A text box, half of it past the right edge | It is cut off within its last word |
 | Old plan | A text box to the right of the page | Nothing |
+
+## offer.pdf
+
+Made for M219, for the cases in [`SANITIZE.md`](../cases/SANITIZE.md). Four pages, US Letter: Ashdown Marine offers to mend
+a quay. The firm made it from an older offer, to Pelican Dredging, and parts of that one are still in the file.
+[`offer.py`](offer.py) makes it. The letterhead, "Ashdown Marine | Offer 26-118", is stored once, and every page draws it.
+
+| Page | What the page shows | What it does not show |
+| --- | --- | --- |
+| 1 | The offer, with "48,200 crowns" | "39,500 crowns, as for Pelican Dredging", under a white box |
+| 1 | The icon of a sticky note, on the word "twelve" | "Eleven, if the weather holds.", by N. Lindqvist |
+| 1 | A stamp, "Approved" | Its author, N. Lindqvist, and its dates |
+| 1 | Three lines under "Contents" | Each goes to its page. The first uses the name of a place, "work-for-pelican" |
+| 1 | Five links under "More" | Two go to a web address and an email address. Three go to files on the author's computer |
+| 2 | A photograph over the whole width of the page | The letterhead under it |
+| 2 | The left half of a picture of a yard | The rest of it, cut off by a frame |
+| 2 | The left half of a picture at the right edge | Its right half, past the edge of the page |
+| 3 | The middle of the picture of the yard. The file keeps the picture once | The rest. The board on its right says "GATE CODE 4417", and neither page shows that |
+| 3 | A photograph of the quay | A chart of four bars under it, and "Profit: 31 percent" |
+| 3 | A scanned note, "Received by" and a black box | "Rosalind Penn", in the scan under the box |
+| 3 | A signature, drawn as a line | An older one, a scanned picture, under a white box |
+| 4 | A form: days, price, total and start, and two buttons | The scripts below |
+
+| Script | What it does |
+| --- | --- |
+| Two for the file | When the file opens, they set the zoom, and show "For Pelican Dredging only." |
+| One for the file, "sums" | It says how to add up the total |
+| On the field "total" | It adds up the total, with "sums" |
+| On the field "start" | It checks that the answer is a date, and formats it |
+| On the button "Send the order" | It sends the form to a web address |
+| On the button "Print" | It prints the file |
+
+The file's title is "Offer 25-031 to Pelican Dredging", and its author is N. Lindqvist. It has three bookmarks.
 
 ## The PDFs for the scope table
 
