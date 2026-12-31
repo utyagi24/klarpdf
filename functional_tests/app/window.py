@@ -20,7 +20,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 import pymupdf as fitz
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QTimer
@@ -120,6 +120,7 @@ class _FileName:
     suggests."""
 
     path: Path | None
+    button: str = "Save"
 
     def give(self, dialog: QWidget) -> bool:
         if not isinstance(dialog, QFileDialog):
@@ -129,8 +130,8 @@ class _FileName:
             box.setText(str(self.path))
 
         def click() -> None:
-            [save] = [b for b in dialog.findChildren(QPushButton) if b.text().replace("&", "") == "Save"]
-            QTest.mouseClick(save, Qt.MouseButton.LeftButton)
+            [button] = [b for b in dialog.findChildren(QPushButton) if b.text().replace("&", "") == self.button]
+            QTest.mouseClick(button, Qt.MouseButton.LeftButton)
 
         # A moment later: the click can open a question about a file that is there, and waits until that is answered.
         QTimer.singleShot(0, click)
@@ -209,6 +210,13 @@ def _fill_in(dialog: QWidget, label: str, values: tuple[str, ...]) -> None:
         boxes[0].insert(value)  # as a paste does: QTest cannot type a character such as a long dash
 
 
+class Expected(Protocol):
+    """A window that a case expects."""
+
+    def give(self, dialog: QWidget) -> bool | None:
+        """Do with ``dialog`` what the case says. False if it is another window, and None if it is not ready yet."""
+
+
 class DialogWatch:
     """Notices any window that opens and waits for an answer, such as a warning.
 
@@ -220,7 +228,7 @@ class DialogWatch:
     def __init__(self) -> None:
         self.unexpected: list[str] = []
         self.errors: list[str] = []
-        self._answers: list[_Answer | _FileName | _OneBox | Shown] = []
+        self._answers: list[Expected] = []
         self._timer = QTimer()
         self._timer.setInterval(100)
         self._timer.timeout.connect(self._look)
@@ -233,7 +241,10 @@ class DialogWatch:
         if self._answers:
             expected = self._answers.pop(0)  # before the click, which can open the next window
             try:
-                if expected.give(dialog):
+                given = expected.give(dialog)
+                if given is None:   # the window is still busy, so look again in a moment
+                    self._answers.insert(0, expected)
+                if given is not False:
                     return
             except AssertionError as wrong:  # Qt would only print it, so keep it for ``check``
                 self.unexpected.append(str(wrong))
@@ -267,9 +278,14 @@ class DialogWatch:
         self._answers.append(answer)
         return answer
 
-    def save_to(self, path: Path | None) -> None:
-        """Expect the next step to ask where to save a file, and give ``path``, or leave the name that it suggests."""
-        self._answers.append(_FileName(path))
+    def expect(self, window: Expected) -> None:
+        """Expect the next step to open a window that another module knows how to work."""
+        self._answers.append(window)
+
+    def save_to(self, path: Path | None, button: str = "Save") -> None:
+        """Expect the next step to ask where to save a file, and give ``path``, or leave the name that it suggests. The
+        ``button`` can be Cancel."""
+        self._answers.append(_FileName(path, button))
 
     def read(self, title: str, button: str) -> Shown:
         """Expect the next step to open the window named ``title``, and click ``button``. What the window said is in
@@ -689,6 +705,11 @@ class Window:
         tabs = self.qt.pages_dock.widget()
         assert isinstance(tabs, QTabWidget) and tabs.isVisible(), "the sidebar shows no tabs"
         return tabs
+
+    def has_tab(self, name: str) -> bool:
+        """Whether the sidebar has this tab. With only the pages in it, it shows no tabs."""
+        tabs = self.qt.pages_dock.widget()
+        return isinstance(tabs, QTabWidget) and name in self.sidebar_tabs()[0]
 
     def click_tab(self, name: str) -> None:
         """Click a tab of the sidebar."""

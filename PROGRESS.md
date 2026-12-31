@@ -179,7 +179,7 @@ M180 name the old redaction tools, and each is updated when it is built. Design:
 milestone. [`docs/milestones/M213.md`](docs/milestones/M213.md) also holds what they share.
 
 - **M219** · In progress · **Sanitize** — a new command that looks first, then removes the kinds of
-  hidden data the reader leaves ticked, with a bridge tool too. Its test cases are written, and nothing is built yet. Find and Redact advises "Run Sanitize" since M216, so a
+  hidden data the reader leaves ticked, with a bridge tool too. Its test cases and their code are written, and Sanitize itself is not built yet. Find and Redact advises "Run Sanitize" since M216, so a
   release before this one needs other words there. *Core, app and bridge.*
   [`M219.md`](docs/milestones/M219.md).
 
