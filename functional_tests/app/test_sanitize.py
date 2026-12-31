@@ -8,9 +8,11 @@ from pathlib import Path
 
 import pymupdf as fitz
 import pytest
+from PySide6.QtCore import Qt
 
 from functional_tests import sanitize_expected as expected
 from functional_tests.app.form import Form
+from functional_tests.app.highlights import PURPLE, highlights
 from functional_tests.app.sanitizing import IN_THE_PANEL, ITEM, Kinds, cancel_the_name, look, sanitize
 from functional_tests.app.test_redact import differences, select
 from functional_tests.app.window import User, Window, settle
@@ -19,6 +21,10 @@ from functional_tests.letters import PASSWORD, line_at
 from functional_tests.redact_expected import SANITIZE, Search
 from functional_tests.sanitize_expected import (
     BOOKMARKS,
+    COMMENTS,
+    COVERS,
+    FORM_DATA,
+    PROPERTIES,
     WEB_LINKS,
     Sanitizing,
     Says,
@@ -116,6 +122,14 @@ def _choose_another_illness(new: Window) -> None:
     assert form.shows("illness") == "OTHERWORD"
 
 
+def _click_the_empty_field(new: Window) -> None:
+    new.go_to_page(4)
+    form = Form(new)
+    form.click("remarks")
+    assert form.line_open() == ""
+    new.press("Esc")
+
+
 def _change_a_text_box(new: Window) -> None:
     new.choose("View ▸ Fit Page")
     new.go_to_page(1)
@@ -138,7 +152,41 @@ def _move_a_text_box(new: Window) -> None:
 ALSO: dict[str, dict[str, Callable[[Window], None]]] = {
     "SANITIZE-01": {"settlement.pdf": _fill_in_a_name}, "SANITIZE-05": {"page-content.pdf": _copy_a_word},
     "SANITIZE-08": {"offer.pdf": _click_the_links}, "SANITIZE-10": {"form-fields.pdf": _choose_another_illness},
-    "SANITIZE-12": {"inspection.pdf": _change_a_text_box}, "SANITIZE-13": {"two-labels.pdf": _move_a_text_box}}
+    "SANITIZE-12": {"inspection.pdf": _change_a_text_box}, "SANITIZE-13": {"two-labels.pdf": _move_a_text_box},
+    "SANITIZE-23": {"offer.pdf": _click_the_empty_field}}
+
+
+@pytest.mark.case("SANITIZE-24")
+def test_a_click_on_a_finding_shows_its_place(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("settlement.pdf")
+    window = user.open(path)
+    number = "I. Harkness, 5520-1187-0346"
+    shown = look(window, clicks=(
+        (COVERS, number), (COMMENTS, "J. Abara: Ask Harkness to sign both copies."), (FORM_DATA, "reference"),
+        (BOOKMARKS, "Exhibit A"), Qt.Key.Key_Up, (COVERS, number), (PROPERTIES, "J. Abara"), (COVERS, number))).places
+    assert [place.page for place in shown] == [2, 1, 3, 4, 3, 2, 2, 2]
+    assert [len(place.outlines) for place in shown] == [1, 1, 1, 0, 0, 1, 0, 1]
+    assert [place.chosen for place in shown[3:7]] == ["Exhibit A", "Claim form", number, ""]
+    with fitz.open(path) as doc:
+        icon = next(note.rect for note in doc[0].annots() if note.type[1] == "Text")
+        page = doc[2]
+        field = next(box.rect for box in page.widgets() if box.field_name == "reference")
+    for place, page_number, area in ((shown[1], 1, icon), (shown[2], 3, field)):
+        [outline] = place.outlines
+        assert outline.page == page_number and outline.on_screen and outline.around(area)
+        assert outline.width() < area.width + 4 and outline.height() < area.height + 4
+    assert shown[0].outlines == shown[7].outlines and shown[0].outlines[0].covers == number.replace(" ", "")
+    assert window.page_shown() == 2 and not highlights(window, (PURPLE,), lines=True)
+    assert not window.can_choose("Edit ▸ Undo")
+
+    form = user.open(copy_pdf("berth-form.pdf"))
+    form.crop(1, (60, 262, 560, 500))
+    [place] = look(form, clicks=((FORM_DATA, "service"),)).places
+    [outline] = place.outlines
+    with fitz.open(form.path) as doc:
+        page = doc[0]
+        area = next(box.rect for box in page.widgets() if box.field_name == "service")
+    assert outline.around(area) and outline.width() < area.width + 4 and outline.height() < area.height + 4
 
 
 # ---- the window with the kinds -----------------------------------------------------------------------

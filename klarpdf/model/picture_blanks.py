@@ -10,14 +10,18 @@ file keeps that inside the picture, with a small preview, so a photograph is sto
 from __future__ import annotations
 
 import math
+from collections import defaultdict
 from typing import TYPE_CHECKING, Any
 
 import pymupdf as fitz
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Callable, Iterator, Sequence
 
     from klarpdf.model.tuples import Point, Quad
+
+    #: The points of a picture that go, for some areas, a width and a height.
+    _Going = Callable[[Sequence[Quad], int, int], Iterator[tuple[int, int]]]
 
 _mupdf = fitz.mupdf
 #: What a copy keeps of the picture's dictionary: how to read its samples, how to draw them, and in which layer.
@@ -27,26 +31,53 @@ _KEPT = ("ColorSpace", "BitsPerComponent", "ImageMask", "Decode", "Interpolate",
 _EDGE = 1e-3
 
 
-def blanked(doc: fitz.Document, xref: int, areas: Sequence[Quad]) -> int:
+def blanked(doc: fitz.Document, xref: int, areas: Sequence[Quad], *, outside: bool = False) -> int:
     """The number of a copy of the picture ``xref`` that is blank in ``areas``.
 
-    The areas are on the picture's own square, from (0, 0) at its bottom left to (1, 1), as a file places pictures."""
-    return _copy(doc, xref, areas, set())
+    The areas are on the picture's own square, from (0, 0) at its bottom left to (1, 1), as a file places pictures. With
+    ``outside``, the picture stays in the areas, and is blank everywhere else (M219.2)."""
+    return _copy(doc, xref, _outside if outside else _under, areas, set())
 
 
-def _copy(doc: fitz.Document, xref: int, areas: Sequence[Quad], seen: set[int]) -> int:
+def holds_something(doc: fitz.Document, xref: int, areas: Sequence[Quad]) -> bool:
+    """Has the picture ``xref``, or its mask, more than one flat colour outside ``areas``? One that is blank there has
+    not (M219.2)."""
+    picture = _picture(doc, xref)
+    width, height, bits, samples = _samples(doc, xref, picture, _kept(doc, xref))
+    row, colours = (width * bits + 7) // 8, set()
+    for start, end in _outside(areas, width, height):
+        number, first = divmod(start, width)
+        points = end - start
+        whole = int.from_bytes(samples[number * row:(number + 1) * row], "big")
+        here = whole >> 8 * row - (first + points) * bits & (1 << points * bits) - 1
+        colour = here >> (points - 1) * bits
+        colours.add(colour)
+        if len(colours) > 1 or here != colour * (((1 << points * bits) - 1) // ((1 << bits) - 1)):
+            return True
+    masks = [int(_mupdf.pdf_to_num(_mupdf.pdf_dict_gets(picture, key))) for key in ("SMask", "Mask")]
+    return any(holds_something(doc, mask, areas) for mask in masks if mask and mask != xref)
+
+
+def _picture(doc: fitz.Document, xref: int) -> Any:
+    return _mupdf.pdf_new_indirect(_mupdf.pdf_document_from_fz_document(doc.this), xref, 0)
+
+
+def _kept(doc: fitz.Document, xref: int) -> dict[str, str]:
+    return {key: value for key in _KEPT if (value := doc.xref_get_key(xref, key)[1]) != "null"}
+
+
+def _copy(doc: fitz.Document, xref: int, going: _Going, areas: Sequence[Quad], seen: set[int]) -> int:
     seen.add(xref)
-    picture = _mupdf.pdf_new_indirect(_mupdf.pdf_document_from_fz_document(doc.this), xref, 0)
-    kept = {key: value for key in _KEPT if (value := doc.xref_get_key(xref, key)[1]) != "null"}
+    picture, kept = _picture(doc, xref), _kept(doc, xref)
     width, height, bits, samples = _samples(doc, xref, picture, kept)
-    for start, end in _under(areas, width, height):
+    for start, end in going(areas, width, height):
         _clear(samples, start * bits, end * bits, width * bits)
     for key in ("SMask", "Mask"):
         mask = _mupdf.pdf_dict_gets(picture, key)
         if _mupdf.pdf_is_array(mask):   # the colours that are not drawn
             kept[key] = doc.xref_get_key(xref, key)[1]
         elif (number := _mupdf.pdf_to_num(mask)) and number not in seen:
-            kept[key] = f"{_copy(doc, number, areas, seen)} 0 R"
+            kept[key] = f"{_copy(doc, number, going, areas, seen)} 0 R"
     others = _mupdf.pdf_dict_gets(picture, "Alternates")
     versions = []
     for n in range(_mupdf.pdf_array_len(others)):
@@ -54,7 +85,7 @@ def _copy(doc: fitz.Document, xref: int, areas: Sequence[Quad], seen: set[int]) 
         number = _mupdf.pdf_to_num(_mupdf.pdf_dict_gets(other, "Image"))
         if number and number not in seen:
             printed = "true" if _mupdf.pdf_to_bool(_mupdf.pdf_dict_gets(other, "DefaultForPrinting")) else "false"
-            copy = _copy(doc, number, areas, seen)
+            copy = _copy(doc, number, going, areas, seen)
             versions.append(f"<</Image {copy} 0 R/DefaultForPrinting {printed}>>")
     if versions:
         kept["Alternates"] = f"[{''.join(versions)}]"
@@ -109,6 +140,21 @@ def _under(areas: Sequence[Quad], width: int, height: int) -> Iterator[tuple[int
             end = min(width, math.ceil(max(across) - _EDGE))
             if first < end:
                 yield row * width + first, row * width + end
+
+
+def _outside(areas: Sequence[Quad], width: int, height: int) -> Iterator[tuple[int, int]]:
+    """The points of a picture that no part of ``areas`` lies on, as :func:`_under` gives the others."""
+    under: dict[int, list[tuple[int, int]]] = defaultdict(list)
+    for start, end in _under(areas, width, height):
+        under[start // width].append((start, end))
+    for row in range(height):
+        at = row * width
+        for start, end in sorted(under[row]):
+            if at < start:
+                yield at, start
+            at = max(at, end)
+        if at < (row + 1) * width:
+            yield at, (row + 1) * width
 
 
 def _across(corners: Sequence[Point], top: float, bottom: float) -> Iterator[float]:

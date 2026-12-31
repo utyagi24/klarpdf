@@ -110,6 +110,7 @@ Source / Donate… — which is handed to your own browser.
 **Export, print & images**
 - **Print** with your annotations and form values baked in.
 - **Export → Flattened PDF** — a final copy that nobody can edit: what the pages show of form fields, text boxes, highlights, stamps and drawings becomes a part of the page, and its text can still be copied. Comments, hidden fields, scripts and stored answers are not in the new file. KlarPDF asks first when the file is signed, and says afterwards what it changed.
+- **Export → Sanitized PDF** — a copy without what the file holds and its pages do not show: comments and author names, document properties, bookmarks, attached files, text that is hidden, covered or cut off, layers that are off, scripts and more. KlarPDF first lists what it found, by kind, and you choose the kinds that go. A click on something in the list shows its place on the page. The pages look as they did, and form fields can still be filled in. KlarPDF then looks through the new file again, and keeps it only when nothing that you chose is left.
 - **Import** a PNG/JPEG as a page; **export** pages as PNG/JPEG at a chosen DPI; **Reduced-Size PDF** for email.
 
 **Files, security & Windows**
@@ -161,11 +162,11 @@ tests and our weekly audit scans — not whatever is newest that day.
 Full install options, the Claude Desktop config, and the one-click `.mcpb` bundle are in
 **[klarpdf/mcp_bridge/README.md](klarpdf/mcp_bridge/README.md)**.
 
-Twenty-five tools in three groups. **Read** — `get_info`, `get_outline`, `get_links`, `get_tables`,
+Twenty-six tools in three groups. **Read** — `get_info`, `get_outline`, `get_links`, `get_tables`,
 `get_heading_candidates`, `search`, `extract_text`, `render_page`, `get_form_fields`,
 `get_annotations`, `get_pictures` — let an agent pull only the pages it needs instead of loading an 800-page file
 whole. **Transform** — `organize_pages` (extract, delete, copy and reorder in one call), `split`,
-`merge`, `delete_pages`, `rotate`, `fill_form`, `flatten`, `set_outline`,
+`merge`, `delete_pages`, `rotate`, `fill_form`, `flatten`, `sanitize`, `set_outline`,
 `export_images`, `annotate`, `edit_annotations` — keep the content and always write a *new* file.
 **Redact** —
 `mark_text`, `mark_regions`, `apply_redactions` — mark words and areas in a copy, look at the marks, and

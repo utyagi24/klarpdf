@@ -175,6 +175,30 @@ class _Factory(_mupdf.PdfFilterFactory2):  # type: ignore[name-defined]  # MuPDF
         return _mupdf.ll_pdf_new_sanitize_filter(doc, chain, -1, transform, options, self._cut.internal())
 
 
+def _options(factory: _Factory) -> Any:
+    options = _mupdf.PdfFilterOptions()
+    options.recurse = options.instance_forms = options.ascii = 1
+    # MuPDF gives these no value. With whatever was in memory, 19 of 48 runs dropped the result and said nothing.
+    options.no_update = options.newlines = 0
+    options.add_factory(factory.internal())
+    return options
+
+
+class _NoLetters(_mupdf.PdfSanitizeFilterOptions2):  # type: ignore[name-defined]  # MuPDF's classes have no types
+    def __init__(self) -> None:
+        super().__init__()
+        self.use_virtual_text_filter()
+
+    def text_filter(self, *_letter: Any) -> int:
+        return 1
+
+
+def drop_letters(pdf: Any, item: Any) -> None:
+    """Take all letters out of the picture that ``item``, a mark or a field, has of itself. The rest of it stays."""
+    factory = _Factory(_NoLetters())
+    _mupdf.pdf_filter_annot_contents(pdf, item, _options(factory))
+
+
 def _gap_between(stands: Any, right: Any) -> float:
     """The number that moves a letter from where it ``stands`` to its ``right`` place. A line goes along the letters or
     down them, and so does what is wrong. It is 0 for letters with no size."""
@@ -249,13 +273,8 @@ class FilteredPage:
     def _through(self, cut: Cut | Places | None) -> Drawing:
         """The page after one pass."""
         before = self._contents()
-        options = _mupdf.PdfFilterOptions()
-        options.recurse = options.instance_forms = options.ascii = 1
-        # MuPDF gives these no value. With whatever was in memory, 19 of 48 runs dropped the result and said nothing.
-        options.no_update = options.newlines = 0
         factory = _Factory(cut or _mupdf.PdfSanitizeFilterOptions())
-        options.add_factory(factory.internal())
-        _mupdf.pdf_filter_page_contents(self._pdf, self._own, options)
+        _mupdf.pdf_filter_page_contents(self._pdf, self._own, _options(factory))
         if isinstance(cut, Cut):
             cut.check()
         if self._contents() == before:

@@ -1,7 +1,7 @@
 # KlarPDF MCP bridge
 
 KlarPDF's PDF engine as [MCP](https://modelcontextprotocol.io) tools — for Claude Code, Claude
-Desktop, Codex CLI, Gemini CLI, and any other client that speaks MCP over stdio. Twenty-five
+Desktop, Codex CLI, Gemini CLI, and any other client that speaks MCP over stdio. Twenty-six
 tools: read a document without pulling it whole into context; work out its structure from its
 headings, links and tables, and write that back as bookmarks; transform it by splitting, merging,
 reordering, rotating, deleting pages, filling forms, and adding and changing annotations; and
@@ -476,6 +476,7 @@ error, never a silent clamp. Every tool takes an optional `password` — see
 | `delete_pages` · `rotate` | Remove or turn the pages you name; bookmarks follow their pages. |
 | `split` · `merge` | Cut into several files by print-dialog ranges (`"1-3"`, `"5-"`) / concatenate; merge renames colliding fields. |
 | `fill_form` · `flatten` | Fill (still editable; checkboxes take `true` or their own export state, anything else is an error) / make a final copy, where what the pages show of fields, text boxes, highlights and stamps is a part of the page and the rest of them is gone. `fill_form` warns on an XFA form and on read-only fields. With `flatten`, a signature goes: it writes a signed file only with `confirm: true`, after its first reply said so. It refuses a file with redaction marks, until `apply_redactions` has applied them. |
+| `sanitize` | Remove what the file holds and its pages do not show, by kind: comments and author names, properties, bookmarks, attached files, hidden and covered text, hidden layers, scripts and more. The first call has only `path`. It writes nothing, and lists each kind that is in the file. The second has `remove` and `out`. The pages look as they did, and form fields can still be filled in. A signed file needs `confirm: true`, and a file with redaction marks is refused, as with `flatten`. |
 | `set_outline` | Give a document bookmarks: write `[{level, title, page, top}]` as its outline — the shape `get_outline` returns, so an outline round-trips and enriching one is `get_outline` + concatenate. `top` is optional: give it and the bookmark lands on its heading rather than the top of the page. Refuses if the document already has an outline unless `replace_outline: true`; a page the document does not have is an error, levels are repaired. |
 | `export_images` | Rasterise pages — or one `clip` region of each — to png/jpg files. Refuses a file with redaction marks, until `apply_redactions` has applied them. |
 | `annotate` | Write highlights / underlines / strike-throughs, each able to carry a note. Takes boxes, not queries; merges with markup already there rather than stacking. |
@@ -501,7 +502,7 @@ error, never a silent clamp. Every tool takes an optional `password` — see
   pages' new positions rather than left dangling, still landing on the same spot on their page. But a tool that *moves* pages (`organize_pages`, `delete_pages`,
   `split`, `merge`) builds a new document, and the accessibility structure tree,
   the Reader Extensions signature (the catalog's `/Perms`) and the `/Names` tree do not survive that — they are document-level, and copying pages
-  does not copy them. A tool that leaves every page in place (`fill_form`, `flatten`,
+  does not copy them. A tool that leaves every page in place (`fill_form`, `flatten`, `sanitize`,
   `set_outline`, the redactions) edits a copy of the original instead and keeps all of it. See
   PLAN.md §Key design idea for the table.
 - **A locked file stays locked the way it was.** Every write keeps the file's passwords and limits,
@@ -661,7 +662,7 @@ earlier version of the document, and no part that nothing uses any more.
 **The same words can be somewhere else in the file**, where no mark can go: in the title, a bookmark, a
 comment, the hidden values of a form field, or text outside the part of the page that shows. `mark_text`
 lists these places in `reports`, each with what to do about it. They stay in the file until you do that.
-For some of them the advice is Sanitize, which KlarPDF does not have yet.
+For most of them, that is to run `sanitize` on the redacted copy.
 
 **You know what else goes before anything is removed.** `when_applied` in the reply of the marking tools
 names other words under a mark, form fields that turn into plain text, and a signature that breaks.

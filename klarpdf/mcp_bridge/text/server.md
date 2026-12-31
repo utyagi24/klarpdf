@@ -68,8 +68,8 @@ replacing one is intended). The one exception is a marked copy, below.
 
 Every write keeps the file's passwords and limits, given either password.
 
-A tool that leaves every page in place — `fill_form`, `flatten`, `set_outline`, the redactions —
-keeps all it is not meant to remove, including the accessibility structure tree. A tool that moves
+A tool that leaves every page in place — `fill_form`, `flatten`, `sanitize`, `set_outline`, the
+redactions — keeps all it is not meant to remove, including the accessibility structure tree. A tool that moves
 pages — `organize_pages`, `delete_pages`, `split`, `merge` — builds a new document. Text,
 annotations, form fields, bookmarks and internal links come with the pages. The structure tree,
 Reader Extensions and the `/Names` tree do not: a tagged form reordered is no longer tagged. Say so
@@ -133,4 +133,4 @@ Local, offline PDF engine for agents: read, transform, and verifiably redact.
 
 # Claude Desktop: long description
 
-Exposes KlarPDF's PDF engine to Claude Desktop as MCP tools. Read a document without pulling it whole into context (get_info, get_outline, search, extract_text, render_page); transform it losslessly to a new file (organize_pages, split, merge, delete_pages, rotate, fill_form, flatten, set_outline, export_images); and redact in two steps (mark_text and mark_regions, then apply_redactions), so the text is physically removed rather than covered by a black box, and the new file is checked by a second PDF program. Every write tool leaves the input byte-identical. The tools make no network connections.
+Exposes KlarPDF's PDF engine to Claude Desktop as MCP tools. Read a document without pulling it whole into context (get_info, get_outline, search, extract_text, render_page); transform it losslessly to a new file (organize_pages, split, merge, delete_pages, rotate, fill_form, flatten, sanitize, set_outline, export_images); and redact in two steps (mark_text and mark_regions, then apply_redactions), so the text is physically removed rather than covered by a black box, and the new file is checked by a second PDF program. Every write tool leaves the input byte-identical. The tools make no network connections.

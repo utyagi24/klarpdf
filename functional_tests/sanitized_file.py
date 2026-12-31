@@ -68,7 +68,7 @@ def wrong_in(one: Sanitizing, before: Path, after: Path, goes: Collection[str]) 
         f"the file does not hold {words}" for words in one.held if not holds(after, words)]
 
 
-_DETAILS = ("title", "author", "subject", "keywords", "creator")
+_DETAILS = ("title", "author", "subject", "keywords", "creator", "producer")
 
 
 def _items(doc: fitz.Document) -> Iterator[str]:
@@ -112,7 +112,7 @@ def check_the_rest(name: str, one: Sanitizing, before: Path, after: Path, goes: 
     """What the case ``name`` says of the new file besides."""
     if name == "SANITIZE-01":
         assert _is_bare_outside(after, 1), "something is drawn outside the part of page 1 that shows"
-    elif name == "SANITIZE-02":
+    elif name == "SANITIZE-02" and one.pdf == "whole-file.pdf":
         with fitz.open(before) as doc:
             [video] = [mark.rect for mark in doc[1].annots()]
         with fitz.open(after) as doc:

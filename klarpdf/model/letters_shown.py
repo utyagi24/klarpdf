@@ -45,7 +45,7 @@ from klarpdf.model.page_parts import PageParts
 from klarpdf.model.page_text import boxes_touch, centre, shown_area
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from klarpdf.model.page_parts import Part
     from klarpdf.model.tuples import Box, Point
@@ -89,6 +89,9 @@ class LettersShown:
         self._page = self._drawings.page
         #: ``True`` for a letter that shows, ``None`` for one with no pixel to judge, or the reason.
         self._verdicts: dict[int, _Verdict] = {}
+        #: Letters where the page is the same without its text. Several are compared at once: on a scan with its text
+        #: under the picture, a comparison for each letter took most of the time (M219.2).
+        self._same_without_text: set[int] = set()
 
     def reason(self, letter: int) -> MatchReason | None:
         """Why the reader cannot see ``letter``, or ``None``."""
@@ -182,6 +185,9 @@ class LettersShown:
     def _look(self, letters: list[int]) -> None:
         """Judge ``letters`` on the page's drawing."""
         flat = set(self._drawings.of().flat([(i, self._pixels(i)) for i in letters]))
+        if len(letters) > 1:
+            under = [(i, self._pixels(i)) for i in letters if self._letters.paints[i][1] and self._something_later(i)]
+            self._same_without_text.update(self._drawings.of().same(self._drawings.of(text=False), under))
         for i in letters:
             self._verdicts[i] = self._why_unseen(i) if i in flat else self._why_covered(i) or True
 
@@ -210,12 +216,12 @@ class LettersShown:
         without that either, and ``None`` when nothing drawn later is over it, or it shows through."""
         if self._letters.paints[letter][1] == 0:
             return None   # not painted, so nothing is covered
+        if not self._something_later(letter):
+            return None
         middle = centre(self._turned(letter))
         shapes, at = self._drawings.shapes_at(middle), min(self._drawings.texts_at(middle), default=-1)
-        if not any(n > at for n in shapes):
-            return None
         pixels = self._pixels(letter)
-        if self._drawings.of().differs(self._drawings.of(text=False), pixels):
+        if letter not in self._same_without_text and self._drawings.of().differs(self._drawings.of(text=False), pixels):
             own = self._calls_under_new_text(letter, shapes)
             if not own or self._drawings.of().differs(self._drawings.less(own), pixels):
                 return None
@@ -224,6 +230,12 @@ class LettersShown:
             return COVERED if self._stands_out(letter) else NO_INK
         then, bare = self._drawings.of(until=at), self._drawings.of(text=False, until=at)
         return COVERED if then.differs(bare, pixels) else NO_INK
+
+    def _something_later(self, letter: int) -> bool:
+        """Is a picture or a shape drawn over the middle of ``letter``, after the first text there?"""
+        middle = centre(self._turned(letter))
+        at = min(self._drawings.texts_at(middle), default=-1)
+        return any(n > at for n in self._drawings.shapes_at(middle))
 
     def _calls_under_new_text(self, letter: int, shapes: list[int]) -> frozenset[int]:
         """The calls that paint ``letter``, when one of ``shapes`` is drawn over it later, and more text on that. Else
@@ -282,10 +294,11 @@ class LettersShown:
 
 class Drawings:
     """The drawings of a page, all it shows and less some of it, and what it draws where. Each is made once, for
-    all the letters judged with it."""
+    all the letters judged with it. ``pause`` is called before each piece of work: one page can take a minute."""
 
-    def __init__(self, parts: PageParts) -> None:
+    def __init__(self, parts: PageParts, pause: Callable[[], None] = lambda: None) -> None:
         self.page = parts.page
+        self._pause = pause
         self._parts = parts
         self._rect = parts.page.rect
         self._made: dict[tuple[bool, int | None], _Drawing] = {}
@@ -296,20 +309,26 @@ class Drawings:
         that call."""
         key = (text, until)
         if key not in self._made:
-            self._made[key] = _Drawing(self._record(text=text, until=until), self._rect)
+            self._made[key] = _Drawing(self._record(text=text, until=until), self._rect, self._pause)
         return self._made[key]
+
+    def forget(self) -> None:
+        """Drop the drawings, which take megabytes for each page. The next one asked for is made again."""
+        self._made.clear()
+        self._less = None
 
     def less(self, calls: frozenset[int]) -> _Drawing:
         """The page's drawing without ``calls``. Only the last one asked for is kept: the letters of a match are mostly
         painted by one call, and a page can have a great many."""
         if self._less is None or self._less[0] != calls:
-            self._less = (calls, _Drawing(self._record(less=calls), self._rect))
+            self._less = (calls, _Drawing(self._record(less=calls), self._rect, self._pause))
         return self._less[1]
 
     def _record(self, *, text: bool = True, until: int | None = None,
                 less: frozenset[int] = frozenset()) -> fitz.DisplayList:
         """The page's drawing as MuPDF records it, without its text, when ``text`` is off, without what is drawn after
         call ``until``, and without the calls in ``less``."""
+        self._pause()
         drawing = fitz.DisplayList(self.page.this.fz_bound_page())
         into = _mupdf.fz_new_list_device(drawing.this)
         if text and until is None and not less:
@@ -328,8 +347,14 @@ class Drawings:
 
     def texts_near(self, box: Box) -> list[int]:
         """The calls of the page's drawing that draw text on some of ``box``, in order."""
-        return sorted({n for band in self._bands(box[1], box[3])
-                       for n, text in self._log[1].get(band, ()) if _overlap(box, text)})
+        return self._near(box, self._log[1])
+
+    def calls_near(self, box: Box) -> list[int]:
+        """The calls of the page's drawing that draw anything on some of ``box``, in order."""
+        return sorted([*self._near(box, self._log[0]), *self._near(box, self._log[1])])
+
+    def _near(self, box: Box, log: dict[int, list[tuple[int, Box]]]) -> list[int]:
+        return sorted({n for band in self._bands(box[1], box[3]) for n, one in log.get(band, ()) if _overlap(box, one)})
 
     def painted(self, part: Part | None) -> Spots:
         """Which call paints the letters at each point of ``part``, or of all the page."""
@@ -401,9 +426,10 @@ def _place(letters: PageLetters, letter: int) -> tuple[float, ...]:
 class _Drawing:
     """A page's drawing, kept as MuPDF records it, so that a small piece of it can be drawn on its own."""
 
-    def __init__(self, drawing: fitz.DisplayList, rect: fitz.Rect) -> None:
+    def __init__(self, drawing: fitz.DisplayList, rect: fitz.Rect, pause: Callable[[], None]) -> None:
         self._drawing = drawing
         self._rect = rect
+        self._pause = pause
 
     def flat(self, letters: list[tuple[int, _Pixels | None]]) -> list[int]:
         """Those of ``letters`` whose pixels hold one flat colour, or are all outside the page."""
@@ -418,14 +444,42 @@ class _Drawing:
         piece = self._piece(area, smaller)
         return [i for i, pixels in rest if not piece.varies(_inside(pixels, smaller))]
 
-    def differs(self, other: _Drawing, pixels: _Pixels | None) -> bool:
-        """Do the two drawings differ, in some colour by :data:`_CONTRAST` or more, in ``pixels``?"""
+    def same(self, other: _Drawing, letters: Sequence[tuple[int, _Pixels | None]], least: int = _CONTRAST) -> list[int]:
+        """Those of ``letters`` in whose pixels the two drawings are the same, as :meth:`differs` compares them. None
+        when they reach over too much to be drawn in one piece: each is then compared by itself."""
+        places = [(i, pixels) for i, pixels in letters if pixels]
+        if not places:
+            return []
+        area = (min(p[0] for _i, p in places), min(p[1] for _i, p in places),
+                max(p[2] for _i, p in places), max(p[3] for _i, p in places))
+        if _too_large_by(area) > 1:
+            return []
+        one, two = self._piece(area, 1), other._piece(area, 1)
+        return [i for i, pixels in places if not one.differs(two, _inside(pixels, 1), least)
+                and not self.differs_at_page_size(other, pixels, least)]
+
+    def differs(self, other: _Drawing, pixels: _Pixels | None, least: int = _CONTRAST) -> bool:
+        """Do the two drawings differ, in some colour by ``least`` or more, in ``pixels``?"""
         assert pixels is not None
-        if self._whole and other._whole:   # as in _varies_at_page_size: it can only say that they differ
-            if self._whole.differs(other._whole, _inside(pixels, _ZOOM)):
-                return True
+        if self.differs_at_page_size(other, pixels, least):
+            return True
         smaller = _too_large_by(pixels)
-        return self._piece(pixels, smaller).differs(other._piece(pixels, smaller), _inside(pixels, smaller))
+        return self._piece(pixels, smaller).differs(other._piece(pixels, smaller), _inside(pixels, smaller), least)
+
+    def differs_at_page_size(self, other: _Drawing, pixels: _Pixels, least: int) -> bool | None:
+        """Does the page at its own size settle that they differ? As in :meth:`_varies_at_page_size`, it can only say
+        that they do. ``None`` when the page is too large to say anything."""
+        if self._whole is None or other._whole is None:
+            return None
+        return self._whole.differs(other._whole, _inside(pixels, _ZOOM), least)
+
+    def differs_across(self, other: _Drawing, pixels: _Pixels) -> bool:
+        """Do they differ at all on two lines through the middle of ``pixels``, one across and one down? Drawing these
+        takes much less time than the page. It can only say that they do."""
+        x0, y0, x1, y1 = (side / _ZOOM for side in pixels)
+        x, y = (x0 + x1) / 2, (y0 + y1) / 2
+        return any(self._draw(_ZOOM, line).differs(other._draw(_ZOOM, line), pixels, 1)
+                   for line in (fitz.Rect(x0, y, x1, y + 1), fitz.Rect(x, y0, x + 1, y1)))
 
     @cached_property
     def _whole(self) -> _Piece | None:
@@ -451,6 +505,7 @@ class _Drawing:
         return self._draw(_ZOOM / smaller, fitz.Rect(x0 / _ZOOM, y0 / _ZOOM, x1 / _ZOOM, y1 / _ZOOM))
 
     def _draw(self, zoom: float, clip: fitz.Rect) -> _Piece:
+        self._pause()
         drawn = self._drawing.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False, clip=clip & self._rect)
         return _Piece(drawn.samples, drawn.stride, (drawn.x, drawn.y, drawn.x + drawn.width, drawn.y + drawn.height))
 
@@ -470,11 +525,12 @@ class _Piece:
         return [self._samples[(y - top) * self._stride + (x0 - left) * 3:(y - top) * self._stride + (x1 - left) * 3]
                 for y in range(y0, y1)] if x0 < x1 else []
 
-    def differs(self, other: _Piece, pixels: _Pixels) -> bool:
-        """Does any colour of any of ``pixels`` differ from ``other``'s by :data:`_CONTRAST` or more?"""
-        return any(abs(a - b) >= _CONTRAST
+    def differs(self, other: _Piece, pixels: _Pixels, least: int) -> bool:
+        """Does any colour of any of ``pixels`` differ from ``other``'s by ``least`` or more?"""
+        # A row has few colours, and often thousands of pixels.
+        return any(abs(a - b) >= least
                    for mine, others in zip(self.rows(pixels), other.rows(pixels), strict=True) if mine != others
-                   for a, b in zip(mine, others, strict=True))
+                   for a, b in set(zip(mine, others, strict=True)))
 
     def varies(self, pixels: _Pixels) -> bool:
         """Does any one colour vary by :data:`_CONTRAST` or more across ``pixels``? (M201)

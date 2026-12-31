@@ -45,6 +45,7 @@ WRITE_TOOLS = {
     "merge",
     "fill_form",
     "flatten",
+    "sanitize",
     "set_outline",
     "export_images",
 }
@@ -294,11 +295,12 @@ def test_the_server_survives_a_failed_call(a_pdf, tmp_path):
 def test_every_write_tool_requires_an_explicit_output(a_pdf):
     """The safety model at schema level: no write tool can be called without saying where the
     result goes, so there is no argument shape that means "in place". The redaction tools change a
-    marked copy in place, and no other file (REDACT-49)."""
+    marked copy in place, and no other file (REDACT-49). ``sanitize`` without ``out`` writes nothing, and
+    only lists what it finds (SANITIZE-22)."""
     required = {
         t.name: set(t.input_schema.get("required", []))
         for t in asyncio.run(server.list_tools())
-        if t.name in WRITE_TOOLS
+        if t.name in WRITE_TOOLS - {"sanitize"}
     }
     for name, args in required.items():
         assert {"out", "out_dir"} & args, f"{name} does not require an output path"

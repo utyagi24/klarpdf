@@ -49,16 +49,21 @@ def settle_tags(doc: fitz.Document, touched: Mapping[tuple[int, int], set[int]],
             continue
         _clear_words(tag)
         if tag.inside is not None and not _stands_for_something(tree, tag):
-            removed |= _numbers(tree, tag)
-            _drop(tag.inside.object, tag.object)
+            removed |= numbers_in(tree, tag)
+            take_out(tag.inside.object, tag.object)
         elif tag.description not in ("", PARTLY_REDACTED):
             replaced.insert(0, (tag.description, tuple(sorted(page_of[xref] for xref in tag.drawn_on))))
+    forget_tags(doc, tree, removed)
+    return replaced
+
+
+def forget_tags(doc: fitz.Document, tree: TagTree, removed: set[int]) -> None:
+    """Take the tags with the numbers ``removed`` out of the lists that the file finds tags by, and out of the file."""
     if removed:
         for key in ("ParentTree", "IDTree"):
             _forget(_mupdf.pdf_dict_gets(tree.root, key), removed)
         for xref in removed:
             doc.update_object(xref, "<<>>")
-    return replaced
 
 
 def _settle_parts(tag: Tag, touched: Mapping[tuple[int, int], set[int]], copy_of: Mapping[tuple[int, int], int],
@@ -70,7 +75,7 @@ def _settle_parts(tag: Tag, touched: Mapping[tuple[int, int], set[int]], copy_of
             continue
         if _mupdf.pdf_to_num(_mupdf.pdf_dict_gets(part, "Obj")) in gone:
             was_touched = True
-            _drop(tag.object, part)
+            take_out(tag.object, part)
             continue
         page, holder, piece = tag.piece(part)
         was_touched = was_touched or piece in touched.get((page, holder), ())
@@ -99,7 +104,7 @@ def _stands_for_something(tree: TagTree, tag: Tag) -> bool:
     return False
 
 
-def _numbers(tree: TagTree, tag: Tag) -> set[int]:
+def numbers_in(tree: TagTree, tag: Tag) -> set[int]:
     """The numbers of ``tag`` and of all the tags in it."""
     found, waiting = set(), [tag]
     while waiting:
@@ -109,7 +114,7 @@ def _numbers(tree: TagTree, tag: Tag) -> set[int]:
     return found - {0}
 
 
-def _drop(holder: Any, part: Any) -> None:
+def take_out(holder: Any, part: Any) -> None:
     """Take ``part`` out of the tag ``holder``."""
     parts = _mupdf.pdf_dict_gets(holder, "K")
     if _mupdf.pdf_is_array(parts):

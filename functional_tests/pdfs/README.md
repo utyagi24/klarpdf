@@ -331,6 +331,7 @@ a quay. The firm made it from an older offer, to Pelican Dredging, and parts of 
 | 3 | A scanned note, "Received by" and a black box | "Rosalind Penn", in the scan under the box |
 | 3 | A signature, drawn as a line | An older one, a scanned picture, under a white box |
 | 4 | A form: days, price, total and start, and two buttons | The scripts below |
+| 4 | An empty box, "Remarks" | Its answer, "We can go down to 44,000 crowns.", in white letters |
 
 | Script | What it does |
 | --- | --- |
@@ -341,7 +342,9 @@ a quay. The firm made it from an older offer, to Pelican Dredging, and parts of 
 | On the button "Send the order" | It sends the form to a web address |
 | On the button "Print" | It prints the file |
 
-The file's title is "Offer 25-031 to Pelican Dredging", and its author is N. Lindqvist. It has three bookmarks.
+The file's title is "Offer 25-031 to Pelican Dredging", and its author is N. Lindqvist. It names two programs, as most
+files do: the one that the text was written with, "make_pdfs.py", and the one that wrote the PDF, "Harbour Office 4.1". It has
+three bookmarks.
 
 ## The PDFs for the scope table
 
