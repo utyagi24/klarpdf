@@ -6,8 +6,8 @@ saving. In the bridge, it is `mark_text`, `mark_regions` and `apply_redactions`.
 REDACT-01 to REDACT-12 are for M214: the words that a search finds in the file and cannot mark. REDACT-13 to REDACT-30
 are for M215: what each mark covers, and what goes when the marks are applied. REDACT-31 to REDACT-46 are for M216: the
 app's windows, and marks together with the app's other features. REDACT-47 to REDACT-57 are for M217: the bridge's
-tools. REDACT-58 is for M218.4: exports without redacting. [M216](../../docs/milestones/M216.md) builds this for the
-app, and [M217](../../docs/milestones/M217.md) for the bridge.
+tools. [M216](../../docs/milestones/M216.md) builds this for the app, and [M217](../../docs/milestones/M217.md) for the
+bridge. REDACT-39 is for M218.5: no export and no printing while there are marks. REDACT-58 is dropped.
 
 **"Search for"** means this in every case here:
 
@@ -178,7 +178,12 @@ what is still there:
 
 A search whose matches you all left alone is not there.
 
-After an export, all this shows in a window of its own, because the panel is about the file that is open.
+When the save closes the window, all this shows in a window of its own.
+
+**No export and no printing while there are marks.** Everything under File ▸ Export, and File ▸ Print…, first needs a
+document with no marks, your own or those of another program. Otherwise a window says "Apply the redaction marks first",
+with how many marks the document has. Its buttons are Cancel, and Show Marks, which opens the panel. Nothing else in
+KlarPDF waits for the marks: you can scroll, search, type, turn pages and save as before.
 
 **When something goes wrong.** No test PDF makes these two happen, so unit tests check them:
 
@@ -925,23 +930,27 @@ Scope table: `highlight-marks`, `text-boxes-and-stamps`
    can select it, and you cannot move it or type in it. Page 2 shows the stamp.
 5. Search for "Holt". You should see 1 match with no label, and no report.
 
-## REDACT-39: Exports, while marks wait (app)
+## REDACT-39: No export and no printing while there are marks (app, not built yet)
 
-Scope table: `visible-text`, `field-filled`, `xfa-data`, `export-while-marks-wait`
+Scope table: `unapplied-redactions`, `export-while-marks-wait`
 
-Open `settlement.pdf`, search for "Harkness", and mark all 12 matches. Close the panel. Then make each of these from
-the File ▸ Export menu, each to a new file. An export that writes a PDF asks the same question as a save, and has the same
-message after it. For Flattened PDF, the message is "File flattened", which says all that Flatten changed too:
-
-| Export | The question speaks of | The new file |
-| --- | --- | --- |
-| Selected Pages as PDF…, with pages 2 and 3 selected in the Pages tab | 5 marks. "claimant" will be flattened. The form keeps a second copy of its answers | 2 pages. Search for "Harkness". You should see no matches and 13 reports |
-| Reduced Size PDF… | 12 marks, and the same two warnings | No matches, and 24 reports |
-| Flattened PDF… | 12 marks | No matches |
-| Image…, with page 1 selected | There is no question | A picture of page 1, with 5 black shapes |
-
-After each, the document in the window still has its 12 marks, and `settlement.pdf` is unchanged. At the end, choose
-Edit ▸ Undo. The 12 marks are gone.
+1. Open `settlement.pdf`, search for "5520-1187-0346", and mark the 1 match. It is on page 2. Close the panel, and go to
+   page 1. Choose File ▸ Export ▸ Image…. A window says "Apply the redaction marks first", and that the document has 1
+   redaction mark that is not applied. Page 1 has no mark, and that makes no difference. Choose Cancel.
+2. Search for "Harkness", and mark all 12 matches. Choose each of these: File ▸ Export ▸ Flattened PDF…, Selected Pages as
+   PDF…, Reduced Size PDF… and Image…, and File ▸ Print…. Each time, the same window comes at once, and says 13 marks.
+   KlarPDF asks for no name, no size and no printer first. Choose Cancel each time. No file is written, and the 13 marks
+   are still there.
+3. Close the panel. Choose Reduced Size PDF… again, and this time Show Marks. The panel opens, and Marks lists the 13
+   marks.
+4. In the panel, click Apply and Save As…, and save under a new name. The window now shows the new file. Choose Reduced
+   Size PDF…. KlarPDF asks for the size, and writes the file. It says nothing about marks. Search for "Harkness" in the
+   file that it wrote. There are no matches and 24 reports.
+5. Choose File ▸ Print… in the same window. The window for the printer opens. Choose Cancel there.
+6. Open `released.pdf`, and make no mark. Choose File ▸ Print…. The window says that the document has 9 redaction marks.
+   Another program made them. Choose Show Marks, and click the × of the group "Marks that were there before". All 9 go.
+   Choose File ▸ Export ▸ Image…. KlarPDF writes a picture of page 1. It has no red outline, and "Edda Varn" can be read.
+7. Choose Edit ▸ Undo. The 9 marks are back. Choose Image… again. The window of step 6 comes back too.
 
 ## REDACT-40: A file with a password (app)
 
@@ -1242,34 +1251,6 @@ they are. Then apply the mark.
 | `settlement.pdf` | `get_form_fields`: "witness" | The field, and the names that it lets you choose from. "Priya Nair" is nowhere in the file |
 | `whole-file.pdf` | `get_links`: the link "click here" | The words, and the address that the link goes to |
 | `phrases.pdf` | `search`: "SAMPLE", the slanted word | The slanted word. The black shape tilts with it. It is a little wider than the letters, so the three lines read "John Smith, account 441▇", "John Smith, ▇" and "Joh▇-5531" |
-
-## REDACT-58: Exports without redacting (app)
-
-Scope table: `unapplied-redactions`, `mark-then-apply`, `export-while-marks-wait`, `export-without-redacting`, `export-open-document`
-
-1. Open `settlement.pdf`, search for "Harkness", and mark all 12 matches. Close the panel.
-2. Choose File ▸ Export ▸ Reduced Size PDF…, and leave the name that it suggests. The window "Apply redactions?" asks, as
-   in REDACT-39. It has the buttons Apply and Save, Save Without Redacting, and Cancel. It says that with Save Without
-   Redacting, your 12 marks are not in the new file, and all the words can still be read there. Choose Cancel. No file is
-   written.
-3. Do it again, and choose Save Without Redacting. A message gives the two sizes. It does not say that marks were
-   applied. The window still shows settlement.pdf with its 12 marks, and the file is unchanged.
-4. Open the new file. It has no marks. Search for "Harkness". There are 12 matches and 24 reports, as in settlement.pdf.
-5. In the window of settlement.pdf, select pages 2 and 3 in the Pages tab. Choose File ▸ Export ▸ Selected Pages as PDF…,
-   and Save Without Redacting. The new file has 2 pages and no marks. Search for "Harkness". There are 5 matches and 13
-   reports.
-6. Open `released.pdf`, and make no mark. Choose Reduced Size PDF…. The same window asks, and says that the file held 9
-   redaction marks before. Choose Apply and Save. In the new file all 9 are applied, as in REDACT-30.
-7. In the same window, search for "Holm", and mark the 1 match. Choose Reduced Size PDF…, and Save Without Redacting. The
-   new file has the 9 marks of the other program, and you can read what is under them. "Holm" has no mark.
-8. In the window of settlement.pdf, choose Reduced Size PDF… once more. This time choose settlement.pdf itself, and say
-   that it may be replaced. KlarPDF asks about that once more, because the detail of the pictures is lost for good. Say
-   yes, and choose Save Without Redacting. KlarPDF then says that the file on the disk has changed, and asks whether to
-   load it again. It does not say that another program changed it. Choose Keep My Version. The window still has its 12
-   marks.
-9. In the same window, select pages 2 and 3 again, and choose Selected Pages as PDF…. Choose settlement.pdf, say that it
-   may be replaced, and choose Save Without Redacting. KlarPDF asks as in step 8. Choose Reload. The window shows the new
-   file: 2 pages, and no marks.
 
 ## REDACT-59: Matches with two labels (app and bridge)
 

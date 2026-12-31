@@ -17,7 +17,7 @@ from functional_tests.conftest import fingerprint
 from functional_tests.flatten_expected import Flattening
 from functional_tests.flattened_file import check_the_rest, wrong_in
 from functional_tests.letters import PASSWORD
-from functional_tests.redact_expected import BEFORE, SIGNATURE, Removal, Search, Warned, wrong_warnings
+from functional_tests.redact_expected import SIGNATURE, Removal, Search, Warned, wrong_warnings
 
 CopyPdf = Callable[..., Path]
 
@@ -55,8 +55,6 @@ def test_what_flatten_keeps(agent: Agent, copy_pdf: CopyPdf, tmp_path: Path, nam
 
 
 @pytest.mark.parametrize(("name", "one", "warns"), [
-    pytest.param("FLATTEN-08", expected.ANOTHER_PROGRAMS_MARKS, Warned(BEFORE, ("2",)),
-                 marks=pytest.mark.case("FLATTEN-08"), id="marks"),
     pytest.param("FLATTEN-10", expected.SIGNED, Warned(SIGNATURE, ("Edda Varn",)),
                  marks=pytest.mark.case("FLATTEN-10"), id="signature")])
 def test_a_warning_comes_first(agent: Agent, copy_pdf: CopyPdf, tmp_path: Path, name: str, one: Flattening,

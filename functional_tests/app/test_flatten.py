@@ -11,14 +11,13 @@ import pytest
 from functional_tests import flatten_expected as expected
 from functional_tests.app.flattening import SIGNED, cancel, do_not_replace, flatten, wrong_message
 from functional_tests.app.form import Form
-from functional_tests.app.redact_panel import QUESTION
-from functional_tests.app.test_redact import differences, mark_all, marks_in, select, waiting, warnings_in
+from functional_tests.app.test_redact import differences, select, warnings_in
 from functional_tests.app.window import User, Window, settle
 from functional_tests.conftest import fingerprint
 from functional_tests.flatten_expected import Flattening
 from functional_tests.flattened_file import check_the_rest, wrong_in
 from functional_tests.letters import PASSWORD
-from functional_tests.redact_expected import BEFORE, FLATTENED, SIGNATURE, Removal, Search, Warned, wrong_warnings
+from functional_tests.redact_expected import SIGNATURE, Removal, Search, Warned, wrong_warnings
 from functional_tests.saved_file import turns
 
 CopyPdf = Callable[..., Path]
@@ -69,8 +68,6 @@ def test_what_flatten_keeps(user: User, copy_pdf: CopyPdf, name: str, one: Flatt
 
 
 @pytest.mark.parametrize(("name", "one", "asks", "warns"), [
-    pytest.param("FLATTEN-08", expected.ANOTHER_PROGRAMS_MARKS, QUESTION, Warned(BEFORE, ("2",)),
-                 marks=pytest.mark.case("FLATTEN-08"), id="marks"),
     pytest.param("FLATTEN-10", expected.SIGNED, SIGNED, Warned(SIGNATURE, ("Edda Varn",)),
                  marks=pytest.mark.case("FLATTEN-10"), id="signature")])
 def test_a_warning_comes_first(user: User, copy_pdf: CopyPdf, tmp_path: Path, name: str, one: Flattening, asks: str,
@@ -88,25 +85,6 @@ def test_a_warning_comes_first(user: User, copy_pdf: CopyPdf, tmp_path: Path, na
     assert not wrong, "\n" + "\n".join(wrong)
     check_the_rest(name, one, path, out)
     assert fingerprint(path) == before, "the file from before changed"
-
-
-@pytest.mark.case("FLATTEN-09")
-def test_your_own_marks_are_waiting(user: User, copy_pdf: CopyPdf, tmp_path: Path) -> None:
-    one = expected.OWN_MARKS
-    window = user.open(copy_pdf(one.pdf))
-    mark_all(window, "Harkness")
-    window.panel.close()
-    out, message, asked = flatten(window, tmp_path / "flat.pdf", QUESTION)
-    assert asked is not None and marks_in(asked) == 12 and "The document in this window keeps its marks." in asked.text
-    wrong = wrong_warnings(warnings_in(asked), Removal(
-        one.pdf, warns=(Warned(FLATTENED, ("claimant",), (3,)),), inside=("Harknesses",)))
-    wrong += wrong_message(message, one.says) + searched(user.open(out), one.after)
-    assert not wrong, "\n" + "\n".join(wrong)
-    assert waiting(window) == 12
-    window.go_to_page(3)
-    form = Form(window)
-    form.click("address")
-    assert not form.nothing_open(), "the fields in the window can be filled in"
 
 
 @pytest.mark.case("FLATTEN-12")

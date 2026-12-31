@@ -31,20 +31,19 @@ short. Flatten keeps what the page shows on the screen, and removes the rest of 
 | A field or an annotation in a layer that is off | As it was. Nobody sees it on the page, and only Sanitize removes it |
 | The second copy of a form's answers, in an older format | Gone |
 | A signature | What it shows is a part of the page. The signature itself is gone |
-| A redaction mark that is not applied | It is applied, once you confirm. The words under it are gone |
 
 Everything else stays: the text, the links, the bookmarks, the files attached to the whole document, and the file's
 title and other details.
 
-**What KlarPDF warns about first.** The scope table asks for a warning, and for the user to confirm it, in two cases:
+**Redaction marks come first.** A file with redaction marks is not flattened, whoever made them. The user applies or
+removes them first. In the app, REDACT-39 checks this for every export. In the bridge, it is FLATTEN-08. FLATTEN-09 is
+dropped.
 
-| It says | When |
-| --- | --- |
-| Redaction marks | Marks are waiting: your own, or those of another program. They will be applied, and everything under them goes for good |
-| Signature | The file is signed. It names who signed it. The new file will not have the signature. KlarPDF warns in the same way when Adobe has sealed the file, so that the free Adobe Reader may fill it in (Reader extensions). No test PDF has such a seal, so unit tests check it |
+**What KlarPDF warns about first.** The file is signed. The warning names who signed it, and says that the new file will
+not have the signature. KlarPDF warns in the same way when Adobe has sealed the file, so that the free Adobe Reader may
+fill it in (Reader extensions). No test PDF has such a seal, so unit tests check it.
 
-* **In the app**, a window asks. The buttons are Flatten and Save, and Cancel. When marks are waiting, the first is
-  Apply and Save, as for every other export. Cancel writes nothing.
+* **In the app**, a window asks. The buttons are Flatten and Save, and Cancel. Cancel writes nothing.
 * **In the bridge**, `flatten` without `confirm` writes nothing, and answers with the warning. With `confirm` as true,
   it goes on. KlarPDF does not remember earlier calls.
 
@@ -54,7 +53,6 @@ it is in the reply, which also lists each thing with its page, and each note wit
 | It says | What it counts |
 | --- | --- |
 | Part of the pages now | Each kind has its own number: form fields, highlights, underlines, strikeouts, text boxes, stamps, drawn shapes, paperclips of attached files, and videos. A field with several boxes, such as three radio buttons, is one field. A button is a field too |
-| Redaction marks applied | The marks, and the drawn shapes that were left whole, as after a save |
 | Removed, because no page showed them | The fields, the text boxes and the others that were hidden, had no size or lay outside the page |
 | Notes removed | Sticky notes, replies, hidden comments, and the notes on highlights, stamps and others |
 | Files moved | The files that were attached to a place on a page. They are now attached to the whole document |
@@ -189,41 +187,22 @@ Page 1 of `inspection.pdf` has tags for screen readers: one for each of its thre
 3. The tag of the sticky note is gone. The three sentences have their tags as before.
 4. No tag leads to a field or to an annotation that is no longer in the file.
 
-## FLATTEN-08: Another program's redaction marks (app and bridge)
+## FLATTEN-08: A file with redaction marks (bridge, not built yet)
 
-Scope table: `unapplied-redactions`, `flatten-confirm`, `flatten-summary`, `text-boxes-and-stamps`, `drawn-shapes`
+Scope table: `unapplied-redactions`, `bridge-marks-first`, `text-boxes-and-stamps`, `drawn-shapes`, `flatten-summary`
 
 `annotations.pdf` holds 2 redaction marks that another program made and did not apply. The words OUTLINEDWORD and
 FILLEDWORD are under them.
 
-1. In the app, choose File ▸ Export ▸ Flattened PDF…, and a new name. KlarPDF warns first: the file held 2 redaction
-   marks before, they will be applied, and everything under them goes for good. Choose Cancel. No file is written.
-
-   In the bridge, call `flatten`. The answer has the same warning, and says to call `flatten` again with `confirm`. No
-   file is written.
-2. In the app, do it again, and choose Apply and Save. In the bridge, call `flatten` again with `confirm` as true. Now
-   the file is written.
-3. There is one summary. It says that 2 redaction marks were applied. A highlight, an underline, 2 text boxes, a stamp
-   and a drawn shape are part of the pages now. 5 notes were removed. The fifth is on the stamp, and a viewer shows it
-   when you point at the stamp. It does not say that KlarPDF looks for words again, because you searched for none.
-4. In the new file, OUTLINEDWORD and FILLEDWORD are under black shapes. Search for "WORD". There are 6 matches, and none
-   is one of the two. There are no reports. COVEREDWORD is still a match, labelled "Covered text", because a filled box
-   is not a redaction mark.
-5. The file that you flattened still has its 2 marks.
-
-## FLATTEN-09: Your own marks are waiting (app)
-
-Scope table: `unapplied-redactions`, `flatten-warning`, `flatten-summary`, `field-filled`, `xfa-data`, `export-while-marks-wait`
-
-1. Open `settlement.pdf`, search for "Harkness", and mark all 12 matches.
-2. Choose File ▸ Export ▸ Flattened PDF…, and a new name. One window asks, "Apply redactions?", as for a save. It
-   speaks of 12 marks. It says that one is inside a longer word, "Harknesses". It names the field "claimant", which is
-   under a mark. It leaves out one warning that a save gives here: that the form keeps a second copy of its answers.
-   Flatten removes that copy. It says too that the document in this window keeps its marks.
-3. Choose Apply and Save. There is one summary. It says that 12 redaction marks were applied, and everything that
-   FLATTEN-03 says.
-4. Search for "Harkness" in the new file. There are no matches, and the 11 reports of FLATTEN-03.
-5. The document in the window still has its 12 marks, and its fields can be filled in.
+1. Call `flatten`. It is refused. The message says that the file has 2 redaction marks, and to call `apply_redactions`
+   first. Call it again with `confirm` as true. It is refused in the same way. No file is written.
+2. Call `mark_text` with "Harkness" on `settlement.pdf`, and `flatten` on the marked copy. It is refused, with 12 redaction
+   marks.
+3. Call `apply_redactions` on `annotations.pdf`, with an `out`, and `flatten` on the file that it wrote. The reply says
+   that a highlight, an underline, 2 text boxes, a stamp and a drawn shape are part of the pages now. 5 notes were
+   removed. The fifth is on the stamp, and a viewer shows it when you point at the stamp.
+4. Search for "WORD" in the flattened file. There are 6 matches and no reports. OUTLINEDWORD and FILLEDWORD are not there.
+   COVEREDWORD is, labelled "Covered text", because a filled box is not a redaction mark.
 
 ## FLATTEN-10: A signed file (app and bridge)
 
