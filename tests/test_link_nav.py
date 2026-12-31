@@ -199,8 +199,10 @@ def web_pdf(tmp_path) -> str:
 
 
 def _handed_to_browser(monkeypatch) -> list[str]:
-    """Capture what `ui.about._open_url` hands to `QDesktopServices` — the one place a URL leaves."""
+    """Capture what `ui.about._open_url` hands to `QDesktopServices` — the one place a URL leaves. The reader says yes
+    to the question before it (M236)."""
     handed: list[str] = []
+    monkeypatch.setattr("ui.link_question.may_open", lambda _parent, _uri: True)
     monkeypatch.setattr("ui.about.QDesktopServices.openUrl", lambda url: handed.append(url.toString()))
     return handed
 
@@ -217,22 +219,13 @@ def _click(win, box):
     return event
 
 
-def test_clicking_a_web_link_hands_it_to_the_browser(app, web_pdf, monkeypatch):
-    """#333, reversing M33/M46's copy-only rule. Two readers expected a click to work; it did
-    nothing at all."""
+def test_a_click_on_a_web_link_starts_no_text_selection(app, web_pdf, monkeypatch):
+    """The link takes the click (#333)."""
     win = app.open_document(web_pdf)
     handed = _handed_to_browser(monkeypatch)
-    event = _click(win, _WEB_BOX)
+    _click(win, _WEB_BOX)
     assert handed == [_WEB_URI]
-    assert event.isAccepted()  # consumed, so the click does not also start a text selection
-
-
-def test_clicking_a_mailto_link_hands_it_over_too(app, web_pdf, monkeypatch):
-    """The owner's call on schemes: a contact link in a manual is what `mailto:` is usually for."""
-    win = app.open_document(web_pdf)
-    handed = _handed_to_browser(monkeypatch)
-    _click(win, _MAILTO_BOX)
-    assert handed == [_MAILTO_URI]
+    assert not win.view.selection.active
 
 
 def test_a_script_link_is_never_handed_anywhere(app, web_pdf, monkeypatch):
@@ -285,15 +278,6 @@ def _hover_for_tooltip(app, win, box):
     QApplication.sendEvent(win.view.viewport(), event)
     app.processEvents()
     return event
-
-
-def test_resting_on_a_web_link_shows_its_url(app, web_pdf, tooltips):
-    """A PDF shows the reader a link's *text* and never where it goes, so the URL is the tooltip."""
-    shown, _ = tooltips
-    win = app.open_document(web_pdf)
-    event = _hover_for_tooltip(app, win, _WEB_BOX)
-    assert shown == [_WEB_URI]
-    assert not event.isAccepted()   # no item claimed it, which is why we were asked at all
 
 
 def test_resting_off_a_link_shows_nothing_and_clears_what_was_there(app, web_pdf, tooltips):

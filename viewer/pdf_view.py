@@ -23,6 +23,7 @@ import time
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from html import escape
 from itertools import pairwise
 from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 
@@ -45,6 +46,7 @@ from PySide6.QtGui import (
     QTransform,
     QWheelEvent,
 )
+from PySide6.QtGui import Qt as GuiQt
 from PySide6.QtWidgets import (
     QApplication,
     QGraphicsPixmapItem,
@@ -290,7 +292,7 @@ class PdfView(QGraphicsView):
     foreignMoved = Signal(int, object, float, float)  # a foreign annotation was dragged — M67
     foreignAdopt = Signal(int, object)  # a foreign annotation was double-clicked — M68
     noteGlyphClicked = Signal(int, object)  # an on-page note badge or sticky note was clicked: (page, mark) — M90.2
-    externalLinkClicked = Signal(str)  # a web link was clicked — MainWindow hands it to the browser (M149)
+    externalLinkClicked = Signal(str)  # a web link was clicked — MainWindow asks, then opens it (M149, M236)
 
     def __init__(self, vdoc: VirtualDocument, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -2092,14 +2094,18 @@ class PdfView(QGraphicsView):
 
     def _show_link_tooltip(self, event: QHelpEvent) -> None:
         """Show the URL under the pointer, or nothing. Gated on the same state as the pointing-hand
-        cursor: a link that this mode would not follow must not advertise itself either."""
+        cursor: a link that this mode would not follow must not advertise itself either.
+
+        Qt reads a tip that looks like HTML as HTML, and an address can hold ``<b>``. Such an address is written as
+        HTML that shows it letter for letter (M236)."""
         uri = None
         if self._armed is None and self._mode == InteractionMode.SELECT and self.links is not None:
             uri = self.links.openable_uri_at(self.mapToScene(event.pos()))
         if uri is None:
             QToolTip.hideText()
         else:
-            QToolTip.showText(event.globalPos(), uri, self.viewport())
+            shown = f"<p style='white-space:pre'>{escape(uri)}</p>" if GuiQt.mightBeRichText(uri) else uri
+            QToolTip.showText(event.globalPos(), shown, self.viewport())
 
     def _update_hover_cursor(self, scene_pt: QPointF) -> None:
         """Show a pointing-hand over an internal link (SELECT — it's clickable) and a move cursor

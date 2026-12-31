@@ -752,6 +752,16 @@ def harbour_chart(path: Path) -> None:
     doc.save(path, garbage=4, deflate=True)
 
 
+def odd_link(path: Path) -> None:
+    """One page with a web link whose address holds what looks like the code of a web page."""
+    doc = fitz.open()
+    page = doc.new_page(width=_WIDTH, height=_HEIGHT)
+    at = _Sheet(page, "A link with an odd address").sample("A web link", "Search for a quay")
+    page.insert_link({"kind": fitz.LINK_URI, "from": _around(at, 120),
+                      "uri": "https://ashdown.example/search?for=<b>quay</b>&amp;page=2"})
+    _save(doc, path)
+
+
 _FILES: dict[str, Callable[[Path], None]] = {
     "harbour-chart.pdf": harbour_chart,
     "six-pages.pdf": six_pages,
@@ -779,6 +789,7 @@ _FILES: dict[str, Callable[[Path], None]] = {
     "inspection.pdf": lambda path: _save(inspection(), path),
     "offer.pdf": lambda path: offer().save(path, garbage=3, deflate=True),
     "harbour-bill.pdf": lambda path: _save(harbour_bill(), path),
+    "odd-link.pdf": odd_link,
 }
 
 
