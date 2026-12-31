@@ -158,8 +158,8 @@ A file can hold text in places that no page shows, or where a mark cannot go.
 * **Edit or delete the comment** is `edit_annotations`. `get_annotations` gives the comment's ID.
 * **Flatten the field**: a mark on the field flattens it, and removes what it holds. Give
   `mark_regions` the field as `get_form_fields` gives it.
-* **Sanitize** removes what a file holds and does not show. KlarPDF does not have it yet. Until then,
-  tell the user that the text is still in the file, and where.
+* **Run Sanitize** is `sanitize`. It removes what a file holds and does not show. Call it on the file
+  that `apply_redactions` writes. It removes by kind, and not by word: all comments, or all bookmarks.
 
 ## The second check
 

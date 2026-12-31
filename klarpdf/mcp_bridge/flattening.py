@@ -105,7 +105,7 @@ def _note(done: Flattened) -> str:
             "`flattened` lists what is a part of the pages now. No one can edit it any more.")
     if done.in_layers_off:
         said += (" What `in_layers_off` lists was left as it was, because its layer is off and no page shows it. A "
-                 "reader who turns the layer on sees it. Sanitize removes it, which KlarPDF does not have yet.")
+                 "reader who turns the layer on sees it. Sanitize removes it: call `sanitize`.")
     return said
 
 

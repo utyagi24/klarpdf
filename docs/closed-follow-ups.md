@@ -6,6 +6,9 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **What should Sanitize do with a form field whose answer cannot be seen?** (M219.2, 2026-12-31) — decided the same day (the
+  owner): it is listed as Hidden text, and only the answer goes. The field stays, and is empty. `docs/milestones/M219.md`
+  §M219.2.
 - **The Flattened PDF export drops the file's password and limits** (M111, 2026-08-21) — it keeps them since M202.1
   ([#539](https://github.com/utyagi24/klarpdf/issues/539)). Checked again on 2026-12-27, in the core and in the bridge.
   `tests/test_lock_kept.py` has a test for it, and FLATTEN-13 is its case.

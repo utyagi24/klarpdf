@@ -67,6 +67,13 @@ class ReadyPage(FilteredPage):
         """What each drawing is in the file, for each that :meth:`prepare` leaves. The first is the page."""
         return list(self._in_file.every())
 
+    def masks_in(self, whole: Drawing) -> Iterator[Drawing]:
+        """The drawings of the soft masks in ``whole``, which :meth:`prepare` gave."""
+        for use, drawing in zip(self.uses(), whole.every(), strict=True):
+            for part, inner in zip((one for one in use.inner if not one.is_picture), drawing.inner, strict=True):
+                if part.is_mask:
+                    yield inner.drawing
+
     def prepare(self) -> Drawing:
         """Pass the page through the filter once and leave out nothing, and see to what the filter does not do."""
         self._in_file = used_by(self.object)

@@ -353,6 +353,47 @@ class FlattenReply(TypedDict):
     signatures_removed: NotRequired[list[str]]
 
 
+class ThingFound(TypedDict):
+    page: int | None
+    text: str
+
+
+class KindFound(TypedDict):
+    kind: str
+    name: str
+    ticked: bool
+    count: int
+    things: list[ThingFound]
+    not_listed: NotRequired[int]
+
+
+class NeedsFlatten(TypedDict):
+    """A field or a text box that shows something else than it holds."""
+
+    kind: str
+    text: str
+    pages: list[int]
+
+
+class SanitizeReply(TypedDict):
+    """What is not required depends on ``written``."""
+
+    written: bool
+    note: str
+    out: str | None
+    source: str
+    source_unchanged: bool
+    found: NotRequired[list[KindFound]]
+    when_sanitized: NotRequired[list[WhenApplied]]
+    pages: NotRequired[int]
+    bytes: NotRequired[int]
+    removed: NotRequired[list[KindFound]]
+    still_there: NotRequired[list[KindFound]]
+    signatures_removed: NotRequired[list[str]]
+    needs_flatten: NotRequired[list[NeedsFlatten]]
+    needs_flatten_not_listed: NotRequired[int]
+
+
 class XfaInfo(TypedDict):
     present: bool
     dynamic: bool

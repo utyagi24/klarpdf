@@ -91,4 +91,4 @@ the comments and the fields.
 ## A region outside the page
 
 A page can hold text outside the part that shows. A region wholly out there is refused, because nobody
-sees what is under it. KlarPDF's Sanitize removes such text. KlarPDF does not have it yet.
+sees what is under it. `sanitize` removes such text.

@@ -89,12 +89,12 @@ class FileTexts:
         file can keep them in two places."""
         changed = vdoc.metadata_override
         if changed is None:
-            return [*self._own_details.values(), *packet_texts(vdoc.origin_xmp)]
-        added = [text for name, text in self._own_details.items() if name not in PDF_KEYS.values()]
+            return [*self.own_details.values(), *packet_texts(vdoc.origin_xmp)]
+        added = [text for name, text in self.own_details.items() if name not in PDF_KEYS.values()]
         return [*changed.values(), *added] if changed else []
 
     @cached_property
-    def _own_details(self) -> dict[str, str]:
+    def own_details(self) -> dict[str, str]:
         """The file's own list of its details, by their names there: ``Title``, ``Author``, and any other."""
         info = _mupdf.pdf_dict_gets(_mupdf.pdf_trailer(_mupdf.pdf_document_from_fz_document(self.doc.this)), "Info")
         entries = ((_mupdf.pdf_dict_get_key(info, n), _mupdf.pdf_dict_get_val(info, n))
@@ -109,21 +109,25 @@ class FileTexts:
         placed = _values(_mupdf.pdf_dict_gets(resources, "Properties"))
         fonts = map(_font_file, _values(_mupdf.pdf_dict_gets(resources, "Font")))
         for holder in [own, *placed, *fonts]:
-            yield from (Detail(text, 0) for text in self._packet_of(holder))
+            yield from (Detail(text, 0) for text in self.packet_of(holder))
         for picture in {image[0]: None for image in self.doc.get_page_images(page.number, full=True)}:
             if picture not in self._pictures:
                 self._pictures[picture] = self._picture_texts(picture)
             yield from (Detail(text, picture) for text in self._pictures[picture])
 
+    def has_picture_details(self, xref: int) -> bool:
+        """Whether the stored picture ``xref`` has details of its own."""
+        return bool(self._picture_texts(xref))
+
     def _picture_texts(self, xref: int) -> list[str]:
         picture = _mupdf.pdf_load_object(_mupdf.pdf_document_from_fz_document(self.doc.this), xref)
-        texts = self._packet_of(picture)
+        texts = self.packet_of(picture)
         if "DCTDecode" in self.doc.xref_get_key(xref, "Filter")[1]:
             written, packets = picture_details(self.doc.extract_image(xref)["image"])
             texts += written + [text for packet in packets for text in packet_texts(packet)]
         return texts
 
-    def _packet_of(self, holder: Any) -> list[str]:
+    def packet_of(self, holder: Any) -> list[str]:
         packet = _mupdf.pdf_dict_gets(holder, "Metadata")
         return packet_texts(self._stream(packet)) if _mupdf.pdf_is_stream(packet) else []
 

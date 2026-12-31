@@ -161,11 +161,11 @@ tests and our weekly audit scans — not whatever is newest that day.
 Full install options, the Claude Desktop config, and the one-click `.mcpb` bundle are in
 **[klarpdf/mcp_bridge/README.md](klarpdf/mcp_bridge/README.md)**.
 
-Twenty-five tools in three groups. **Read** — `get_info`, `get_outline`, `get_links`, `get_tables`,
+Twenty-six tools in three groups. **Read** — `get_info`, `get_outline`, `get_links`, `get_tables`,
 `get_heading_candidates`, `search`, `extract_text`, `render_page`, `get_form_fields`,
 `get_annotations`, `get_pictures` — let an agent pull only the pages it needs instead of loading an 800-page file
 whole. **Transform** — `organize_pages` (extract, delete, copy and reorder in one call), `split`,
-`merge`, `delete_pages`, `rotate`, `fill_form`, `flatten`, `set_outline`,
+`merge`, `delete_pages`, `rotate`, `fill_form`, `flatten`, `sanitize`, `set_outline`,
 `export_images`, `annotate`, `edit_annotations` — keep the content and always write a *new* file.
 **Redact** —
 `mark_text`, `mark_regions`, `apply_redactions` — mark words and areas in a copy, look at the marks, and

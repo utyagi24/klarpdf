@@ -201,6 +201,10 @@ CASES: dict[str, tuple[Sanitizing, ...]] = {
             no_others=True, lists=((WEB_LINKS, 1, "https://example.com/LINKWORD"), (FILES, None, "ATTACHEDWORD.txt")),
             before=(_WHOLE_FILE,), after=(Search("", "WORD", (1,)),), reads=((1, "PAGEWORD"), (1, "click here")),
             held=("PAGEWORD", "LINKWORD")),
+        Sanitizing("offer.pdf", {PROPERTIES: 4}, lists=(
+            (PROPERTIES, None, "Offer 25-031 to Pelican Dredging"), (PROPERTIES, None, "N. Lindqvist"),
+            (PROPERTIES, None, "make_pdfs.py"), (PROPERTIES, None, "Harbour Office 4.1")),
+            gone=("make_pdfs.py", "Harbour Office")),
     ),
     "SANITIZE-05": (
         Sanitizing("page-content.pdf", {PROPERTIES: None, HIDDEN: 7, COVERS: 5, CUT_OFF: 6, SCAN: 1, INVISIBLE: 4},
@@ -303,6 +307,10 @@ CASES: dict[str, tuple[Sanitizing, ...]] = {
         Sanitizing("scanned-letter.pdf", untick=(COVERS,), tick=(SCAN,),
                    after=(Search("", "5520-7713-0846", (0, 1), (COVERED,)),)),
     ),
+    "SANITIZE-23": (
+        Sanitizing("offer.pdf", {HIDDEN: 1}, lists=((HIDDEN, 4, "We can go down to 44,000 crowns."),),
+                   reads=((4, "48000"),), gone=("44,000",)),
+    ),
 }
 
 #: SANITIZE-03: the words that go with each kind of whole-file.pdf.
@@ -328,7 +336,8 @@ def one_kind(kind: str) -> Sanitizing:
 
 
 CASES["SANITIZE-02"] = (replace(CASES["SANITIZE-02"][0], gone=(
-    *(word for kind, words in WORDS_OF.items() if kind != WEB_LINKS for word in words), *NEVER_KEPT)),)
+    *(word for kind, words in WORDS_OF.items() if kind != WEB_LINKS for word in words), *NEVER_KEPT)),
+    *CASES["SANITIZE-02"][1:])
 
 OTHER_TICKS = replace(
     SETTLEMENT, tick=(FORM_DATA,), untick=(COMMENTS, BOOKMARKS), to_flatten=("received",),

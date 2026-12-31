@@ -46,6 +46,7 @@ REPLY_TYPES: dict[str, type | None] = {
     "fill_form": replies.FillFormReply,
     "set_outline": replies.SetOutlineReply,
     "flatten": replies.FlattenReply,
+    "sanitize": replies.SanitizeReply,
     "export_images": replies.ExportImagesReply,
     "annotate": replies.AnnotateReply,
     "edit_annotations": replies.EditAnnotationsReply,
@@ -153,6 +154,8 @@ CALLS = [
         "entries": [{"level": 1, "title": "A", "page": 1, "top": 900}, {"level": 3, "title": "B", "page": 2}],
     }),
     ("flatten", lambda f: {"path": f / "sample.pdf", "out": f / "flat.pdf"}),
+    ("sanitize", lambda f: {"path": f / "sample.pdf"}),
+    ("sanitize", lambda f: {"path": f / "sample.pdf", "remove": ["bookmarks"], "out": f / "clean.pdf"}),
     ("export_images", lambda f: {"path": f / "sample.pdf", "out_dir": f / "images", "pages": [1]}),
     ("annotate", lambda f: {
         "path": f / "sample.pdf", "out": f / "annotated.pdf",
