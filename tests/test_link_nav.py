@@ -280,15 +280,6 @@ def _hover_for_tooltip(app, win, box):
     return event
 
 
-def test_resting_on_a_web_link_shows_its_url(app, web_pdf, tooltips):
-    """A PDF shows the reader a link's *text* and never where it goes, so the URL is the tooltip."""
-    shown, _ = tooltips
-    win = app.open_document(web_pdf)
-    event = _hover_for_tooltip(app, win, _WEB_BOX)
-    assert shown == [_WEB_URI]
-    assert not event.isAccepted()   # no item claimed it, which is why we were asked at all
-
-
 def test_resting_off_a_link_shows_nothing_and_clears_what_was_there(app, web_pdf, tooltips):
     """A stale URL would claim a link is under the pointer when none is."""
     shown, hidden = tooltips

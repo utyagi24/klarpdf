@@ -2,8 +2,8 @@
 
 The view's right-click menu is built by hit state — our annotation → Remove; a live text
 selection → Copy / Highlight Selection / Redact Selection; an internal link → Go to Page N; a web
-link → Open Link + Copy Link Address (M149 — a link of any other scheme keeps only the copy, so the
-menu offers exactly what a click would do); a bare page → the routed View-menu navigation
+link → its address, Open Link + Copy Link Address (M149, M236 — a link of any other scheme keeps only the
+copy, so the menu offers exactly what a click would do); a bare page → the routed View-menu navigation
 QActions. The Pages sidebar menu grows Rotate Left/Right. Menus are built unexec'd
 (`_view_context_menu` / `_build_page_context_menu`), so tests assert contents and trigger actions
 without popping UI.
@@ -163,13 +163,23 @@ def test_internal_link_menu_goes_to_target(app, menu_pdf):
 
 
 def test_web_link_menu_opens_and_copies(app, menu_pdf):
-    """M149 (#333): a web link gains Open Link, and keeps Copy Link Address for staying put."""
+    """M149 (#333): a web link gains Open Link, and keeps Copy Link Address for staying put. The address comes first,
+    and cannot be chosen (M236)."""
     win = _win(app, menu_pdf)
     QGuiApplication.clipboard().setText("")  # a stale clipboard must not fake the assert
     menu = win._view_context_menu(win.view.scene_rect_for_box(0, _URI_BOX).center())
-    assert _titles(menu) == ["Open Link", "Copy Link Address"]
-    menu.actions()[1].trigger()
+    assert _titles(menu) == [_URI, "Open Link", "Copy Link Address"]
+    assert [a.isEnabled() for a in menu.actions() if not a.isSeparator()] == [False, True, True]
+    menu.actions()[-1].trigger()
     assert QGuiApplication.clipboard().text() == _URI
+
+
+def test_the_menu_still_says_when_an_address_does_not_work(app, menu_pdf, monkeypatch):
+    """Its Open Link asks nothing (M236). Without the message, nothing would happen, and nobody would know why."""
+    asked: list[str] = []
+    monkeypatch.setattr("ui.link_question.may_open", lambda parent, uri: asked.append(uri))
+    _win(app, menu_pdf)._open_external_link("https://ex ample.org/", address_shown=True)
+    assert asked == ["https://ex ample.org/"]
 
 
 def test_a_refused_scheme_keeps_only_the_copy(app, menu_pdf):

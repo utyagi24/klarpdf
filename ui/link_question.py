@@ -5,6 +5,8 @@ and chooses.
 
 The address is shown as the browser gets it, which is not always how the document has it. "paypal.com" can be written
 with a Russian "a", which looks the same. The browser gets "xn--pypal-4ve.com" for that, and the reader sees that too.
+
+The menu of a right-click shows the address too, in one line, and its Open Link does not ask.
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ from __future__ import annotations
 from math import ceil
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QTextOption
+from PySide6.QtGui import QFontMetrics, QTextOption
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QTextEdit, QVBoxLayout, QWidget
 
 from ui.redact_parts import wrapped_text
@@ -20,6 +22,7 @@ from ui.redact_parts import wrapped_text
 _WIDTH = 520
 #: The most that the box for the address takes. A longer address, of about 1,000 letters, scrolls.
 _HIGHEST = 220
+_AS_THE_BROWSER_GETS_IT = QUrl.ComponentFormattingOption.FullyEncoded
 
 
 class LinkQuestion(QDialog):
@@ -45,7 +48,7 @@ class LinkQuestion(QDialog):
         said.setText(says)
         column = QVBoxLayout(self)
         margins = column.contentsMargins()
-        address = url.toString(QUrl.ComponentFormattingOption.FullyEncoded) if url.isValid() else uri
+        address = url.toString(_AS_THE_BROWSER_GETS_IT) if url.isValid() else uri
         column.addWidget(said)
         column.addWidget(_box_with(address, _WIDTH - margins.left() - margins.right()))
         column.addStretch()
@@ -79,3 +82,20 @@ def may_open(parent: QWidget, uri: str) -> bool:
     opens = question.exec() == QDialog.DialogCode.Accepted
     question.deleteLater()   # or the document's window keeps one for each click
     return opens
+
+
+def in_one_line(uri: str, letters: QFontMetrics) -> str:
+    """Where a link goes, for a menu. An address that is too long is cut, but never the end of the website's name: in
+    "https://bank.example.evil.example/login", that is the part that says whose website it is."""
+    url = QUrl(uri)
+    if not url.isValid():
+        return letters.elidedText(uri, Qt.TextElideMode.ElideRight, _WIDTH)
+    address = url.toString(_AS_THE_BROWSER_GETS_IT)
+    if letters.horizontalAdvance(address) <= _WIDTH:
+        return address
+    # What stands before an "@" is a name to sign in with. It can be long, and look like a website.
+    address = url.toString(_AS_THE_BROWSER_GETS_IT | QUrl.UrlFormattingOption.RemoveUserInfo)
+    website = url.host(_AS_THE_BROWSER_GETS_IT)
+    if letters.horizontalAdvance(f"{url.scheme()}://{website}…") > _WIDTH:
+        return letters.elidedText(website, Qt.TextElideMode.ElideLeft, _WIDTH)
+    return letters.elidedText(address, Qt.TextElideMode.ElideRight, _WIDTH)

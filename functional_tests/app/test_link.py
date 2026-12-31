@@ -68,11 +68,9 @@ def test_it_asks_before_it_opens_a_web_link(user: User, copy_pdf: CopyPdf, brows
     click(_WEBSITE, "Open Link")
     assert browser.opened() == [_SITE]
 
-    for button, opens in (("Cancel", []), ("Open Link", [_SITE])):
-        said = user.watch.read("Open this link?", button)
-        window.right_click_on_page(1, *_WEBSITE, "Open Link")
-        assert said.boxes == [_SITE]
-        assert browser.opened() == opens, f"right-click, then {button}"
+    menu = window.right_click_on_page(1, *_WEBSITE, "Open Link")   # a question would fail the case here
+    assert menu == [_SITE, "Open Link", "Copy Link Address"]
+    assert browser.opened() == [_SITE]
 
     said = click(_EMAIL, "Open Link")
     assert "starts an email" in said.text
@@ -82,3 +80,9 @@ def test_it_asks_before_it_opens_a_web_link(user: User, copy_pdf: CopyPdf, brows
     window.click_on_page(1, *_PAPERS)   # a question would fail the case here
     assert window.page_shown() == 3
     assert browser.opened() == []
+
+
+@pytest.mark.case("LINK-02")
+def test_the_tip_of_a_link_shows_its_address_as_it_is(user: User, copy_pdf: CopyPdf) -> None:
+    window = user.open(copy_pdf("odd-link.pdf"))
+    assert window.tip_on_page(1, 380, 108) == "https://ashdown.example/search?for=<b>quay</b>&amp;page=2"

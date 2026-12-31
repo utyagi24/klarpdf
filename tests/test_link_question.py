@@ -1,5 +1,5 @@
-"""The question before a web link opens (M236): how it shows an unusual address. The rest is in
-``functional_tests/cases/LINK.md``."""
+"""The question before a web link opens, and the address in the menu of a right-click (M236): how they show an unusual
+address. The rest is in ``functional_tests/cases/LINK.md``."""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ import pytest
 pytest.importorskip("PySide6")
 
 import pymupdf as fitz
-from PySide6.QtGui import QFont, QFontDatabase
+from PySide6.QtGui import QFont, QFontDatabase, QFontMetrics
 from PySide6.QtWidgets import QPushButton, QTextEdit
 
 from app import PdfApp
-from ui.link_question import LinkQuestion
+from ui.link_question import LinkQuestion, in_one_line
 
 
 @pytest.fixture(scope="module")
@@ -50,7 +50,7 @@ def test_it_shows_the_address_that_the_browser_gets(qapp):
 
 def test_all_of_a_long_address_shows(qapp, helvetica):
     """The name of the website can come last, after a long part that means nothing."""
-    question = _shown(qapp, f"https://bank.example{'/login' * 100}@evil.example/")
+    question = _shown(qapp, f"https://bank.example{'-login' * 100}@evil.example/")
     assert question.width() == _shown(qapp, "https://evil.example/").width()
     assert _address(question).verticalScrollBar().maximum() == 0
     assert _address(question).horizontalScrollBar().maximum() == 0
@@ -65,3 +65,18 @@ def test_an_address_with_a_mistake_cannot_be_opened(qapp):
     question = _shown(qapp, "https://ex ample.org/<b>x</b>")
     assert _address(question).toPlainText() == "https://ex ample.org/<b>x</b>"
     assert [button.text().replace("&", "") for button in question.findChildren(QPushButton)] == ["Close"]
+
+
+def test_the_address_in_a_menu(qapp, helvetica):
+    """It is what the browser gets. If it is too long, it is cut, but never at the end of the website's name."""
+    letters = QFontMetrics(qapp.font())
+    for address, begins, ends in (
+        ("https://p\N{CYRILLIC SMALL LETTER A}ypal.com/", "https://xn--pypal-4ve.com/", "https://xn--pypal-4ve.com/"),
+        ("https://ex ample.org/", "https://ex ample.org/", "https://ex ample.org/"),   # a mistake in it
+        (f"https://evil.example/{'x' * 300}", "https://evil.example/xxx", "xxx…"),
+        (f"https://bank.example{'-login' * 100}@evil.example/", "https://evil.example/", "https://evil.example/"),
+        (f"https://bank.example{'.login' * 35}.evil.example/", "…", ".login.evil.example"),
+    ):
+        shown = in_one_line(address, letters)
+        assert shown.startswith(begins) and shown.endswith(ends), shown
+        assert letters.horizontalAdvance(shown) <= 520, "the menu has to fit on the screen"

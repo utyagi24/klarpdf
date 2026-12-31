@@ -22,7 +22,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, TypedDict, TypeVar, cast
 
 import pymupdf as fitz
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QAction,
     QActionGroup,
@@ -1243,9 +1243,10 @@ class MainWindow(QMainWindow):
 
         _open_url(SOURCE_URL)
 
-    def _open_external_link(self, uri: str) -> None:
+    def _open_external_link(self, uri: str, *, address_shown: bool = False) -> None:
         """Ask about a web link the reader chose *in the document*, and then hand it to the system browser (M149, #333;
-        the question is M236, #505).
+        the question is M236, #505). ``address_shown``: the reader chose Open Link in a menu that shows the address, so
+        nothing is asked. An address with a mistake in it still gets its message.
 
         Same policy as View Source and Donate…, and the same one function: the browser is handed a
         URL only because the reader chose it, so the app still opens no socket of its own. Those two
@@ -1256,7 +1257,7 @@ class MainWindow(QMainWindow):
         from ui.about import _open_url
         from ui.link_question import may_open
 
-        if may_open(self, uri):
+        if (address_shown and QUrl(uri).isValid()) or may_open(self, uri):
             _open_url(uri)
 
     def _open_donate_url(self) -> None:
@@ -2976,9 +2977,15 @@ class MainWindow(QMainWindow):
                 # A web link now has two verbs (M149): open it, the way a click does, or copy the
                 # address and stay in the app. A URI of any other scheme keeps only the copy — the
                 # menu offers exactly what a click would do, so neither surface can open what the
-                # other refuses (``viewer.links.OPENABLE_SCHEMES``).
+                # other refuses (``viewer.links.OPENABLE_SCHEMES``). The menu shows the address, so its Open Link
+                # does not ask (M236).
                 if openable_uri(uri) is not None:
-                    menu.addAction("Open Link", lambda: self._open_external_link(uri))
+                    from ui.link_question import in_one_line
+
+                    address = in_one_line(uri, menu.fontMetrics())
+                    menu.addAction(address.replace("&", "&&")).setEnabled(False)   # one "&" underlines a letter
+                    menu.addSeparator()
+                    menu.addAction("Open Link", lambda: self._open_external_link(uri, address_shown=True))
                 menu.addAction("Copy Link Address",
                                lambda: QGuiApplication.clipboard().setText(uri))
                 return menu
