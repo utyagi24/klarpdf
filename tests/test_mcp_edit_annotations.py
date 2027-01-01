@@ -198,12 +198,23 @@ def test_one_id_serves_a_chain_of_calls(doc_path, tmp_path):
 
 
 def test_an_adopted_mark_is_drawn_above_the_other_programs_marks(doc_path, tmp_path):
-    """What `klarpdf://docs/edit_annotations` says about where an adopted mark is drawn."""
-    _foreign(doc_path, LINE_ONE, name=EDGE_NAME)
-    _foreign(doc_path, LINE_TWO, name=OTHER_NAME)
+    """What `klarpdf://docs/edit_annotations` says about where an adopted mark is drawn. Here each mark answers the
+    one before it, and stays (M239.3). One that is changed stays too when the mark that it answers is deleted."""
+    for line, name in ((LINE_ONE, EDGE_NAME), (LINE_TWO, OTHER_NAME), (LINE_THREE, "third")):
+        _foreign(doc_path, line, name=name)
+    with fitz.open(doc_path) as doc:
+        page = doc[0]
+        first, second, third = [annot.xref for annot in page.annots()]
+        doc.xref_set_key(second, "IRT", f"{first} 0 R")
+        doc.xref_set_key(third, "IRT", f"{second} 0 R")
+        doc.saveIncr()
     out = str(tmp_path / "out.pdf")
-    edit_annotations(doc_path, [{"id": EDGE_NAME, "note": "seen"}], out)
-    assert [m["id"] for m in _marks(out)] == [OTHER_NAME, EDGE_NAME]
+    reply = edit_annotations(doc_path, [{"id": EDGE_NAME, "note": "seen"}], out)
+    assert [m["id"] for m in _marks(out)] == [OTHER_NAME, "third", EDGE_NAME]
+    assert reply["deleted"] == []
+    last = str(tmp_path / "last.pdf")
+    reply = edit_annotations(out, [{"id": EDGE_NAME, "delete": True}, {"id": OTHER_NAME, "note": "seen"}], last)
+    assert ([m["id"] for m in _marks(last)], reply["deleted"]) == (["third", OTHER_NAME], [EDGE_NAME])
 
 
 # ---- losses ----------------------------------------------------------------------------

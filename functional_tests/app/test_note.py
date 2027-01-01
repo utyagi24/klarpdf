@@ -8,9 +8,11 @@ import pytest
 
 from functional_tests.app.redact_panel import STAYS
 from functional_tests.letters import line_at
+from functional_tests.other_readers import replies, reply_to_highlight
+from functional_tests.saved_file import marks_of
 
 if TYPE_CHECKING:
-    from functional_tests.app.window import User
+    from functional_tests.app.window import User, Window
     from functional_tests.conftest import CopyPdf
 
 #: Where the page of ``annotations.pdf`` shows the icon of its sticky note, and an empty place.
@@ -18,6 +20,9 @@ _ICON = (338, 106)
 _EMPTY = (200, 700)
 #: How far to the right a page shows the icon of a highlight's note.
 _RIGHT_EDGE = 604
+
+#: Where the reply to the highlight on page 1 of ``six-pages.pdf`` is put, to the right of it.
+_BESIDE = (400, 100)
 
 _BOTH = "Priya: Ask Priya about the NOTEWORD figure.\n\nSam: The REPLYWORD figure is right."
 
@@ -80,3 +85,72 @@ def test_words_that_look_like_the_code_of_a_web_page(user: User, copy_pdf: CopyP
     said = user.watch.read("Document Properties", "Cancel")
     window.choose("File ▸ Properties…")
     assert "Offer <b>maker</b> 2" in said.text
+
+
+@pytest.mark.case("NOTE-03")
+def test_replies_stay_with_their_note(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("annotations.pdf")
+    stored = ("The REPLYWORD figure is right.", "Ask Priya about the NOTEWORD figure.")
+    window, six = user.open(path), user.open(copy_pdf("six-pages.pdf"))
+    window.choose("View ▸ Sidebar")
+    six.choose("View ▸ Sidebar")
+
+    def save_and_open_again(page: int) -> Window:
+        window.save()
+        window.choose("File ▸ Close")
+        again = user.open(path)
+        again.go_to_page(page)
+        again.click_on_page(page, *_ICON)
+        note = again.open_note()
+        assert note is not None and note.text == _BOTH, f"page {page}"
+        return again
+
+    six.click_page(1)
+    six.drag_selected_pages(onto=window, above=1)
+    window = save_and_open_again(2)
+    assert replies(path, 2) == [stored]
+
+    window.click_page(2)
+    window.choose("Edit ▸ Duplicate Pages")
+    window = save_and_open_again(3)
+    assert [replies(path, page) for page in (2, 3)] == [[stored]] * 2
+
+    window.click_page(2)
+    window.choose("Edit ▸ Delete Pages")
+    save_and_open_again(2)
+    assert replies(path, 2) == [stored]
+
+
+@pytest.mark.case("NOTE-04")
+def test_a_reply_to_our_highlight_stays(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("six-pages.pdf")
+    words = line_at(path, 1, "Page 1")
+    window = user.open(path)
+    window.highlight(1, words)
+    window.save()
+    window.choose("File ▸ Close")
+    reply_to_highlight(path, page=1, by="Sam", says="Agreed.", at=_BESIDE)
+
+    window = user.open(path)
+    window.choose("View ▸ Sidebar")
+    window.click_page(3)
+    window.choose("Edit ▸ Rotate Right")
+    window.save()
+    assert replies(path, 1) == [("Agreed.", "")], "it answers the highlight, which has no note"
+
+    window.click_page(1)
+    window.drag_selected_pages(onto=window, below=6)
+    window.save()
+    assert replies(path, 6) == [("Agreed.", "")]
+
+    window.go_to_page(6)
+    window.right_click_on_page(6, words.x0 + 5, (words.y0 + words.y1) / 2, "Remove highlight")
+    window.click_on_page(6, *_BESIDE)
+    assert window.open_note() is None, "the reply went with the highlight"
+    window.choose("Edit ▸ Undo")
+    window.click_on_page(6, *_BESIDE)
+    note = window.open_note()
+    assert note is not None and note.text == "Agreed."
+    window.choose("Edit ▸ Redo")
+    window.save()
+    assert marks_of(path, 6) == []

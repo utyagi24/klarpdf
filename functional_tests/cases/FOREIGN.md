@@ -4,8 +4,8 @@ Comments, shapes, text boxes and stamps that another program put in the file. Kl
 make some of them its own, with a double-click, so that they can be changed. The bridge lists them with `get_annotations`,
 and deletes them with `edit_annotations`.
 
-This group has two cases so far: FOREIGN-01, written for [M238](../../docs/milestones/M238.md), and FOREIGN-02, written for
-[M239](../../docs/milestones/M239.md). The rest is written later.
+This group has three cases so far: FOREIGN-01, written for [M238](../../docs/milestones/M238.md), and FOREIGN-02 and
+FOREIGN-03, written for [M239](../../docs/milestones/M239.md). The rest is written later.
 
 FOREIGN-01 uses [`edge-marks.pdf`](../pdfs/README.md#edge-markspdf). Its marks are by N. Lindqvist: a red rectangle at the left
 edge of the page, and a blue pen stroke at its foot.
@@ -30,3 +30,12 @@ highlight's `id` is "shared-by-both".
    pages 3 and 4 it has a new one, the same on both.
 
 Today the `id` is a new one in step 1 too, though nothing else in the file has it.
+
+## FOREIGN-03: Delete a mark on a page with hidden text (app)
+
+Page 1 of [`settlement.pdf`](../pdfs/README.md#settlementpdf) has a lawyer's remark in a layer that is off, so it does not show:
+"Harkness will take 18,000 if we …". At the foot of the page is a text box of another program, "Copy for Ms Harkness".
+
+1. Right-click the text box, and choose Delete FreeText. The text box is gone, and the rest of the page looks as it did. The
+   remark does not show. The icons of the notes are all there.
+2. Choose Edit ▸ Undo. The page looks as it did at the start.

@@ -6,6 +6,12 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **Should a link that does something other than go to a page or an address stay when its page is moved?** (M239.2,
+  2026-12-31) — no change (the owner, the same day). **Do not report it again.** A link can turn a layer on or off, run a
+  script, hide a field or empty a form. When pages are moved, copied, deleted or added, and the document is saved, such a link
+  is gone. Its words stay on the page. A button that does the same things stays. Links to pages, to web addresses and to other
+  PDFs stay too. A link that opens another kind of file, such as a Word document, is written as a link to a PDF. It is rare:
+  the 473 real PDFs of [M239](milestones/M239.md) have 10,265 links. None is of the lost kinds, and 6 open a file.
 - **The Save As window fills the whole screen, and cannot be moved or made smaller** (the owner, 2026-12-31, M240.1) — nothing
   to change. The window was maximized. Windows remembers that for each program, and gives this window no button to undo it. A
   double click on its title bar makes it small again, and Windows remembers that too. Windows keeps it in the registry, under

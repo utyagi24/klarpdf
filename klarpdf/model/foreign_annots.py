@@ -488,6 +488,12 @@ def own_foreign_copies(doc: fitz.Document, page_index: int) -> None:
         swapped[xref] = copy
     if not swapped:
         return
+    from klarpdf.model.replies import HELD
+
+    for copy in swapped.values():   # a copied reply answers the copy of its mark (M239.3)
+        kind, answered = doc.xref_get_key(copy, HELD)
+        if kind == "xref" and int(answered.split()[0]) in swapped:
+            doc.xref_set_key(copy, HELD, f"{swapped[int(answered.split()[0])]} 0 R")
     refs = [swapped.get(xref, xref) for xref, *_ in listed]
     doc.xref_set_key(page.xref, "Annots", "[" + " ".join(f"{xref} 0 R" for xref in refs) + "]")
     doc.reload_page(page)

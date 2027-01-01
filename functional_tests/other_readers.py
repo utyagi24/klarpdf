@@ -228,6 +228,30 @@ def _places_by_number(path: Path) -> dict[int, tuple[float, ...]]:
     return places
 
 
+def replies(path: Path, page: int) -> list[tuple[str, str]]:
+    """Each reply on a page, as pypdf reads it: what it says, and what the mark on the same page says that it answers.
+    That is empty for a mark without a note, and "not on the page" when the mark is not there."""
+    marks = {mark.idnum: mark.get_object() for mark in _pypdf(path).pages[page - 1].get("/Annots", ())}
+    answered = {number: mark.raw_get("/IRT").idnum for number, mark in marks.items() if "/IRT" in mark}
+    says = {number: str(mark.get("/Contents", "")) for number, mark in marks.items()}
+    return [(says[number], says.get(to, "not on the page")) for number, to in answered.items()]
+
+
+def reply_to_highlight(path: Path, *, page: int, by: str, says: str, at: tuple[float, float]) -> None:
+    """Answer the first highlight on ``page`` with pypdf, as a person does in another PDF program, and save. ``at`` is
+    the middle of the reply's icon, in points from the top left corner."""
+    writer = PdfWriter(clone_from=path)
+    sheet = writer.pages[page - 1]
+    marks, x, y = sheet["/Annots"], at[0], float(sheet.cropbox.top) - at[1]
+    highlight = next(mark for mark in marks if mark.get_object()["/Subtype"] == "/Highlight")
+    marks.append(writer._add_object(DictionaryObject({
+        NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject("/Text"),
+        NameObject("/Rect"): ArrayObject([FloatObject(n) for n in (x - 10, y - 10, x + 10, y + 10)]),
+        NameObject("/T"): TextStringObject(by),
+        NameObject("/Contents"): TextStringObject(says), NameObject("/IRT"): highlight})))
+    writer.write(path)
+
+
 def add_redaction_mark(path: Path, out: Path, *, page: int, at: Sequence[float]) -> None:
     """Put a redaction mark on ``page`` with pypdf, as a person does in another PDF program, and save to ``out``. ``at``
     is the left, top, right and bottom edge, in points from the top left corner."""

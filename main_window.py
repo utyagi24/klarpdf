@@ -2681,11 +2681,12 @@ class MainWindow(QMainWindow):
         self.undo_stack.beginMacro(f"Edit {mark.label}")
         if shift is not None:
             self.undo_stack.push(RemoveAnnotationCommand(self.vdoc, page_index, shift))
+        # The new one comes first: a mark that is deleted, and not there under the same ID, takes its replies along.
+        self.undo_stack.push(AddAnnotationCommand(self.vdoc, page_index, adopted))
         self.undo_stack.push(
             AddAnnotationCommand(self.vdoc, page_index, ForeignDeletion(mark.id,
                                                                        mark.label))
         )
-        self.undo_stack.push(AddAnnotationCommand(self.vdoc, page_index, adopted))
         self.undo_stack.endMacro()
         return True
 

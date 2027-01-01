@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pymupdf as fitz
 import pytest
 
 from functional_tests.saved_file import places_on_paper
@@ -31,3 +32,15 @@ def test_move_a_mark_away_from_the_edge(user: User, copy_pdf: CopyPdf) -> None:
         assert (now.x0 - was.x0, now.y0 - was.y0) == pytest.approx(moved, abs=2), f"{kind}: where it was let go"
 
     assert user.open(path).picture_of(1) == placed, "the page looks as it did before it was saved"
+
+
+@pytest.mark.case("FOREIGN-03")
+def test_delete_a_mark_on_a_page_with_hidden_text(user: User, copy_pdf: CopyPdf) -> None:
+    window = user.open(copy_pdf("settlement.pdf"))
+    above_the_box = fitz.Rect(0, 0, 612, 690)
+    page, rest = window.picture_of(1), window.picture_of(1, above_the_box)
+    window.right_click_on_page(1, 470, 711, "Delete FreeText")
+    assert window.picture_of(1) != page, "the text box is gone"
+    assert window.picture_of(1, above_the_box) == rest, "the remark does not show, and the notes are there"
+    window.choose("Edit ▸ Undo")
+    assert window.picture_of(1) == page

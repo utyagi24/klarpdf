@@ -14,7 +14,7 @@ from pathlib import Path
 import pymupdf as fitz
 
 from functional_tests.letters import box, letters_under, plain
-from functional_tests.redacted_file import changed_beside, corners
+from functional_tests.redacted_file import changed_beside
 
 _LABEL = re.compile(r"\bPage (\d+)\b")
 
@@ -199,11 +199,6 @@ def layers(path: Path) -> dict[str, str]:
 
 
 def looks_different(path: Path, page: int, given: Path, given_page: int) -> fitz.Rect | None:
-    """The box around all that looks different on a page than on a page of the file it came from, or None.
-
-    The icons of sticky notes are left out. A note and its reply lie on top of each other in some files, and a new file
-    does not have the reply (#606)."""
+    """The box around all that looks different on a page than on a page of the file it came from, or None."""
     with fitz.open(path) as doc, fitz.open(given) as old:
-        was = old[given_page - 1]
-        notes = [corners(annot.rect) for annot in was.annots() if annot.type[0] == fitz.PDF_ANNOT_TEXT]
-        return changed_beside(was, doc[page - 1], notes)
+        return changed_beside(old[given_page - 1], doc[page - 1], [])

@@ -608,18 +608,29 @@ def test_duplicating_a_page_gives_another_programs_marks_on_the_copy_new_ids(win
 
 
 def test_adopting_the_copy_of_a_foreign_mark_takes_the_copys_id(win, tmp_path):
+    """And a reply to it stays, and answers the adopted mark (M239.3)."""
     path = _text_pdf(str(tmp_path / "foreign.pdf"))
     _add_foreign(path, LEFT, name=EDGE_NAME)
+    with fitz.open(path) as doc:
+        page = doc[0]
+        [mark] = [annot.xref for annot in page.annots()]
+        reply = page.add_text_annot((400, 400), "Agreed.").xref
+        doc.xref_set_key(reply, "IRT", f"{mark} 0 R")
+        doc.xref_set_key(reply, "NM", "(reply)")
+        doc.saveIncr()
     other = MainWindow(win._app, path, win._app.settings)
     try:
         other._duplicate_pages([0])
-        (rename,) = [m for m in other.vdoc.page_annotations(1) if isinstance(m, ForeignRename)]
-        (foreign,) = other.view.annotations.foreign_annotations(1)
+        (rename, of_reply) = [m for m in other.vdoc.page_annotations(1) if isinstance(m, ForeignRename)]
+        (foreign, _reply) = other.view.annotations.foreign_annotations(1)
         assert other._adopt_foreign_annotation(1, foreign)
         (adopted,) = [m for m in other.vdoc.page_annotations(1) if isinstance(m, Highlight)]
         assert adopted.id == rename.new_id
         out = _materialize(other.vdoc, tmp_path, "out.pdf")
-        assert (_ids(out, 0), _ids(out, 1)) == ([EDGE_NAME], [rename.new_id])
+        assert (_ids(out, 0), _ids(out, 1)) == ([EDGE_NAME, "reply"], [of_reply.new_id, rename.new_id])
+        with fitz.open(out) as doc:
+            [reply, mark] = [xref for xref, kind, _name in doc[1].annot_xrefs() if kind != fitz.PDF_ANNOT_POPUP]
+            assert doc.xref_get_key(reply, "IRT") == ("xref", f"{mark} 0 R")
     finally:
         other.undo_stack.setClean()
         other.close()

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -164,6 +164,10 @@ class PageRef:
     ``uncropped`` (M228) shows the page whole although its file crops it: Remove Crop on a page that
     arrived cropped. The page is then read from a copy of the file without that crop
     (:meth:`VirtualDocument.page_of`), and its content coordinates start at the corner of the paper.
+
+    ``copied_ids`` (M239.3) is for a copy of a page: the ID that each of KlarPDF's marks has on the source page, with
+    the new one it got here. A reply in the file names the mark on the source page, and the save finds the new one with
+    this. Like a mark's ID, it does not count when two references are compared.
     """
 
     source_id: str
@@ -172,6 +176,7 @@ class PageRef:
     annotations: tuple[PageEdit, ...] = ()
     crop_override: Box | None = None
     uncropped: bool = False
+    copied_ids: tuple[tuple[str, str], ...] = field(default=(), compare=False)
 
     def with_rotation(self, angle: int | None) -> PageRef:
         if angle is not None:
@@ -182,6 +187,12 @@ class PageRef:
 
     def with_annotations(self, annotations: Iterable[PageEdit]) -> PageRef:
         return replace(self, annotations=tuple(annotations))
+
+    def new_ids(self) -> dict[str, str]:
+        """The ID of each mark that has another one here than on the source page, by the one it has there."""
+        from klarpdf.model.foreign_annots import ForeignRename
+
+        return dict(self.copied_ids) | {a.mark_id: a.new_id for a in self.annotations if isinstance(a, ForeignRename)}
 
     def with_crop(self, rect: Sequence[float] | None) -> PageRef:
         if rect is not None:
@@ -264,6 +275,8 @@ class VirtualDocument:
         # (source id, page index). Read-only sources never change, so neither does this; cleared
         # with the cache above. See :meth:`_foreign_ids`.
         self._source_foreign_ids: dict[tuple[str, int, bool], tuple[str, ...]] = {}
+        # Each reply on a source page, with the mark that it answers, by their IDs (M239.3).
+        self._source_threads: dict[tuple[str, int, bool], dict[str, str]] = {}
         # The exact bytes each PDF source's file held on disk when it was opened (M116), and the
         # KlarPDF marks each of its pages arrived carrying. Both are what an **appending** save
         # needs and neither can be recovered later: `tobytes()` re-serialises rather than handing
@@ -1376,12 +1389,16 @@ class VirtualDocument:
         """
         from klarpdf.model.foreign_annots import ForeignDeletion, ForeignRename
         from klarpdf.model.mark_ids import new_mark_id
-        from klarpdf.model.page_edits import with_new_ids
+        from klarpdf.model.page_edits import mark_id, with_new_ids
 
         taken = self.mark_ids()
         result = []
         for ref in refs:
             annotations = with_new_ids(ref.annotations, taken)
+            given = {was: now for mark, copy in zip(ref.annotations, annotations, strict=True)
+                     if (was := mark_id(mark)) != (now := mark_id(copy)) and was and now}
+            known = dict(ref.copied_ids)
+            copied = {**given, **{first: given.get(now, now) for first, now in known.items()}}
             deleted = {m.mark_id for m in annotations if isinstance(m, ForeignDeletion)}
             renamed = {m.mark_id: m.new_id for m in annotations if isinstance(m, ForeignRename)}
             fresh: dict[str, str] = {}
@@ -1396,7 +1413,7 @@ class VirtualDocument:
                 kept = tuple(m for m in annotations
                              if not (isinstance(m, ForeignRename) and m.mark_id in fresh))
                 annotations = kept + tuple(ForeignRename(old, new) for old, new in fresh.items())
-            result.append(ref.with_annotations(annotations))
+            result.append(replace(ref, annotations=annotations, copied_ids=tuple(copied.items())))
         return result
 
     # Annotation edits match the target by **identity** first: descriptors are frozen value
@@ -1431,8 +1448,43 @@ class VirtualDocument:
 
     def add_annotation(self, index: int, annotation: PageEdit) -> None:
         """Append an annotation descriptor to the page at ``index``."""
+        self._change_annotations(index, self.ordered[index].annotations + (annotation,))
+
+    def _change_annotations(self, index: int, annotations: tuple[PageEdit, ...]) -> None:
+        """Give the page at ``index`` these annotations. A reply goes away with the mark that it answers (M239.3)."""
         ref = self.ordered[index]
-        self.ordered[index] = ref.with_annotations(ref.annotations + (annotation,))
+        self.ordered[index] = ref.with_annotations(annotations + self._replies_that_go(ref, annotations))
+
+    def _replies_that_go(self, ref: PageRef, annotations: tuple[PageEdit, ...]) -> tuple[PageEdit, ...]:
+        """A deletion for each reply whose mark is on the page now, and not with ``annotations``. A highlight that is
+        joined into another one is still there in this sense: nobody deleted it."""
+        from klarpdf.model.foreign_annots import ForeignDeletion
+        from klarpdf.model.page_edits import TextMarkup, mark_id, marks_over
+        from klarpdf.model.replies import threads_on
+
+        key = (ref.source_id, ref.source_page_index, ref.uncropped)
+        if key not in self._source_threads:
+            self._source_threads[key] = threads_on(self.page_of(ref))
+        threads = self._source_threads[key]
+        if not threads:
+            return ()
+        first_ids = {now: was for was, now in ref.new_ids().items()}   # a reply names the mark of the source page
+
+        def ours(edits: tuple[PageEdit, ...]) -> dict[str, PageEdit]:
+            return {first_ids.get(i, i): edit for edit in edits if (i := mark_id(edit)) is not None}
+
+        def deleted(edits: tuple[PageEdit, ...]) -> set[str]:
+            return {edit.mark_id for edit in edits if isinstance(edit, ForeignDeletion)}
+
+        before, after = ours(ref.annotations), ours(annotations)
+        gone = {was for was, mark in before.items() if was not in after and not (
+            isinstance(mark, TextMarkup) and marks_over(annotations, mark.rects, type(mark)))}
+        already = deleted(annotations)
+        gone |= already - deleted(ref.annotations) - set(after)   # one that became KlarPDF's own is not gone
+        going: set[str] = set()
+        while gone := {reply for reply, mark in threads.items() if mark in gone} - going - already - set(after):
+            going |= gone
+        return tuple(ForeignDeletion(reply) for reply in threads if reply in going)
 
     @staticmethod
     def _same_marks(a: tuple[PageEdit, ...], b: tuple[PageEdit, ...]) -> bool:
@@ -1448,7 +1500,7 @@ class VirtualDocument:
         ref = self.ordered[index]
         new = tuple(annotations)
         if not self._same_marks(new, ref.annotations):
-            self.ordered[index] = ref.with_annotations(new)
+            self._change_annotations(index, new)
 
     def remove_annotation(self, index: int, annotation: object) -> None:
         """Remove one specific annotation instance from the page at ``index``."""
@@ -1459,7 +1511,7 @@ class VirtualDocument:
             if i >= 0:
                 remaining = ref.annotations[:i] + ref.annotations[i + 1:]
         if len(remaining) != len(ref.annotations):
-            self.ordered[index] = ref.with_annotations(remaining)
+            self._change_annotations(index, remaining)
 
     def replace_annotation(self, index: int, old: object, new: PageEdit) -> None:
         """Swap ``old`` for ``new`` **in place** on the page at ``index`` (preserving z-order).
@@ -1475,7 +1527,7 @@ class VirtualDocument:
             if i >= 0:
                 annotations = ref.annotations[:i] + (new,) + ref.annotations[i + 1:]
         if not self._same_marks(annotations, ref.annotations):
-            self.ordered[index] = ref.with_annotations(annotations)
+            self._change_annotations(index, annotations)
 
     # ---- reload (point-of-no-return after a destructive save) -------------------
 
@@ -1501,6 +1553,7 @@ class VirtualDocument:
         self._whole = {}
         self._source_has_ours = {}  # new file's bytes → recompute whether our marks are baked in
         self._source_foreign_ids = {}
+        self._source_threads = {}
         self._source_passwords = {}
         self._source_encryption = {}
         self._source_restrictions = {}

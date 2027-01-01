@@ -11,7 +11,7 @@ document in one call.
 Each edit is one mark: `{"id": "…", "delete": true}` or `{"id": "…", "color": "green",
 "note": "approved"}`.
 
-- `delete` removes the mark, of any type. The marks around it stay as they were.
+- `delete` removes the mark, of any type, and the notes that answer it. The marks around it stay.
 - `color` and `note` change a highlight, underline or strikeout. `color` takes a palette name
   (highlights: Yellow, Green, Blue, Pink, Orange; lines: Red, Blue, Green, Black) or
   `[r, g, b]` in 0..1. `note` replaces the note; `""` removes it.
@@ -51,7 +51,8 @@ If any edit is refused, no file is written.
 - `source_unchanged` (boolean): always `true`: the input file was not changed.
 - `pages` (integer): how many pages the new PDF has.
 - `bytes` (integer): the size of the new PDF, in bytes.
-- `deleted` (array of strings): the IDs of the marks this call deleted.
+- `deleted` (array of strings): the IDs of the marks this call deleted: first those you named, then the
+  notes that went because they answered one of them.
 - `changed` (array of strings): the IDs of the marks this call gave a new colour or note, in the
   order of the edits. Each keeps its ID. The tool checked that each one is in the written file.
 - `adopted` (array of strings): the IDs of other programs' marks that this call made KlarPDF's,
@@ -87,8 +88,10 @@ does nothing.
 
 ## What each change does
 
-**Deleting** removes the one mark. Every other mark on the page stays as it was, with its ID, its
-colour and its note. A mark from another program is deleted the same way as one of KlarPDF's.
+**Deleting** removes the mark, and every note that somebody wrote as an answer to it, also an answer to
+such an answer. `deleted` lists them all. Every other mark on the page stays as it was, with its ID, its
+colour and its note. A mark from another program is deleted the same way as one of KlarPDF's. An answer
+that gets a new colour or note in the same call stays, as a mark of its own.
 
 **Changing a colour or a note** keeps the mark where it is and keeps its ID. It does not merge the
 mark with another of the same colour that it now touches: an edit changes one mark, and only

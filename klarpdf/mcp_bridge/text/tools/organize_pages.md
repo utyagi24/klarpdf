@@ -20,7 +20,7 @@ The reply's `copied` and `left_out` name the pages that were copied and left out
 To remove a few pages from a long file, `delete_pages` is shorter. To cut a file into several files, use
 `split`.
 
-Text, form fields and annotations come with their pages, and each layer stays on or off. Bookmarks and
+Text, form fields, annotations and replies come with their pages, and each layer stays on or off. Bookmarks and
 internal links are re-pointed at the pages' new places, and one to a copied page goes to the first copy.
 A form field on a copy gets a name of its own, such as `status [43]`: `get_form_fields` lists it. The
 new file keeps the input's passwords and limits, but not its accessibility tags if any page was moved,
