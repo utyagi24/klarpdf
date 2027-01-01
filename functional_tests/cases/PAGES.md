@@ -26,8 +26,8 @@ pages the new file should hold, in order. These cases also use `long-report.pdf`
 `form-fields.pdf`, described in the same place.
 
 PAGES-25 and PAGES-26 are for [M239](../../docs/milestones/M239.md): what a file keeps, and what it must not keep, after its
-pages were moved or deleted. PAGES-27 is for [M240](../../docs/milestones/M240.md), and PAGES-28 for
-[M241](../../docs/milestones/M241.md).
+pages were moved or deleted. PAGES-27 is for [M240](../../docs/milestones/M240.md), PAGES-28 for
+[M241](../../docs/milestones/M241.md), and PAGES-29 for [M242](../../docs/milestones/M242.md).
 
 ## PAGES-01: Turns add up, and four quarter turns are none (app)
 
@@ -420,3 +420,24 @@ What you type on a page belongs to that page. So do not click after you type, in
    Remove Crop. The text is still where you typed it, beside the same words of the page.
 
 Until M241, the text stayed open, and went to the page that was in that place afterwards. In step 2, KlarPDF failed with an error.
+
+## PAGES-29: Add pages again from a file that has changed since (app)
+
+A file can change after you took pages from it. Another program writes it, or you redact it and save. The pages that you add
+after that are those of the file as it is now. The pages that you added before stay as they are.
+
+Open B.pdf, a copy of `six-pages.pdf`, with the Pages tab open. Put every page after the last one.
+
+1. D.pdf is a copy of `settlement.pdf`. Drag it from File Explorer into B.pdf, which has ten pages now. In File Explorer, copy
+   `six-pages.pdf` over D.pdf. Drag D.pdf into B.pdf again. Six pages come, "Page 1" to "Page 6".
+2. photo.png is a picture that is wider than it is tall. Drag it from File Explorer into B.pdf. Copy a tall picture over it, and
+   drag it once more. The new page is tall, and the one before is still wide.
+3. Open A.pdf, a copy of `settlement.pdf`, with the Pages tab open. Drag its page 1 into B.pdf. Choose Edit ▸ Copy Pages in
+   A.pdf, and do not paste yet.
+4. In A.pdf, redact the name "Imogen" on page 1, save, and choose Apply and Save. Drag page 1 into B.pdf again. The name is not
+   on the new page.
+5. In B.pdf, choose Edit ▸ Paste Pages. The name is not on that page either, though you copied the page before you redacted it.
+
+Save B.pdf. In the file, the name is on the two pages that came before the redaction, and not on the two after it.
+
+Until M242, the old pages came each time, also those with the name.

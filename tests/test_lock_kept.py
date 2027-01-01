@@ -283,9 +283,8 @@ def test_pages_from_another_window_take_the_lock_of_the_file_they_go_into(tmp_pa
     other = VirtualDocument.from_path(
         write_locked_pdf(str(tmp_path / "b.pdf"), method=AES256, opening=None, owner="x")
     )
-    ref = other.ordered[0]
     vdoc = VirtualDocument.from_path(_plain(tmp_path))
-    vdoc.register_source(ref.source_id, other.sources[ref.source_id])
+    ref = vdoc.take_page(other.page_clip(0))
     vdoc.insert_pages(1, [ref])
     out = str(tmp_path / "out.pdf")
     PyMuPDFEngine().materialize(vdoc, out)

@@ -13,11 +13,12 @@ This module is GUI-free and headless-testable (no Qt). The undo/redo wiring live
 from __future__ import annotations
 
 import copy
+import hashlib
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import pymupdf as fitz
 
@@ -204,11 +205,34 @@ class PageRef:
         return replace(self, crop_override=None)
 
 
+class SourceFile(NamedTuple):
+    """A file that pages come from. One path can give two files, one after the other: another program writes it, or the
+    reader applies a redaction and saves. So a file is known by what it holds too. By the path alone, the pages of the
+    first came back when the reader asked for those of the second, with the words that were redacted (M242, #738)."""
+
+    #: Its path, as ``normalize_path`` gives it. For a blank page, its source id.
+    name: str
+    checksum: str
+    #: To open it (M202).
+    needs_password: bool = False
+
+
+class PageClip(NamedTuple):
+    """A page that goes to another document, or to another place in this one (:meth:`VirtualDocument.page_clip`)."""
+
+    #: With the reader's marks, its turn and its crop.
+    ref: PageRef
+    file: SourceFile
+    doc: fitz.Document
+
+
 class VirtualDocument:
     """An ordered list of page references over a set of read-only source documents."""
 
     def __init__(self) -> None:
         self.sources: dict[str, fitz.Document] = {}
+        #: The file of each source, by its id. See :meth:`_id_for`.
+        self._files: dict[str, SourceFile] = {}
         # A copy of a source, for its pages that are shown whole though the file crops them (M228).
         self._whole: dict[str, fitz.Document] = {}
         self.ordered: list[PageRef] = []
@@ -383,7 +407,8 @@ class VirtualDocument:
         return any(self.source_has_klarpdf_annotations(sid) for sid in self.sources)
 
     def open_source(self, path: str, password_provider: PasswordProvider | None = None) -> str:
-        """Open and register a source by path (idempotent). Returns its source id.
+        """Open and register the file at ``path``, as it is now. Returns its source id. A file that is registered, and
+        has not changed since, is not opened again, and its password is not asked for.
 
         Opened from an **in-memory copy** of the file, never a live file handle: on Windows an open
         handle blocks the atomic ``os.replace`` used by in-place Save, so holding the file open
@@ -395,9 +420,10 @@ class VirtualDocument:
         said about its own protection is recorded first (M94), because the stored copy no longer
         knows: see :meth:`source_encryption`.
         """
-        source_id = normalize_path(path)
+        data = Path(path).read_bytes()
+        file = SourceFile(normalize_path(path), hashlib.sha256(data).hexdigest())
+        source_id = self._id_for(file)
         if source_id not in self.sources:
-            data = Path(path).read_bytes()
             # Kept, not re-read at save time (M116): an appending save writes these bytes out as
             # its starting point, and they have to be the ones this source was *opened* from. The
             # file on disk can have moved on since — an external editor, a sync client — and
@@ -411,6 +437,7 @@ class VirtualDocument:
                     doc, path, password_provider
                 )
                 self._source_passwords[source_id] = password
+                file = file._replace(needs_password=True)
             else:
                 # Opened without a password — but that does not mean unprotected. An
                 # owner-password document opens freely and still restricts copying, and this copy
@@ -424,7 +451,15 @@ class VirtualDocument:
             self._source_encryption[source_id] = encryption
             self._source_restrictions[source_id] = restrictions
             self.sources[source_id] = doc
+            self._files[source_id] = file
         return source_id
+
+    def _id_for(self, file: SourceFile) -> str:
+        """The source id of ``file`` in this document: the one that it has, or one for a file that is new here. That is
+        its path, as long as no other file has come from there. It stays the same when this document is read again from
+        its file (:meth:`reload_from_file`), so the window finds its place, and the ticks that the reader took off."""
+        known = (source_id for source_id, one in self._files.items() if one[:2] == file[:2])
+        return next(known, file.name if file.name not in self.sources else f"{file.checksum}:{file.name}")
 
     def open_blank_source(self, width: float, height: float) -> str:
         """Register a one-page **blank** in-memory source of ``width`` × ``height`` points (M51
@@ -441,27 +476,40 @@ class VirtualDocument:
             doc = fitz.open()
             doc.new_page(width=width, height=height)
             self.sources[source_id] = doc
+            self._files[source_id] = SourceFile(source_id, "")
         return source_id
 
     def open_image_source(self, path: str) -> str:
         """Open a raster image as a **one-page PDF** source (M35 image import) and register it.
 
         PyMuPDF opens the image as a 1-page document; ``convert_to_pdf()`` renders it to PDF bytes,
-        which we register exactly like a PDF source (keyed by the image's normalized path) — so the
+        which we register exactly like a PDF source — so the
         image is just another read-only source and flows through reorder / materialize / export
         unchanged. Like :meth:`open_source`, the registered source is in-memory bytes, never a live
-        file handle, so the image file isn't held open (no Save-time lock). Idempotent.
+        file handle, so the image file isn't held open (no Save-time lock). An image that has not changed is not
+        opened again.
         """
-        source_id = normalize_path(path)
+        file = SourceFile(normalize_path(path), hashlib.sha256(Path(path).read_bytes()).hexdigest())
+        source_id = self._id_for(file)
         if source_id not in self.sources:
             with fitz.open(path) as image:  # opens the raster image as a 1-page document
                 pdf_bytes = image.convert_to_pdf()
             self.sources[source_id] = fitz.open(stream=pdf_bytes, filetype="pdf")
+            self._files[source_id] = file
         return source_id
 
-    def register_source(self, source_id: str, doc: fitz.Document) -> None:
-        """Register an already-open source document (e.g. shared from another window)."""
-        self.sources.setdefault(source_id, doc)
+    def page_clip(self, index: int) -> PageClip:
+        """The page at ``index``, to put it into another document or to another place. It brings what is on it: a marked
+        page must not go out without its marks for redaction. Form answers belong to the document, and stay."""
+        ref = self.ordered[index]
+        return PageClip(ref, self._files[ref.source_id], self.sources[ref.source_id])
+
+    def take_page(self, clip: PageClip) -> PageRef:
+        """Register the file that ``clip`` comes from, and give the page as this document can insert it."""
+        source_id = self._id_for(clip.file)
+        self.sources.setdefault(source_id, clip.doc)
+        self._files.setdefault(source_id, clip.file)
+        return replace(clip.ref, source_id=source_id)
 
     def fresh_source(self, source_id: str) -> fitz.Document:
         """A fresh, independent in-memory copy of a registered source.
@@ -762,12 +810,12 @@ class VirtualDocument:
         return find_opening_password(data, self._source_passwords[origin])
 
     def source_needs_password(self, source_id: str) -> bool:
-        """Did ``source_id``'s file need a password to open? (M202)
+        """Did ``source_id``'s file need a password to open, here or in the window that its pages came from? (M202)
 
         Asked when its pages go into another document: a save keeps that document's lock, so they
         lose the password if it opens without one, and the app says so.
         """
-        return source_id in self._source_passwords
+        return self._files[source_id].needs_password
 
     def source_limits(self, source_id: str) -> int:
         """The limits written in ``source_id``'s file, whichever password opened it (-1 = none)
@@ -1576,6 +1624,7 @@ class VirtualDocument:
         opened_with = None if origin is None else self._source_passwords.get(origin)
         known = iter(dict.fromkeys(p for p in (self.password, opened_with) if p is not None))
         self.sources = {}
+        self._files = {}
         self._whole = {}
         self._source_has_ours = {}  # new file's bytes → recompute whether our marks are baked in
         self._source_foreign_ids = {}

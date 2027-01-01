@@ -1754,22 +1754,11 @@ class MainWindow(QMainWindow):
         src = self._app.window_for_key(source_key) if source_key else None
         if src is None or src is self:
             return
-        refs = []
-        protected: list[str] = []
-        for i in rows:
-            if 0 <= i < src.vdoc.page_count:
-                ref = src.vdoc.ordered[i]
-                self.vdoc.register_source(ref.source_id, src.vdoc.sources[ref.source_id])
-                if src.vdoc.source_needs_password(ref.source_id):
-                    protected.append(ref.source_id)
-                # Carry the page's unsaved per-page edits with it (annotations, redactions,
-                # rotation, crop) — what's on the page travels to the destination. A carried
-                # redaction is the safe default: otherwise a redacted page could be dragged out and
-                # saved un-redacted (a leak). Form-field fills are document-level and stay behind.
-                refs.append(ref)
-        if refs:
+        clips = [src.vdoc.page_clip(row) for row in rows if 0 <= row < src.vdoc.page_count]
+        if clips:
+            refs = [self.vdoc.take_page(clip) for clip in clips]
             self.undo_stack.push(InsertCommand(self.vdoc, before_index, refs, text="Drag pages in"))
-            self._say_pages_lose_their_password(protected)
+            self._say_pages_lose_their_password([clip.file.name for clip in clips if clip.file.needs_password])
 
     def _rotate_pages(self, delta: int) -> None:
         """Rotate the selected pages — or the current page if none are selected — by ``delta``."""
@@ -2804,14 +2793,8 @@ class MainWindow(QMainWindow):
     def _copy_pages(self, rows: Sequence[int] | None = None) -> None:
         rows = rows if rows else self.thumbs.selected_rows()
         self._finish_typing()
-        clipboard = []
-        for i in rows:
-            ref = self.vdoc.ordered[i]
-            # Carry the page's per-page edits (rotation + annotations/redactions + crop) on the
-            # clipboard so a paste into another document keeps what's on the page.
-            clipboard.append((ref, self.vdoc.sources[ref.source_id], self.vdoc.source_needs_password(ref.source_id)))
-        if clipboard:
-            self._app.page_clipboard = clipboard
+        if rows:
+            self._app.page_clipboard = [self.vdoc.page_clip(row) for row in rows]
 
     def _cut_pages(self, rows: Sequence[int] | None = None) -> None:
         rows = rows if rows else self.thumbs.selected_rows()
@@ -2821,22 +2804,15 @@ class MainWindow(QMainWindow):
         self.undo_stack.push(DeleteCommand(self.vdoc, rows))
 
     def _paste_pages(self, before_index: int | None = None) -> None:
-        payloads = self._app.page_clipboard
-        if not payloads:
+        clips = self._app.page_clipboard
+        if not clips:
             return
         before = self._insertion_index() if before_index is None else before_index
         self._finish_typing()
-        refs = []
-        protected: list[str] = []
-        for ref, doc, needs_password in payloads:
-            self.vdoc.register_source(ref.source_id, doc)
-            refs.append(ref)
-            if needs_password:
-                protected.append(ref.source_id)
         # A copied page's marks get new IDs; a cut page's keep theirs, as a move should (M112).
-        refs = self.vdoc.pages_with_new_ids(refs)
+        refs = self.vdoc.pages_with_new_ids([self.vdoc.take_page(clip) for clip in clips])
         self.undo_stack.push(InsertCommand(self.vdoc, before, refs, text="Paste pages"))
-        self._say_pages_lose_their_password(protected)
+        self._say_pages_lose_their_password([clip.file.name for clip in clips if clip.file.needs_password])
 
     def _say_pages_lose_their_password(self, files: Sequence[str]) -> None:
         """Tell the reader that pages from ``files``, which need a password to open, will be saved
@@ -3250,7 +3226,7 @@ class MainWindow(QMainWindow):
         if redacting or stamping:
             # Drop the un-redacted bytes from memory + clear undo so nothing can be brought back
             # into a leak. Same reload-in-place path as Revert.
-            self._reset_to_file(target_path)
+            self._show_new_file(target_path)
         if self._applied is not None:
             self.redact_panel.show_done(self._applied, show=self._chrome_state is None)
             if self._chrome_state is not None:   # in full screen, the panel waits
@@ -3383,7 +3359,7 @@ class MainWindow(QMainWindow):
         if flattened is None:
             return
         if self._is_the_open_file(path):
-            self._reset_to_file(path)
+            self._show_new_file(path)
         await ask(AfterFlatten(self, flattened, path))
 
     @starts
@@ -3417,7 +3393,7 @@ class MainWindow(QMainWindow):
             panel.nothing_written()
             return
         if self._is_the_open_file(path):
-            self._reset_to_file(path)
+            self._show_new_file(path)
         panel.show_done(done, path)
 
     @starts
@@ -3538,6 +3514,15 @@ class MainWindow(QMainWindow):
             "or removed afterwards.\n\nContinue?",
             QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel,
         ) == QMessageBox.StandardButton.Save
+
+    def _show_new_file(self, path: str) -> None:
+        """Show the file that KlarPDF has just made of this whole document, in place of it. A page that the reader
+        copied before is then the page as the new file has it: pasted, it must not bring back what was taken out."""
+        before = [self.vdoc.page_clip(number) for number in range(self.vdoc.page_count)]
+        self._reset_to_file(path)
+        now = {(clip.file, clip.ref.source_page_index): number for number, clip in enumerate(before)}
+        places = [(clip, now.get((clip.file, clip.ref.source_page_index))) for clip in self._app.page_clipboard]
+        self._app.page_clipboard = [clip if at is None else self.vdoc.page_clip(at) for clip, at in places]
 
     def _reset_to_file(self, path: str, password_provider: PasswordProvider | None = None) -> None:
         """Reload the document from ``path`` in place, dropping all in-memory edits and the undo

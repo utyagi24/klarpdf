@@ -1174,6 +1174,7 @@ class Window:
 
     def drop_file(self, path: Path, *, below: int) -> None:
         """Drag ``path`` from File Explorer, and drop it in the Pages tab just below the page at that position."""
+        self._row_centre(below)   # it comes into view
         viewport = self.qt.thumbs.viewport()
         picture = self.qt.thumbs.visualItemRect(self.qt.thumbs.item(below - 1))
         spot = QPoint(picture.center().x(), picture.bottom() + 3)

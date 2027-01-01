@@ -98,6 +98,12 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2027-01-01 · M242 · Pages from a file that has changed are the new ones · Done
+
+Pages were added from a file, the file changed, and its pages were added again: the old ones came, also with a word that had been
+redacted in between (#738). KlarPDF asks for a password again only when the file has changed. *App only.*
+Done: [M242](docs/milestones/M242.md).
+
 ### 2027-01-01 · M241 · What you type is on the page and in the file · Done
 
 A text box or a note that was still being typed was missing from a file saved with Ctrl+S (#722). When the window was closed, KlarPDF did not

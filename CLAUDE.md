@@ -312,6 +312,10 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   a page mixes see-through colours, and the list of layers, so text in a layer that is off showed (M239.2). So a save
   copies pages with `copy_pages` (`klarpdf/model/page_copy.py`), and never with `insert_pdf` by itself: a test checks it.
   To check a new file, look for parts of the type `/Page` that are not in its list of pages.
+- **One path can give two files, one after the other** (M242, #738). Another program writes it, or the reader applies a redaction and
+  saves. So the key of a file in `VirtualDocument.sources` says nothing about another document, or about the file on the disk now.
+  Hand a page to another document only with `page_clip` and `take_page`, which compare what the files hold. The key of a
+  document's own file must stay the same when it is loaded again: the page view and the ticks in Find and Redact rely on it.
 - **PyMuPDF loses the replies to a mark** (M239.3, #606). `insert_pdf` leaves them out, and `Page.delete_annot` deletes them
   with the mark, also when the mark is only taken off to be drawn again. Call `hold` first, and give them back with
   `Replies` (`klarpdf/model/replies.py`). A reply goes away with its mark only when the reader deletes the mark, and the

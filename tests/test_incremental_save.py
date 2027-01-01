@@ -494,8 +494,7 @@ def test_a_page_from_a_second_document_is_refused(plain_pdf, b_pdf, tmp_path):
     """The page set changed, so there is no file to append *to*: the output has to be assembled."""
     vdoc = VirtualDocument.from_path(plain_pdf)
     other = VirtualDocument.from_path(b_pdf)
-    ref = other.ordered[0]                    # what MainWindow does on a cross-window paste
-    vdoc.register_source(ref.source_id, other.sources[ref.source_id])
+    ref = vdoc.take_page(other.page_clip(0))   # what MainWindow does on a cross-window paste
     vdoc.insert_pages(1, [ref])
 
     assert not PyMuPDFEngine().appends(vdoc)
@@ -747,8 +746,7 @@ def test_the_baseline_only_speaks_for_the_origins_own_page(plain_pdf, b_pdf, tmp
     assert vdoc.marks_to_append(0) == (_MARK,)
 
     other = VirtualDocument.from_path(b_pdf)
-    ref = other.ordered[0]                    # what MainWindow does on a cross-window paste
-    vdoc.register_source(ref.source_id, other.sources[ref.source_id])
+    ref = vdoc.take_page(other.page_clip(0))   # what MainWindow does on a cross-window paste
     vdoc.insert_pages(0, [ref])
     assert vdoc.marks_to_append(0) is None, "a page from a second document"
     assert vdoc.marks_to_append(2) is None, "the origin's own page, at the wrong index"
