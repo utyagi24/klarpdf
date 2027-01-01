@@ -179,3 +179,13 @@ def test_every_repo_link_in_a_shipped_artifact_points_at_a_file_that_exists():
         f"only found {checked} blob links across {SHIPPED_SOURCES} — if the links were removed on "
         f"purpose, drop them from SHIPPED_SOURCES; otherwise this test has stopped checking."
     )
+
+
+def test_the_check_of_the_built_app_still_knows_the_app(tmp_path):
+    """``check_build.py`` runs on the built app, and only when a release is made. Its steps run here on the source:
+    M216.9 renamed what they read, and nothing said so before M240.1."""
+    steps = f"import sys; sys.path[:0] = {[str(ROOT), str(ROOT / 'packaging' / 'app')]!r}\n" \
+            "import check_build, pathlib; check_build.use_the_app(pathlib.Path(sys.argv[1]))"
+    done = subprocess.run([sys.executable, "-c", steps, str(tmp_path)], capture_output=True, text=True, timeout=100,
+                          env={**os.environ, "QT_QPA_PLATFORM": "offscreen"}, check=False)
+    assert done.returncode == 0, done.stderr

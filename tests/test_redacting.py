@@ -3,18 +3,22 @@
 
 from __future__ import annotations
 
+import shutil
+
 import pymupdf as fitz
 import pytest
 from PySide6.QtGui import QImage
-from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QLabel, QListWidget, QMessageBox
+from PySide6.QtWidgets import QFileDialog, QInputDialog, QLabel, QListWidget, QMessageBox
 
 from app import PdfApp
 from klarpdf.model import flattened_copy, redacted_copy
+from klarpdf.model.content_marks import Stamp
 from klarpdf.model.flattened_copy import Flattened, Thing
 from klarpdf.model.page_edits import Highlight, Redaction, Searched, TextBox
 from klarpdf.model.redacted_copy import RedactedCopy
 from klarpdf.model.redaction_checks import Fault
 from klarpdf.model.redaction_warnings import ADOBES_SEAL
+from klarpdf.util.paths import normalize_path
 from store.settings import Settings
 from tests.built_pdf import sealed_pdf
 from ui.flatten_message import summary
@@ -52,11 +56,12 @@ def win(qapp, tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def out(tmp_path, monkeypatch, agree):
+def out(tmp_path, monkeypatch, answers, agree):
     """Where the next save or export goes, in a folder with nothing else."""
     folder = tmp_path / "out"
     folder.mkdir()
     out = folder / "out.pdf"
+    answers["Save PDF As"] = str(out)
     monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *_asked, **_more: (str(out), "")))
     monkeypatch.setattr(QMessageBox, "information", lambda *_asked, **_more: None)
     monkeypatch.setattr(ReduceSizeDialog, "exec", lambda _dialog: True)
@@ -108,28 +113,39 @@ def test_the_marks_of_a_folded_list(qapp, win, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(("write", "stopped_by"), [
     ("save_as", "a check"), ("save_as", "the reader"), ("_export_flattened_pdf", "a check")])
-def test_nothing_is_written(win, out, write, stopped_by, monkeypatch):
+def test_nothing_is_written(win, out, write, stopped_by, monkeypatch, answers):
     """In Save As, the check stops a save to the other name that the reader chose in the question. KlarPDF does not ask
     for one more."""
-    said = []
-
-    def show(_window, _title, text):
-        assert not said
-        said.append(text)
-
-    monkeypatch.setattr(QMessageBox, "critical", show)
+    answers["Save failed"] = answers["Export failed"] = "OK"
     if write != "save_as":
         win.undo_stack.undo()   # the mark, which comes before every export
         monkeypatch.setattr(flattened_copy, "faults_in_file", lambda *_asked: [Fault("text under a mark", 1)])
     elif stopped_by == "a check":
-        monkeypatch.setattr(RedactionQuestion, "exec", lambda _question: RedactionQuestion.ELSEWHERE)
+        answers["Apply redactions?"] = RedactionQuestion.ELSEWHERE
         monkeypatch.setattr(redacted_copy, "faults_in", lambda *_asked: [Fault("text under a mark", 1)])
     else:
-        monkeypatch.setattr(RedactionQuestion, "exec", lambda _question: QDialog.DialogCode.Rejected)
+        answers["Apply redactions?"] = "Cancel"
     assert not getattr(win, write)()
+    said = [box.text() for box in answers.asked if isinstance(box, QMessageBox)]
     assert [("Page 2: there is still text under a mark." in one, "Nothing was saved." in one) for one in said] == [
         (True, True)] * (stopped_by != "the reader")
     assert not list(out.parent.iterdir()) and win.vdoc.has_redactions() == (write == "save_as")
+
+
+@pytest.mark.parametrize("title", ["Apply redactions?", "Bake stamps into the pages?"])
+def test_another_window_opens_the_file_while_klarpdf_asks(qapp, win, out, answers, title):
+    """KlarPDF looks again after the answer. Or it would have two windows for one file (M240.1)."""
+    if title != "Apply redactions?":
+        win.undo_stack.undo()   # the mark
+        win._add_annotation(0, Stamp("DRAFT", (72, 200, 320, 240)))
+    shutil.copy(win.vdoc.path, out)
+    before, others = out.read_bytes(), []
+    answers[title] = lambda box: others.append(qapp.open_document(str(out))) or (
+        "Apply and Save" if title == "Apply redactions?" else "Save")
+    answers["The file is open"] = "OK"
+    assert win._app.window_for_key(normalize_path(str(out))) is None and win.save_as() is False
+    assert out.read_bytes() == before and not win.undo_stack.isClean()
+    others[0].close()
 
 
 # ---- the message ------------------------------------------------------------------------------------------
@@ -176,9 +192,9 @@ def test_what_the_summary_says_of_one_file_and_of_two_signatures():
         "Files moved: 1. It is attached to the whole document now.", "Signatures removed: Edda Varn and no name"]
 
 
-def test_a_save_that_closes_the_window_has_its_message_in_a_window(win, out, agree, monkeypatch):
+def test_a_save_that_closes_the_window_has_its_message_in_a_window(win, out, agree, answers):
     """Or nobody would see it. It opens the new file, which has the password, and makes the searches again."""
-    monkeypatch.setattr(win, "_confirm_discard", lambda: QMessageBox.StandardButton.Save)
+    answers["Unsaved changes"] = "Save"
     win.vdoc.path = str(out)
     assert win.close()
     _question, after = agree

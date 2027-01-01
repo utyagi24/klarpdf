@@ -34,6 +34,7 @@ from klarpdf.util import atomic
 from klarpdf.util.atomic import atomic_replace
 from main_window import MainWindow
 from store.settings import Settings
+from ui.asking import start
 
 # Captured before `_no_real_sleeping` runs. That fixture patches `sleep` on the `time` **module**,
 # which every importer shares — so a double that wants a genuine pause has to hold its own reference.
@@ -198,8 +199,8 @@ def test_other_errors_are_not_retried(tmp_path, monkeypatch, _no_real_sleeping):
 def test_save_succeeds_when_the_first_rename_is_locked(app, a_pdf, monkeypatch):
     """The flake as reported: full-suite runs hit a locked temp and got a "Save failed" modal.
 
-    ``_no_real_modals`` (conftest) raises on ``QMessageBox.critical``, so if the retry regresses
-    this test fails with that dialog's text rather than silently passing.
+    ``_no_real_modals`` (conftest) fails the test for a window with no answer, so if the retry regresses
+    this test fails with that window's text rather than silently passing.
     """
     win = MainWindow(app, a_pdf, app.settings)
     win._delete_rows([1])
@@ -228,7 +229,7 @@ def test_export_succeeds_when_the_first_rename_is_locked(app, a_pdf, tmp_path, m
     (PermissionError(13, "Access is denied", "tmp1.pdf", None, "a.pdf"), "cannot be replaced. It may be open in"),
     (FileNotFoundError(2, "No such file or directory", "tmp1.pdf"), "is no longer there."),
 ], ids=["the file is held", "the folder is gone"])
-def test_a_failed_save_says_why_and_names_the_readers_file(app, a_pdf, tmp_path, monkeypatch, refuses, says):
+def test_a_failed_save_says_why_and_names_the_readers_file(app, a_pdf, tmp_path, monkeypatch, answers, refuses, says):
     """M237. A folder that takes no new files is the case SAVE-01."""
     folder = tmp_path / "folder"
     folder.mkdir()
@@ -242,9 +243,9 @@ def test_a_failed_save_says_why_and_names_the_readers_file(app, a_pdf, tmp_path,
 
     monkeypatch.setattr("main_window.new_file_beside" if isinstance(refuses, FileNotFoundError) else
                         "main_window.atomic_replace", refuse)
-    said: list[str] = []
-    monkeypatch.setattr("main_window.QMessageBox.critical", lambda _parent, title, text: said.extend((title, text)))
+    answers["Save failed"] = "OK"
 
-    assert win._write_to(str(out)) is False
-    assert said[0] == "Save failed" and said[1].startswith("“out.pdf” was not saved.") and says in said[1]
-    assert "tmp1" not in said[1] and not list(tmp_path.glob("folder/*"))
+    assert start(win._write_to(str(out))) is False
+    [said] = [box.text() for box in answers.asked]
+    assert said.startswith("“out.pdf” was not saved.") and says in said
+    assert "tmp1" not in said and not list(tmp_path.glob("folder/*"))

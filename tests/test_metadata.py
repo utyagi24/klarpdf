@@ -297,12 +297,9 @@ def test_pdf_date_display_parses_and_falls_back():
 # ---- the menu wiring ---------------------------------------------------------
 
 
-def test_properties_action_pushes_one_undoable_command(app, meta_pdf, monkeypatch):
+def test_properties_action_pushes_one_undoable_command(app, meta_pdf, answers):
     win = MainWindow(app, meta_pdf, app.settings)
-    import ui.properties_dialog as pd
-
-    monkeypatch.setattr(pd.PropertiesDialog, "exec", lambda self: 1)
-    monkeypatch.setattr(pd.PropertiesDialog, "staged_override", lambda self: {})
+    answers["Document Properties"] = lambda dialog: dialog._remove_button.click() or "OK"
     win._show_properties()
     assert win.vdoc.metadata_is_removed()
     assert not win.undo_stack.isClean()                      # a real document edit
@@ -310,10 +307,8 @@ def test_properties_action_pushes_one_undoable_command(app, meta_pdf, monkeypatc
     assert win.vdoc.metadata_override is None
 
 
-def test_properties_action_cancelled_changes_nothing(app, meta_pdf, monkeypatch):
+def test_properties_action_cancelled_changes_nothing(app, meta_pdf, answers):
     win = MainWindow(app, meta_pdf, app.settings)
-    import ui.properties_dialog as pd
-
-    monkeypatch.setattr(pd.PropertiesDialog, "exec", lambda self: 0)
+    answers["Document Properties"] = lambda dialog: dialog._remove_button.click() or "Cancel"
     win._show_properties()
     assert win.vdoc.metadata_override is None and win.undo_stack.isClean()

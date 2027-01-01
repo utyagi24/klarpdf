@@ -9,7 +9,7 @@ import pymupdf as fitz
 import pytest
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog
 
 import main_window
 from app import PdfApp
@@ -20,6 +20,7 @@ from klarpdf.model.sanitized_copy import Sanitized, SanitizedCopy
 from store.settings import Settings
 from tests.built_pdf import sealed_pdf
 from ui import sanitize_panel
+from ui.asking import dialog_of
 from ui.sanitize_panel import summary
 
 
@@ -64,14 +65,6 @@ def panel(win, new_file, monkeypatch):
     return win.sanitize_panel
 
 
-@pytest.fixture
-def failed(monkeypatch):
-    """What the messages say about something that failed."""
-    said = []
-    monkeypatch.setattr(QMessageBox, "critical", lambda _on, _title, text: said.append(text))
-    return said
-
-
 def once_past(panel, part, do):
     """``do`` something once the bar is past ``part`` of a hundred."""
     todo = [do]
@@ -85,12 +78,10 @@ def says(panel):
 @pytest.mark.parametrize(("while_it", "part", "less_than"), [
     ("reads", 30, 100), ("writes", 5, 33), ("writes", 60, 100)]
 )
-def test_closed_while_it_works(win, new_file, panel, failed, while_it, part, less_than, monkeypatch):
+def test_closed_while_it_works(win, new_file, panel, answers, while_it, part, less_than, monkeypatch):
     """It stops there. A file with the name stays as it was, and no message says that something failed. Open the panel
     again, and it has its list, with the ticks as they were."""
-    asked = []
-    monkeypatch.setattr(QMessageBox, "question",
-                        lambda _on, _title, text, *_buttons: asked.append(text) or QMessageBox.StandardButton.Close)
+    answers["Sanitize is not finished"] = "Close"
     copies = []
     close = SanitizedCopy.close
     monkeypatch.setattr(SanitizedCopy, "close", lambda copy: copies.append(copy) or close(copy))
@@ -104,8 +95,8 @@ def test_closed_while_it_works(win, new_file, panel, failed, while_it, part, les
         QApplication.processEvents()
     assert not panel.isVisible() and not panel._found.topLevelItemCount() and panel._bar.value() < less_than
     assert [one.read_text() for one in new_file.parent.iterdir()] == ["as it was"]
-    assert not failed and len(copies) == len(asked) == (while_it == "writes")
-    assert all("this panel" in text for text in asked)
+    assert len(copies) == len(answers.asked) == (while_it == "writes")
+    assert all("this panel" in box.text() for box in answers.asked)
     win._export_sanitized_pdf()
     QApplication.processEvents()
     ticks = {kind: row.checkState(0) == Qt.CheckState.Checked for kind, row in panel._kinds()}
@@ -124,7 +115,7 @@ def test_a_change_while_it_reads(win, panel):
 
 
 @pytest.mark.parametrize("replaces", [False, True])
-def test_a_change_while_it_writes(win, new_file, panel, failed, replaces, monkeypatch):
+def test_a_change_while_it_writes(win, new_file, panel, replaces, monkeypatch):
     """The new file holds the document as it was. When it replaces the one that is open, the change would be lost, so
     there is no new file."""
     if replaces:
@@ -134,7 +125,7 @@ def test_a_change_while_it_writes(win, new_file, panel, failed, replaces, monkey
     QApplication.processEvents()
     once_past(panel, 5, lambda: win._set_field_value("boat", "Northern Light"))
     panel._go_on.click()
-    assert win.vdoc.field_value("boat") == "Northern Light" and win.undo_stack.canUndo() and not failed
+    assert win.vdoc.field_value("boat") == "Northern Light" and win.undo_stack.canUndo()
     if replaces:
         assert new_file.read_bytes() == before and says(panel).endswith("KlarPDF stopped, and the file is as it was.")
         assert panel._again_button.isVisible() and not panel._bar.isVisible()
@@ -163,19 +154,28 @@ def test_the_file_is_read_again(win, panel):
 
 
 @pytest.mark.parametrize("answer", ["Cancel", "Close"])
-def test_the_document_is_closed_while_it_writes(win, new_file, panel, answer, monkeypatch):
+def test_the_document_is_closed_while_it_writes(win, new_file, panel, answer, answers):
     """KlarPDF asks first, because the new file would be missing."""
-    monkeypatch.setattr(QMessageBox, "question", lambda *_asked: QMessageBox.StandardButton[answer])
+    answers["Sanitize is not finished"] = answer
     QApplication.processEvents()
     once_past(panel, 5, win.close)
     panel._go_on.click()
     assert win.isVisible() == (answer == "Cancel") and (new_file.read_bytes() == b"as it was") == (answer == "Close")
 
 
-def test_the_panel_stays_while_it_writes(win, new_file, panel, monkeypatch):
+def test_the_file_is_finished_before_the_reader_answers(win, new_file, panel, answers):
+    """KlarPDF writes on while it asks. The question goes then, and the document stays, with what the panel says."""
+    answers["Sanitize is not finished"] = lambda _box: None
+    QApplication.processEvents()
+    once_past(panel, 5, win.close)
+    panel._go_on.click()
+    assert answers.asked and dialog_of(win) is None and win.isVisible() and says(panel) == "KlarPDF wrote new.pdf."
+
+
+def test_the_panel_stays_while_it_writes(win, new_file, panel, answers):
     """The reader chose Find and Redact, and then Cancel. So the file is written, and the panel says so. Find and Redact
     still comes back when the panel is closed, as before."""
-    monkeypatch.setattr(QMessageBox, "question", lambda *_asked: QMessageBox.StandardButton.Cancel)
+    answers["Sanitize is not finished"] = "Cancel"
     win._back_to_redact = True
     shown = []
     QApplication.processEvents()
@@ -187,14 +187,15 @@ def test_the_panel_stays_while_it_writes(win, new_file, panel, monkeypatch):
     assert win.redact_panel.isVisible()
 
 
-def test_a_check_fails(win, new_file, panel, failed, monkeypatch):
+def test_a_check_fails(win, new_file, panel, answers, monkeypatch):
     """The list comes back, with the ticks as the reader left them. The next try works."""
     QApplication.processEvents()
     dict(panel._kinds())["properties"].setCheckState(0, Qt.CheckState.Unchecked)
+    answers["Export failed"] = "OK"
     with monkeypatch.context() as patched:
         patched.setattr(sanitized_copy, "remove", lambda *_asked: None)
         panel._go_on.click()
-    [text] = failed
+    [text] = [box.text() for box in answers.asked]
     assert "White 1" in text and text.endswith("Nothing was saved.") and "checked the new file" in text
     assert new_file.read_text() == "as it was"
     QApplication.processEvents()
@@ -207,16 +208,17 @@ def test_a_check_fails(win, new_file, panel, failed, monkeypatch):
         assert doc.metadata["title"] == "Plan" and not doc[0].get_text().strip()
 
 
-def test_the_new_file_does_not_get_its_name(panel, failed, monkeypatch):
+def test_the_new_file_does_not_get_its_name(panel, answers, monkeypatch):
     """Another program holds the file with that name. The list comes back."""
     def refused(*_asked):
         raise PermissionError
 
     monkeypatch.setattr(main_window, "atomic_replace", refused)
+    answers["Export failed"] = "OK"
     QApplication.processEvents()
     panel._go_on.click()
     QApplication.processEvents()
-    assert len(failed) == 1 and panel.is_ready() and not panel._bar.isVisible()
+    assert len(answers.asked) == 1 and panel.is_ready() and not panel._bar.isVisible()
 
 
 def test_the_outline_follows_the_page(win, panel):

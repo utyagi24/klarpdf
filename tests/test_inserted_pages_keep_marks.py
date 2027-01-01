@@ -20,6 +20,7 @@ from klarpdf.model.virtual_document import VirtualDocument
 from klarpdf.util.paths import normalize_path
 from main_window import MainWindow
 from store.settings import Settings
+from ui.asking import start
 
 BOX = (70.0, 60.0, 200.0, 76.0)  # over A.pdf's first line of text on page 1
 
@@ -109,7 +110,7 @@ def test_insert_pages_from_file_keeps_our_marks(win, marked_pdf, tmp_path, monke
     assert inserted.source_id == normalize_path(marked_pdf)
     assert [type(m) for m in inserted.annotations] == [Highlight]  # on screen, editable
     out = str(tmp_path / "out.pdf")
-    assert win._write_to(out) is True
+    assert start(win._write_to(out)) is True
     assert _our_highlights(out) == [0, 0, 0, 1, 0, 0]
 
 
@@ -117,5 +118,5 @@ def test_a_pdf_dropped_on_the_pages_panel_keeps_our_marks(win, marked_pdf, tmp_p
     win._on_files_dropped([marked_pdf], 0)
     assert [type(m) for m in win.vdoc.ordered[0].annotations] == [Highlight]
     out = str(tmp_path / "out.pdf")
-    assert win._write_to(out) is True
+    assert start(win._write_to(out)) is True
     assert _our_highlights(out) == [1, 0, 0, 0, 0, 0]
