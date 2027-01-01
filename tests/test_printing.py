@@ -8,11 +8,10 @@ without a real printer or dialog.
 
 from __future__ import annotations
 
-import sys
-
 import pymupdf as fitz
 import pytest
 from PySide6.QtPrintSupport import QPrinter
+from PySide6.QtWidgets import QDialog
 
 from app import PdfApp
 from klarpdf.model.edit_engine import PyMuPDFEngine
@@ -122,9 +121,9 @@ def test_print_reflects_the_edits(qapp, vdoc, tmp_path):
         assert max(doc[0].get_pixmap(clip=(100, 220, 500, 680), colorspace=fitz.csGRAY).samples) < 60
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="the window is the system's own there, and no test can answer it")
 def test_one_window_for_printing_at_a_time(qapp, a_pdf, b_pdf, answers, monkeypatch, tmp_path):
-    """On Windows, two of them do not work (M240.2). The case EXPORT-06 tries that by hand."""
+    """On Windows, two of them do not work (M240.2). There it is the system's own, which no test can answer, so the test
+    shows it as an ordinary window. The case EXPORT-06 tries the real one, by hand."""
     printed = []
 
     def fails(*given):
@@ -132,6 +131,7 @@ def test_one_window_for_printing_at_a_time(qapp, a_pdf, b_pdf, answers, monkeypa
         raise printing.CannotPrint("Could not start the print job.")
 
     monkeypatch.setattr(printing, "render_to_printer", fails)
+    monkeypatch.setattr(printing.PrintWindow, "setVisible", QDialog.setVisible, raising=False)
     answers["Print"] = lambda window: None if isinstance(window, printing.PrintWindow) else "OK"
     qapp.settings = Settings(tmp_path / "settings.json")
     a, b = qapp.open_document(a_pdf), qapp.open_document(b_pdf)
@@ -141,7 +141,10 @@ def test_one_window_for_printing_at_a_time(qapp, a_pdf, b_pdf, answers, monkeypa
     assert dialog_of(b) is None and "is open in “A.pdf”" in answers.said.pop()
     window = dialog_of(a)
     assert window.printer().toPage() == 3
+    fronted = []
+    monkeypatch.setattr(a, "activateWindow", lambda: fronted.append(a), raising=False)
     window.done(1)
+    assert fronted == [a]   # Windows puts another document in front
     assert printed == [(window.printer(), a.vdoc, 1)] and answers.said == ["Could not start the print job."]
     b._print()
     dialog_of(b).reject()

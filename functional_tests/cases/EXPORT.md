@@ -94,5 +94,5 @@ The window for printing is the system's own, so a test cannot work it.
    used.
 3. In B2.pdf, choose File ▸ Print…. KlarPDF says that the window for printing is open in A.pdf, and that only one can be open
    at a time. Click OK.
-4. Choose Cancel in the window for printing. A.pdf can be used again.
+4. Choose Cancel in the window for printing. A.pdf can be used again, and it is in front.
 5. Choose File ▸ Print… in B2.pdf again, and print to a PDF. The new PDF has the five pages of B2.pdf.
