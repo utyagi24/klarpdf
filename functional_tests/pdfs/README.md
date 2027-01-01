@@ -550,3 +550,14 @@ Made for M236, for LINK-02 in [`LINK.md`](../cases/LINK.md) and NOTE-02 in [`NOT
 the program "Offer `<b>`maker`</b>` 2" made it. It has one page, with one web link, "Search for a quay". Its address is
 `https://ashdown.example/search?for=<b>quay</b>&amp;page=2`. In a web page, `<b>` and `</b>` make the word between them bold,
 and `&amp;` stands for "&". Here they are only letters.
+
+## named-place.pdf
+
+Made for M239, for LINK-04 in [`LINK.md`](../cases/LINK.md). Four pages, A4. Page 1 has the link "To the tide table", which names
+the place `tide-table`. That place is on page 3, 535 points down, just above the line "Tide table". The file's list of named
+places is written inside its top-level object, and not as a part of its own.
+
+## shared-mark.pdf
+
+Made for M239, for FOREIGN-02 in [`FOREIGN.md`](../cases/FOREIGN.md). Two pages, US Letter, each with the line "Notice to
+skippers". Both list one and the same yellow highlight, by N. Lindqvist, which lies on that line. Its `id` is "shared-by-both".

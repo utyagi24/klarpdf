@@ -53,15 +53,13 @@ page 2. The place that "[3]" names is not in the file.
 
   `links_with_unresolved_target` is 1, for "[3]".
 
-## LINK-04: A link by name goes to the right height (app and bridge, known defect #518)
+## LINK-04: A link by name goes to the right height (app and bridge)
 
-A file can keep its list of named places in more than one way. `named-place.pdf`, made with this case, has the list inside
-its top-level object. It has three pages. Page 1 has the link "To the tide table", which names a place about two thirds down
-page 3.
+A file can keep its list of named places in more than one way. [`named-place.pdf`](../pdfs/README.md#named-placepdf) has the
+list inside its top-level object. It has four pages. Page 1 has the link "To the tide table", which names a place about two
+thirds down page 3.
 
 1. In the app, click the link. The line "Tide table" on page 3 is at the top of the window. In the bridge, call `get_links`.
    The link's `target_page` is 3, and its `target_top` is 535.
-2. Move page 3 to the second place, and save. In the bridge, call `organize_pages` with `pages` [1, 3, 2].
+2. Move page 3 to the second place, and save. In the bridge, call `organize_pages` with `pages` [1, 3, 2, 4].
 3. The link in the new file goes to page 2, and to the same line. In the bridge, `target_top` is still 535.
-
-Today `target_top` is null in step 1, and the link lands at 307 in step 3.

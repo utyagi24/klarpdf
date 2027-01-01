@@ -104,14 +104,13 @@ While a dialog such as Save As is open for one document, all other windows can b
 From the owner's request. Sanitize came first, as a panel (M219.6). Four parts, one PR each, in this order: saving and closing,
 exports and Print, all other dialogs, and opening a file with a password. M240.1, saving and closing, is built. Design: [`docs/milestones/M240.md`](docs/milestones/M240.md).
 
-### 2026-12-31 · M239 · Moved, copied and deleted pages: the file keeps what stays, and nothing of what goes · In progress
+### 2026-12-31 · M239 · Moved, copied and deleted pages: the file keeps what stays, and nothing of what goes · Done
 
 A deleted page can stay in the file, with all its text, where nobody sees it. That was found while seven open issues were looked into, and it
 comes first. Five of the seven get a fix: #689, #673, #606, #518 and #509. The other two, #514 and #551, need none: a link or a bookmark
 goes to the first copy of its page, as today. Four parts, one PR each: form fields and deleted pages, layers, replies to notes, and two
-smaller ones about links by name and marks on two pages. M239.1, deleted pages and form fields, M239.2, layers, and M239.3,
-replies, are built.
-*Core, app and bridge.* Design: [`docs/milestones/M239.md`](docs/milestones/M239.md).
+smaller ones about links by name and marks on two pages.
+*Core, app and bridge.* Done: [M239](docs/milestones/M239.md).
 
 ### 2026-12-31 · M238 · Marks that read upright, links by name, and marks at the page's edge · Done
 

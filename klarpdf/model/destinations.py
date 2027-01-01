@@ -332,12 +332,21 @@ def _find_named(doc: fitz.Document, name: str) -> str | None:
         if found is not None:
             return _resolve_value(doc, found)
     tree = doc.xref_get_key(catalog, "Names/Dests")
-    if tree[0] == "xref":
-        return _name_tree_lookup(doc, int(tree[1].split()[0]), name)
-    return None
+    return _name_tree_lookup(doc, tree[1], name) if tree[0] != "null" else None
 
 
-def _name_tree_lookup(doc: fitz.Document, root: int, name: str, depth: int = 0) -> str | None:
+def _of_node(doc: fitz.Document, node: str, key: str) -> str:
+    """What a node of a name tree has under ``key``, or nothing. Each of the two can be written in place, or be a part
+    of the file of its own that only its number names."""
+    if _INDIRECT.fullmatch(node):
+        kind, value = doc.xref_get_key(int(node.split()[0]), key)
+        value = "" if kind == "null" else value
+    else:
+        value = _lookup(node, key) or ""
+    return str(doc.xref_object(int(value.split()[0]), compressed=True)) if _INDIRECT.fullmatch(value) else value
+
+
+def _name_tree_lookup(doc: fitz.Document, node: str, name: str, depth: int = 0) -> str | None:
     """Walk a PDF name tree (``/Kids`` branches, ``/Names`` leaves) for ``name``.
 
     Deliberately **not** ``Document.resolve_names()``, which hands back the destination already
@@ -352,18 +361,17 @@ def _name_tree_lookup(doc: fitz.Document, root: int, name: str, depth: int = 0) 
     """
     if depth > 50:
         return None
-    names = doc.xref_get_key(root, "Names")
-    if names[0] == "array":
-        found = _lookup(names[1], name)
+    found = _lookup(_of_node(doc, node, "Names"), name)
+    if found is not None:
+        return _resolve_value(doc, found)
+    kids, place = _of_node(doc, node, "Kids"), 1   # after the "["
+    while True:
+        kid, place = _scan_value(kids, place)
+        if kid is None:
+            return None
+        found = _name_tree_lookup(doc, kid, name, depth + 1)
         if found is not None:
-            return _resolve_value(doc, found)
-    kids = doc.xref_get_key(root, "Kids")
-    if kids[0] == "array":
-        for kid in re.findall(r"(\d+)\s+\d+\s+R", kids[1]):
-            found = _name_tree_lookup(doc, int(kid), name, depth + 1)
-            if found is not None:
-                return found
-    return None
+            return found
 
 
 def read_destination(

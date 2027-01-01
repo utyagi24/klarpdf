@@ -443,6 +443,28 @@ def test_a_page_from_a_copy_of_the_file_gets_new_ids_for_marks_already_here(tmp_
     assert len(set(_ids(out, 0) + _ids(out, 1))) == 4
 
 
+def test_pages_that_share_one_mark_share_its_id(tmp_path):
+    """A file can list one mark on two pages (#509). Here it also has another mark with the same name on page 3, as in a
+    file assembled from copies. That one is not the same mark, so it gets an ID of its own."""
+    path = _text_pdf(str(tmp_path / "shared.pdf"), pages=3)
+    _add_foreign(path, LEFT, name=EDGE_NAME)
+    with fitz.open(path) as doc:
+        first, third = doc[0], doc[2]
+        [shared] = [annot.xref for annot in first.annots()]
+        doc.xref_set_key(doc.page_xref(1), "Annots", f"[{shared} 0 R]")
+        other = third.add_highlight_annot(fitz.Rect(LEFT))
+        doc.xref_set_key(other.xref, "NM", fitz.get_pdf_str(EDGE_NAME))
+        doc.saveIncr()
+    vdoc = VirtualDocument.from_path(_text_pdf(str(tmp_path / "in.pdf")))
+    vdoc.append_pages(vdoc.pages_with_new_ids(vdoc.source_pages(vdoc.open_source(path))))
+    vdoc.append_pages(vdoc.pages_with_new_ids([vdoc.ordered[2]]))
+    vdoc.append_pages(vdoc.pages_with_new_ids([vdoc.ordered[1], vdoc.ordered[4]]))   # one of each ID, so two new ones
+    out = _materialize(vdoc, tmp_path, "out.pdf")
+    one, two, three, copied, *pasted = [_ids(out, page)[0] for page in range(1, 7)]
+    assert one == two == EDGE_NAME
+    assert len({one, three, copied, *pasted}) == 5
+
+
 def test_a_moved_copy_of_another_programs_mark_is_saved_under_the_copys_id(tmp_path):
     vdoc = VirtualDocument.from_path(_with_two_foreign_marks(tmp_path))
     (copy,) = vdoc.pages_with_new_ids([vdoc.ordered[0]])

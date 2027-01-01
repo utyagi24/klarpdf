@@ -300,6 +300,28 @@ def test_resolves_a_name_from_the_dests_dictionary_and_from_the_name_tree():
         doc.close()
 
 
+@pytest.mark.parametrize("tree", [
+    "<</Names[{pair}]>>",
+    "<</Names {own}>>",
+    "<</Kids[<</Names[(another)(x)]>> <</Kids[<</Names[{pair}]>>]>>]>>",
+    "<</Kids {kids}>>",
+])
+def test_finds_a_name_however_the_name_tree_is_written(tree):
+    """Each node of the tree, and each list in it, is written in place or is a part of the file of its own (#518)."""
+    doc = _doc(3)
+
+    def own(written: str) -> str:
+        number = doc.get_new_xref()
+        doc.update_object(number, written)
+        return f"{number} 0 R"
+
+    pair = f"(tides)[{doc.page_xref(2)} 0 R/XYZ 72 307 0]"
+    parts = {"pair": pair, "own": own(f"[{pair}]"), "kids": own(f"[{own(f'<</Names[{pair}]>>')}]")}
+    doc.xref_set_key(doc.pdf_catalog(), "Names", f"<</Dests{tree.format(**parts)}>>")
+    assert read_destination(doc, _set_outline(doc, "(tides)"), page_index_map(doc)) == Destination(2, "/XYZ 72 307 0")
+    doc.close()
+
+
 def test_returns_none_where_there_is_nothing_to_carry():
     """Each of these keeps the behaviour that predates M150 — the target page, and nothing more."""
     doc = _doc(3)
