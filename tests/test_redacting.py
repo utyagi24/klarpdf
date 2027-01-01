@@ -8,7 +8,7 @@ import shutil
 import pymupdf as fitz
 import pytest
 from PySide6.QtGui import QImage
-from PySide6.QtWidgets import QInputDialog, QLabel, QListWidget
+from PySide6.QtWidgets import QLabel, QListWidget
 
 from app import PdfApp
 from klarpdf.model import flattened_copy, redacted_copy
@@ -38,14 +38,14 @@ def qapp():
 
 
 @pytest.fixture
-def win(qapp, tmp_path, monkeypatch):
+def win(qapp, tmp_path, answers):
     """A file that a password opens, with a text box and a mark over it on page 2."""
     doc = fitz.open()
     for number in (1, 2):
         doc.new_page().insert_text((72, 100), f"Page {number}")
     doc.save(tmp_path / "source.pdf", encryption=fitz.PDF_ENCRYPT_AES_256, user_pw="open", owner_pw="own")
     qapp.settings = Settings(tmp_path / "settings.json")
-    monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *_asked, **_more: ("open", True)))
+    answers["Password required"] = "open"
     window = qapp.open_document(str(tmp_path / "source.pdf"))
     window._add_annotation(1, TextBox((72, 200, 320, 240), "SECRET"))
     window._add_annotation(1, Redaction((MARK,)))
