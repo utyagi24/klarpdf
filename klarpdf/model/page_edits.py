@@ -1763,7 +1763,7 @@ def strip_klarpdf_annotations(page: fitz.Page) -> None:
 def apply_form_values(out_doc: fitz.Document, values: dict[str, object]) -> None:
     """Write ``values`` (field name → value) onto matching widgets in a materialised output.
 
-    Called during materialise after ``insert_pdf(widgets=True)`` has copied the widgets. A value
+    Called during materialise after the form fields have been copied. A value
     whose field no longer exists in the output (its page was deleted) is simply skipped. A dropdown or a list is
     filled by :func:`klarpdf.model.form_choices.fill_choice`, a text field by
     :func:`klarpdf.model.text_answers.fill_text_field`, and a radio button or a tick box by

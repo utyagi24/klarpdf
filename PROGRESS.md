@@ -98,12 +98,12 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
-### 2026-12-31 · M239 · Moved, copied and deleted pages: the file keeps what stays, and nothing of what goes · Not started
+### 2026-12-31 · M239 · Moved, copied and deleted pages: the file keeps what stays, and nothing of what goes · In progress
 
 A deleted page can stay in the file, with all its text, where nobody sees it. That was found while seven open issues were looked into, and it
 comes first. Five of the seven get a fix: #689, #673, #606, #518 and #509. The other two, #514 and #551, need none: a link or a bookmark
 goes to the first copy of its page, as today. Four parts, one PR each: form fields and deleted pages, layers, replies to notes, and two
-smaller ones about links by name and marks on two pages.
+smaller ones about links by name and marks on two pages. M239.1, deleted pages and form fields, is built.
 *Core, app and bridge.* Design: [`docs/milestones/M239.md`](docs/milestones/M239.md).
 
 ### 2026-12-31 · M238 · Marks that read upright, links by name, and marks at the page's edge · Done

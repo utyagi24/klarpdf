@@ -307,6 +307,10 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   the metadata stores M53); the structure tree cannot, which is why the save now avoids the graft
   entirely when no page has moved. The lock is kept since M202: a rebuild grafts into a copy of
   the original file with every page removed, and saves it with `PDF_ENCRYPT_KEEP`.
+- **`insert_pdf` brings along whatever a page leads to, also a deleted page** (M239.1). A group of form fields, or a button
+  that jumps to a page, brought that page with all its text. It also gives fields other names, and leaves out how a page mixes
+  see-through colours. So a save copies pages with `copy_pages` (`klarpdf/model/page_copy.py`), and never with `insert_pdf` by
+  itself. To check a new file, look for parts of the type `/Page` that are not in its list of pages.
 - **`insert_pdf` of one page twice shares its annotations.** When a save rebuilds the file and a
   source page appears twice (Duplicate Pages, a file merged with itself), both output pages point
   at the same annotation objects. Taking a mark out of one page's list is safe. Writing into the
