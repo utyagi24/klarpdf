@@ -98,6 +98,11 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2026-12-31 · M240 · A dialog locks only its own window · Not started
+
+While a dialog such as Save As is open for one document, all other windows can be used, and files can be opened. *App only.*
+From the owner's request. The owner has not agreed to the design yet: [`docs/milestones/M240.md`](docs/milestones/M240.md).
+
 ### 2026-12-31 · M238 · Marks that read upright, links by name, and marks at the page's edge · Done
 
 A new text box, form field, stamp, signature or watermark reads upright on the page as you see it, also when the page is turned
@@ -906,14 +911,6 @@ raising a question again.
   would let the reader scroll, zoom and change the document while the list is there. The window does not. KlarPDF would then
   have to read the pages again after each change, or say that the list is old. A document of 98 pages takes 24 seconds. Tabs
   ([M186](docs/milestones/M186.md)) speak for a panel: the Sanitize window locks all files that are tabs in the same window.
-- **Should every question lock only its own document?** (M219.5, 2026-12-31). The Sanitize window does. All others, such as
-  Save As, a password or "Save changes?", still lock every document until they are answered. That takes a few seconds, and
-  not minutes. A change would have to look at each of them, because the code after a question waits for its answer.
-- **Should the bridge remember what `sanitize` found, too?** (M219.4, 2026-12-31). An agent calls `sanitize` twice: first to
-  see what the file holds, and then to write the new file. The second call reads all pages again, which takes 24 seconds for a
-  file of 98 pages. The app remembers what it found. The bridge could do the same for the last file, and compare the file's
-  bytes to know that it is still the same one. Then the words of that file would stay in the bridge's memory between two calls,
-  about 1 to 20 MB. Today nothing does.
 - **Should Find and Redact name a table line that only the edge of a mark covers?** (the owner, 2026-12-31: "I am not hugely
   concerned by this"). In a bill, the mark for a number in a table also covers a little of the line above it: the mark is
   16.6 points high, and the digits are 8.6. The number is gone, and the line stays. "Stays in the file" then says "1 drawn
