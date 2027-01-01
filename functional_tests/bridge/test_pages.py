@@ -19,6 +19,8 @@ from functional_tests.saved_file import (
     button_jumps_to,
     highlight_notes,
     labels,
+    layers,
+    looks_different,
     pages_not_shown,
     parts_with,
     shapes,
@@ -213,3 +215,20 @@ def test_a_deleted_page_is_gone_from_the_file(agent: Agent, copy_pdf: Callable[.
     assert [answers(shorter, 1), answers(shorter, 2)] == [first, second]
     assert answers(alone, 1) == answers(joined, 7) == first
     assert button_jumps_to(shorter, 1, "to-office") is None, "the button is there, and does nothing"
+
+
+@pytest.mark.case("PAGES-26")
+def test_a_layer_that_is_off_stays_off(agent: Agent, copy_pdf: Callable[..., Path], tmp_path: Path) -> None:
+    settlement, layered = copy_pdf("settlement.pdf"), copy_pdf("layers.pdf")
+    shorter, doubled, joined = (tmp_path / f"{name}.pdf" for name in ("shorter", "doubled", "joined"))
+
+    agent.call("delete_pages", path=str(settlement), pages=[4], out=str(shorter))
+    agent.call("organize_pages", path=str(layered), pages=[1, 1], out=str(doubled))
+    agent.call("merge", paths=[str(settlement), str(layered)], out=str(joined))
+
+    assert [looks_different(shorter, n, settlement, n) for n in (1, 2, 3)] == [None] * 3
+    assert [looks_different(doubled, n, layered, 1) for n in (1, 2)] == [None] * 2
+    assert [looks_different(joined, n, settlement, n) for n in (1, 2, 3, 4)] == [None] * 4
+    assert looks_different(joined, 5, layered, 1) is None
+    assert layers(joined) == {"Legal review": "off", "Street names": "on", "Internal notes": "off", "Screen only": "on",
+                              "Paper only": "off"}

@@ -20,6 +20,8 @@ from functional_tests.saved_file import (
     bookmarks_astray,
     button_jumps_to,
     labels,
+    layers,
+    looks_different,
     marks_of,
     marks_on_paper,
     page_reads,
@@ -506,3 +508,37 @@ def test_a_deleted_page_is_gone_from_the_file(user: User, copy_pdf: Callable[...
     window.go_to_page(1)
     window.click_on_page(1, *Form(window).middle_of("to-office"))
     assert window.page_shown() == 1, "and does nothing"
+
+
+@pytest.mark.case("PAGES-26")
+def test_a_layer_that_is_off_stays_off(user: User, copy_pdf: Callable[..., Path], tmp_path: Path) -> None:
+    settlement, layered = copy_pdf("settlement.pdf"), copy_pdf("layers.pdf")
+    shorter, doubled, joined = (tmp_path / f"{name}.pdf" for name in ("shorter", "doubled", "joined"))
+
+    window = user.open(settlement)
+    window.choose("View ▸ Sidebar")
+    window.click_page(4)
+    window.choose("Edit ▸ Delete Pages")
+    user.watch.save_to(shorter)
+    window.choose("File ▸ Save As…")
+
+    window = user.open(layered)
+    window.click_page(1)
+    window.choose("Edit ▸ Duplicate Pages")
+    user.watch.save_to(doubled)
+    window.choose("File ▸ Save As…")
+
+    window = user.open(settlement)
+    window.click_page(4)
+    user.watch.save_to(layered, button="Open")
+    window.choose("Edit ▸ Insert Pages from File…")
+    user.watch.save_to(joined)
+    window.choose("File ▸ Save As…")
+
+    assert [looks_different(shorter, n, settlement, n) for n in (1, 2, 3)] == [None] * 3
+    assert layers(shorter) == {"Legal review": "off"}, "the list has the layers of the pages that are left"
+    assert [looks_different(doubled, n, layered, 1) for n in (1, 2)] == [None] * 2
+    assert [looks_different(joined, n, settlement, n) for n in (1, 2, 3, 4)] == [None] * 4
+    assert looks_different(joined, 5, layered, 1) is None
+    assert layers(joined) == {"Legal review": "off", "Street names": "on", "Internal notes": "off", "Screen only": "on",
+                              "Paper only": "off"}

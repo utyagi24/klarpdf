@@ -499,7 +499,7 @@ error, never a silent clamp. Every tool takes an optional `password` — see
   `overwrite: true`.
 - **Lossless for content; for document structure, only if the page set is unchanged.** Text layer,
   form fields, annotations and bookmarks always survive, and bookmarks and links are re-pointed at
-  pages' new positions rather than left dangling, still landing on the same spot on their page. But a tool that *moves* pages (`organize_pages`, `delete_pages`,
+  pages' new positions rather than left dangling, still landing on the same spot on their page. Each layer stays on or off. But a tool that *moves* pages (`organize_pages`, `delete_pages`,
   `split`, `merge`) builds a new document, and the accessibility structure tree,
   the Reader Extensions signature (the catalog's `/Perms`) and the `/Names` tree do not survive that — they are document-level, and copying pages
   does not copy them. A tool that leaves every page in place (`fill_form`, `flatten`, `sanitize`,
