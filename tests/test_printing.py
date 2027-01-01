@@ -130,8 +130,11 @@ def test_one_window_for_printing_at_a_time(qapp, a_pdf, b_pdf, answers, monkeypa
         printed.append(given)
         raise printing.CannotPrint("Could not start the print job.")
 
+    def as_an_ordinary_window(window, on):   # Qt calls a Python function here, and not ``QDialog.setVisible`` itself
+        QDialog.setVisible(window, on)
+
     monkeypatch.setattr(printing, "render_to_printer", fails)
-    monkeypatch.setattr(printing.PrintWindow, "setVisible", QDialog.setVisible, raising=False)
+    monkeypatch.setattr(printing.PrintWindow, "setVisible", as_an_ordinary_window, raising=False)
     answers["Print"] = lambda window: None if isinstance(window, printing.PrintWindow) else "OK"
     qapp.settings = Settings(tmp_path / "settings.json")
     a, b = qapp.open_document(a_pdf), qapp.open_document(b_pdf)
