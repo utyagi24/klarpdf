@@ -9,6 +9,7 @@ import pytest
 from functional_tests.app.redact_panel import STAYS
 from functional_tests.letters import line_at
 from functional_tests.other_readers import replies, reply_to_highlight
+from functional_tests.saved_file import marks_of
 
 if TYPE_CHECKING:
     from functional_tests.app.window import User, Window
@@ -144,11 +145,12 @@ def test_a_reply_to_our_highlight_stays(user: User, copy_pdf: CopyPdf) -> None:
 
     window.go_to_page(6)
     window.right_click_on_page(6, words.x0 + 5, (words.y0 + words.y1) / 2, "Remove highlight")
-    window.save()
-    assert replies(path, 6) == [], "it is a note of its own"
-    window.choose("File ▸ Close")
-    window = user.open(path)
-    window.go_to_page(6)
+    window.click_on_page(6, *_BESIDE)
+    assert window.open_note() is None, "the reply went with the highlight"
+    window.choose("Edit ▸ Undo")
     window.click_on_page(6, *_BESIDE)
     note = window.open_note()
     assert note is not None and note.text == "Agreed."
+    window.choose("Edit ▸ Redo")
+    window.save()
+    assert marks_of(path, 6) == []

@@ -89,17 +89,31 @@ def test_a_thread_stays_whole_on_each_copy_of_a_page(given: str, tmp_path: Path)
     assert _threads(tmp_path / "out.pdf") == [_THREAD, _THREAD, _THREAD, {"page 2": None}]
 
 
-def test_a_reply_stays_when_its_mark_is_deleted(given: str, tmp_path: Path) -> None:
-    """Here the highlight, Ann's note and one of the replies are deleted. Nothing answers them any more, and the rest
-    stays as it was."""
+def test_replies_go_with_their_mark_when_it_is_deleted(given: str, tmp_path: Path) -> None:
+    """Also the reply to a reply. Nothing else goes."""
     vdoc = VirtualDocument.from_path(given)
+    vdoc.ordered[1:1] = vdoc.pages_with_new_ids([vdoc.ordered[0]])
     page = vdoc.page_of(vdoc.ordered[0])
     ids = page_mark_ids(page)
-    deleted = [ids[annot.xref] for annot in page.annots() if annot.info["content"] in ("theirs", "to ours")]
-    vdoc.ordered[0] = vdoc.ordered[0].with_annotations(ForeignDeletion(mark) for mark in deleted)
+    [theirs] = [ids[annot.xref] for annot in page.annots() if annot.info["content"] == "theirs"]
+    for copy in (0, 1):
+        [ours] = [mark for mark in vdoc.page_annotations(copy) if isinstance(mark, Highlight)]
+        vdoc.remove_annotation(copy, ours)
+    vdoc.add_annotation(0, ForeignDeletion(theirs))
     PyMuPDFEngine().materialize(vdoc, tmp_path / "out.pdf")
     assert _threads(tmp_path / "out.pdf") == [
-        {"to the reply": None, "grouped": None, "to theirs": None, "to page 2": "-"}, {"page 2": None}]
+        {"to page 2": None}, {"theirs": None, "to theirs": "theirs", "to page 2": None}, {"page 2": None}]
+
+
+def test_replies_stay_when_their_highlight_is_joined_into_another(given: str, tmp_path: Path) -> None:
+    """Nobody deleted the highlight, so the words of another person stay. The joined one has the other one's ID, so they
+    are marks of their own."""
+    vdoc = VirtualDocument.from_path(given)
+    other = Highlight(((20.0, 60.0, 60.0, 76.0),), (0, 1, 0))
+    vdoc.set_annotations(0, (other, *vdoc.page_annotations(0)))
+    vdoc.set_annotations(0, merge_markup(vdoc.page_annotations(0), ((20.0, 60.0, 140.0, 76.0),), Highlight, (0, 1, 0)))
+    PyMuPDFEngine().materialize(vdoc, tmp_path / "out.pdf")
+    assert _threads(tmp_path / "out.pdf")[0] == _THREAD | {"to ours": None, "grouped": None, "to page 2": "-"}
 
 
 def test_a_reply_finds_a_highlight_of_an_old_version(given: str, tmp_path: Path) -> None:

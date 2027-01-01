@@ -66,7 +66,7 @@ At the top of `annotations.pdf` is Priya's note, and Sam has replied to it.
 
 In every new file, Sam's text is stored as a reply to Priya's note on the same page. The test uses pypdf to see that.
 
-## NOTE-04: A reply to your own highlight stays (app and bridge)
+## NOTE-04: A reply to your own highlight stays with it (app and bridge)
 
 Somebody can answer a highlight that you made in KlarPDF. KlarPDF draws its own marks again at most saves, and the answer must
 not get lost.
@@ -77,6 +77,6 @@ not get lost.
    bridge, call `rotate`. The file still has the reply, and it still answers the highlight on page 1.
 4. Move page 1 to the end. In the app, drag it below page 6 in the Pages tab, and save. In the bridge, call `organize_pages`.
    The reply is on the last page, with the highlight.
-5. Delete the highlight. In the app, right-click it, click the dot with a line through it beside the colours of "Highlight",
-   and save. In the bridge, call `edit_annotations`. The reply is still there, as a note of its own, because nobody deleted
-   it.
+5. Delete the highlight. In the app, right-click it, and click the dot with a line through it beside the colours of
+   "Highlight". The icon of the reply goes with it. Edit ▸ Undo brings both back, and Edit ▸ Redo takes both away again. Save.
+   In the bridge, call `edit_annotations`. Its `deleted` has the highlight and the reply. Neither is in the new file.

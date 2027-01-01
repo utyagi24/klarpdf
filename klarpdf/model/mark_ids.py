@@ -104,10 +104,14 @@ def _computed_code(annot: fitz.Annot) -> str:
     are identical: type, box, note, author, the two colours and the two dates. ``/M`` and
     ``/CreationDate`` are the dates. A save of ours never changes a mark that nobody edited, so
     none of these move on their own (measured on the copy, rebuild and append routes, M112).
+
+    The box is the one the file has. ``annot.rect`` is not steady: for a note that has no drawing of its own, it is 16
+    points wide or as wide as the file says, by what was read before. So a note that was deleted stayed in the file
+    (M239.3). It also changes with the page's crop.
     """
     info = annot.info or {}
     colors = annot.colors or {}
-    rect = annot.rect
+    rect = fitz.mupdf.pdf_to_rect(fitz.mupdf.pdf_dict_gets(fitz.mupdf.pdf_annot_obj(annot.this), "Rect"))
     payload = repr((
         annot.type[0],
         _rounded((rect.x0, rect.y0, rect.x1, rect.y1), _RECT_PRECISION),

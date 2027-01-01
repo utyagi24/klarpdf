@@ -52,9 +52,8 @@ def test_a_reply_to_our_highlight_stays(agent: Agent, copy_pdf: CopyPdf, tmp_pat
     agent.call("organize_pages", path=str(turned), pages=[2, 3, 4, 5, 6, 1], out=str(moved))
     assert replies(moved, 6) == [("Agreed.", "Check this")]
 
-    [highlight] = [one["id"] for one in agent.call("get_annotations", path=str(moved))["annotations"]
-                   if one["type"] == "highlight"]
-    agent.call("edit_annotations", path=str(moved), edits=[{"id": highlight, "delete": True}], out=str(bare))
-    [reply] = agent.call("get_annotations", path=str(bare))["annotations"]
-    assert (reply["author"], reply["note"]) == ("Sam", "Agreed.")
-    assert replies(bare, 6) == [], "it is a note of its own"
+    ids = {one["type"]: one["id"] for one in agent.call("get_annotations", path=str(moved))["annotations"]}
+    delete = [{"id": ids["highlight"], "delete": True}]
+    reply = agent.call("edit_annotations", path=str(moved), edits=delete, out=str(bare))
+    assert reply["deleted"] == [ids["highlight"], ids["text"]], "the reply goes too, and the agent is told"
+    assert agent.call("get_annotations", path=str(bare))["annotations"] == []

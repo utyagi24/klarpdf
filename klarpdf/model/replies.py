@@ -9,8 +9,11 @@ mark away in two places:
   them again. So a reply to a highlight made in KlarPDF was lost at most saves, also when no page was moved.
 
 So during a save, a reply names its mark under a key that PyMuPDF does not know (:func:`hold`). When the marks are
-drawn, it gets its own key back, and names the mark that is there now (:meth:`Replies.give_back`). A reply to a mark
-that the reader deleted stays, as a mark of its own, because the window still shows it.
+drawn, it gets its own key back, and names the mark that is there now (:meth:`Replies.give_back`).
+
+A reply goes away with the mark that it answers, when the reader deletes that one (the owner, 2026-12-31). The document
+adds a deletion for it at once (:meth:`VirtualDocument._replies_that_go`, from :func:`threads_on`), so the window shows
+it too. A highlight that is joined into another one is not deleted, and a reply to it stays as a mark of its own.
 
 Model-layer (uses PyMuPDF, no GUI) and headless-testable.
 """
@@ -35,6 +38,14 @@ def _marks(page: Any) -> dict[int, Any]:
     listed = get(page, "Annots")
     marks = [_mupdf.pdf_array_get(listed, n) for n in range(_mupdf.pdf_array_len(listed))]
     return {_mupdf.pdf_to_num(mark): mark for mark in marks if _mupdf.pdf_to_num(mark) and _mupdf.pdf_is_dict(mark)}
+
+
+def threads_on(page: fitz.Page) -> dict[str, str]:
+    """The ID of each reply on a page of a file, with the ID of the mark that it answers."""
+    ids = page_mark_ids(page)
+    marks = _marks(object_of(page.parent, page.xref))
+    answers = {xref: _mupdf.pdf_to_num(get(mark, "IRT")) for xref, mark in marks.items() if xref in ids}
+    return {ids[reply]: ids[answered] for reply, answered in answers.items() if answered in ids}
 
 
 def hold(page: Any) -> None:
@@ -62,14 +73,14 @@ class Replies:
         #: The ID of each of those marks, by its number.
         self._ids = {mark: ids[mark] for mark in self._answers.values() if mark in ids}
 
-    def give_back(self, page: fitz.Page, copied: dict[str, str]) -> None:
+    def give_back(self, page: fitz.Page, new_ids: dict[str, str]) -> None:
         """Let each reply name its mark again. A mark that was drawn again has another number and the same ID. On a copy
-        of a page it has a new ID, and ``copied`` has each such ID by the one of before."""
+        of a page it has a new ID, and ``new_ids`` has each such ID by the one of before."""
         if not self._answers:
             return
         here = _marks(object_of(page.parent, page.xref))
         named = {annot_name(annot): annot.xref for annot in page.annots()}
-        ids = {mark: copied.get(name, name) for mark, name in self._ids.items()}
+        ids = {mark: new_ids.get(name, name) for mark, name in self._ids.items()}
         for reply, mark in self._answers.items():
             if reply not in here:
                 continue

@@ -965,7 +965,10 @@ raising a question again.
   and replies. [M194](docs/milestones/M194.md) does not cover it: that is for notes on a mark. **Open
   question:** which milestone adds it. [#607](https://github.com/utyagi24/klarpdf/issues/607), about moving
   and deleting a note that has a reply, belongs with it. A save keeps the replies since
-  [M239.3](docs/milestones/M239.md).
+  [M239.3](docs/milestones/M239.md). Until this is built, a reply goes away with the highlight or note that it
+  answers. **Then it must stay**, as a note of its own (the owner, 2026-12-31): "down the line I would like to support
+  notes/comments independent of HUS, and at that time we would need to keep the note independently." The place to change
+  is `VirtualDocument._replies_that_go`.
 
 - **Mistakes in the code that no test would notice** (M210.3, 2026-12-18). The review of the tests
   made 5,398 small deliberate mistakes in copies of the code. No test noticed 1,528 of them. Many

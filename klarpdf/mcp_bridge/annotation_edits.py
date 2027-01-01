@@ -301,9 +301,15 @@ def _make(vdoc: VirtualDocument, planned: _Planned) -> None:
         return
     if planned.theirs is None:
         raise RuntimeError("a planned edit names no mark")
-    vdoc.add_annotation(index0, ForeignDeletion(planned.edit.mark_id, planned.theirs.label))
-    if planned.new is not None:
+    if planned.new is not None:   # first, or the deletion takes the replies along
         vdoc.add_annotation(index0, planned.new)
+    vdoc.add_annotation(index0, ForeignDeletion(planned.edit.mark_id, planned.theirs.label))
+
+
+def _deletions(vdoc: VirtualDocument, pages: Iterable[int]) -> list[tuple[int, str]]:
+    """The page and the ID of each mark of another program that is deleted on ``pages``."""
+    return [(index0, mark.mark_id) for index0 in pages for mark in vdoc.page_annotations(index0)
+            if isinstance(mark, ForeignDeletion)]
 
 
 def apply_edits(vdoc: VirtualDocument, edits: list[dict[str, object]]) -> EditOutcome:
@@ -334,10 +340,14 @@ def apply_edits(vdoc: VirtualDocument, edits: list[dict[str, object]]) -> EditOu
             f"{len(refusals)} of the {len(parsed)} edits cannot be made, so none was made.\n"
             + "\n".join(f"- {refusal}" for refusal in refusals)
         )
-    for planned in plans:
+    pages = sorted({planned.index0 for planned in plans})
+    before = _deletions(vdoc, pages)
+    for planned in sorted(plans, key=lambda plan: plan.new is None):   # deletions last: a changed reply stays by then
         _make(vdoc, planned)
+    named_here = {(p.index0, p.edit.mark_id) for p in plans}
+    replies = [gone for gone in _deletions(vdoc, pages) if gone not in before and gone not in named_here]
     return EditOutcome(
-        deleted=[p.edit.mark_id for p in plans if p.new is None],
+        deleted=[p.edit.mark_id for p in plans if p.new is None] + [mark_id for _index0, mark_id in replies],
         adopted=[p.edit.mark_id for p in plans if p.theirs is not None and p.new is not None],
         losses=[{"id": p.edit.mark_id, "lost": list(p.lost)} for p in plans if p.lost],
         changed=[(p.index0, p.edit.mark_id) for p in plans if p.new is not None],
