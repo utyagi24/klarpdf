@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 import platform_integration
 from klarpdf.util.paths import normalize_path
 from store.settings import Settings
+from ui.asking import dialog_of
 
 if TYPE_CHECKING:  # named in annotations only
     import pymupdf as fitz
@@ -268,4 +269,4 @@ class PdfApp(QApplication):
 
     @staticmethod
     def _raise(window: MainWindow) -> None:
-        platform_integration.activate_window(window)
+        platform_integration.activate_window(window, dialog_of(window))

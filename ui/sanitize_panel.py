@@ -44,6 +44,7 @@ from PySide6.QtWidgets import (
 from klarpdf.model.hidden_data import KINDS, NOT_TICKED
 from klarpdf.model.redaction_warnings import ADOBES_SEAL
 from klarpdf.model.sanitized_copy import SanitizedCopy
+from ui.asking import ask, start
 from ui.redact_parts import (
     PanelBody,
     count,
@@ -119,6 +120,8 @@ class SanitizePanel(QDockWidget):
         self._wrote = self._why = ""   # what the panel says after it wrote a file, or why there is no list
         self._last = 0.0   # when Qt had its last turn
         self._is_open = False   # also while Full Screen hides the panel
+        self._question: QMessageBox | None = None   # whether to stop writing, while it is on screen
+        self._may_go = False   # the reader has agreed, or there was nothing to ask
 
         self._says = wrapped_text(bold=True)
         self._again_button = push_button("Look Again", "Read the document again, and list what it holds now")
@@ -173,19 +176,39 @@ class SanitizePanel(QDockWidget):
         if self._work is None and not self.is_ready():
             self._look()
 
-    def may_close(self, what: str) -> bool:
+    async def may_close(self, what: str) -> bool:
         """Whether ``what`` can close, the panel or its document. While the new file is being written, the reader
-        decides, because there would be no new file."""
-        return not self.writes or QMessageBox.question(
-            self.window(), "Sanitize is not finished",
+        decides, because there would be no new file. KlarPDF writes on meanwhile. Once the file is there, the question
+        goes, and nothing closes: the panel then says what was removed."""
+        if not self.writes:
+            return True
+        close, cancel = QMessageBox.StandardButton.Close, QMessageBox.StandardButton.Cancel
+        self._question = QMessageBox(
+            QMessageBox.Icon.Question, "Sanitize is not finished",
             f"KlarPDF is still writing the sanitized file. If you close this {what} now, there will be no new file.",
-            QMessageBox.StandardButton.Close | QMessageBox.StandardButton.Cancel,
-            QMessageBox.StandardButton.Cancel) == QMessageBox.StandardButton.Close
+            close | cancel, self.window())
+        self._question.setDefaultButton(cancel)
+        try:
+            return await ask(self._question) == close.value
+        finally:
+            self._question = None
+
+    async def leave(self) -> bool:
+        """Close the panel. ``False`` when the reader wants it to go on."""
+        may = await self.may_close("panel")
+        self._close_now(may)
+        return may
+
+    def _close_now(self, may: bool) -> None:
+        if may:
+            self._may_go = True
+            self.close()
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        if not self.may_close("panel"):
+        if not self._may_go and not start(self.may_close("panel"), later=self._close_now):
             event.ignore()
             return
+        self._may_go = False
         super().closeEvent(event)
         self.clear()
         self._view.setFocus()
@@ -313,6 +336,8 @@ class SanitizePanel(QDockWidget):
         finally:
             if self._work is work:
                 self._work = None
+                if self._question is not None:
+                    self._question.reject()
             copy.close()
 
     def nothing_written(self) -> None:

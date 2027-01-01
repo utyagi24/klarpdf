@@ -1,6 +1,7 @@
 """Headless tests for M24 external-change detection: FileWatcher signature logic + the MainWindow
-overwrite / reload / keep prompts. Offscreen (conftest). The QFileSystemWatcher signal itself is
-verified manually on Windows; here we drive the handlers + signature directly (deterministic)."""
+overwrite / reload prompts of a Save. Offscreen (conftest). The QFileSystemWatcher signal itself is
+verified manually on Windows; here we drive the handlers + signature directly (deterministic).
+The cases SAVE-07 and EXPORT-03 check the prompt when the reader comes back to the window."""
 
 from __future__ import annotations
 
@@ -91,19 +92,19 @@ def test_watcher_detects_removal(tmp_path):
 # ---- in-place Save when the file changed on disk ----------------------------
 
 
-def test_save_cancel_does_not_overwrite(app, a_pdf, b_pdf, monkeypatch):
+def test_save_cancel_does_not_overwrite(app, a_pdf, b_pdf, answers):
     win = _win(app, a_pdf)
     _external_change(win.path, b_pdf)  # disk now holds B (2 pages)
-    monkeypatch.setattr(win, "_confirm_overwrite_external", lambda: "cancel")
+    answers["File changed on disk"] = "Cancel"
     assert win.save() is False
     with fitz.open(win.path) as doc:
         assert doc.page_count == 2  # our save did NOT run; B's content intact on disk
 
 
-def test_save_overwrite_proceeds(app, a_pdf, b_pdf, monkeypatch):
+def test_save_overwrite_proceeds(app, a_pdf, b_pdf, answers):
     win = _win(app, a_pdf)  # 3-page A in memory
     _external_change(win.path, b_pdf)  # disk now holds B (2 pages)
-    monkeypatch.setattr(win, "_confirm_overwrite_external", lambda: "overwrite")
+    answers["File changed on disk"] = "Overwrite"
     assert win.save() is True
     with fitz.open(win.path) as doc:
         assert doc.page_count == 3  # our 3-page A written over B
@@ -111,61 +112,13 @@ def test_save_overwrite_proceeds(app, a_pdf, b_pdf, monkeypatch):
     assert win._watcher.has_changed() is False  # our own write recorded as the synced state
 
 
-def test_save_reload_supersedes_save(app, a_pdf, b_pdf, monkeypatch):
+def test_save_reload_supersedes_save(app, a_pdf, b_pdf, answers):
     win = _win(app, a_pdf)  # 3-page A in memory
     _external_change(win.path, b_pdf)
-    monkeypatch.setattr(win, "_confirm_overwrite_external", lambda: "reload")
+    answers["File changed on disk"] = "Reload"
     assert win.save() is False  # reloaded instead of writing
     assert win.vdoc.page_count == 2  # in-memory now matches disk (B)
     assert B_TEXT[0] in _first_page_text(win)
     assert win.undo_stack.isClean()
     with fitz.open(win.path) as doc:
         assert doc.page_count == 2  # disk still B — our 3-page version was not written
-
-
-def test_save_no_external_change_does_not_prompt(app, a_pdf, monkeypatch):
-    win = _win(app, a_pdf)
-    win._delete_rows([1])  # A -> [0, 2]
-
-    def _boom():
-        raise AssertionError("must not prompt when the file has not changed on disk")
-
-    monkeypatch.setattr(win, "_confirm_overwrite_external", _boom)
-    assert win.save() is True
-    assert win._watcher.has_changed() is False  # our own save recorded, not flagged external
-
-
-# ---- external change surfaced on focus (Reload / Keep) ----------------------
-
-
-def test_external_reload_replaces_in_memory_doc(app, a_pdf, b_pdf, monkeypatch):
-    win = _win(app, a_pdf)
-    _external_change(win.path, b_pdf)
-    monkeypatch.setattr(win, "_confirm_external_reload", lambda: True)
-    win._prompt_external_change()
-    assert win.vdoc.page_count == 2  # reloaded from disk (B)
-    assert B_TEXT[0] in _first_page_text(win)
-    assert win.undo_stack.isClean()
-    assert win._watcher.has_changed() is False
-
-
-def test_external_keep_acknowledges_and_stops_nagging(app, a_pdf, b_pdf, monkeypatch):
-    win = _win(app, a_pdf)
-    win._delete_rows([0])  # local edit we want to keep
-    _external_change(win.path, b_pdf)
-    monkeypatch.setattr(win, "_confirm_external_reload", lambda: False)
-    win._prompt_external_change()
-    assert win.vdoc.page_count == 2  # our edited A ([1, 2]) kept, not B
-    assert A_TEXT[1] in _first_page_text(win)
-    assert win._watcher.has_changed() is False  # acknowledged → won't prompt again for this change
-
-
-def test_external_no_change_does_not_prompt(app, a_pdf, monkeypatch):
-    win = _win(app, a_pdf)
-
-    def _boom():
-        raise AssertionError("must not prompt when the file has not changed on disk")
-
-    monkeypatch.setattr(win, "_confirm_external_reload", _boom)
-    win._prompt_external_change()  # no external change → no-op
-    assert win.vdoc.page_count == 3

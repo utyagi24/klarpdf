@@ -52,13 +52,19 @@ def use_the_app(work: Path) -> None:
     QStandardPaths.setTestModeEnabled(True)   # the reader's own settings stay as they are
 
     from app import PdfApp
-    from ui.redaction_question import RedactionQuestion
+    from ui import asking
     from viewer import search
 
     search.SEARCH_IN_STEPS = False
     new = work / "redacted.pdf"
-    QFileDialog.getSaveFileName = staticmethod(lambda *_asked, **_more: (str(new), ""))
-    RedactionQuestion.exec = lambda _question: QDialog.DialogCode.Accepted
+
+    def answer(dialog: QDialog) -> None:
+        """Save the file as ``new``, and agree to everything else."""
+        if isinstance(dialog, QFileDialog):
+            dialog.selectFile(str(new))
+        dialog.accept()
+
+    asking._show = answer
     app = PdfApp([])
     window = app.open_document(shutil.copy(PDF, work))
     window._find_and_redact()
@@ -67,7 +73,8 @@ def use_the_app(work: Path) -> None:
     def find(words: str) -> tuple[int, list[str]]:
         panel.words.setText(words)
         panel._search_button.click()
-        return len(panel.finds.matches), [place.found.kind for place in panel.finds.reports]
+        found = panel.finds.of(panel.finds.last)
+        return len(found.matches), [place.found.kind for place in found.reports]
 
     assert find(NUMBER) == (0, ["Second check"]), "PDFium does not find its number"
     matches, reports = find("Harkness")

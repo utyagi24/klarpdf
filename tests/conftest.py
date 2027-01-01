@@ -15,6 +15,7 @@ import gc
 import os
 import pathlib
 import re
+import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # headless: no display needed
 # Headless printing: QPrinter's only Linux backend is the CUPS plugin, which enumerates print
@@ -168,6 +169,50 @@ def pytest_runtest_teardown(item, nextitem):
     )
 
 
+class Answers(dict):
+    """Answers the windows that the app opens with ``ui.asking``, by their titles, and shows none of them (M240.1).
+
+    An answer is the name of a button, the path of a file to save ("" for Cancel), or what the window gives, such as
+    ``RedactionQuestion.ELSEWHERE``. It can also be a function that gets the window and gives one of these, or ``None``
+    to leave it open. A window with no answer fails the test, with what it says."""
+
+    def __init__(self, monkeypatch):
+        super().__init__()
+        self._monkeypatch = monkeypatch
+        #: The windows, the newest last.
+        self.asked = []
+
+    def give(self, dialog):
+        from PySide6.QtWidgets import QFileDialog, QMessageBox, QPushButton
+
+        self.asked.append(dialog)
+        title, text = dialog.windowTitle(), dialog.text() if isinstance(dialog, QMessageBox) else ""
+        assert title in self, f"unexpected window in headless test: {title!r} {text!r}"
+        answer = self[title](dialog) if callable(self[title]) else self[title]
+        if answer is None:
+            dialog.open()
+            return
+        errors = []
+        with self._monkeypatch.context() as patch:   # Qt calls what comes after the answer, and only prints its errors
+            patch.setattr(sys, "excepthook", lambda _kind, error, _where: errors.append(error))
+            if isinstance(dialog, QFileDialog):
+                dialog.selectFile(answer)
+                dialog.done(bool(answer))
+            elif isinstance(answer, str):
+                [button] = [b for b in dialog.findChildren(QPushButton) if b.text().replace("&", "") == answer]
+                button.click()
+            else:
+                dialog.done(int(getattr(answer, "value", answer)))
+        if errors:
+            raise errors[0]
+
+
+@pytest.fixture
+def answers(_no_real_modals):
+    """What the test answers when the app asks: ``answers["Revert to saved"] = "Discard"``."""
+    return _no_real_modals
+
+
 @pytest.fixture(autouse=True)
 def _no_real_modals(monkeypatch):
     """Turn any unexpected modal dialog into a loud failure. Offscreen, a real modal blocks
@@ -180,7 +225,7 @@ def _no_real_modals(monkeypatch):
 
     Skipped when the toolkit is absent — nothing there can raise a modal (see ``GUI_INSTALLED``)."""
     if not GUI_INSTALLED:
-        return
+        return None
     from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
 
     def deny(cls_name: str, method: str):
@@ -196,6 +241,9 @@ def _no_real_modals(monkeypatch):
         monkeypatch.setattr(QInputDialog, method, staticmethod(deny("QInputDialog", method)))
     for method in ("getOpenFileName", "getSaveFileName"):
         monkeypatch.setattr(QFileDialog, method, staticmethod(deny("QFileDialog", method)))
+    answers = Answers(monkeypatch)
+    monkeypatch.setattr("ui.asking._show", answers.give)
+    return answers
 
 
 @pytest.fixture(autouse=True)
@@ -872,18 +920,17 @@ def dynamic_xfa_pdf(awkward_form_pdf) -> str:
 
 
 @pytest.fixture
-def agree(monkeypatch):
+def agree(monkeypatch, answers):
     """Say yes when the app asks about its marks for redaction or about a signed file, and close the message afterwards.
     Gives those windows, to see what they said."""
     from PySide6.QtWidgets import QDialog
 
     from ui.flatten_message import AfterFlatten
-    from ui.redaction_message import AfterClosing
-    from ui.redaction_question import FlattenQuestion, RedactionQuestion
+    from ui.redaction_question import FlattenQuestion
 
     windows = []
-    for question in (FlattenQuestion, RedactionQuestion):
-        monkeypatch.setattr(question, "exec", lambda one: windows.append(one) or QDialog.DialogCode.Accepted)
-    for message in (AfterClosing, AfterFlatten):
-        monkeypatch.setattr(message, "exec", lambda one: windows.append(one) or one.reject())
+    monkeypatch.setattr(FlattenQuestion, "exec", lambda one: windows.append(one) or QDialog.DialogCode.Accepted)
+    monkeypatch.setattr(AfterFlatten, "exec", lambda one: windows.append(one) or one.reject())
+    answers["Apply redactions?"] = lambda one: windows.append(one) or "Apply and Save"
+    answers["Redactions applied"] = lambda one: windows.append(one) or "Close"
     return windows
