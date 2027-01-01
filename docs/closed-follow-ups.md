@@ -6,6 +6,12 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **Should Sanitize be a panel beside the page, like Find and Redact?** (M219.5, 2026-12-31) — yes (the owner, the same day):
+  a panel that locks nothing, and notices changes. It becomes M219.6, `docs/milestones/M219.md`.
+- **Should every question lock only its own document?** (M219.5, 2026-12-31) — yes (the owner, the same day). Became M240,
+  `docs/milestones/M240.md`.
+- **Should the bridge remember what `sanitize` found, too?** (M219.4, 2026-12-31) — no (the owner, the same day): "bridge is
+  stateless". The second call reads the pages again.
 - **What should Sanitize do with a form field whose answer cannot be seen?** (M219.2, 2026-12-31) — decided the same day (the
   owner): it is listed as Hidden text, and only the answer goes. The field stays, and is empty. `docs/milestones/M219.md`
   §M219.2.
