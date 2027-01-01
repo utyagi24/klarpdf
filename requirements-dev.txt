@@ -24,7 +24,7 @@ click==8.4.2
     # via uvicorn
 colorama==0.4.6
     # via -r requirements-dev.in
-cryptography==50.0.0
+cryptography==51.0.1
     # via
     #   -r requirements-core.in
     #   pyjwt
@@ -86,7 +86,7 @@ pymupdf==1.27.2.3
     # via -r requirements-core.in
 pypdf==7.4.2
     # via -r requirements-dev.in
-pypdfium2==5.16.0
+pypdfium2==5.16.1
     # via -r requirements-core.in
 pyside6-essentials==6.11.1
     # via -r requirements.in
