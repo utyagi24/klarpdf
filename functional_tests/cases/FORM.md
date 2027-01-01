@@ -296,7 +296,7 @@ Call `get_form_fields` on `form-fields.pdf`. The page shows nothing beside "A hi
 named "hidden". The reply lists it with its answer, HIDDENWORD, and `hidden` is true. For every other field, `hidden` is
 false. The two dropdowns, the list, and the password field, which shows stars, are not hidden.
 
-## FORM-23: A field on two pages, after a page is moved (app and bridge, known defect #689)
+## FORM-23: A field on two pages, after a page is moved (app and bridge)
 
 In `berth-form.pdf`, "Applicant" is on both pages, and it is one field. In FORM-05, typing in it on one page changes both.
 
@@ -319,7 +319,7 @@ a quarter turn.
    field. The page shows it upright.
 5. Save, and open the file again. It still does.
 
-## FORM-25: Move and copy the pages of a form whose fields are in groups (app and bridge, not built yet)
+## FORM-25: Move and copy the pages of a form whose fields are in groups (app and bridge)
 
 `mooring-permit.pdf` is the form of [PAGES-25](PAGES.md). Its fields are in groups, one for each page, and "permit.number" is
 on all three pages.
@@ -333,4 +333,4 @@ on all three pages.
 4. Fill in "Name" on the copy, which is page 2, with "Tobias Reed". Page 1 still shows "Eleanor Whitcombe".
 5. The fields of the first page 1 have the names they had. The names of the copy's fields start with them.
 
-Today the answer in step 4 changes on both pages, and the fields of page 1 get other names.
+Until M239.1, the answer in step 4 changed on both pages, and the fields of page 1 got other names.

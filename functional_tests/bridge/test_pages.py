@@ -12,11 +12,15 @@ from functional_tests.bridge.conftest import Agent, Refused
 from functional_tests.conftest import fingerprint
 from functional_tests.other_readers import change_highlight_note
 from functional_tests.saved_file import (
+    answers,
     bookmark_pages,
     bookmarks,
     bookmarks_astray,
+    button_jumps_to,
     highlight_notes,
     labels,
+    pages_not_shown,
+    parts_with,
     shapes,
     turns,
 )
@@ -190,3 +194,22 @@ def test_split_refuses_ranges_it_cannot_read(agent: Agent, copy_pdf: Callable[..
     agent.call("split", path=str(given), out_dir=str(parts), ranges=["-3"])
     (part,) = parts.iterdir()
     assert labels(part) == ["Page 1", "Page 2", "Page 3"], '"-3" is still page 1 to page 3'
+
+
+@pytest.mark.case("PAGES-25")
+def test_a_deleted_page_is_gone_from_the_file(agent: Agent, copy_pdf: Callable[..., Path], tmp_path: Path) -> None:
+    given = copy_pdf("mooring-permit.pdf")
+    first = {"permit.number": "MP-1187", "permit.page1.name": "Eleanor Whitcombe", "to-office": ""}
+    second = {"permit.number": "MP-1187", "permit.page2.boat": "Meridian Star"}
+
+    shorter, joined = tmp_path / "shorter.pdf", tmp_path / "joined.pdf"
+    agent.call("delete_pages", path=str(given), pages=[3], out=str(shorter))
+    alone = Path(agent.call("split", path=str(given), ranges=["1"], out_dir=str(tmp_path))["parts"][0]["out"])
+    agent.call("merge", paths=[str(copy_pdf("six-pages.pdf")), str(alone)], out=str(joined))
+
+    for path in (shorter, alone, joined):
+        assert parts_with(path, "KESTREL", "Unpaid fines") == [], path.name
+        assert pages_not_shown(path) == 0, path.name
+    assert [answers(shorter, 1), answers(shorter, 2)] == [first, second]
+    assert answers(alone, 1) == answers(joined, 7) == first
+    assert button_jumps_to(shorter, 1, "to-office") is None, "the button is there, and does nothing"
