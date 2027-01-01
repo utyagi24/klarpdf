@@ -26,7 +26,8 @@ pages the new file should hold, in order. These cases also use `long-report.pdf`
 `form-fields.pdf`, described in the same place.
 
 PAGES-25 and PAGES-26 are for [M239](../../docs/milestones/M239.md): what a file keeps, and what it must not keep, after its
-pages were moved or deleted. PAGES-27 is for [M240](../../docs/milestones/M240.md).
+pages were moved or deleted. PAGES-27 is for [M240](../../docs/milestones/M240.md), and PAGES-28 for
+[M241](../../docs/milestones/M241.md).
 
 ## PAGES-01: Turns add up, and four quarter turns are none (app)
 
@@ -397,3 +398,25 @@ cannot show this.
 4. Drag a PDF from File Explorer onto the same place. It cannot land there either.
 5. Choose This Page. Page 4 is cropped, and no other page.
 6. Drag page 1 of B.pdf once more. Now it lands, and A.pdf has seven pages.
+
+## PAGES-28: Change the pages while you are still typing (app)
+
+What you type on a page belongs to that page. So do not click after you type, in any step below. Start each step with
+`six-pages.pdf` as it is on the disk, and with the Pages tab open.
+
+1. Choose Tools ▸ Add Text Box, click page 2, and type "For the council". Choose Edit ▸ Delete Pages. Page 2 is gone, and the
+   text with it: no other page has it. Choose Edit ▸ Undo. Page 2 is back, with the text.
+2. Do the same on page 6, the last page.
+3. Type the text on page 3, and choose Edit ▸ Duplicate Pages. Both copies of page 3 have it.
+4. Type the text on page 3, and choose Edit ▸ Copy Pages and then Edit ▸ Paste Pages. Both copies have it. Do the same with Cut
+   Pages: the text is on the page that was cut and pasted.
+5. Click page 1 in the Pages tab, and Ctrl+click page 2. Type the text on page 5. Choose Edit ▸ Insert Blank Page, which puts a
+   page after page 2. The text is still on "Page 5". Do the same with Edit ▸ Insert Pages from File…, and with Edit ▸ Paste
+   Pages after you copied page 1.
+6. Click page 1, and choose Edit ▸ Insert Blank Page. Type the text on "Page 5". Choose Edit ▸ Undo. It takes back the text, as
+   that is what you did last. Choose Undo again: it takes back the blank page. Type the text on "Page 5" once more, and
+   choose Edit ▸ Redo. The blank page does not come back, as after any new change, and the text is on "Page 5".
+7. Crop page 3 to its upper half. Type the text beside "An ordinary page.", and choose Tools ▸ Remove Crop. The text is still
+   beside those words.
+
+Until M241, the text stayed open, and went to the page that was in that place afterwards. In step 2, KlarPDF failed with an error.

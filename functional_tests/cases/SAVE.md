@@ -145,7 +145,8 @@ in any step below. Use the keys for File ▸ Save, as opening a menu is a click.
    note. Open the note again, and press Ctrl+S without typing. The note stays open.
 4. Type one more text box on page 1, with other words each time, and then choose each of these: File ▸ Save As…, and under File ▸
    Export Selected Pages as PDF…, Flattened PDF…, Reduced Size PDF…, Sanitized PDF… and Image…. Each new file has the words, and
-   the picture shows them.
+   the picture shows them. For Image…, click page 2 in the Pages tab, Ctrl+click page 3, and type on page 3. There is a picture of
+   each of the two pages.
 5. Type "Closing remark" in one more text box, and close the window. KlarPDF asks whether to save the changes. Choose Cancel. The
    text box is on the page. Close the window again, and choose Save. The file has it.
 6. Open `form-fields.pdf`. Click the field "client", type "Abara", and close the window. KlarPDF asks here too. Choose Save. The file

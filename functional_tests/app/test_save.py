@@ -287,11 +287,16 @@ def test_what_is_typed_is_in_an_export(user: User, copy_pdf: Callable[..., Path]
     assert "For the archive" in _shown(window.sanitize.write(tmp_path / "archive.pdf")[0])
     window.sanitize.close()
 
-    _type_box(window, "For the picture", 460)
+    window.choose("View ▸ Sidebar")
+    window.click_page(2)
+    window.click_page(3, ctrl=True)
+    _type_box(window, "For the picture", 460, page=3)
     watch.save_to(tmp_path / "picture.png")
     watch.type_in("Export Image", "72", "OK")
+    watch.read("Export Image", "OK")
     window.choose("File ▸ Export ▸ Image…")
-    picture = fitz.Pixmap(str(tmp_path / "picture.png"))
+    assert sorted(new.name for new in tmp_path.glob("picture*")) == ["picture-2.png", "picture-3.png"]
+    picture = fitz.Pixmap(str(tmp_path / "picture-3.png"))
     drawn = [picture.pixel(x, y)[0] for x in range(300, 380) for y in range(460, 480)]
     assert min(drawn) < 128, "no words in the picture"
 
