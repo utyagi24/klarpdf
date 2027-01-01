@@ -611,7 +611,10 @@ def test_change_the_pages_while_you_type(user: User, copy_pdf: Callable[..., Pat
     start_again()
 
     window.crop(3, (100, 100, 500, 400))
+    window.save()
+    window.choose("File ▸ Close")
+    window = user.open(path)   # its places are now measured from the corner of the crop
     type_on(3, 3, at=(200, 100))
     window.choose("Tools ▸ Remove Crop")
     window.save()
-    assert marks_on_paper(path, 3) == {plain(words): (pytest.approx(300, abs=2), pytest.approx(200, abs=2))}
+    assert marks_on_paper(path, 3) == {words: (pytest.approx(300, abs=2), pytest.approx(200, abs=2))}

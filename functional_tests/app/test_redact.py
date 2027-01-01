@@ -9,7 +9,7 @@ from pathlib import Path
 import pymupdf as fitz
 import pytest
 from PySide6.QtCore import QEvent, QObject, Qt
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QWidget
 
 from functional_tests import redact_expected as expected
 from functional_tests.app.form import Form
@@ -723,8 +723,20 @@ def end_of_the_text_box(left: float, top: float, before: str, words: str) -> tup
 @pytest.mark.case("REDACT-39")
 def test_marks_come_before_an_export(user: User, copy_pdf: CopyPdf, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
                                      ) -> None:
-    printer: list[str] = []   # its window belongs to the system, and no test can click there
-    monkeypatch.setattr("viewer.printing.print_document", lambda *_given: printer.append("asked"))
+    printer: list[str] = []
+
+    class Printing(QDialog):
+        """Stands for the window for printing. That one belongs to the system, and no test can click there."""
+
+        def __init__(self, *_given: object) -> None:
+            super().__init__()
+
+        def setVisible(self, on: bool) -> None:
+            if on:
+                printer.append("asked")
+                self.reject()
+
+    monkeypatch.setattr("viewer.printing.PrintWindow", Printing)
     image, reduced, to_print = "File ▸ Export ▸ Image…", "File ▸ Export ▸ Reduced Size PDF…", "File ▸ Print…"
 
     def stopped(window: Window, item: str, button: str = "Cancel") -> int:

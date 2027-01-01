@@ -11,10 +11,14 @@ from __future__ import annotations
 import pymupdf as fitz
 import pytest
 from PySide6.QtPrintSupport import QPrinter
+from PySide6.QtWidgets import QDialog
 
 from app import PdfApp
 from klarpdf.model.edit_engine import PyMuPDFEngine
 from klarpdf.model.virtual_document import VirtualDocument
+from store.settings import Settings
+from ui.asking import dialog_of
+from viewer import printing
 from viewer.printing import _page_image, render_to_printer, selected_pages
 
 
@@ -38,7 +42,7 @@ def _pdf_printer(out_path: str) -> QPrinter:
 def test_print_all_pages_to_pdf(qapp, vdoc, tmp_path):
     out = str(tmp_path / "out.pdf")
     printer = _pdf_printer(out)
-    assert render_to_printer(printer, vdoc, current_page=0) is True
+    render_to_printer(printer, vdoc, current_page=0)
     with fitz.open(out) as doc:
         assert doc.page_count == vdoc.page_count == 3  # every page printed
 
@@ -48,7 +52,7 @@ def test_print_page_range_to_pdf(qapp, vdoc, tmp_path):
     printer = _pdf_printer(out)
     printer.setPrintRange(QPrinter.PrintRange.PageRange)
     printer.setFromTo(2, 3)  # pages 2..3 (1-based)
-    assert render_to_printer(printer, vdoc, current_page=0) is True
+    render_to_printer(printer, vdoc, current_page=0)
     with fitz.open(out) as doc:
         assert doc.page_count == 2
 
@@ -70,7 +74,7 @@ def test_print_current_page_only(qapp, vdoc, tmp_path):
     out = str(tmp_path / "current.pdf")
     printer = _pdf_printer(out)
     printer.setPrintRange(QPrinter.PrintRange.CurrentPage)
-    assert render_to_printer(printer, vdoc, current_page=2) is True
+    render_to_printer(printer, vdoc, current_page=2)
     with fitz.open(out) as doc:
         assert doc.page_count == 1
 
@@ -111,17 +115,45 @@ def test_print_reflects_the_edits(qapp, vdoc, tmp_path):
     vdoc.add_annotation(0, TextBox((0, 0, 612, 792), "", fill_color=(0.0, 0.0, 0.0)))
     out = str(tmp_path / "edited.pdf")
     printer = _pdf_printer(out)
-    assert render_to_printer(printer, vdoc, current_page=0) is True
+    render_to_printer(printer, vdoc, current_page=0)
     with fitz.open(out) as doc:
         assert doc.page_count == 2
         assert max(doc[0].get_pixmap(clip=(100, 220, 500, 680), colorspace=fitz.csGRAY).samples) < 60
 
 
-def test_print_takes_what_is_still_being_typed(qapp, a_pdf, monkeypatch):
-    """No test can answer the system's window for printing. This one looks at the document when it would open."""
-    window = qapp.open_document(a_pdf)
-    window.view.annotations._open_editor(0, (100, 200, 260, 230), "Seen by Ms Abara")
-    there = []
-    monkeypatch.setattr("viewer.printing.print_document", lambda vdoc, *_rest: there.extend(vdoc.page_annotations(0)))
-    window._print()
-    assert [box.text for box in there] == ["Seen by Ms Abara"]
+def test_one_window_for_printing_at_a_time(qapp, a_pdf, b_pdf, answers, monkeypatch, tmp_path):
+    """On Windows, two of them do not work (M240.2). There it is the system's own, which no test can answer, so the test
+    shows it as an ordinary window. The case EXPORT-06 tries the real one, by hand."""
+    printed = []
+
+    def fails(*given):
+        printed.append(given)
+        raise printing.CannotPrint("Could not start the print job.")
+
+    def as_an_ordinary_window(window, on):   # Qt calls a Python function here, and not ``QDialog.setVisible`` itself
+        QDialog.setVisible(window, on)
+
+    monkeypatch.setattr(printing, "render_to_printer", fails)
+    monkeypatch.setattr(printing.PrintWindow, "setVisible", as_an_ordinary_window, raising=False)
+    answers["Print"] = lambda window: None if isinstance(window, printing.PrintWindow) else "OK"
+    qapp.settings = Settings(tmp_path / "settings.json")
+    a, b = qapp.open_document(a_pdf), qapp.open_document(b_pdf)
+    a.view.goto_page(1)
+    a.view.annotations._open_editor(1, (100, 200, 260, 230), "Seen by Ms Abara")   # still being typed (M241)
+    a._print()
+    assert [box.text for box in a.vdoc.page_annotations(1)] == ["Seen by Ms Abara"]
+    b._print()
+    assert dialog_of(b) is None and "is open in “A.pdf”" in answers.said.pop()
+    window = dialog_of(a)
+    assert window.printer().toPage() == 3
+    fronted = []
+    monkeypatch.setattr(a, "activateWindow", lambda: fronted.append(a), raising=False)
+    window.done(1)
+    assert fronted == [a]   # Windows puts another document in front
+    assert printed == [(window.printer(), a.vdoc, 1)] and answers.said == ["Could not start the print job."]
+    b._print()
+    dialog_of(b).reject()
+    assert len(printed) == len(answers.said) == 1
+    a.undo_stack.setClean()
+    for window in (a, b):
+        window.close()

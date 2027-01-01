@@ -416,7 +416,7 @@ What you type on a page belongs to that page. So do not click after you type, in
 6. Click page 1, and choose Edit ▸ Insert Blank Page. Type the text on "Page 5". Choose Edit ▸ Undo. It takes back the text, as
    that is what you did last. Choose Undo again: it takes back the blank page. Type the text on "Page 5" once more, and
    choose Edit ▸ Redo. The blank page does not come back, as after any new change, and the text is on "Page 5".
-7. Crop page 3 to its upper half. Type the text beside "An ordinary page.", and choose Tools ▸ Remove Crop. The text is still
-   beside those words.
+7. Crop page 3 to its upper half. Save, close the window, and open the file again. Type the text on page 3, and choose Tools ▸
+   Remove Crop. The text is still where you typed it, beside the same words of the page.
 
 Until M241, the text stayed open, and went to the page that was in that place afterwards. In step 2, KlarPDF failed with an error.

@@ -14,7 +14,6 @@ import os
 import pymupdf as fitz
 import pytest
 
-import main_window as mw
 from app import PdfApp
 from edit_commands import RotatePagesCommand
 from klarpdf.model.edit_engine import PyMuPDFEngine
@@ -306,23 +305,19 @@ def test_duplicate_multiple_pages_is_one_undo_step(app, a_pdf):
 
 
 def test_export_selected_pages_menu_writes_file_and_leaves_doc_untouched(
-    app, a_pdf, tmp_path, monkeypatch
+    app, a_pdf, tmp_path, answers
 ):
     win = MainWindow(app, a_pdf, app.settings)
-    target = str(tmp_path / "picked.pdf")
-    monkeypatch.setattr(
-        mw.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (target, ""))
-    )
+    target = answers["Export Selected Pages"] = str(tmp_path / "picked.pdf")
     win._export_selected_pages()  # no selection → the current page (0)
     assert _page_count(target) == 1 and A_TEXT[0] in _text(target)
     assert win.vdoc.path == a_pdf and win.vdoc.page_count == 3
     assert win.undo_stack.isClean()  # a derived artifact — the document stays clean
 
 
-def test_export_selected_pages_menu_cancelled_writes_nothing(app, a_pdf, tmp_path, monkeypatch):
+def test_export_selected_pages_menu_cancelled_writes_nothing(app, a_pdf, tmp_path, answers, monkeypatch):
+    monkeypatch.chdir(tmp_path)   # where a file with no folder goes
     win = MainWindow(app, a_pdf, app.settings)
-    monkeypatch.setattr(
-        mw.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: ("", ""))
-    )
+    answers["Export Selected Pages"] = ""
     win._export_selected_pages()
     assert {p.name for p in tmp_path.glob("*.pdf")} == {"A.pdf"}  # only the fixture file

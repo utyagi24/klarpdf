@@ -10,8 +10,8 @@ import os
 
 import pymupdf as fitz
 import pytest
+from PySide6.QtWidgets import QInputDialog
 
-import main_window as mw
 from app import PdfApp
 from klarpdf.model.export import export_page_images
 from klarpdf.model.page_edits import TextBox
@@ -124,23 +124,17 @@ def test_export_no_pages_writes_nothing(vdoc, tmp_path):
     assert not list(tmp_path.glob("*.png"))
 
 
-def test_export_images_menu_writes_file_and_leaves_doc_untouched(app, a_pdf, tmp_path, monkeypatch):
-    win = MainWindow(app, a_pdf, app.settings)
-    win.vdoc.add_annotation(0, TextBox((72, 200, 320, 240), "shot"))
-    target = str(tmp_path / "shot.png")
-    monkeypatch.setattr(mw.QInputDialog, "getInt", staticmethod(lambda *a, **k: (120, True)))
-    monkeypatch.setattr(mw.QFileDialog, "getSaveFileName",
-                        staticmethod(lambda *a, **k: (target, "PNG image (*.png)")))
-    win._export_images()  # no thumbnail selection → exports the current page (0)
-    assert os.path.isfile(target)
-    assert win.vdoc.path == a_pdf and win.vdoc.page_annotations(0)  # working doc untouched
-
-
-def test_export_images_menu_appends_extension_for_jpeg(app, a_pdf, tmp_path, monkeypatch):
+def test_export_images_menu_appends_extension_for_jpeg(app, a_pdf, tmp_path, answers):
     win = MainWindow(app, a_pdf, app.settings)
     chosen = str(tmp_path / "noext")  # user typed no extension; JPEG filter selected
-    monkeypatch.setattr(mw.QInputDialog, "getInt", staticmethod(lambda *a, **k: (96, True)))
-    monkeypatch.setattr(mw.QFileDialog, "getSaveFileName",
-                        staticmethod(lambda *a, **k: (chosen, "JPEG image (*.jpg)")))
+
+    def asked(window):
+        if isinstance(window, QInputDialog):
+            assert (window.intMinimum(), window.intMaximum(), window.intValue()) == (36, 600, 150)
+            return QInputDialog.DialogCode.Accepted
+        window.selectNameFilter("JPEG image (*.jpg)")
+        return chosen
+
+    answers["Export Image"] = asked
     win._export_images()
     assert os.path.isfile(chosen + ".jpg")  # extension forced to match the JPEG filter

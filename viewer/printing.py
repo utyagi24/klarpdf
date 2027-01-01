@@ -21,7 +21,7 @@ import pymupdf as fitz
 from PySide6.QtCore import QRectF
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtPrintSupport import QAbstractPrintDialog, QPrintDialog, QPrinter
-from PySide6.QtWidgets import QDialog, QMessageBox, QWidget
+from PySide6.QtWidgets import QWidget
 
 from klarpdf.model.edit_engine import PyMuPDFEngine
 from klarpdf.model.picture_size import MOST_PIXELS, zoom_within
@@ -35,19 +35,23 @@ if TYPE_CHECKING:  # named in annotations only
 _MAX_RENDER_DPI = 300
 
 
-def print_document(vdoc: VirtualDocument, current_page: int, parent: QWidget | None = None) -> bool:
-    """Show the system print dialog and print the chosen pages. Returns True if a job was sent,
-    False if the user cancelled."""
-    printer = QPrinter(QPrinter.PrinterMode.HighResolution)
-    if vdoc.path:
-        printer.setDocName(Path(vdoc.path).stem)
-    printer.setFromTo(1, vdoc.page_count)  # advertise the valid range to the dialog
-    dialog = QPrintDialog(printer, parent)
-    dialog.setOption(QAbstractPrintDialog.PrintDialogOption.PrintPageRange, True)
-    dialog.setOption(QAbstractPrintDialog.PrintDialogOption.PrintCurrentPage, True)
-    if dialog.exec() != QDialog.DialogCode.Accepted:
-        return False
-    return render_to_printer(printer, vdoc, current_page, parent)
+class CannotPrint(Exception):
+    """Nothing was printed. It says why."""
+
+
+class PrintWindow(QPrintDialog):
+    """The system's window for printing ``vdoc``. Only one can be open at a time: on Windows, Cancel in the first one
+    does nothing until the second one is answered (``docs/milestones/M240.md``)."""
+
+    def __init__(self, vdoc: VirtualDocument, parent: QWidget) -> None:
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        if vdoc.path:
+            printer.setDocName(Path(vdoc.path).stem)
+        printer.setFromTo(1, vdoc.page_count)  # advertise the valid range to the dialog
+        super().__init__(printer, parent)
+        self.to_print_on = printer   # Qt does not keep it
+        self.setOption(QAbstractPrintDialog.PrintDialogOption.PrintPageRange, True)
+        self.setOption(QAbstractPrintDialog.PrintDialogOption.PrintCurrentPage, True)
 
 
 def selected_pages(printer: QPrinter, page_count: int, current_page: int) -> list[int]:
@@ -62,26 +66,20 @@ def selected_pages(printer: QPrinter, page_count: int, current_page: int) -> lis
     return list(range(page_count))  # AllPages (and Selection, which we treat as all)
 
 
-def render_to_printer(
-    printer: QPrinter, vdoc: VirtualDocument, current_page: int, parent: QWidget | None = None
-) -> bool:
-    """Paint the selected pages of ``vdoc`` (edits applied), fit to each printable page. Returns
-    False if the document could not be rendered or the job could not start."""
+def render_to_printer(printer: QPrinter, vdoc: VirtualDocument, current_page: int) -> None:
+    """Paint the selected pages of ``vdoc`` (edits applied), fit to each printable page. Raises :class:`CannotPrint` if
+    the document could not be rendered or the job could not start."""
     try:
         rendered = PyMuPDFEngine().render_output(vdoc)
-    except Exception as exc:  # noqa: BLE001 — a malformed edit must not crash the app mid-print
-        if parent is not None:
-            QMessageBox.critical(parent, "Print", f"Could not render the document:\n{exc}")
-        return False
+    except Exception as exc:  # a malformed edit must not crash the app mid-print
+        raise CannotPrint(f"Could not render the document:\n{exc}") from exc
     try:
         pages = selected_pages(printer, rendered.page_count, current_page)
         if not pages:
-            return False
+            return
         painter = QPainter()
         if not painter.begin(printer):
-            if parent is not None:
-                QMessageBox.warning(parent, "Print", "Could not start the print job.")
-            return False
+            raise CannotPrint("Could not start the print job.")
         try:
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
             dpi = min(printer.resolution(), _MAX_RENDER_DPI)
@@ -94,7 +92,6 @@ def render_to_printer(
                 _draw_centered(painter, area, _page_image(rendered, index, dpi / 72.0, most))
         finally:
             painter.end()
-        return True
     finally:
         rendered.close()
 
