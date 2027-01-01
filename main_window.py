@@ -3210,7 +3210,7 @@ class MainWindow(QMainWindow):
     def _is_the_open_file(self, path: str) -> bool:
         return self.vdoc.path is not None and normalize_path(path) == normalize_path(self.vdoc.path)
 
-    def _say_failed(self, title: str, path: str, why: Exception) -> None:
+    def _say_failed(self, title: str, path: str, why: Exception, on_top: QWidget) -> None:
         """Say that ``path`` was not written, and why. A check of the new file can be what stopped it."""
         said = f"“{os.path.basename(path)}” was not saved.\n\n{_why_not_written(why, path)}"
         if isinstance(why, NotRedacted):
@@ -3219,7 +3219,7 @@ class MainWindow(QMainWindow):
         elif isinstance(why, NotClean | StillThere):
             said = ("KlarPDF checked the new file and removed it again, because something is still in it that should "
                     f"be gone.\n\n{why}\n\nNothing was saved.")
-        QMessageBox.critical(QApplication.activeModalWidget() or self, title, said)
+        QMessageBox.critical(on_top, title, said)
 
     # ---- export (a derived copy, not the editable document) ---------------------
 
@@ -3247,25 +3247,26 @@ class MainWindow(QMainWindow):
             self._watcher.record_export()
         return made
 
-    def _ask_where(self, title: str, default_tag: str) -> str | None:
-        """Ask for the file that an export writes. The name it suggests is that of the document, and ``default_tag``."""
+    def _ask_where(self, title: str, default_tag: str, *, on_top: QWidget | None = None) -> str | None:
+        """Ask for the file that an export writes. The name it suggests is that of the document, and ``default_tag``.
+        ``on_top``: the window of this document that stays open behind the question."""
         if self._form_filler is not None:
             self._form_filler.commit_pending()  # flush an open inline field editor first
         default = self.vdoc.path or ""
         if default:
             base, _ext = os.path.splitext(default)
             default = f"{base} ({default_tag}).pdf"
-        on_top = QApplication.activeModalWidget() or self   # the window with what Sanitize found stays open
-        path, _ = QFileDialog.getSaveFileName(on_top, title, default, "PDF files (*.pdf)")
+        path, _ = QFileDialog.getSaveFileName(on_top or self, title, default, "PDF files (*.pdf)")
         if not path:
             return None
         return path if path.lower().endswith(".pdf") else f"{path}.pdf"
 
-    def _put_in_place(self, path: str, make: Callable[[str], _Written | None], *, failed: str = "Export failed"
-                      ) -> _Written | None:
+    def _put_in_place(self, path: str, make: Callable[[str], _Written | None], *, failed: str = "Export failed",
+                      on_top: QWidget | None = None) -> _Written | None:
         """``make`` a file in the folder of ``path``, and give it that name when it is complete. A file that is there
         stays as it was when that fails, or when ``make`` gives ``None`` because the reader did not agree. A message
-        with the title ``failed`` says why it failed. The folder can be what refuses the new file (#697)."""
+        with the title ``failed`` says why it failed, over the window ``on_top`` when this document has one open. The
+        folder can be what refuses the new file (#697)."""
         try:
             tmp = new_file_beside(path)
             try:
@@ -3277,7 +3278,7 @@ class MainWindow(QMainWindow):
                 if os.path.exists(tmp):
                     os.remove(tmp)
         except Exception as exc:  # noqa: BLE001 — report any failure; an existing target is left intact
-            self._say_failed(failed, path, exc)
+            self._say_failed(failed, path, exc, on_top or self)
             return None
 
     def _export_flattened_pdf(self) -> None:
@@ -3317,17 +3318,19 @@ class MainWindow(QMainWindow):
 
         def put_in_place(make: Callable[[str], Sanitized | None]) -> Sanitized | None:
             nonlocal path
-            path = self._ask_where("Export Sanitized PDF", "sanitized")
-            return None if path is None else self._put_in_place(path, make)
+            path = self._ask_where("Export Sanitized PDF", "sanitized", on_top=window)
+            return None if path is None else self._put_in_place(path, make, on_top=window)
+
+        def closed() -> None:
+            if window.sanitized is None or path is None:
+                return
+            if self._is_the_open_file(path):
+                self._reset_to_file(path)
+            AfterSanitize(self, window.sanitized, path).open()
 
         window = SanitizeWindow(self, self.vdoc, self.view.shown_place, put_in_place)
-        window.exec()
-        window.deleteLater()   # its list can have thousands of rows
-        if window.sanitized is None or path is None:
-            return
-        if self._is_the_open_file(path):
-            self._reset_to_file(path)
-        AfterSanitize(self, window.sanitized, path).exec()
+        window.finished.connect(closed)
+        window.open()   # it can stay open for minutes, and ``exec`` would lock the other documents too (M219.5)
 
     def _export_selected_pages(self) -> None:
         """Export → Selected Pages as PDF… (M51): the selected pages — or the current page when

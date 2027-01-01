@@ -31,7 +31,7 @@ from klarpdf.model.tag_tree import TagTree
 from klarpdf.model.unseen import COVERS, CUT_OFF, HIDDEN, INVISIBLE, LAYERS, SCAN, PageUnseen, what_stays
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
+    from collections.abc import Callable, Collection, Iterable, Iterator
 
     from klarpdf.model.page_parts import Part
     from klarpdf.model.tuples import Quad
@@ -139,13 +139,15 @@ class HiddenData:
     """What ``doc`` holds and its pages do not show. ``doc`` is not changed.
 
     ``stayed`` says for each page what was to stay, when ``doc`` was just written. ``step`` is called again and again
-    with the part of the pages that was looked at, from 0 to 1."""
+    with the part of the pages that was looked at, from 0 to 1. ``known`` has what an earlier look at the same document
+    found on its first pages. What this look finds on the others is added to it."""
 
-    def __init__(self, doc: fitz.Document, stayed: Sequence[Stayed] = (),
-                 step: Callable[[float], None] = lambda part: None) -> None:
+    def __init__(self, doc: fitz.Document, stayed: Iterable[Stayed] = (),
+                 step: Callable[[float], None] = lambda part: None, known: list[bytes] | None = None) -> None:
         self._doc = doc
         self._step = step
-        self._stayed = stayed
+        self._stayed = iter(stayed)
+        self._known = [] if known is None else known
         #: Everything, by kind and then by page.
         self.found: list[Thing] = []
         self.pages: list[PageUnseen] = []
@@ -178,8 +180,11 @@ class HiddenData:
     def _look(self) -> None:
         boxes: dict[str, list[tuple[int, Part]]] = defaultdict(list)
         for number in range(self._doc.page_count):
-            page = PageUnseen(self._doc[number], self._stayed[number] if self._stayed else None,
-                              partial(self._step, number / self._doc.page_count))
+            page = PageUnseen(self._doc[number], next(self._stayed, None),
+                              partial(self._step, number / self._doc.page_count),
+                              self._known[number] if number < len(self._known) else None)
+            if number == len(self._known):
+                self._known.append(page.packed)
             self.pages.append(page)
             self._look_at_page(number, page, boxes)
             page.forget_drawings()
@@ -197,9 +202,10 @@ class HiddenData:
     # ---- a page
 
     def _look_at_page(self, number: int, page: PageUnseen, boxes: dict[str, list[tuple[int, Part]]]) -> None:
-        for piece in page.pieces:
+        seen = page.seen
+        for piece in seen.pieces:
             self._add(piece.kind, number, piece.text, piece.outlines)
-        for shot in page.shots:
+        for shot in seen.shots:
             if shot.in_layer_off:
                 self._add(LAYERS, number, "A picture", [page.outline(shot.corners)])
             self.shots[shot.xref].append((number, shot))

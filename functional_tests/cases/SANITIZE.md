@@ -482,3 +482,31 @@ Scope table: `sanitize-looks-first`, `covered-content`, `comments`, `field-fille
 5. Open `berth-form.pdf`. Choose Tools ▸ Crop Pages, drag over the part of page 1 from just above "Home port" to below
    "Postcode", and choose This Page. Do not save. Choose File ▸ Export ▸ Sanitized PDF…. In Form data that never shows, click
    p. 1 "service". The outline is around that field, and not beside it.
+
+## SANITIZE-25: The list follows the document (app)
+
+Scope table: `sanitize-looks-first`, `outside-visible-area`
+
+KlarPDF remembers what it found, and reads the pages again only when the document has changed. Unit tests check that it does not
+read them twice. This case checks that the list is never an old one.
+
+1. Open `settlement.pdf`, and choose File ▸ Export ▸ Sanitized PDF…. The kinds and the numbers are as in SANITIZE-01. Choose
+   Cancel, and open the window again. The list is the same.
+2. Choose Cancel. Choose Tools ▸ Crop Pages, drag over the upper part of page 2, down to just below the table, and choose This
+   Page. Do not save. Open the window again. Cut-off text and pictures now has the line "Payments to Ms Harkness are made by
+   bank transfer", on page 2.
+3. Choose Cancel, and Edit ▸ Undo. Open the window again. The list is the one from step 1. Choose Sanitize and Save As…. The new
+   file is as in SANITIZE-01.
+
+## SANITIZE-26: The other documents stay usable (app)
+
+Scope table: `sanitize-looks-first`
+
+1. Open `settlement.pdf` and `six-pages.pdf`. In `settlement.pdf`, choose File ▸ Export ▸ Sanitized PDF…, and leave the window
+   open. A click in `settlement.pdf` does nothing.
+2. In `six-pages.pdf`, choose Tools ▸ Add Text Box, click near the bottom of page 1, and type "Seen by Ms Abara". Click the page
+   box in the toolbar. The text is on the page, and Edit ▸ Undo can take it back. Go to page 3.
+3. Choose File ▸ Export ▸ Sanitized PDF… there too. Both windows are open now, and neither document takes a click.
+4. In the window of `settlement.pdf`, choose Sanitize and Save As…. The question for the name lies over that window. The new file
+   is as in SANITIZE-01. `settlement.pdf` takes clicks again, and `six-pages.pdf` still waits for its own window.
+5. Choose Cancel there. `six-pages.pdf` is still at page 3. Choose Edit ▸ Undo. The text box is gone.

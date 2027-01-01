@@ -16,7 +16,9 @@ Sanitize removes them (``covered-content``).
 from __future__ import annotations
 
 import math
+import pickle
 import unicodedata
+import zlib
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from functools import cached_property
@@ -215,22 +217,40 @@ class Stayed(NamedTuple):
     shots: list[Shot]
 
 
+class Seen(NamedTuple):
+    """What the look at a page found."""
+
+    pieces: list[Piece]
+    #: Each letter by where it stands, and the kind it goes with. Several on one point are in the order they are drawn.
+    letters: list[tuple[str, Point, str | None]]
+    shapes: list[Shape]
+    shots: list[Shot]
+
+    def packed(self) -> bytes:
+        """The same, as small as it gets quickly. A document can have thousands of pages, and all of them are kept."""
+        letters = [(char, (at[0], at[1]), kind) for char, at, kind in self.letters]
+        return zlib.compress(pickle.dumps(tuple(self._replace(letters=letters))), 1)
+
+    @classmethod
+    def of(cls, packed: bytes) -> Seen:
+        return cls(*pickle.loads(zlib.decompress(packed)))
+
+
 class PageUnseen:
     """What of ``page`` nobody sees."""
 
     #: The reasons of a letter that is not in the part of the page that shows.
     CUT = frozenset({OUTSIDE, CLIPPED})
 
-    def __init__(self, page: fitz.Page, stayed: Stayed | None = None, pause: Callable[[], None] = lambda: None) -> None:
+    def __init__(self, page: fitz.Page, stayed: Stayed | None = None, pause: Callable[[], None] = lambda: None,
+                 packed: bytes | None = None) -> None:
         """``stayed`` is for a page of a file that was just written. MuPDF writes the numbers of a page again, so what
         showed by next to nothing can show by nothing at all. Such a thing does not count as unseen. ``pause`` is called
-        again and again, because one page can take a minute."""
+        again and again, because one page can take a minute. ``packed`` is what an earlier look at the same page found.
+        Then it does not look again."""
         pause()
         self.page = page
-        self._pause = pause
-        self._stayed = stayed
-        #: How large the page is drawn to see where its pictures show.
-        self._zoom = zoom_within(page.rect, 1, _PAGE_SIZE_PIXELS)
+        self.pause = pause
         self.parts = list(parts_of(page))
         self.over = [part for part in self.parts[1:] if kind_of(part) not in ("Link", "Popup")]
         drawn = [part for part in self.parts if part.annot is None or part in self.over
@@ -242,25 +262,122 @@ class PageUnseen:
         self._whys: dict[int, str | None] = {}
         self.to_file = from_file(page)
         self.to_file.invert()
-        self.pieces: list[Piece] = []
-        #: Each letter by where it stands, and the kind it goes with. Several on one point are in the order they are
-        #: drawn.
-        self.letters: list[tuple[str, Point, str | None]] = []
-        self._calls = PageCalls(page, self.to_file)
-        self._letters_look()
-        self._shapes_look()
-        self._pictures_look()
-        self.forget_drawings()
+        #: What the look found (:class:`Seen`).
+        self.packed = packed or _Look(self, stayed).seen.packed()
+
+    @property
+    def seen(self) -> Seen:
+        return Seen.of(self.packed)
 
     def forget_drawings(self) -> None:
-        """Drop the drawings of the page. A document can have thousands of pages, and all of them are kept."""
+        """Drop the drawings of the page. A document can have thousands of pages, and each of them stays."""
         self.drawings.forget()
         self.__dict__.pop("_bare", None)
 
     def staying(self, kinds: Collection[str]) -> Stayed:
         """What is left when ``kinds`` go."""
-        return Stayed([shape for shape in self.shapes if shape.kind not in kinds],
-                      [shot for shot in self.shots if shot.kind not in kinds])
+        seen = self.seen
+        return Stayed([shape for shape in seen.shapes if shape.kind not in kinds],
+                      [shot for shot in seen.shots if shot.kind not in kinds])
+
+    def outline(self, corners: Sequence[Point]) -> Quad:
+        """Four ``corners``, as the file has them, on the unturned page."""
+        ul, ur, ll, lr = ((at.x, at.y) for at in (fitz.Point(corner) * ~self.to_file for corner in corners))
+        return ul, ur, ll, lr
+
+    def outline_of(self, box: Box) -> Quad:
+        """The outline of ``box``, which the file has, on the unturned page."""
+        rect = fitz.Rect(box) * ~self.to_file
+        return box_outline((rect.x0, rect.y0, rect.x1, rect.y1))
+
+    # ---- marks and fields
+
+    def why_unseen(self, part: Part) -> str | None:
+        """The kind that ``part``, a mark or a field, goes with because the page looks the same without it. ``None``
+        when it shows something.
+
+        What was found to go is left out of the next comparison. Two black boxes can lie over the same word. The page
+        looks the same without the one or the other, and shows the word without both.
+        """
+        if id(part) not in self._whys:   # a form can list a field twice
+            self._whys[id(part)] = self._why_unseen(part)
+        return self._whys[id(part)]
+
+    def _why_unseen(self, part: Part) -> str | None:
+        area = self._area_of(part)
+        if area is None:
+            return CUT_OFF
+        here = [one for one in self.drawn if one not in self._unseen]
+        others = [one for one in here if one is not part and one.annot is not None and self._overlap(one, part)]
+        if not others:
+            if self.drawings.of().differs(self._bare.of(), area):
+                return None
+        elif self._drawn_with(here).differs(self._drawn_with([one for one in here if one is not part]), area):
+            return None
+        self._unseen.append(part)
+        until = here[:here.index(part)]   # what is drawn before it
+        if len(until) + 1 < len(here) and self._drawn_with([*until, part]).differs(self._drawn_with(until), area):
+            return COVERS
+        return HIDDEN
+
+    def is_lost_in_others(self, part: Part) -> bool:
+        """Does ``part`` show nothing because of another mark or field in its place? MuPDF draws every field after the
+        marks. So a black answer in a black box is drawn over the box, and nobody sees it there either."""
+        if not any(self._overlap(one, part) for one in self.drawn if one is not part and one.annot is not None):
+            return False
+        area = self._area_of(part)
+        return self.why_unseen(part) is not None and area is not None and bool(
+            self._drawn_with([self.parts[0], part]).differs(self._bare.of(), area))
+
+    def _drawn_with(self, parts: list[Part]) -> Any:
+        return Drawings(PageParts(self.page, parts), self.pause).of()
+
+    @cached_property
+    def _bare(self) -> Drawings:
+        """The page without its marks and fields."""
+        return Drawings(PageParts(self.page, self.parts[:1]), self.pause)
+
+    @staticmethod
+    def _bounds(part: Part) -> fitz.Rect:
+        box = _mupdf.pdf_bound_annot(part.annot)
+        return fitz.Rect(box.x0 - 1, box.y0 - 1, box.x1 + 1, box.y1 + 1)
+
+    def _overlap(self, one: Part, other: Part) -> bool:
+        return bool(self._bounds(one).intersects(self._bounds(other)))
+
+    def _area_of(self, part: Part) -> tuple[int, int, int, int] | None:
+        """Where ``part`` is on the page as displayed, or ``None`` when that is outside of it."""
+        box, edge = self._bounds(part), self.page.rect
+        if box.x0 + 1 >= edge.x1 or box.y0 + 1 >= edge.y1 or box.x1 - 1 <= edge.x0 or box.y1 - 1 <= edge.y0:
+            return None
+        box &= edge
+        return round(box.x0 * 4), round(box.y0 * 4), round(box.x1 * 4), round(box.y1 * 4)
+
+    def text_of(self, part: Part) -> tuple[str, set[str | None]]:
+        """What ``part`` draws, and why its letters do not show."""
+        letters = NamedLetters(self.page, part)
+        shown = LettersShown(letters, drawings=self.drawings)
+        text = " ".join("".join(letters.chars[i] for i in line).strip() for line in letters.lines)
+        return text, {shown.hidden([i]) for i, char in enumerate(letters.chars) if not char.isspace()}
+
+
+class _Look:
+    """The look at the letters, the shapes and the pictures of a page. It needs much memory, and goes when it ends."""
+
+    def __init__(self, of: PageUnseen, stayed: Stayed | None) -> None:
+        self.page, self.parts, self.drawn, self.drawings, self.to_file = (
+            of.page, of.parts, of.drawn, of.drawings, of.to_file)
+        self.outline, self.outline_of, self._pause = of.outline, of.outline_of, of.pause
+        self._stayed = stayed
+        #: How large the page is drawn to see where its pictures show.
+        self._zoom = zoom_within(of.page.rect, 1, _PAGE_SIZE_PIXELS)
+        self.pieces: list[Piece] = []
+        self.letters: list[tuple[str, Point, str | None]] = []
+        self._calls = PageCalls(self.page, self.to_file)
+        self._letters_look()
+        self._shapes_look()
+        self._pictures_look()
+        self.seen = Seen(self.pieces, self.letters, self.shapes, self.shots)
 
     # ---- letters
 
@@ -350,16 +467,6 @@ class PageUnseen:
                 if here:   # two prints of one letter are read as one
                     x, y = spot[0] / 10, spot[1] / 10
                     self.letters.append(min(here, key=lambda one: math.dist(one[1], (x, y))))
-
-    def outline(self, corners: Sequence[Point]) -> Quad:
-        """Four ``corners``, as the file has them, on the unturned page."""
-        ul, ur, ll, lr = ((at.x, at.y) for at in (fitz.Point(corner) * ~self.to_file for corner in corners))
-        return ul, ur, ll, lr
-
-    def outline_of(self, box: Box) -> Quad:
-        """The outline of ``box``, which the file has, on the unturned page."""
-        rect = fitz.Rect(box) * ~self.to_file
-        return box_outline((rect.x0, rect.y0, rect.x1, rect.y1))
 
     # ---- shapes
 
@@ -539,75 +646,6 @@ class PageUnseen:
         return box.x0 >= -1 and box.y0 >= -1 and box.x1 <= width + 1 and box.y1 <= height + 1 and all(
             0 not in shows[y * width + x0:y * width + x1] for y in range(max(0, y0), min(height, y1)))
 
-    # ---- marks and fields
-
-    def why_unseen(self, part: Part) -> str | None:
-        """The kind that ``part``, a mark or a field, goes with because the page looks the same without it. ``None``
-        when it shows something.
-
-        What was found to go is left out of the next comparison. Two black boxes can lie over the same word. The page
-        looks the same without the one or the other, and shows the word without both.
-        """
-        if id(part) not in self._whys:   # a form can list a field twice
-            self._whys[id(part)] = self._why_unseen(part)
-        return self._whys[id(part)]
-
-    def _why_unseen(self, part: Part) -> str | None:
-        area = self._area_of(part)
-        if area is None:
-            return CUT_OFF
-        here = [one for one in self.drawn if one not in self._unseen]
-        others = [one for one in here if one is not part and one.annot is not None and self._overlap(one, part)]
-        if not others:
-            if self.drawings.of().differs(self._bare.of(), area):
-                return None
-        elif self._drawn_with(here).differs(self._drawn_with([one for one in here if one is not part]), area):
-            return None
-        self._unseen.append(part)
-        until = here[:here.index(part)]   # what is drawn before it
-        if len(until) + 1 < len(here) and self._drawn_with([*until, part]).differs(self._drawn_with(until), area):
-            return COVERS
-        return HIDDEN
-
-    def is_lost_in_others(self, part: Part) -> bool:
-        """Does ``part`` show nothing because of another mark or field in its place? MuPDF draws every field after the
-        marks. So a black answer in a black box is drawn over the box, and nobody sees it there either."""
-        if not any(self._overlap(one, part) for one in self.drawn if one is not part and one.annot is not None):
-            return False
-        area = self._area_of(part)
-        return self.why_unseen(part) is not None and area is not None and bool(
-            self._drawn_with([self.parts[0], part]).differs(self._bare.of(), area))
-
-    def _drawn_with(self, parts: list[Part]) -> Any:
-        return Drawings(PageParts(self.page, parts), self._pause).of()
-
-    @cached_property
-    def _bare(self) -> Drawings:
-        """The page without its marks and fields."""
-        return Drawings(PageParts(self.page, self.parts[:1]), self._pause)
-
-    @staticmethod
-    def _bounds(part: Part) -> fitz.Rect:
-        box = _mupdf.pdf_bound_annot(part.annot)
-        return fitz.Rect(box.x0 - 1, box.y0 - 1, box.x1 + 1, box.y1 + 1)
-
-    def _overlap(self, one: Part, other: Part) -> bool:
-        return bool(self._bounds(one).intersects(self._bounds(other)))
-
-    def _area_of(self, part: Part) -> tuple[int, int, int, int] | None:
-        """Where ``part`` is on the page as displayed, or ``None`` when that is outside of it."""
-        box, edge = self._bounds(part), self.page.rect
-        if box.x0 + 1 >= edge.x1 or box.y0 + 1 >= edge.y1 or box.x1 - 1 <= edge.x0 or box.y1 - 1 <= edge.y0:
-            return None
-        box &= edge
-        return round(box.x0 * 4), round(box.y0 * 4), round(box.x1 * 4), round(box.y1 * 4)
-
-    def text_of(self, part: Part) -> tuple[str, set[str | None]]:
-        """What ``part`` draws, and why its letters do not show."""
-        letters = NamedLetters(self.page, part)
-        shown = LettersShown(letters, drawings=self.drawings)
-        text = " ".join("".join(letters.chars[i] for i in line).strip() for line in letters.lines)
-        return text, {shown.hidden([i]) for i, char in enumerate(letters.chars) if not char.isspace()}
 
 
 def _pixels(box: Box) -> tuple[int, int, int, int]:
@@ -700,7 +738,7 @@ class UnderNothing(Under):
 
     def __init__(self, page: fitz.Page, look: PageUnseen, kinds: Collection[str],
                  pictures: Mapping[int, list[Quad]]) -> None:
-        self._look, self._kinds = look, kinds
+        self._seen, self._kinds = look.seen, kinds
         self._asked: Counter[tuple[str, float, float]] = Counter()
         super().__init__((), page)
         self._stay = pictures
@@ -708,10 +746,10 @@ class UnderNothing(Under):
         #: stays, by its number. :meth:`learn` fills both.
         self._shapes: set[int] = set()
         self._shots: dict[int, list[Quad] | None] = {}
-        self._any_drawing = (any(shape.kind in kinds for shape in look.shapes)
-                             or any(self._left_of(shot) != [] for shot in look.shots))
-        self.any = (any(kind in kinds for _c, _a, kind in look.letters) or self._any_drawing
-                    or HIDDEN in kinds and any(piece.kind == HIDDEN for piece in look.pieces))
+        self._any_drawing = (any(shape.kind in kinds for shape in self._seen.shapes)
+                             or any(self._left_of(shot) != [] for shot in self._seen.shots))
+        self.any = (any(kind in kinds for _c, _a, kind in self._seen.letters) or self._any_drawing
+                    or HIDDEN in kinds and any(piece.kind == HIDDEN for piece in self._seen.pieces))
 
     def _left_of(self, shot: Shot) -> list[Quad] | None:
         """The areas of a picture that stay here. ``None`` for none of it, and an empty list for all."""
@@ -743,13 +781,13 @@ class UnderNothing(Under):
         in_masks = {id(drawing) for mask in masks for drawing in mask.every()}
         pictures_in_masks = {n for n, (drawing, _picture) in enumerate(whole.pictures()) if id(drawing) in in_masks}
         # Both are in the order the page draws them.
-        left = dict(enumerate(self._look.shapes))
+        left = dict(enumerate(self._seen.shapes))
         for number, (box, is_gradient) in shapes.items():
             at = next((n for n, shape in left.items() if shape.in_mask == (number in shapes_in_masks) and (
                 shape.is_gradient and is_gradient or _are_near(shape.box, box))), None)
             if at is not None and left.pop(at).kind in self._kinds:
                 self._shapes.add(number)
-        placed = dict(enumerate(self._look.shots))
+        placed = dict(enumerate(self._seen.shots))
         for number, corners in shots.items():
             here = [n for n, shot in placed.items() if _are_near_corners(shot.corners, corners)]
             in_mask = number in pictures_in_masks
@@ -762,7 +800,7 @@ class UnderNothing(Under):
                 self._shots[number] = [] if at is None else self._left_of(placed.pop(at))
 
     def _which_go(self) -> Any:
-        for char, at, kind in self._look.letters:
+        for char, at, kind in self._seen.letters:
             yield char, at, kind in self._kinds
 
     def letter(self, chars: str, at: Any, box: Any) -> bool:
