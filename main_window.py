@@ -18,6 +18,7 @@ import os
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
+from functools import partial
 from typing import TYPE_CHECKING, TypedDict, TypeVar, cast
 
 import pymupdf as fitz
@@ -39,7 +40,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QDockWidget,
-    QInputDialog,
     QLineEdit,
     QMainWindow,
     QMenu,
@@ -101,6 +101,7 @@ from klarpdf.model.upright import turned_box, turned_point
 from klarpdf.model.virtual_document import (
     IMAGE_EXTENSIONS,
     PageRef,
+    PasswordProvider,
     PasswordRequired,
     VirtualDocument,
 )
@@ -111,6 +112,7 @@ from store.file_watch import FileWatcher
 from store.settings import Settings
 from ui import icons
 from ui.asking import ask, choose, dialog_of, name_to_open, name_to_save, number, say, start, starts, tell
+from ui.password_question import unlocked
 from ui.redact_panel import RedactPanel
 from ui.sanitize_panel import SanitizePanel
 from viewer.annotations import (
@@ -256,23 +258,9 @@ _TOOLBAR_STYLE = (
 )
 
 
-def _ask_pdf_password(path: str, retry: bool) -> str | None:
-    """Password provider for an encrypted PDF (M32): a masked input dialog, looped by the model on a
-    wrong password (``retry=True`` shows a "try again" message). Returns the entered text, or
-    ``None`` if the user cancelled (the open is then quietly abandoned). Module-level so tests can
-    monkeypatch it."""
-    name = os.path.basename(path)
-    message = (
-        f"Incorrect password. Try again for “{name}”:"
-        if retry
-        else f"“{name}” is password-protected.\n\nEnter password:"
-    )
-    text, ok = QInputDialog.getText(None, "Password required", message, QLineEdit.EchoMode.Password)
-    return text if ok else None
-
-
 class MainWindow(QMainWindow):
-    def __init__(self, app: PdfApp, path: str, settings: Settings) -> None:
+    def __init__(self, app: PdfApp, path: str, settings: Settings,
+                 password_provider: PasswordProvider | None = None) -> None:
         super().__init__()
         # The window's own floor (#358), set before any child exists that could resize it. Two
         # halves, because one of the two window systems we run on ignores the first: the constraint
@@ -294,9 +282,9 @@ class MainWindow(QMainWindow):
         self._underline_color = TEXT_LINE_COLORS[0][1]
         self._strike_color = TEXT_LINE_COLORS[0][1]
 
-        # from_path may raise PasswordRequired for an encrypted file (the prompt was cancelled);
-        # app.open_document constructs MainWindow in a try/except and simply opens no window then.
-        self.vdoc = VirtualDocument.from_path(path, password_provider=_ask_pdf_password)
+        # from_path raises PasswordRequired for a file that needs a password and gets none. Then there is
+        # no window, and PdfApp.open_document asks for the password and tries again (M240.4).
+        self.vdoc = VirtualDocument.from_path(path, password_provider)
         self.view = PdfView(self.vdoc)
         self.undo_stack = QUndoStack(self)
 
@@ -1234,7 +1222,7 @@ class MainWindow(QMainWindow):
     async def _open_dialog(self) -> None:
         path = await name_to_open(self, "Open PDF", "PDF files (*.pdf)")
         if path:
-            self._app.open_document(path)
+            self._app.open_document(path, self)
 
     def _populate_recent_menu(self) -> None:
         """(Re)build the Open Recent submenu from the shared MRU list."""
@@ -1249,7 +1237,7 @@ class MainWindow(QMainWindow):
             text = f"&{i + 1}  {label}" if i < 9 else label  # 1–9 get keyboard accelerators
             action = self._recent_menu.addAction(text)
             action.setToolTip(path)
-            action.triggered.connect(lambda checked=False, p=path: self._app.open_document(p))
+            action.triggered.connect(lambda checked=False, p=path: self._app.open_document(p, self))
         self._recent_menu.addSeparator()
         self._recent_menu.addAction("Clear Recent", self._settings.clear_recent)
 
@@ -2896,7 +2884,7 @@ class MainWindow(QMainWindow):
         # nothing (the owner, 2026-12-07). Before M202 this raised here and added nothing. The
         # saved file keeps this document's lock; the inserted file's lock is ignored.
         try:
-            source_id = self.vdoc.open_source(path, _ask_pdf_password)
+            source_id = await unlocked(self, path, partial(self.vdoc.open_source, path))
         except PasswordRequired:
             return
         # The pages bring our marks with them (#493). The file may be a copy of this one, so its
@@ -2965,7 +2953,7 @@ class MainWindow(QMainWindow):
                 else:
                     # Raises on a non-PDF / unreadable file. A file that needs a password is asked
                     # for it, as Insert Pages from PDF asks (M202).
-                    source_id = self.vdoc.open_source(path, _ask_pdf_password)
+                    source_id = await unlocked(self, path, partial(self.vdoc.open_source, path))
             except PasswordRequired:
                 continue  # the prompt was cancelled: nothing to report
             except Exception as exc:  # noqa: BLE001 — report the bad file and go on with the rest
@@ -3187,7 +3175,7 @@ class MainWindow(QMainWindow):
         if self._watcher.has_changed():  # the file changed on disk since we opened/last synced it
             choice = await self._confirm_overwrite_external()
             if choice == "reload":
-                self._reload_external()
+                await self._reload_external()
                 return False  # reloaded from disk; the in-place Save is superseded
             if choice != "overwrite":
                 return False  # cancelled
@@ -3551,11 +3539,12 @@ class MainWindow(QMainWindow):
             QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel,
         ) == QMessageBox.StandardButton.Save
 
-    def _reset_to_file(self, path: str) -> None:
+    def _reset_to_file(self, path: str, password_provider: PasswordProvider | None = None) -> None:
         """Reload the document from ``path`` in place, dropping all in-memory edits and the undo
         history, then refresh every surface. Shared by the redaction commit (reload from the clean
-        output) and Revert (reload from the on-disk original); afterwards the document is clean."""
-        self.vdoc.reload_from_file(path)
+        output) and Revert (reload from the on-disk original); afterwards the document is clean. When the file does not
+        open, nothing has changed."""
+        self.vdoc.reload_from_file(path, password_provider)
         # The text may differ on the same pages, so the search runs again (#553), once: in
         # _on_doc_changed, when clearing the history runs it, or below when the history was empty.
         self._search.file_reloaded()
@@ -3588,7 +3577,24 @@ class MainWindow(QMainWindow):
 
     async def _revert(self, path: str) -> None:
         if await self._confirm_revert():
-            self._reset_to_file(path)
+            await self._load_again(path)
+
+    async def _load_again(self, path: str) -> bool:
+        """Show what the file holds now, and drop all changes. Another program can have put any file there. It can need
+        another password, which locks this document while KlarPDF asks for it. When it does not open, the document
+        stays as it is, and this gives False."""
+        from app import unopenable_reason  # local import avoids a cycle at module load
+
+        try:
+            await unlocked(self, path, partial(self._reset_to_file, path))
+        except PasswordRequired:
+            return False
+        except (OSError, RuntimeError) as exc:
+            tell(self, "Can't open document",
+                 f"“{os.path.basename(path)}” can't be opened. Keeping your version.\n\n{unopenable_reason(exc)}",
+                 QMessageBox.Icon.Warning)
+            return False
+        return True
 
     async def _confirm_revert(self) -> bool:
         return await choose(
@@ -3626,18 +3632,19 @@ class MainWindow(QMainWindow):
     async def _ask_to_reload(self) -> None:
         self._finish_typing()
         if await self._confirm_external_reload():
-            self._reload_external()
+            await self._reload_external()
         else:
             self._watcher.record_current()  # Keep: acknowledge so we stop nagging
 
-    def _reload_external(self) -> None:
+    async def _reload_external(self) -> None:
         if not os.path.exists(self.path):
             tell(self, "File changed on disk",
                  f"{os.path.basename(self.path)} no longer exists on disk. Keeping your version.",
                  QMessageBox.Icon.Warning)
             self._watcher.record_current()  # acknowledge the removal so we stop nagging
             return
-        self._reset_to_file(self.path)  # resyncs the watcher too
+        if not await self._load_again(self.path):   # when it does, this resyncs the watcher too
+            self._watcher.record_current()
 
     async def _confirm_external_reload(self) -> bool:
         """Reload from disk (True) vs Keep my version (False) when the file changed under us."""

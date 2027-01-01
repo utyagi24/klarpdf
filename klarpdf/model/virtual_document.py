@@ -289,10 +289,6 @@ class VirtualDocument:
         self._source_marks: dict[str, tuple[tuple[PageEdit, ...], ...]] = {}
         # What Sanitize found on each page (M219.4), with the state that this document had then.
         self.last_look: Look | None = None
-        # How to obtain a password for an encrypted source (set by from_path). Stored so a later
-        # reload_from_file (Revert of an encrypted original) can re-prompt the same way. GUI-free:
-        # callers inject a callable (the GUI's password dialog; a lambda in tests). None = no prompt.
-        self._password_provider: PasswordProvider | None = None
 
     # ---- construction / sources -------------------------------------------------
 
@@ -303,7 +299,6 @@ class VirtualDocument:
         ``password_provider`` (``(path, retry) -> str | None``) is consulted if the document is
         encrypted; it raises :class:`PasswordRequired` if no password is supplied (M32)."""
         vd = cls()
-        vd._password_provider = password_provider
         source_id = vd.open_source(path, password_provider)
         vd.origin_source_id = source_id
         vd.path = path
@@ -1549,7 +1544,7 @@ class VirtualDocument:
 
     # ---- reload (point-of-no-return after a destructive save) -------------------
 
-    def reload_from_file(self, path: str) -> None:
+    def reload_from_file(self, path: str, password_provider: PasswordProvider | None = None) -> None:
         """Re-seed this document **in place** from a freshly-saved file (the redaction commit).
 
         After a save that applied redactions, the on-disk file is clean but the in-memory sources
@@ -1561,7 +1556,20 @@ class VirtualDocument:
         Mutates this same object (so the view / thumbnails / overlays keep their reference). The old
         ``sources`` dict is **dropped, not closed**: some entries may be shared with other windows
         (cross-window paste registers another window's source), and closing those would corrupt them.
+
+        The passwords that this document has are tried first, and then ``password_provider``. When the file does not
+        open, this raises, and the document stays as it was: another program can have written anything there (M240.4).
         """
+        as_it_was = dict(vars(self))
+        try:
+            self._read_again(path, password_provider)
+        except BaseException:
+            vars(self).update(as_it_was)
+            raise
+
+    def _read_again(self, path: str, password_provider: PasswordProvider | None) -> None:
+        """The work of :meth:`reload_from_file`. It gives each attribute a new value, and changes nothing inside the old
+        ones, so that they can be given back."""
         # The passwords to try first, read before the sources they come from are dropped: the one
         # the reader set (a redaction commit wrote it) and the one the file was opened with.
         origin = self.origin_source_id
@@ -1585,14 +1593,12 @@ class VirtualDocument:
         def known_then_prompt(path_: str, retry: bool) -> str | None:
             # A carry-through save (M54) wrote the file with the password we hold, so try it
             # silently first — a redaction commit / Revert on an encrypted document must not
-            # re-prompt for a password we know. Fall back to the stored provider (an external
+            # re-prompt for a password we know. Fall back to the provider (an external
             # program may have re-encrypted the file with a different password).
             candidate = next(known, None)
-            if candidate is not None:
-                return candidate
-            if self._password_provider is not None:
-                return self._password_provider(path_, retry)
-            return None
+            if candidate is None and password_provider is not None:
+                return password_provider(path_, retry)
+            return candidate
 
         source_id = self.open_source(path, known_then_prompt)
         # Re-baseline the lock from the reloaded file: its passwords and limits are now the

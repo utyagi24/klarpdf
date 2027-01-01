@@ -11,17 +11,17 @@ Two halves of one story, filed as [#332](https://github.com/utyagi24/klarpdf/iss
   as the resident instance holding the mutex the Inno installer reads.
 
 The reason wording is asserted through :func:`app.unopenable_reason` — a plain function, so the
-words are pinned without a dialog — and the dialog itself is asserted by capturing
-``QMessageBox.warning`` (``conftest``'s ``_no_real_modals`` makes a real one a failure).
+words are pinned without a dialog. The cases LOCK-01 and LOCK-04 start KlarPDF, and check that it ends when nothing is
+open and nothing is asked any more (M240.4).
 """
 
 from __future__ import annotations
 
 import pymupdf as fitz
 import pytest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtCore import QEvent
+from PySide6.QtWidgets import QApplication
 
-import app as app_module
 from app import PdfApp, unopenable_reason
 from store.settings import Settings
 
@@ -43,19 +43,10 @@ def app(qapp, tmp_path):
 
 
 @pytest.fixture
-def warnings(monkeypatch) -> list[tuple[str, str]]:
-    """Capture the error dialog instead of showing it: [(title, text), …].
-
-    Overrides ``_no_real_modals``' denial for this test only — that fixture ran first, so this
-    ``setattr`` is the one in force (monkeypatch undoes in reverse).
-    """
-    seen: list[tuple[str, str]] = []
-    monkeypatch.setattr(
-        QMessageBox,
-        "warning",
-        staticmethod(lambda parent, title, text, *a, **k: seen.append((title, text))),
-    )
-    return seen
+def said(answers) -> list[str]:
+    """What KlarPDF says about files that it cannot open."""
+    answers["Can't open document"] = "OK"
+    return answers.said
 
 
 @pytest.fixture
@@ -131,31 +122,40 @@ def test_an_unrecognised_cause_still_reaches_the_reader_as_words():
 
 # ---- the dialog, and the app staying up -----------------------------------------
 
-def test_a_zero_byte_file_reports_and_opens_no_window(app, warnings, empty_file):
+def test_a_zero_byte_file_reports_and_opens_no_window(app, said, empty_file):
     assert app.open_document(empty_file) is None
-    assert len(warnings) == 1
-    title, text = warnings[0]
-    assert title == "Can't open document"
+    [text] = said
     assert "empty.pdf" in text                      # names the file, not just the failure
     assert "The file is empty" in text
     assert app._windows == {}                       # nothing registered...
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)   # the message, which is closed
     assert QApplication.topLevelWidgets() == []     # ...and no half-built window left alive
 
 
-def test_a_damaged_file_reports_and_the_app_stays_up(app, warnings, not_a_pdf, good_pdf):
-    assert app.open_document(not_a_pdf) is None
-    assert len(warnings) == 1
-    win = app.open_document(good_pdf)               # still usable afterwards
-    assert win is not None
-    assert len(warnings) == 1
+def test_the_window_that_it_was_chosen_in_is_closed_before_it_fails(app, good_pdf, tmp_path, answers):
+    """The password locks no window, so the document can be closed while KlarPDF asks. The message then belongs to no
+    window (M240.4)."""
+    locked = tmp_path / "locked.pdf"
+    with fitz.open(good_pdf) as doc:
+        doc.save(locked, encryption=fitz.PDF_ENCRYPT_AES_256, user_pw="pw", owner_pw="pw")
+    window = app.open_document(good_pdf)
+
+    def close_it(_dialog):
+        window.close()
+        locked.unlink()
+        return "pw"
+
+    answers.update({"Password required": close_it, "Can't open document": "OK"})
+    assert app.open_document(str(locked), window) is None
+    assert "no longer there" in answers.said[0] and answers.asked[-1].parentWidget() is None
 
 
-def test_an_unopenable_file_does_not_enter_the_recent_list(app, warnings, empty_file):
+def test_an_unopenable_file_does_not_enter_the_recent_list(app, said, empty_file):
     app.open_document(empty_file)
     assert app.settings.recent_files() == []        # only a document we actually opened is recorded
 
 
-def test_a_bug_in_our_own_code_is_not_reported_as_a_broken_document(app, warnings, good_pdf,
+def test_a_bug_in_our_own_code_is_not_reported_as_a_broken_document(app, said, good_pdf,
                                                                     monkeypatch):
     """The catch is ``(OSError, RuntimeError)`` on purpose. A ``TypeError`` from constructing the
     window is a defect in KlarPDF and must keep crashing loudly, not be shown to the reader as
@@ -168,66 +168,4 @@ def test_a_bug_in_our_own_code_is_not_reported_as_a_broken_document(app, warning
     monkeypatch.setattr(main_window, "MainWindow", broken)
     with pytest.raises(TypeError):
         app.open_document(good_pdf)
-    assert warnings == []
-
-
-# ---- the launch that opens nothing ----------------------------------------------
-
-def _run_launcher(monkeypatch, qapp, path: str) -> tuple[int, list[str]]:
-    """Drive ``launcher.main`` to just before the event loop, and report whether it entered it.
-
-    Every step before the open is stubbed the way ``test_single_instance`` does it: one
-    ``QApplication`` for the whole session, no mutex, no hand-off, and this process "wins" the
-    server. ``exec`` is replaced rather than allowed to run — offscreen, a real event loop with no
-    window in it is precisely the hang #374 describes.
-    """
-    import launcher
-
-    entered: list[str] = []
-    monkeypatch.setattr(launcher, "PdfApp", lambda argv: qapp)
-    monkeypatch.setattr(launcher, "acquire_app_mutex", lambda: None)
-    monkeypatch.setattr(launcher, "send_path_to_running_instance", lambda *a, **k: False)
-    monkeypatch.setattr(launcher, "silence_mupdf_console_noise", lambda: None)
-    monkeypatch.setattr(qapp, "start_server", lambda name: True)
-    monkeypatch.setattr(qapp, "exec", lambda: entered.append("exec") or 0)
-    return launcher.main(["klarpdf", path]), entered
-
-
-def test_the_launcher_exits_when_the_file_cannot_be_opened(app, warnings, monkeypatch, empty_file):
-    rc, entered = _run_launcher(monkeypatch, app, empty_file)
-    assert rc == 0
-    assert entered == []                            # never reached the event loop
-    assert len(warnings) == 1                       # and the reader was told why
-    assert app._windows == {}
-
-
-def test_the_launcher_exits_when_the_password_prompt_is_cancelled(app, monkeypatch, tmp_path):
-    """#374 as reported: a protected file, Cancel at the prompt, and nothing left running."""
-    doc = fitz.open()
-    doc.new_page().insert_text((72, 72), "SECRET", fontsize=14)
-    locked = tmp_path / "locked.pdf"
-    doc.save(str(locked), encryption=fitz.PDF_ENCRYPT_AES_256, user_pw="pw", owner_pw="pw")
-    doc.close()
-    import main_window
-
-    monkeypatch.setattr(main_window, "_ask_pdf_password", lambda path, retry=False: None)
-    rc, entered = _run_launcher(monkeypatch, app, str(locked))
-    assert rc == 0
-    assert entered == []
-    assert QApplication.topLevelWidgets() == []
-
-
-def test_the_launcher_does_run_the_event_loop_for_a_document_that_opens(app, monkeypatch, good_pdf):
-    """The positive control. Without this, a ``return 0`` that fired unconditionally would pass the
-    two tests above — they would be checking nothing."""
-    rc, entered = _run_launcher(monkeypatch, app, good_pdf)
-    assert entered == ["exec"]
-    assert rc == 0
-    assert len(app._windows) == 1
-
-
-def test_open_document_is_documented_as_returning_none(app):
-    """``launcher.main`` relies on the ``None``; a future edit that stops returning it would
-    reintroduce #374 silently. Pin the contract where the caller reads it."""
-    doc = (app_module.PdfApp.open_document.__doc__ or "")
-    assert "None" in doc and "no window opened" in doc
+    assert said == []

@@ -235,7 +235,7 @@ def test_a_file_changed_on_disk_and_read_again_searches_again(opener, multipage_
     doc.close()
     atomic_replace(win.path + ".new", win.path)   # a virus scanner on Windows can hold a new file for a moment
     searches = _count_searches(win, monkeypatch)
-    win._reload_external()
+    start(win._reload_external())
     assert searches == ["alpha"]
     assert win.find_bar._label.text() == "1 match"
 

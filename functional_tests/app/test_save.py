@@ -153,6 +153,10 @@ class _Opens:
 
 
 def _from_the_menus(a: Window) -> Iterator[_Opens]:
+    no_pdf = a.path.with_name("notes.pdf")
+    no_pdf.write_text("Dear Bob,")
+    yield _Opens("Can't open document", partial(a.choose, "File ▸ Open…"), close="OK",
+                 first=partial(a.user.watch.save_to, no_pdf, "Open"))
     for title, item in (("Open PDF", "File ▸ Open…"), ("Insert Pages from PDF", "Edit ▸ Insert Pages from File…"),
                         ("Document Properties", "File ▸ Properties…"),
                         ("Password Protection", "File ▸ Password Protection…"), ("Go to Page", "View ▸ Go to Page…"),
@@ -288,7 +292,7 @@ def test_close_one_document_while_another_one_asks(user: User, copy_pdf: Callabl
     assert a.is_open() and a.is_changed() and a.shape_on_page(1) == "wide"
 
     user.watch.answer("Save", "Save changes to A.pdf")
-    assert user.ends_klarpdf(lambda: a.choose("File ▸ Close")), "no document is open any more, and KlarPDF goes on"
+    user.ends_klarpdf(lambda: a.choose("File ▸ Close"))
     assert not a.is_open() and turns(a_path)[0] == 90
 
 

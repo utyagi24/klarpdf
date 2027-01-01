@@ -6,8 +6,8 @@ Each launch:
  2. if one accepted it → exit with no UI (it raised/opened the window);
  3. otherwise become the resident instance (``QLocalServer.listen``) — re-trying a hand-off if we
     lost a startup race — then open the document and run the event loop;
- 4. unless nothing opened (an unopenable file, a cancelled password prompt) — then exit, rather
-    than stay alive with no window (#374).
+ 4. end when no document is open and nothing is asked any more, also when none opened (an unopenable file,
+    a cancelled password prompt). Never stay alive with no window (#374).
 
 Because the resident instance owns every document window, re-opening an already-open file just
 raises its window (one window per document) and the page clipboard spans all windows.
@@ -18,8 +18,6 @@ raises its window (one window per document) and the page clipboard spans all win
 from __future__ import annotations
 
 import sys
-
-from PySide6.QtWidgets import QFileDialog
 
 from app import PdfApp, send_path_to_running_instance
 from platform_integration import acquire_app_mutex, single_instance_server_name
@@ -68,20 +66,14 @@ def main(argv: list[str]) -> int:
     #    at exactly the moment a window is being opened.
     acquire_app_mutex()
 
-    path = raw_path
-    if not path:
-        path, _ = QFileDialog.getOpenFileName(None, "Open PDF", "", "PDF files (*.pdf)")
-    if not path:
-        return 0  # nothing to show
+    if raw_path:
+        app.open_document(raw_path)
+    else:
+        app.ask_for_a_document()
 
-    # 4) A launch that opens no window must exit, not run an event loop with nothing in it (M149,
-    #    #374). `open_document` returns None when nothing opened — a cancelled password prompt, or
-    #    a file that could not be opened at all (#332) — and Qt only quits when the *last window
-    #    closes*, so with none ever opened there is nothing to close: the process would sit here
-    #    invisibly, become the resident instance that the next launch hands its file to, and keep
-    #    holding the mutex the Inno installer/uninstaller read as "KlarPDF is running".
-    if app.open_document(path) is None:
-        return 0  # nothing on screen → nothing to stay alive for
+    # 4) Neither of them waits for the reader: a document is on the screen now, or a question or a message. Qt ends
+    #    KlarPDF when the last of these is closed. Without any, this process would go on unseen, get the next file that
+    #    is opened, and hold the mutex that the Inno installer/uninstaller read as "KlarPDF is running" (#374).
     return app.exec()
 
 

@@ -17,14 +17,16 @@ from __future__ import annotations
 import math
 import re
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 import pymupdf as fitz
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QTimer
+import pytest
+from PySide6.QtCore import QMimeData, QPoint, QPointF, QRect, QRectF, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QAction,
     QColor,
@@ -140,7 +142,8 @@ class _FileName:
         if not dialog.isActiveWindow():   # with two of them open, the other one has the keyboard
             dialog.activateWindow()
             return None
-        self.over = dialog.parentWidget().windowTitle()
+        over = dialog.parentWidget()   # there is none at the start of KlarPDF
+        self.over = "" if over is None else over.windowTitle()
         box = dialog.findChild(QLineEdit, "fileNameEdit")
         if self.path is not None:
             box.setFocus()
@@ -224,7 +227,8 @@ class LeftOpen:
             return False
         assert isinstance(dialog, QDialog)
         self.dialog = dialog
-        dialog.finished.connect(dialog.parentWidget().activateWindow)   # as a desktop does once it is closed
+        if (over := dialog.parentWidget()) is not None:
+            dialog.finished.connect(over.activateWindow)   # as a desktop does once it is closed
         return True
 
     def is_open(self) -> bool:
@@ -243,6 +247,11 @@ class LeftOpen:
         button = named[0] if named else _row(self.dialog, name)
         QTest.mouseClick(self.dialog.windowHandle(), Qt.MouseButton.LeftButton,
                          pos=button.mapTo(self.dialog, button.rect().center()))
+
+    def says(self) -> str:
+        """The text in the window."""
+        assert self.dialog is not None
+        return "\n".join(label.text() for label in self.dialog.findChildren(QLabel) if label.isVisible())
 
     def reads(self, label: str) -> str:
         """What is in the box of the row named ``label``."""
@@ -450,25 +459,71 @@ class User:
 
     def open(self, path: Path) -> Window:
         """Open ``path``, as a double-click in File Explorer or File ▸ Open does."""
-        qt = self.app.open_document(str(path))
-        assert qt is not None, f"{path.name} did not open"
-        qt.resize(1100, 900)
+        self.double_click(path)
+        window = self.window_of(path)
+        assert window is not None, f"{path.name} did not open"
+        window.qt.resize(1100, 900)
         self.step_done()
-        return Window(self, qt, path)
+        return window
+
+    def double_click(self, path: Path) -> None:
+        """Double-click ``path`` in File Explorer. KlarPDF can ask something before it opens the file."""
+        self.app.open_document(str(path))
+        self.step_done()
+
+    def window_of(self, path: Path) -> Window | None:
+        """The window on the screen that shows ``path``, if there is one."""
+        found = [one for one in self.app.topLevelWidgets()
+                 if one.isVisible() and one.windowTitle().startswith(f"{path.name} ")]
+        assert len(found) < 2, f"{path.name} is open in {len(found)} windows"
+        return Window(self, cast("MainWindow", found[0]), path) if found else None
 
     def answer_left_open(self, left: LeftOpen) -> None:
         """Go back to a window that was left open, and do with it what the case has just said."""
         self.watch.go_back_to(left)
         self.step_done()
 
-    def ends_klarpdf(self, step: Callable[[], None]) -> bool:
-        """Do ``step``, and say whether KlarPDF ends by itself then, as it does when no document is open any more."""
-        give_up = QTimer()
-        give_up.setSingleShot(True)
-        give_up.timeout.connect(lambda: self.app.exit(1))
-        give_up.start(20_000)
-        QTimer.singleShot(0, step)
-        return self.app.exec() == 0   # Qt ends only what was started like this
+    def start_klarpdf(self, path: Path | None, *steps: Callable[[], None]) -> None:
+        """Start KlarPDF with a double-click on ``path``, or without a file, and do ``steps``. What it shows first is
+        there when the first step begins. It has to end as in :meth:`ends_klarpdf`."""
+        import launcher
+
+        with pytest.MonkeyPatch.context() as patch:   # this process is already KlarPDF, and no other one is to answer
+            patch.setattr(launcher, "PdfApp", lambda _argv: self.app)
+            patch.setattr(launcher, "send_path_to_running_instance", lambda _name, _path: False)
+            patch.setattr(self.app, "start_server", lambda _name: True)
+            patch.setattr(launcher, "acquire_app_mutex", lambda: None)
+            self._until_it_ends(partial(launcher.main, ["klarpdf", *([] if path is None else [str(path)])]),
+                                [self.step_done, *steps])
+
+    def ends_klarpdf(self, *steps: Callable[[], None]) -> None:
+        """Do ``steps``. KlarPDF has to end by itself after the last one, and not before."""
+        self._until_it_ends(self.app.exec, steps)   # Qt ends only what was started like this
+
+    def _until_it_ends(self, run: Callable[[], int], steps: Sequence[Callable[[], None]]) -> None:
+        left, wrong = list(steps), []
+        turn = QTimer()
+        turn.setSingleShot(True)
+
+        def next_step() -> None:
+            if not left:   # the last step was some time ago
+                self.app.exit(1)
+                return
+            try:
+                left.pop(0)()
+            except BaseException as error:  # noqa: BLE001 — Qt would only print it. It is raised again below
+                wrong.append(error)
+                self.app.exit(1)
+            turn.start(SETTLE_MS if left else 5_000)
+
+        turn.timeout.connect(next_step)
+        turn.start(0)
+        code = run()
+        turn.stop()
+        if wrong:
+            raise wrong[0]
+        assert not left, f"KlarPDF ended by itself {len(left)} steps too soon"
+        assert code == 0, "no document is open, nothing is asked, and KlarPDF goes on"
 
     def step_done(self) -> None:
         """Wait after a step, as a person does, and fail the case if a window opened that it does
@@ -550,9 +605,15 @@ class Window:
         [item] = [one for one in menu.actions() if one.text().endswith(f"  {path.name}")]
         item.trigger()
         self.user.step_done()
-        [qt] = [one for one in QApplication.topLevelWidgets() if one.isVisible() and one.windowTitle().startswith(
-            f"{path.name} ")]
-        return Window(self.user, qt, path)
+        window = self.user.window_of(path)
+        assert window is not None, f"{path.name} did not open"
+        return window
+
+    def recent(self) -> list[str]:
+        """The names of the files under File ▸ Open Recent."""
+        [menu] = [one for one in self.qt.findChildren(QMenu) if one.title().replace("&", "") == "Open Recent"]
+        menu.aboutToShow.emit()   # it fills itself then
+        return [one.text().split("  ", 1)[1] for one in menu.actions() if "  " in one.text()]
 
     def title(self) -> str:
         """What the title bar says, without KlarPDF's name."""
@@ -1110,6 +1171,21 @@ class Window:
         return held[0]
 
     # ---- what the window shows ---------------------------------------------------------------
+
+    def drop_file(self, path: Path, *, below: int) -> None:
+        """Drag ``path`` from File Explorer, and drop it in the Pages tab just below the page at that position."""
+        viewport = self.qt.thumbs.viewport()
+        picture = self.qt.thumbs.visualItemRect(self.qt.thumbs.item(below - 1))
+        spot = QPoint(picture.center().x(), picture.bottom() + 3)
+        mime = QMimeData()
+        mime.setUrls([QUrl.fromLocalFile(str(path))])
+        copy, none = Qt.DropAction.CopyAction, Qt.KeyboardModifier.NoModifier
+        for kind in (QDragEnterEvent, QDragMoveEvent):
+            QApplication.sendEvent(viewport, kind(spot, copy, mime, Qt.MouseButton.LeftButton, none))
+        drop = QDropEvent(QPointF(spot), copy, mime, Qt.MouseButton.NoButton, none)
+        QApplication.sendEvent(viewport, drop)
+        assert drop.isAccepted(), "the Pages tab takes no file"
+        self.step_done()
 
     def page_count_shown(self) -> str:
         """What the page counter says after the page number, such as "of 6"."""

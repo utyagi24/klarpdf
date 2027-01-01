@@ -71,6 +71,7 @@ A.pdf can be used again, and B.pdf is as it was.
 | Title of the window | How to open it in A.pdf | Close it with |
 | --- | --- | --- |
 | Open PDF | File ▸ Open… | Cancel |
+| Can't open document | File ▸ Open…, and a text file that you have renamed to notes.pdf | OK |
 | Insert Pages from PDF | Edit ▸ Insert Pages from File… | Cancel |
 | Document Properties | File ▸ Properties… | Cancel |
 | Password Protection | File ▸ Password Protection… | Cancel |
