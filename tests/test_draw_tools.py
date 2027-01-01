@@ -235,14 +235,10 @@ def test_draw_split_button_groups_the_four_tools(win):
     assert button.defaultAction().text() == "Rectangle"     # sticky last-used face
 
 
-def test_drawn_marks_bake_on_save(win, tmp_path, monkeypatch):
+def test_drawn_marks_bake_on_save(win, tmp_path, answers):
     """The end-to-end slice: draw → save → the mark is a real annotation in the file."""
     _drag(win, ArmedTool.LINE, (100, 200), (200, 260))
-    import main_window as mw
-
-    target = str(tmp_path / "drawn.pdf")
-    monkeypatch.setattr(mw.QFileDialog, "getSaveFileName",
-                        staticmethod(lambda *a, **k: (target, "")))
+    target = answers["Save PDF As"] = str(tmp_path / "drawn.pdf")
     assert win.save_as() is True
     with fitz.open(target) as doc:
         page = doc[0]

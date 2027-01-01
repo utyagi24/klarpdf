@@ -111,6 +111,7 @@ from organize.thumbnail_panel import ThumbnailPanel
 from store.file_watch import FileWatcher
 from store.settings import Settings
 from ui import icons
+from ui.asking import ask, choose, dialog_of, name_to_save, start, tell
 from ui.redact_panel import RedactPanel
 from ui.sanitize_panel import SanitizePanel
 from viewer.annotations import (
@@ -134,7 +135,7 @@ from viewer.markup_style import (
 from viewer.page_widget import PageWidget
 from viewer.pdf_view import PdfView
 from viewer.redact_marks import Made
-from viewer.redacting import busy, marks_in, marks_on_selection, write_flattened, write_redacted
+from viewer.redacting import MarksToApply, busy, marks_in, marks_on_selection, write_flattened
 from viewer.search import FindBar, SearchController, SearchResultsPanel
 from viewer.text_selection import TextSelection
 from viewer.tools import REDACT_TOOLS, ArmedTool, InteractionMode
@@ -356,6 +357,7 @@ class MainWindow(QMainWindow):
         self._chrome_state: _ChromeState | None = None
         self._applied: Done | None = None   # what the last save did, if it applied marks for redaction
         self._elsewhere = False   # the last save wrote nothing, because the reader wants another name for the file
+        self._may_go = False   # KlarPDF has asked what it had to ask, so the window can close
         self.pages_dock = QDockWidget("Sidebar", self)
         # Closable (hide/show via View ▸ Sidebar) but NOT floatable or movable — it must stay
         # docked, never tear off into a separate window the user can lose (the inherited M2 bug).
@@ -372,7 +374,7 @@ class MainWindow(QMainWindow):
         self.redact_panel = RedactPanel(self.view, self)
         self.redact_panel.marksWanted.connect(self._add_marks)
         self.redact_panel.marksRefused.connect(self._remove_marks)
-        self.redact_panel.saveWanted.connect(self._apply_and_save_as)
+        self.redact_panel.saveWanted.connect(lambda: start(self._apply_and_save_as()))
         self.redact_panel.sanitizeWanted.connect(self._export_sanitized_pdf)
         self.view.to_redact = self.redact_panel.finds
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.redact_panel)
@@ -410,7 +412,6 @@ class MainWindow(QMainWindow):
 
         # M24: warn when the open file is changed on disk by another program, or by an export. Watches self.path;
         # the prompt / Reload policy lives in the handlers below.
-        self._external_prompt_open = False
         self._watcher = FileWatcher(self)
         self._watcher.watch(self.path)
         self._watcher.changedOnDisk.connect(self._check_external_change)
@@ -1215,7 +1216,7 @@ class MainWindow(QMainWindow):
             if self.isActiveWindow():
                 # Returning to this window is when we surface an external change noticed in the
                 # background (and re-check, since a watcher event can be missed on some filesystems).
-                self._check_external_change()
+                self._check_external_change_soon()
             else:
                 # Losing focus releases the scrollback but not the pixels still on screen (M87.2 —
                 # see PdfView.release_pixmaps for why the visible band survives).
@@ -1609,12 +1610,12 @@ class MainWindow(QMainWindow):
         (unsaved mark, undo/redo, written to **both stores** at the next save)."""
         from ui.properties_dialog import PropertiesDialog
 
-        dialog = PropertiesDialog(self.vdoc, self)
-        if not dialog.exec():
-            return
-        override = dialog.staged_override()
-        if override is not None:
-            self.undo_stack.push(SetMetadataCommand(self.vdoc, override))
+        async def edit() -> None:
+            dialog = PropertiesDialog(self.vdoc, self)
+            if await ask(dialog) and (override := dialog.staged_override()) is not None:
+                self.undo_stack.push(SetMetadataCommand(self.vdoc, override))
+
+        start(edit())
 
     def _password_protection(self) -> None:
         """File ▸ Password Protection… (M54, M202.2): add, change or remove the opening password,
@@ -1976,10 +1977,14 @@ class MainWindow(QMainWindow):
         self.view.arm(ArmedTool.FIELD)
         self._a_select.setChecked(True)
 
-    def _find_and_redact(self) -> bool:
-        """Tools ▸ Find and Redact…: open its panel, or go to it. The find bar and the panel each put shapes over the
-        pages, so only one of them is open at a time. ``False`` when Sanitize stays, to go on writing its file."""
-        if self.sanitize_panel.isVisible() and not self.sanitize_panel.close():
+    def _find_and_redact(self) -> None:
+        """Tools ▸ Find and Redact…: open its panel, or go to it."""
+        start(self._to_find_and_redact())
+
+    async def _to_find_and_redact(self) -> bool:
+        """The find bar and the panel each put shapes over the pages, so only one of them is open at a time. ``False``
+        when Sanitize stays, to go on writing its file."""
+        if self.sanitize_panel.isVisible() and not await self.sanitize_panel.leave():
             return False
         self._back_to_redact = False
         if self.find_bar.isVisible():
@@ -1994,9 +1999,13 @@ class MainWindow(QMainWindow):
         from ui.redaction_question import marks_come_first
 
         marks = marks_not_applied(self.view)
-        if marks and marks_come_first(self, marks) and self._find_and_redact():
-            self.redact_panel.show_marks()
+        if marks and marks_come_first(self, marks):
+            start(self._show_marks())
         return bool(marks)
+
+    async def _show_marks(self) -> None:
+        if await self._to_find_and_redact():
+            self.redact_panel.show_marks()
 
     def _add_marks(self, marks: dict[int, list[Redaction]]) -> None:
         """Put these marks for redaction on the pages, as one step to undo."""
@@ -3111,44 +3120,51 @@ class MainWindow(QMainWindow):
 
     # ---- save (materialize-on-save) ---------------------------------------------
 
-    def save(self) -> bool:
+    def save(self) -> bool | None:
+        """File ▸ Save. ``None`` while KlarPDF still waits for an answer of the reader."""
+        return start(self._save())
+
+    def save_as(self) -> bool | None:
+        """File ▸ Save As…. ``None`` as in :meth:`save`."""
+        return start(self._save_under(self.vdoc.path or ""))
+
+    async def _save(self) -> bool:
         if self._form_filler is not None:
             self._form_filler.commit_pending()  # flush an open inline field editor (toolbar Save)
         if self.vdoc.path is None:
-            return self.save_as()
+            return await self._save_under("")
         if self._watcher.has_changed():  # the file changed on disk since we opened/last synced it
-            choice = self._confirm_overwrite_external()
+            choice = await self._confirm_overwrite_external()
             if choice == "reload":
                 self._reload_external()
                 return False  # reloaded from disk; the in-place Save is superseded
             if choice != "overwrite":
                 return False  # cancelled
-        if self._write_to(self.vdoc.path):
+        if await self._write_to(self.vdoc.path):
             self._watcher.record_current()  # our own write is the new synced state, not a change
             return True
-        return self._elsewhere and self._apply_and_save_as(agreed=True)
+        return self._elsewhere and await self._apply_and_save_as(agreed=True)
 
-    def save_as(self) -> bool:
-        return self._save_under(self.vdoc.path or "")
-
-    def _apply_and_save_as(self, *, agreed: bool = False) -> bool:
+    async def _apply_and_save_as(self, *, agreed: bool = False) -> bool:
         """Apply and Save As… in Find and Redact, and in the question before a save. The reader asks for the marks to be
         applied, so those of another program are too, also when there are no others. ``agreed``: the reader has read
         the question, and is not asked again."""
         name = os.path.splitext(self.vdoc.path)[0] if self.vdoc.path else "Untitled"
-        return self._save_under(f"{name}-redacted.pdf", redact=True, agreed=agreed)
+        return await self._save_under(f"{name}-redacted.pdf", redact=True, agreed=agreed)
 
-    def _save_under(self, suggested: str, *, redact: bool = False, agreed: bool = False) -> bool:
+    async def _save_under(self, suggested: str, *, redact: bool = False, agreed: bool = False) -> bool:
         """Ask for a name, and save the document there."""
         if self._form_filler is not None:
             self._form_filler.commit_pending()
-        path, _ = QFileDialog.getSaveFileName(self, "Save PDF As", suggested, "PDF files (*.pdf)")
+        path = await name_to_save(self, "Save PDF As", suggested, "PDF files (*.pdf)")
         if not path:
             return False
         if not path.lower().endswith(".pdf"):
             path += ".pdf"
-        if not self._write_to(path, redact=redact, agreed=agreed):
-            return self._elsewhere and self._apply_and_save_as(agreed=True)
+        if self._is_open_elsewhere(path):
+            return False
+        if not await self._write_to(path, redact=redact, agreed=agreed):
+            return self._elsewhere and await self._apply_and_save_as(agreed=True)
         old = self.path
         self.vdoc.path = self.path = path
         self._app.rename_window(old, path, self)
@@ -3157,7 +3173,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"{os.path.basename(path)} — KlarPDF[*]")
         return True
 
-    def _write_to(self, target_path: str, *, redact: bool = False, agreed: bool = False) -> bool:
+    async def _write_to(self, target_path: str, *, redact: bool = False, agreed: bool = False) -> bool:
         """Materialize to a temp file in the same directory, then atomically os.replace it in (``_put_in_place``).
 
         A save that applies **any** redaction is a *point of no return*: the redaction is destructive
@@ -3176,11 +3192,8 @@ class MainWindow(QMainWindow):
         """
         self._applied, self._elsewhere = None, False
         redacting, stamping = redact or self.vdoc.has_redactions(), self.vdoc.has_content_marks()
-        if stamping and not redacting and not self._confirm_stamps():
-            return False
         if redacting:
-            self._applied = self._put_in_place(
-                target_path, lambda tmp: self._apply_marks(tmp, target_path, agreed=agreed), failed="Save failed")
+            self._applied = await self._apply_marks(target_path, agreed=agreed)
             saved = self._applied is not None
         else:
             def make(tmp: str) -> bool:
@@ -3188,6 +3201,8 @@ class MainWindow(QMainWindow):
                     PyMuPDFEngine().materialize(self.vdoc, tmp)
                 return True
 
+            if stamping and (not await self._confirm_stamps() or self._is_open_elsewhere(target_path)):
+                return False
             saved = self._put_in_place(target_path, make, failed="Save failed") is not None
         if not saved:
             return False
@@ -3204,23 +3219,37 @@ class MainWindow(QMainWindow):
                 self._chrome_state["redact"] = True
         return True
 
-    def _apply_marks(self, tmp: str, path: str, *, agreed: bool) -> Done | None:
-        """Ask the reader, and write the document to ``tmp`` with its marks applied. It will be at ``path``. ``None`` if
-        the reader does not agree. ``_elsewhere`` then says whether they want a file of another name."""
+    async def _apply_marks(self, path: str, *, agreed: bool) -> Done | None:
+        """Ask the reader, and write the document to ``path`` with its marks applied. ``None`` if they do not agree, or
+        if it fails. ``_elsewhere`` then says whether they want a file of another name."""
         from ui.redaction_question import RedactionQuestion
 
-        replaces = self._is_the_open_file(path)
+        try:
+            marks = MarksToApply(self.vdoc, self.view)
+        except Exception as exc:  # noqa: BLE001 — say that any failure stopped the save
+            self._say_failed("Save failed", path, exc)
+            return None
+        with marks:
+            replaces = self._is_the_open_file(path)
+            if replaces or not agreed:
+                answer = await ask(RedactionQuestion(self, marks_in(self.vdoc), marks.said, path, replaces=replaces,
+                                                     stamps=self.vdoc.has_content_marks()))
+                self._elsewhere = answer == RedactionQuestion.ELSEWHERE
+                if answer != QDialog.DialogCode.Accepted or self._is_open_elsewhere(path):
+                    return None
+            return self._put_in_place(path, marks.write, failed="Save failed")
 
-        def asked(said: list[Warned]) -> bool:
-            if agreed and not replaces:
-                return True
-            question = RedactionQuestion(self, marks_in(self.vdoc), said, path, replaces=replaces,
-                                         stamps=self.vdoc.has_content_marks())
-            answer = question.exec()
-            self._elsewhere = answer == RedactionQuestion.ELSEWHERE
-            return answer == QDialog.DialogCode.Accepted
-
-        return write_redacted(self.vdoc, tmp, self.view, asked)
+    def _is_open_elsewhere(self, path: str) -> bool:
+        """Whether another window has the file ``path`` open. Then it cannot be saved there, and this says so: KlarPDF
+        would have two windows for one file, and each would undo what the other saved (M240.1)."""
+        other = self._app.window_for_key(normalize_path(path))
+        if other is None or other is self:
+            return False
+        name = os.path.basename(path)
+        tell(self, "The file is open",
+             f"“{name}” is open in another window, so this document cannot be saved under that name.\n\nNothing was "
+             "saved. Choose another name, or close the other window first.", QMessageBox.Icon.Warning)
+        return True
 
     def _is_the_open_file(self, path: str) -> bool:
         return self.vdoc.path is not None and normalize_path(path) == normalize_path(self.vdoc.path)
@@ -3234,7 +3263,7 @@ class MainWindow(QMainWindow):
         elif isinstance(why, NotClean | StillThere):
             said = ("KlarPDF checked the new file and removed it again, because something is still in it that should "
                     f"be gone.\n\n{why}\n\nNothing was saved.")
-        QMessageBox.critical(self, title, said)
+        tell(self, title, said, QMessageBox.Icon.Critical)
 
     # ---- export (a derived copy, not the editable document) ---------------------
 
@@ -3257,10 +3286,7 @@ class MainWindow(QMainWindow):
             with busy():
                 return write(tmp)
 
-        made = self._put_in_place(path, make)
-        if made is not None and self._is_the_open_file(path):
-            self._watcher.record_export()
-        return made
+        return self._put_export_in_place(path, make)
 
     def _ask_where(self, title: str, default_tag: str) -> str | None:
         """Ask for the file that an export writes. The name it suggests is that of the document, and ``default_tag``."""
@@ -3294,6 +3320,15 @@ class MainWindow(QMainWindow):
             self._say_failed(failed, path, exc)
             return None
 
+    def _put_export_in_place(self, path: str, make: Callable[[str], _Written | None]) -> _Written | None:
+        """An export can replace a file that is open, in this window or in another one. That window then says that
+        KlarPDF has replaced its file, and not that another program did."""
+        made = self._put_in_place(path, make)
+        shows_it = self if self._is_the_open_file(path) else self._app.window_for_key(normalize_path(path))
+        if made is not None and shows_it is not None:
+            shows_it._watcher.record_export()
+        return made
+
     def _export_flattened_pdf(self) -> None:
         """Export → Flattened PDF… (M218.3): a final copy, in which what the pages show of the fields and annotations is
         a part of the pages. The document in the window stays as it is. When the reader replaces the file that is open,
@@ -3310,7 +3345,7 @@ class MainWindow(QMainWindow):
         def agreed(said: list[Warned]) -> bool:
             return FlattenQuestion(self, said, path).exec() == QDialog.DialogCode.Accepted
 
-        flattened = self._put_in_place(path, lambda tmp: write_flattened(self.vdoc, tmp, agreed))
+        flattened = self._put_export_in_place(path, lambda tmp: write_flattened(self.vdoc, tmp, agreed))
         if flattened is None:
             return
         if self._is_the_open_file(path):
@@ -3342,7 +3377,7 @@ class MainWindow(QMainWindow):
         path = self._ask_where("Export Sanitized PDF", "sanitized")
         if path is None or not panel.is_ready():   # a text that was still being typed is a change
             return
-        done = self._put_in_place(path, lambda tmp: panel.write(tmp, replaces=self._is_the_open_file(path)))
+        done = self._put_export_in_place(path, lambda tmp: panel.write(tmp, replaces=self._is_the_open_file(path)))
         if done is None:
             panel.nothing_written()
             return
@@ -3463,21 +3498,16 @@ class MainWindow(QMainWindow):
                 self, "Export Image", f"Exported {len(written)} pages to image files."
             )
 
-    def _confirm_stamps(self) -> bool:
+    async def _confirm_stamps(self) -> bool:
         """Confirm a save that makes stamps, signatures and watermarks a part of their pages. After it they cannot be
         undone, which is what the reader has to agree to. A save that also applies marks for redaction asks its own
         question, which says this too (:mod:`ui.redaction_question`)."""
-        return (
-            QMessageBox.warning(
-                self,
-                "Bake stamps into the pages?",
-                "Saving draws the stamps, signatures and watermarks into the page content. They can no longer be moved "
-                "or removed afterwards.\n\nContinue?",
-                QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Cancel,
-                QMessageBox.StandardButton.Cancel,
-            )
-            == QMessageBox.StandardButton.Save
-        )
+        return await choose(
+            self, "Bake stamps into the pages?",
+            "Saving draws the stamps, signatures and watermarks into the page content. They can no longer be moved "
+            "or removed afterwards.\n\nContinue?",
+            QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel,
+        ) == QMessageBox.StandardButton.Save
 
     def _reset_to_file(self, path: str) -> None:
         """Reload the document from ``path`` in place, dropping all in-memory edits and the undo
@@ -3511,21 +3541,19 @@ class MainWindow(QMainWindow):
         is disabled in both of those cases."""
         if self.vdoc.path is None or self.undo_stack.isClean():
             return
-        if self._confirm_revert():
-            self._reset_to_file(self.vdoc.path)
+        start(self._revert(self.vdoc.path))
 
-    def _confirm_revert(self) -> bool:
-        return (
-            QMessageBox.warning(
-                self,
-                "Revert to saved",
-                f"Discard all changes to {os.path.basename(self.path)} and reload the saved "
-                f"file?\n\nThis cannot be undone.",
-                QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
-                QMessageBox.StandardButton.Cancel,
-            )
-            == QMessageBox.StandardButton.Discard
-        )
+    async def _revert(self, path: str) -> None:
+        if await self._confirm_revert():
+            self._reset_to_file(path)
+
+    async def _confirm_revert(self) -> bool:
+        return await choose(
+            self, "Revert to saved",
+            f"Discard all changes to {os.path.basename(self.path)} and reload the saved "
+            f"file?\n\nThis cannot be undone.",
+            QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel,
+        ) == QMessageBox.StandardButton.Discard
 
     # ---- external on-disk change (M24) ------------------------------------------
 
@@ -3534,33 +3562,40 @@ class MainWindow(QMainWindow):
         active window — a change noticed in the background waits until the user returns to this
         window. The visibility check matters: ``close()`` hides a window without destroying it, and
         a lingering closed window must never raise this prompt (nobody can "return" to it — and
-        offscreen, a stray activation event on one turned the modal into a test-suite deadlock)."""
-        if self.isVisible() and self.isActiveWindow():
+        offscreen, a stray activation event on one turned the modal into a test-suite deadlock).
+
+        It also waits while the window asks something else (M240.1), and looks again when that is answered."""
+        if not self.isVisible() or not self._watcher.has_changed():
+            return
+        if (dialog := dialog_of(self)) is not None:
+            dialog.finished.connect(self._check_external_change_soon)
+        elif self.isActiveWindow():
             self._prompt_external_change()
 
+    def _check_external_change_soon(self) -> None:
+        """A moment later, when the answer to a dialog that closes now has taken effect."""
+        QTimer.singleShot(0, self, self._check_external_change)
+
     def _prompt_external_change(self) -> None:
-        if self._external_prompt_open or not self._watcher.has_changed():
-            return
-        self._external_prompt_open = True  # guard: the watcher and activation can both fire
-        try:
-            if self._confirm_external_reload():
-                self._reload_external()
-            else:
-                self._watcher.record_current()  # Keep: acknowledge so we stop nagging
-        finally:
-            self._external_prompt_open = False
+        if self._watcher.has_changed():
+            start(self._ask_to_reload())
+
+    async def _ask_to_reload(self) -> None:
+        if await self._confirm_external_reload():
+            self._reload_external()
+        else:
+            self._watcher.record_current()  # Keep: acknowledge so we stop nagging
 
     def _reload_external(self) -> None:
         if not os.path.exists(self.path):
-            QMessageBox.warning(
-                self, "File changed on disk",
-                f"{os.path.basename(self.path)} no longer exists on disk. Keeping your version.",
-            )
+            tell(self, "File changed on disk",
+                 f"{os.path.basename(self.path)} no longer exists on disk. Keeping your version.",
+                 QMessageBox.Icon.Warning)
             self._watcher.record_current()  # acknowledge the removal so we stop nagging
             return
         self._reset_to_file(self.path)  # resyncs the watcher too
 
-    def _confirm_external_reload(self) -> bool:
+    async def _confirm_external_reload(self) -> bool:
         """Reload from disk (True) vs Keep my version (False) when the file changed under us."""
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
@@ -3572,7 +3607,7 @@ class MainWindow(QMainWindow):
         reload_btn = box.addButton("Reload", QMessageBox.ButtonRole.AcceptRole)
         keep_btn = box.addButton("Keep My Version", QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(keep_btn if not self.undo_stack.isClean() else reload_btn)
-        box.exec()
+        await ask(box)
         return box.clickedButton() is reload_btn
 
     def _what_changed(self) -> str:
@@ -3580,7 +3615,7 @@ class MainWindow(QMainWindow):
         return (f"KlarPDF has replaced {name} with the file that you exported." if self._watcher.is_our_export() else
                 f"{name} has been modified by another program.")
 
-    def _confirm_overwrite_external(self) -> str:
+    async def _confirm_overwrite_external(self) -> str:
         """Before an in-place Save when the file changed on disk: 'overwrite' / 'reload' / 'cancel'."""
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
@@ -3590,7 +3625,7 @@ class MainWindow(QMainWindow):
         reload_btn = box.addButton("Reload", QMessageBox.ButtonRole.AcceptRole)
         cancel_btn = box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(cancel_btn)
-        box.exec()
+        await ask(box)
         clicked = box.clickedButton()
         if clicked is overwrite_btn:
             return "overwrite"
@@ -3673,34 +3708,41 @@ class MainWindow(QMainWindow):
         # rather than inventing one. This is that one marker, not a second copy of the highlight.
         self.thumbs.mark_open_page(self.view.current_page)
 
-    def _confirm_discard(self) -> QMessageBox.StandardButton:
-        return QMessageBox.question(
-            self,
-            "Unsaved changes",
-            f"Save changes to {os.path.basename(self.path)} before closing?",
+    async def _confirm_discard(self) -> QMessageBox.StandardButton:
+        return await choose(
+            self, "Unsaved changes", f"Save changes to {os.path.basename(self.path)} before closing?",
             QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
-            QMessageBox.StandardButton.Save,
+            QMessageBox.StandardButton.Save, QMessageBox.Icon.Question,
         )
 
+    async def _may_close(self) -> bool:
+        """Ask what has to be asked before the window closes. ``True`` if it can."""
+        if not await self.sanitize_panel.may_close("document"):
+            return False
+        if self.undo_stack.isClean():
+            return True
+        choice = await self._confirm_discard()
+        if choice != QMessageBox.StandardButton.Save:
+            return choice == QMessageBox.StandardButton.Discard
+        if not await self._save():
+            return False
+        if self._applied is not None:   # its message is in the panel, which closes with the window
+            self.redact_panel.clear()
+            from ui.redaction_message import AfterClosing
+
+            await ask(AfterClosing(self, self._applied, self.path, self.vdoc.password))
+        return True
+
+    def _close_now(self, may: bool) -> None:
+        if may:
+            self._may_go = True
+            self.close()
+
     def closeEvent(self, event: QCloseEvent) -> None:
-        if not self.sanitize_panel.may_close("document"):
+        # While KlarPDF asks, the window stays open. It closes itself when the reader has answered.
+        if not self._may_go and not start(self._may_close(), later=self._close_now):
             event.ignore()
             return
-        if not self.undo_stack.isClean():
-            choice = self._confirm_discard()
-            if choice == QMessageBox.StandardButton.Save:
-                if not self.save():
-                    event.ignore()
-                    return
-                if self._applied is not None:   # its message is in the panel, which closes with the window
-                    self.redact_panel.clear()
-                    from ui.redaction_message import AfterClosing
-
-                    AfterClosing(self, self._applied, self.path, self.vdoc.password).exec()
-            elif choice == QMessageBox.StandardButton.Cancel:
-                event.ignore()
-                return
-            # Discard → fall through and close without saving.
         # Persist the per-document page / rotation (to resume on reopen). Window size + position are
         # intentionally not remembered — every launch opens centred at Fit Page (see showEvent).
         self._settings.set_doc_state(self.path, self.view.view_state())

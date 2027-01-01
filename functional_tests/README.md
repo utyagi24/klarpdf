@@ -168,6 +168,10 @@ def test_rotate_a_page_then_drag_it_with_another(user: User, copy_pdf: Callable[
   the pages were held: the picture under the pointer, and the Pages tab as drawn.
 * **The window that asks where to save a file** is Qt's own in a test, and not the system's, which a test cannot type
   in. `user.watch.save_to(path)` types the name.
+* **A window that stays open** while the case works in another document: `user.watch.leave_open(title)` before the step
+  that opens it. Later, say what to do with it, as for a window that opens, and call `user.answer_left_open`. To see that a
+  document can be used, click with `click_in_toolbar`: a dialog keeps that click away from the document that it locks.
+  Choosing a menu item does not show this, because the test starts it directly.
 * **A redacted file** is read with [`redacted_file.py`](redacted_file.py): each mark is black, and the rest of the page
   looks as it did.
 * **Other PDF programs.** A case can have a saved file read by PDFium, the PDF engine of Chrome, and by
