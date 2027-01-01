@@ -3,10 +3,13 @@
 Saving a document, and what KlarPDF does so that no work and no file is lost. In the app, these are File ▸ Save, Save As… and
 Revert to Saved, undo, and the warnings. In the bridge, each tool that writes makes a new file.
 
-This group has two cases so far, written for [M237](../../docs/milestones/M237.md). The rest is written later.
+This group has eight cases so far. SAVE-01 and SAVE-02 were written for [M237](../../docs/milestones/M237.md), and SAVE-03 to
+SAVE-08 for [M240](../../docs/milestones/M240.md). The rest is written later.
 
-Both use [`six-pages.pdf`](../pdfs/README.md#six-pagespdf), and a folder where you may not make files. Make the folder, and put
-`six-pages.pdf` in it. Then take away your right to make files there:
+All use [`six-pages.pdf`](../pdfs/README.md#six-pagespdf).
+
+SAVE-01 and SAVE-02 also use a folder where you may not make files. Make the folder, and put `six-pages.pdf` in it. Then take
+away your right to make files there:
 
 - On Linux: `chmod 555 folder`. To give it back: `chmod 755 folder`.
 - On Windows: `icacls folder /deny *S-1-1-0:(WD,AD)`. To give it back: `icacls folder /remove:d *S-1-1-0`.
@@ -30,3 +33,100 @@ No step may take longer than a few seconds.
 Call `rotate` with `six-pages.pdf`, `degrees` 90, and `out` as out.pdf in that folder. The bridge refuses within a few seconds.
 It says that it is not allowed to write in the folder, and which folder it is. The folder still has six-pages.pdf only, and
 that file is as it was.
+
+## SAVE-03: Save As in one document, while you use others (app, not built yet)
+
+Make four copies of `six-pages.pdf`: A.pdf, B.pdf, C.pdf and D.pdf. Open C.pdf once and close it, so that it is under File ▸
+Open Recent.
+
+1. Open A.pdf and B.pdf. In A.pdf, choose Edit ▸ Rotate Right, and then File ▸ Save As…. Leave the window that asks for the
+   name open until step 6.
+2. In B.pdf, choose File ▸ Open Recent ▸ C.pdf. C.pdf opens. Turn a page in it.
+3. Double-click D.pdf in File Explorer. It opens. Turn a page in it.
+4. In B.pdf, choose Edit ▸ Rotate Left, and save with Ctrl+S. The file on the disk has the turn.
+5. Try to use A.pdf: click Rotate Right in its toolbar, and the cross that closes its window. Nothing happens. Then choose
+   A.pdf under File ▸ Open Recent in B.pdf. A.pdf comes to the front, and the window that asks for the name lies over it.
+6. Type New.pdf, and click Save. The title of the window is New.pdf now, and the new file has the turn of step 1. A.pdf on the
+   disk is as it was.
+7. Turn a page in New.pdf. It can be used again.
+
+## SAVE-04: Two documents ask at the same time (app, not built yet)
+
+Open A.pdf and B.pdf, two copies of `six-pages.pdf`. Delete page 2 of A.pdf, and page 5 of B.pdf.
+
+1. In A.pdf, choose File ▸ Save As…. In B.pdf, do the same. Both windows that ask for a name are open.
+2. Answer the one of A.pdf first, with A2.pdf. The file is there at once, while B.pdf still asks. It has no page 2.
+3. In A2.pdf, turn page 1 and save with Ctrl+S. The file has the turn.
+4. Answer the one of B.pdf, with B2.pdf. The file has no page 5, and no page is turned.
+5. Do steps 1 to 4 once more with new names, and answer the one of B.pdf first.
+
+## SAVE-05: Every window that asks or tells you something locks only its own document (app, not built yet)
+
+Open A.pdf and B.pdf, two copies of `six-pages.pdf`. Open each window in the table from A.pdf. While it is open, turn page 1 of
+B.pdf and take that back with Edit ▸ Undo. Both work. A.pdf cannot be used. Then close the window with the button in the table.
+A.pdf can be used again, and B.pdf is as it was.
+
+| Title of the window | How to open it in A.pdf | Close it with |
+| --- | --- | --- |
+| Open PDF | File ▸ Open… | Cancel |
+| Insert Pages from PDF | Edit ▸ Insert Pages from File… | Cancel |
+| Document Properties | File ▸ Properties… | Cancel |
+| Password Protection | File ▸ Password Protection… | Cancel |
+| Go to Page | View ▸ Go to Page… | Cancel |
+| Add Stamp or Watermark | Tools ▸ Stamp / Watermark… | Cancel |
+| Mark colour | The colour button in that window. It locks that window too | Cancel |
+| Place Signature or Image | Tools ▸ Signature / Image… | Cancel |
+| Choose a signature or image | Choose Image… in that window. It locks that window too | Cancel |
+| Ink colour | Other… in that window. It locks that window too | Cancel |
+| Add Form Field | Tools ▸ Add Form Field ▸ Text Field… | Cancel |
+| Border colour | Tools ▸ Rectangle, and then Custom Border… under the colours in the toolbar | Cancel |
+| Text colour | Tools ▸ Add Text Box, a click on page 1, a few letters, and the button for the text's colour | Cancel. The letters are still there, and you can type on |
+| Crop pages | Tools ▸ Crop Pages, and a drag over a part of page 1 | Cancel |
+| Revert to saved | A turn, and then File ▸ Revert to Saved | Cancel |
+| Unsaved changes | A turn, and then File ▸ Close | Cancel |
+| Bake stamps into the pages? | A stamp, and then Ctrl+S | Cancel |
+| Apply redactions? | A mark for redaction, and then Ctrl+S | Cancel |
+| Apply the redaction marks first | A mark for redaction, and then File ▸ Print… | Cancel |
+| Reduce File Size | File ▸ Export ▸ Reduced Size PDF… | Cancel |
+| The name for an export | Each of the five items under File ▸ Export. Two of them open another window or panel first | Cancel |
+| Export Image | File ▸ Export ▸ Image…, and a name | Cancel |
+| File flattened | File ▸ Export ▸ Flattened PDF…, and a name | Close |
+| About KlarPDF | Help ▸ About KlarPDF | Close |
+| Open-Source Licenses | Help ▸ Open-Source Licenses | Close |
+
+LINK-01 has the question about a web link, EXPORT-06 has Print, and LOCK-01 has the password to open a file.
+
+## SAVE-06: Close one document while another one asks (app, not built yet)
+
+Open A.pdf and B.pdf, two copies of `six-pages.pdf`. Turn page 1 of both.
+
+1. In A.pdf, choose File ▸ Close. KlarPDF asks whether to save the changes. Do not answer yet.
+2. In B.pdf, choose File ▸ Close. It asks the same about B.pdf. Choose Discard. B.pdf closes, and the file is as it was. A.pdf
+   still asks.
+3. Choose Cancel in A.pdf. It stays open, and the turn is still there and not saved.
+4. Choose File ▸ Close again, and then Save. The file has the turn, and the window closes. KlarPDF ends, because no document is
+   open any more.
+
+## SAVE-07: The file changes while its document asks something (app, not built yet)
+
+Open A.pdf and B.pdf, two copies of `six-pages.pdf`.
+
+1. In A.pdf, choose File ▸ Properties…. Type "Harbour survey" as the title. Leave the window open.
+2. Replace A.pdf on the disk with another PDF, such as `settlement.pdf`. Nothing new opens over A.pdf. Work in B.pdf, and come
+   back to A.pdf. Still nothing new opens.
+3. Click OK in Properties. Now KlarPDF says that A.pdf was changed by another program, and that loading it again discards your
+   changes. Choose Keep My Version. The title is still "Harbour survey".
+
+## SAVE-08: The name of a file that is open in another window (app, not built yet)
+
+Open A.pdf and B.pdf, two copies of `six-pages.pdf`. Delete page 1 of A.pdf. Turn page 1 of B.pdf. Save neither.
+
+1. In A.pdf, choose File ▸ Save As…. Choose B.pdf, and say that it may be replaced. KlarPDF says that B.pdf is open in another
+   window, and that nothing was saved. Click OK. Both files on the disk are as they were. Both documents still have their
+   changes, not saved.
+2. In A.pdf, choose File ▸ Export ▸ Flattened PDF…, and choose B.pdf again. An export may replace it. A.pdf keeps its name and its
+   change, not saved. Go to B.pdf. KlarPDF says that it has replaced B.pdf with the file that you exported, and not that another
+   program did. It asks whether to load it again. Choose Keep My Version. The turn is still there, and not saved.
+3. Close B.pdf, and choose Discard. Do step 1 once more. Now the file is saved, and B.pdf has five pages.
+
+Until M240, KlarPDF had two windows for B.pdf after step 1. When the second one was saved, the changes from A.pdf were gone.
