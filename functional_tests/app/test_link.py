@@ -97,3 +97,23 @@ def test_a_click_goes_to_a_place_by_its_name(user: User, copy_pdf: CopyPdf) -> N
     before = window.scrolled_to()
     window.click_on_page(1, 287, 206)   # a message would fail the case here
     assert (window.page_shown(), window.scrolled_to()) == (1, before), "no place has that name"
+
+
+@pytest.mark.case("LINK-04")
+def test_a_link_by_name_goes_to_the_right_height(user: User, copy_pdf: CopyPdf) -> None:
+    path, link = copy_pdf("named-place.pdf"), (110, 136)
+    window = user.open(path)
+    window.click_on_page(1, *link)
+    assert window.page_shown() == 3
+    assert 510 < window.top_of_window_on(3) < 540, "the line is at the top, with a little room above it"
+
+    window.choose("View ▸ Sidebar")
+    window.click_page(3)
+    window.drag_selected_pages(onto=window, below=1)
+    window.save()
+    window.choose("File ▸ Close")
+    window = user.open(path)
+    window.go_to_page(1)
+    window.click_on_page(1, *link)
+    assert window.page_shown() == 2
+    assert 510 < window.top_of_window_on(2) < 540

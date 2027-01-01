@@ -766,6 +766,40 @@ def odd_link(path: Path) -> None:
     _save(doc, path, creator="Offer <b>maker</b> 2")
 
 
+def named_place(path: Path) -> None:
+    """Four pages. A link on page 1 names a place on page 3, and the file's list of such places is written inside its
+    top-level object."""
+    doc = fitz.open()
+    for title in ("Visiting the harbour", "Opening hours", "Tides", "How to find us"):
+        doc.new_page().insert_text((72, 90), title, fontsize=20)
+    first, third = doc[0], doc[2]
+    first.insert_text((72, 140), "To the tide table", fontsize=12, color=(0.1, 0.3, 0.8))
+    third.insert_text((72, 550), "Tide table", fontsize=14)
+    link = doc.get_new_xref()
+    box = fitz.Rect(70, 126, 170, 146) * ~first.transformation_matrix
+    doc.update_object(link, f"<</Type/Annot/Subtype/Link/Rect[{box.x0} {box.y0} {box.x1} {box.y1}]/Border[0 0 0]"
+                            "/Dest(tide-table)>>")
+    doc.xref_set_key(first.xref, "Annots", f"[{link} 0 R]")
+    place = f"[{third.xref} 0 R/XYZ 72 307 0]"   # 535 points down a page of 842
+    doc.xref_set_key(doc.pdf_catalog(), "Names", f"<</Dests<</Names[(tide-table){place}]>>>>")
+    _save(doc, path)
+
+
+def shared_mark(path: Path) -> None:
+    """Two pages that list the same highlight, by another program."""
+    doc = fitz.open()
+    for number in (1, 2):
+        page = doc.new_page(width=_WIDTH, height=_HEIGHT)
+        page.insert_text((72, 90), f"Notice to skippers, sheet {number}", fontsize=16)
+    first, second = doc[0], doc[1]
+    mark = first.add_highlight_annot(fitz.Rect(72, 74, 196, 96))
+    mark.set_info(title="N. Lindqvist")
+    mark.update()
+    doc.xref_set_key(mark.xref, "NM", "(shared-by-both)")
+    doc.xref_set_key(second.xref, "Annots", f"[{mark.xref} 0 R]")
+    _save(doc, path)
+
+
 _FILES: dict[str, Callable[[Path], None]] = {
     "harbour-chart.pdf": harbour_chart,
     "six-pages.pdf": six_pages,
@@ -797,6 +831,8 @@ _FILES: dict[str, Callable[[Path], None]] = {
     "offer.pdf": lambda path: offer().save(path, garbage=3, deflate=True),
     "harbour-bill.pdf": lambda path: _save(harbour_bill(), path),
     "odd-link.pdf": odd_link,
+    "named-place.pdf": named_place,
+    "shared-mark.pdf": shared_mark,
 }
 
 

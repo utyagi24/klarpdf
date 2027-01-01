@@ -19,17 +19,15 @@ Open `edge-marks.pdf`.
 3. Save, close the window, and open the file again. Each mark is where you let it go, and has the same width and height as
    before. Neither is stretched.
 
-## FOREIGN-02: Merge a file in which two pages share one mark (bridge, known defect #509)
+## FOREIGN-02: Merge a file in which two pages share one mark (bridge)
 
-A file can list the same highlight on two pages. `shared-mark.pdf`, made with this case, does so. It has two pages, and the
-highlight's `id` is "shared-by-both".
+A file can list the same highlight on two pages. [`shared-mark.pdf`](../pdfs/README.md#shared-markpdf) does so. It has two
+pages, and the highlight's `id` is "shared-by-both".
 
 1. Call `merge` with `six-pages.pdf` and `shared-mark.pdf`. `get_annotations` on the new file lists the highlight on pages 7
    and 8, both times with the `id` "shared-by-both".
 2. Call `merge` with `shared-mark.pdf` twice. The highlight is on all four pages. On pages 1 and 2 it has its old `id`. On
    pages 3 and 4 it has a new one, the same on both.
-
-Today the `id` is a new one in step 1 too, though nothing else in the file has it.
 
 ## FOREIGN-03: Delete a mark on a page with hidden text (app)
 

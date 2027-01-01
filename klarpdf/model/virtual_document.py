@@ -13,6 +13,7 @@ This module is GUI-free and headless-testable (no Qt). The undo/redo wiring live
 from __future__ import annotations
 
 import copy
+from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -274,7 +275,7 @@ class VirtualDocument:
         # Cache: the IDs of the marks other programs left on each source page (M112), keyed by
         # (source id, page index). Read-only sources never change, so neither does this; cleared
         # with the cache above. See :meth:`_foreign_ids`.
-        self._source_foreign_ids: dict[tuple[str, int, bool], tuple[str, ...]] = {}
+        self._source_foreign_ids: dict[tuple[str, int, bool], dict[str, int]] = {}
         # Each reply on a source page, with the mark that it answers, by their IDs (M239.3).
         self._source_threads: dict[tuple[str, int, bool], dict[str, str]] = {}
         # The exact bytes each PDF source's file held on disk when it was opened (M116), and the
@@ -1344,15 +1345,18 @@ class VirtualDocument:
         """The annotation descriptors on the page at ``index``."""
         return self.ordered[index].annotations
 
-    def _foreign_ids(self, ref: PageRef) -> tuple[str, ...]:
-        """The IDs other programs' marks have on one source page, as the page arrived (M112)."""
+    def _foreign_ids(self, ref: PageRef) -> dict[str, int]:
+        """The IDs other programs' marks have on one source page, as the page arrived (M112), each with the number that
+        the mark has in its file."""
         key = (ref.source_id, ref.source_page_index, ref.uncropped)
         cached = self._source_foreign_ids.get(key)
         if cached is None:
-            from klarpdf.model.foreign_annots import read_foreign_annotations
+            from klarpdf.model.foreign_annots import is_foreign
+            from klarpdf.model.mark_ids import page_mark_ids
 
             page = self.page_of(ref)   # kept in a variable: marks die with it
-            cached = tuple(annot.id for annot in read_foreign_annotations(page))
+            ids = page_mark_ids(page)
+            cached = {ids[annot.xref]: annot.xref for annot in page.annots() if is_foreign(annot)}
             self._source_foreign_ids[key] = cached
         return cached
 
@@ -1386,6 +1390,8 @@ class VirtualDocument:
         file that is a copy of this one. A page that was cut and is now pasted back finds its IDs
         free, and keeps them, as a move should. Each ref's new IDs count as taken for the next, so
         a page pasted twice in one go gets two sets.
+
+        A file can list one mark on several pages (#509). Such pages arrive with one ID for it, the same on each.
         """
         from klarpdf.model.foreign_annots import ForeignDeletion, ForeignRename
         from klarpdf.model.mark_ids import new_mark_id
@@ -1393,7 +1399,11 @@ class VirtualDocument:
 
         taken = self.mark_ids()
         result = []
+        times: Counter[tuple[str, int]] = Counter()   # how often each page has come: its second copy has other marks
+        on_pages: dict[tuple[int, str, int], str] = {}   # the ID that each mark got, for the other pages with it
         for ref in refs:
+            page = (ref.source_id, ref.source_page_index)
+            times[page] += 1
             annotations = with_new_ids(ref.annotations, taken)
             given = {was: now for mark, copy in zip(ref.annotations, annotations, strict=True)
                      if (was := mark_id(mark)) != (now := mark_id(copy)) and was and now}
@@ -1402,13 +1412,16 @@ class VirtualDocument:
             deleted = {m.mark_id for m in annotations if isinstance(m, ForeignDeletion)}
             renamed = {m.mark_id: m.new_id for m in annotations if isinstance(m, ForeignRename)}
             fresh: dict[str, str] = {}
-            for arrived in self._foreign_ids(ref):
+            for arrived, number in self._foreign_ids(ref).items():
                 if arrived in deleted:
                     continue
                 current = renamed.get(arrived, arrived)
-                if current in taken:
-                    current = fresh[arrived] = new_mark_id()
-                taken.add(current)
+                mark = (number, current, times[page])
+                if mark not in on_pages:
+                    on_pages[mark] = new_mark_id() if current in taken else current
+                if on_pages[mark] != current:
+                    fresh[arrived] = on_pages[mark]
+                taken.add(on_pages[mark])
             if fresh:
                 kept = tuple(m for m in annotations
                              if not (isinstance(m, ForeignRename) and m.mark_id in fresh))
