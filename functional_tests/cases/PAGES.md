@@ -27,7 +27,8 @@ pages the new file should hold, in order. These cases also use `long-report.pdf`
 
 PAGES-25 and PAGES-26 are for [M239](../../docs/milestones/M239.md): what a file keeps, and what it must not keep, after its
 pages were moved or deleted. PAGES-27 is for [M240](../../docs/milestones/M240.md), PAGES-28 for
-[M241](../../docs/milestones/M241.md), and PAGES-29 for [M242](../../docs/milestones/M242.md).
+[M241](../../docs/milestones/M241.md), PAGES-29 for [M242](../../docs/milestones/M242.md), and PAGES-30 for
+[M243](../../docs/milestones/M243.md).
 
 ## PAGES-01: Turns add up, and four quarter turns are none (app)
 
@@ -441,3 +442,16 @@ Open B.pdf, a copy of `six-pages.pdf`, with the Pages tab open. Put every page a
 Save B.pdf. In the file, the name is on the two pages that came before the redaction, and not on the two after it.
 
 Until M242, the old pages came each time, also those with the name.
+
+## PAGES-30: Add pages from a file that cannot be opened (app)
+
+notes.pdf and photo.png are two text files that you have renamed. KlarPDF cannot open them, and it has to say so. Open
+`six-pages.pdf`, with the Pages tab open.
+
+1. Choose Edit ▸ Insert Pages from File…, and choose notes.pdf. A message says that “notes.pdf” can't be opened, because it is
+   damaged or is not a PDF. Choose OK. The document still has six pages, and there is nothing to save.
+2. Drag notes.pdf, photo.png and `settlement.pdf` together from File Explorer, and drop them below page 6. The same message comes
+   for notes.pdf. Then one comes for photo.png, which is damaged or is not a picture. Choose OK in both. The four pages of
+   `settlement.pdf` are added all the same.
+
+Until M243, KlarPDF said nothing in step 1. In step 2, it gave reasons such as "code=7: unknown image file format".

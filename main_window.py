@@ -2854,21 +2854,8 @@ class MainWindow(QMainWindow):
         before = self._insertion_index()
         self._finish_typing()
         path = await name_to_open(self, "Insert Pages from PDF", "PDF files (*.pdf)")
-        if not path:
-            return
-        # A file that needs a password is asked for it, as at open, and a cancelled prompt adds
-        # nothing (the owner, 2026-12-07). Before M202 this raised here and added nothing. The
-        # saved file keeps this document's lock; the inserted file's lock is ignored.
-        try:
-            source_id = await unlocked(self, path, partial(self.vdoc.open_source, path))
-        except PasswordRequired:
-            return
-        # The pages bring our marks with them (#493). The file may be a copy of this one, so its
-        # marks may arrive with IDs already here (M112).
-        refs = self.vdoc.pages_with_new_ids(self.vdoc.source_pages(source_id))
-        self.undo_stack.push(InsertCommand(self.vdoc, before, refs, text="Insert pages from file"))
-        if self.vdoc.source_needs_password(source_id):
-            self._say_pages_lose_their_password([path])
+        if path:
+            await self._insert_files([path], before, "Insert pages from file")
 
     def _insert_blank_page(self) -> None:
         """Edit ▸ Insert Blank Page (M51): one empty page after the selection — or after the
@@ -2917,31 +2904,37 @@ class MainWindow(QMainWindow):
     def _on_files_dropped(self, paths: Sequence[str], before_index: int) -> None:
         """PDF(s) and/or image(s) dragged from Explorer onto the Pages panel — insert at the drop
         slot. An image (M35) is converted to a one-page PDF source; a PDF opens as-is."""
-        start(self._insert_dropped(paths, before_index))
+        label = "Insert dropped file" if len(paths) == 1 else f"Insert {len(paths)} dropped files"
+        start(self._insert_files(paths, before_index, label))
 
-    async def _insert_dropped(self, paths: Sequence[str], before_index: int) -> None:
+    async def _insert_files(self, paths: Sequence[str], before_index: int, label: str) -> None:
+        """Add the pages of PDFs and pictures. When one cannot be opened, say so, and go on with the rest (M243). A file
+        that needs a password is asked for it, as at open, and Cancel adds nothing of it (the owner, 2026-12-07). The
+        saved file keeps this document's lock, and the lock of an added file is ignored."""
+        from app import unopenable_reason  # local import avoids a cycle at module load
+
         refs: list[PageRef] = []
         protected: list[str] = []
         for path in paths:
+            picture = os.path.splitext(path)[1].lower() in IMAGE_EXTENSIONS
             try:
-                if os.path.splitext(path)[1].lower() in IMAGE_EXTENSIONS:
+                if picture:
                     source_id = self.vdoc.open_image_source(path)  # raster image → 1-page PDF source
                 else:
-                    # Raises on a non-PDF / unreadable file. A file that needs a password is asked
-                    # for it, as Insert Pages from PDF asks (M202).
                     source_id = await unlocked(self, path, partial(self.vdoc.open_source, path))
             except PasswordRequired:
                 continue  # the prompt was cancelled: nothing to report
             except Exception as exc:  # noqa: BLE001 — report the bad file and go on with the rest
-                await say(self, "Insert file", f"Could not open {os.path.basename(path)}:\n{exc}",
+                why = unopenable_reason(exc, "a picture" if picture else "a PDF")
+                await say(self, "Can't add pages", f"“{os.path.basename(path)}” can't be opened.\n\n{why}",
                           QMessageBox.Icon.Warning)
                 continue
             refs.extend(self.vdoc.source_pages(source_id))  # with our marks (#493)
             if self.vdoc.source_needs_password(source_id):
                 protected.append(path)
         if refs:
-            refs = self.vdoc.pages_with_new_ids(refs)   # as Insert Pages from PDF (M112)
-            label = "Insert dropped file" if len(paths) == 1 else f"Insert {len(paths)} dropped files"
+            # A file may be a copy of this one, so its marks may arrive with IDs already here (M112).
+            refs = self.vdoc.pages_with_new_ids(refs)
             self.undo_stack.push(InsertCommand(self.vdoc, before_index, refs, text=label))
             self._say_pages_lose_their_password(protected)
 

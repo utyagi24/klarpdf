@@ -98,6 +98,11 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2027-01-01 · M243 · Insert Pages from File says why a file cannot be opened · Done
+
+Edit ▸ Insert Pages from File… said nothing when the file could not be opened (#739). A dropped file gave a technical reason. Both now
+give the same message in plain words. *App only.* Done: [M243](docs/milestones/M243.md).
+
 ### 2027-01-01 · M242 · Pages from a file that has changed are the new ones · Done
 
 Pages were added from a file, the file changed, and its pages were added again: the old ones came, also with a word that had been

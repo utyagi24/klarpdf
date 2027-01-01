@@ -32,8 +32,9 @@ if TYPE_CHECKING:  # named in annotations only
 _HANDOFF_TIMEOUT_MS = 400
 
 
-def unopenable_reason(exc: BaseException) -> str:
-    """One line saying why a document would not open — written for the reader, not for a log.
+def unopenable_reason(exc: BaseException, kind: str = "a PDF") -> str:
+    """One line saying why a document would not open — written for the reader, not for a log. ``kind`` is what the file
+    should have been. For a damaged picture, PyMuPDF lets MuPDF's own error through (M243).
 
     Each arm names a failure the open path genuinely produces, measured for M149 (#332):
     ``Path.read_bytes`` in ``VirtualDocument.open_source`` raises ``OSError`` for a file that
@@ -51,8 +52,8 @@ def unopenable_reason(exc: BaseException) -> str:
 
     if isinstance(exc, fitz.EmptyFileError):
         return "The file is empty — there is nothing in it to show."
-    if isinstance(exc, fitz.FileDataError):
-        return "It is damaged, or it is not a PDF."
+    if isinstance(exc, (fitz.FileDataError, fitz.mupdf.FzErrorBase)):
+        return f"It is damaged, or it is not {kind}."
     if isinstance(exc, (FileNotFoundError, fitz.FileNotFoundError)):
         return "The file is no longer there."
     if isinstance(exc, IsADirectoryError):
