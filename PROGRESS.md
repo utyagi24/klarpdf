@@ -101,8 +101,9 @@ everything not yet done:
 ### 2026-12-31 · M239 · Moved, copied and deleted pages: the file keeps what stays, and nothing of what goes · Not started
 
 A deleted page can stay in the file, with all its text, where nobody sees it. That was found while seven open issues were looked into, and it
-comes first. The seven are about what a file loses when its pages are moved or merged: #689, #673, #606, #514, #551, #518 and #509.
-Four parts, one PR each: form fields and deleted pages, layers, replies to notes, and a file that is added to itself.
+comes first. Five of the seven get a fix: #689, #673, #606, #518 and #509. The other two, #514 and #551, need none: a link or a bookmark
+goes to the first copy of its page, as today. Four parts, one PR each: form fields and deleted pages, layers, replies to notes, and two
+smaller ones about links by name and marks on two pages.
 *Core, app and bridge.* Design: [`docs/milestones/M239.md`](docs/milestones/M239.md).
 
 ### 2026-12-31 · M238 · Marks that read upright, links by name, and marks at the page's edge · Done
