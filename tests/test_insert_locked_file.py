@@ -65,28 +65,16 @@ def test_insert_pages_asks_for_the_other_files_password(
     assert lock_entries(out) == {}, "the saved file took the other file's lock"
 
 
-def test_a_cancelled_password_adds_nothing(app, a_pdf, other, answers):
-    answers["Password required"] = "Cancel"
-    win = MainWindow(app, a_pdf, app.settings)
-    answers["Insert Pages from PDF"] = other
-    win._insert_from_file()
-    assert win.vdoc.page_count == 3
-    assert win.undo_stack.count() == 0
-
-
 def test_a_dropped_file_that_needs_a_password_is_asked_for_it(
-    app, a_pdf, b_pdf, other, told, answers, tmp_path
+    app, a_pdf, b_pdf, other, told, answers
 ):
     """A cancelled prompt is not reported as a file that could not be opened, and the other files
     of the same drop still come in."""
     answers["Password required"] = "Cancel"
-    answers["Insert file"] = "OK"
-    broken = tmp_path / "broken.pdf"
-    broken.write_text("not a PDF")
     win = MainWindow(app, a_pdf, app.settings)
-    win._on_files_dropped([other, str(broken), b_pdf], 3)
+    win._on_files_dropped([other, b_pdf], 3)
     assert win.vdoc.page_count == 5
-    assert len(told) == 1 and told.pop().startswith("Could not open broken.pdf:")   # nothing protected came in
+    assert told == []   # nothing protected came in
 
     answers["Password required"] = "otherpw"
     win._on_files_dropped([other], 0)

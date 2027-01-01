@@ -1172,14 +1172,14 @@ class Window:
 
     # ---- what the window shows ---------------------------------------------------------------
 
-    def drop_file(self, path: Path, *, below: int) -> None:
-        """Drag ``path`` from File Explorer, and drop it in the Pages tab just below the page at that position."""
+    def drop_file(self, *paths: Path, below: int) -> None:
+        """Drag ``paths`` from File Explorer, and drop them in the Pages tab just below the page at that position."""
         self._row_centre(below)   # it comes into view
         viewport = self.qt.thumbs.viewport()
         picture = self.qt.thumbs.visualItemRect(self.qt.thumbs.item(below - 1))
         spot = QPoint(picture.center().x(), picture.bottom() + 3)
         mime = QMimeData()
-        mime.setUrls([QUrl.fromLocalFile(str(path))])
+        mime.setUrls([QUrl.fromLocalFile(str(path)) for path in paths])
         copy, none = Qt.DropAction.CopyAction, Qt.KeyboardModifier.NoModifier
         for kind in (QDragEnterEvent, QDragMoveEvent):
             QApplication.sendEvent(viewport, kind(spot, copy, mime, Qt.MouseButton.LeftButton, none))

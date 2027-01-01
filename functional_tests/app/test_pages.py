@@ -658,3 +658,26 @@ def test_add_pages_again_from_a_file_that_has_changed(
     window.save()
     name = ["Imogen" in page_reads(window.path, page) for page in (7, 19, 20, 21)]
     assert name == [True, True, False, False], "pages 20 and 21 came after the redaction"
+
+
+@pytest.mark.case("PAGES-30")
+def test_add_pages_from_a_file_that_cannot_be_opened(
+        user: User, copy_pdf: Callable[..., Path], tmp_path: Path) -> None:
+    window = user.open(copy_pdf("six-pages.pdf"))
+    window.choose("View ▸ Sidebar")
+    notes, photo = tmp_path / "notes.pdf", tmp_path / "photo.png"
+    for path in (notes, photo):
+        path.write_text("Dear Bob,")
+    not_a_pdf = "“notes.pdf” can't be opened.\n\nIt is damaged, or it is not a PDF."
+
+    user.watch.save_to(notes, button="Open")
+    said = user.watch.read("Can't add pages", "OK")
+    window.choose("Edit ▸ Insert Pages from File…")
+    assert said.text.strip() == not_a_pdf
+    assert window.page_labels() == ALL and not window.is_changed()
+
+    both = [user.watch.read("Can't add pages", "OK") for _ in range(2)]
+    window.drop_file(notes, photo, copy_pdf("settlement.pdf"), below=6)
+    assert [one.text.strip() for one in both] == [
+        not_a_pdf, "“photo.png” can't be opened.\n\nIt is damaged, or it is not a picture."]
+    assert window.page_labels() == [*ALL, *["?"] * 4]
