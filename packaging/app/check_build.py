@@ -73,7 +73,8 @@ def use_the_app(work: Path) -> None:
     def find(words: str) -> tuple[int, list[str]]:
         panel.words.setText(words)
         panel._search_button.click()
-        return len(panel.finds.matches), [place.found.kind for place in panel.finds.reports]
+        found = panel.finds.of(panel.finds.last)
+        return len(found.matches), [place.found.kind for place in found.reports]
 
     assert find(NUMBER) == (0, ["Second check"]), "PDFium does not find its number"
     matches, reports = find("Harkness")
