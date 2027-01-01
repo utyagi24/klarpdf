@@ -382,6 +382,21 @@ def test_where_each_thing_is(turned, tmp_path):
             (area[0] - 50, area[1] - 40, area[2] - 50, area[3] - 40), abs=0.6), thing
 
 
+def test_the_lock_is_that_of_the_document_as_it_was(tmp_path):
+    """The reader can change the password while KlarPDF writes the file."""
+    with fitz.open() as doc:
+        doc.new_page()
+        doc.save(tmp_path / "open.pdf")
+    vdoc = VirtualDocument.from_path(str(tmp_path / "open.pdf"))
+    vdoc.set_opening_password("before")
+    copy = SanitizedCopy(vdoc)
+    vdoc.set_opening_password("after")
+    copy.write(str(tmp_path / "new.pdf"), KINDS)
+    copy.close()
+    with fitz.open(tmp_path / "new.pdf") as doc:
+        assert doc.needs_pass and doc.authenticate("before")
+
+
 def test_no_page_is_read_twice(tmp_path, monkeypatch):
     """As long as nothing changes, also when the reader chose Cancel halfway. Then the look goes on where it stopped.
     Of a page that was read, only what was found is kept. The rest takes many times as much memory."""
