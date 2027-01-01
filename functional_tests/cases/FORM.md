@@ -4,7 +4,8 @@ Filling in a form's fields, and creating fields. In the app, a person clicks a f
 chooses. In the bridge, an agent reads the fields with `get_form_fields` and fills them in with `fill_form`.
 
 These cases were written for [M227](../../docs/milestones/M227.md). They are about filling in fields. FORM-24, written for
-[M238](../../docs/milestones/M238.md), is the first about creating them. The rest is written later.
+[M238](../../docs/milestones/M238.md), is the first about creating them. FORM-25, for
+[M239](../../docs/milestones/M239.md), is about a form whose pages are moved and copied. The rest is written later.
 
 They use [`berth-form.pdf`](../pdfs/README.md#berth-formpdf), an application for a berth in a harbour that is partly filled
 in. FORM-06, FORM-08, FORM-09 and FORM-22 also use [`form-fields.pdf`](../pdfs/README.md#form-fieldspdf).
@@ -295,7 +296,7 @@ Call `get_form_fields` on `form-fields.pdf`. The page shows nothing beside "A hi
 named "hidden". The reply lists it with its answer, HIDDENWORD, and `hidden` is true. For every other field, `hidden` is
 false. The two dropdowns, the list, and the password field, which shows stars, are not hidden.
 
-## FORM-23: A field on two pages, after a page is moved (app and bridge, known defect #689)
+## FORM-23: A field on two pages, after a page is moved (app and bridge)
 
 In `berth-form.pdf`, "Applicant" is on both pages, and it is one field. In FORM-05, typing in it on one page changes both.
 
@@ -317,3 +318,19 @@ a quarter turn.
 4. Click the first field, and type "Tom Whitcombe" in place of its answer. All of it shows while you type. Click beside the
    field. The page shows it upright.
 5. Save, and open the file again. It still does.
+
+## FORM-25: Move and copy the pages of a form whose fields are in groups (app and bridge)
+
+`mooring-permit.pdf` is the form of [PAGES-25](PAGES.md). Its fields are in groups, one for each page, and "permit.number" is
+on all three pages.
+
+1. Move page 3 to the front. In the app, drag it in the Pages tab, save, close the window, and open the file again. In the
+   bridge, call `organize_pages` with `pages` [3, 1, 2]. Every field has the name and the answer that it had. The button on
+   the page that is now second jumps to the first.
+2. In that file, fill in "permit.number" with "MP-2290" on one page. All three pages show it.
+3. Take the first file again, and copy page 1. In the app, choose Edit ▸ Duplicate Pages, save, and open the file again. In
+   the bridge, call `organize_pages` with `pages` [1, 1, 2, 3].
+4. Fill in "Name" on the copy, which is page 2, with "Tobias Reed". Page 1 still shows "Eleanor Whitcombe".
+5. The fields of the first page 1 have the names they had. The names of the copy's fields start with them.
+
+Until M239.1, the answer in step 4 changed on both pages, and the fields of page 1 got other names.

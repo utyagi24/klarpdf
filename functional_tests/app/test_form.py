@@ -11,7 +11,7 @@ from PySide6.QtCore import Qt
 from functional_tests.app.form import Form
 from functional_tests.app.window import User, Window
 from functional_tests.form_page import saved, saved_buttons, stands, stars
-from functional_tests.saved_file import as_shown
+from functional_tests.saved_file import answers, as_shown, button_jumps_to
 
 CopyPdf = Callable[..., Path]
 CTRL, SHIFT = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.ShiftModifier
@@ -361,3 +361,36 @@ def test_add_fields_to_a_turned_page(user: User, copy_pdf: CopyPdf) -> None:
     assert form.shows("name") == "Tom Whitcombe"
     window.save()
     assert answers() == {"Tom Whitcombe": "upright", "North quay": "upright"}
+
+
+@pytest.mark.case("FORM-25")
+def test_move_and_copy_the_pages_of_a_form_in_groups(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("mooring-permit.pdf")
+    before = [answers(path, page) for page in (1, 2, 3)]
+    window = user.open(path)
+    window.choose("View ▸ Sidebar")
+    window.click_page(3)
+    window.drag_selected_pages(onto=window, above=1)
+    window.save()
+    window.choose("File ▸ Close")
+    assert [answers(path, page) for page in (2, 3, 1)] == before, "1. the names and the answers"
+    assert button_jumps_to(path, 2, "to-office") == 1, "1. the button"
+
+    window, form = open_form(user, path)
+    form.replace("permit.number", "MP-2290")
+    window.press("Return")
+    assert [form.shows("permit.number", page) for page in (1, 2, 3)] == ["MP-2290"] * 3, "2. all three pages show it"
+
+    path = copy_pdf("mooring-permit.pdf", "copied.pdf")
+    window = user.open(path)   # with the sidebar open, as the window before it had
+    window.click_page(1)
+    window.choose("Edit ▸ Duplicate Pages")
+    window.save()
+    window.choose("File ▸ Close")
+    assert [answers(path, page) for page in (1, 3, 4)] == before, "5. the fields of the first page 1 have their names"
+    names = list(answers(path, 2))
+    assert all(new != old and new.startswith(old) for old, new in zip(before[0], names, strict=True)), f"5. {names}"
+    window, form = open_form(user, path, page=2)
+    form.replace(names[1], "Tobias Reed")
+    window.press("Return")
+    assert (form.shows("permit.page1.name"), form.shows(names[1])) == ("Eleanor Whitcombe", "Tobias Reed"), "4."

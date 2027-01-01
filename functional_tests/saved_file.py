@@ -152,3 +152,39 @@ def highlight_notes(path: Path) -> list[str]:
     with fitz.open(path) as doc:
         return [annot.info["content"] for page in doc.pages() for annot in page.annots()
                 if annot.type[0] == fitz.PDF_ANNOT_HIGHLIGHT]
+
+
+def parts_with(path: Path, *words: str) -> list[str]:
+    """Each of ``words`` that any part of the file holds: in its text, in an answer, or anywhere else. A file can write
+    a letter as it is, as a number of two digits, or with a zero before it."""
+    with fitz.open(path) as doc:
+        parts = [doc.xref_object(xref, compressed=True).encode() for xref in range(1, doc.xref_length())]
+        parts += [doc.xref_stream(xref) or b"" for xref in range(1, doc.xref_length()) if doc.xref_is_stream(xref)]
+    spelled = {word: (word.encode("latin-1"), word.encode("utf-16-be")) for word in words}
+    return [word for word, codes in spelled.items()
+            if any(code in part or code.hex().encode() in part.lower() for part in parts for code in codes)]
+
+
+def pages_not_shown(path: Path) -> int:
+    """How many pages are in the file and not in its list of pages, so that no program shows them."""
+    with fitz.open(path) as doc:
+        listed = {doc.page_xref(n) for n in range(doc.page_count)}
+        pages = {xref for xref in range(1, doc.xref_length()) if doc.xref_get_key(xref, "Type") == ("name", "/Page")}
+    return len(pages - listed)
+
+
+def answers(path: Path, page: int) -> dict[str, str]:
+    """The fields on a page, each with its answer."""
+    with fitz.open(path) as doc:
+        return {widget.field_name: widget.field_value for widget in doc[page - 1].widgets()}
+
+
+def button_jumps_to(path: Path, page: int, name: str) -> int | None:
+    """The page that the button ``name`` on ``page`` jumps to, or None when it does nothing."""
+    with fitz.open(path) as doc:
+        sheet = doc[page - 1]
+        button = next(widget.xref for widget in sheet.widgets() if widget.field_name == name)
+        if doc.xref_get_key(button, "A")[0] == "null":
+            return None
+        target = int(doc.xref_get_key(button, "A/D")[1].strip("[ ").split()[0])
+        return [doc.page_xref(n) for n in range(doc.page_count)].index(target) + 1

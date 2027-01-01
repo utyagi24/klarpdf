@@ -3,8 +3,12 @@
 The bookmarks of a document, in the **Outline** tab of the sidebar, and the links on its pages. The bridge has `get_outline`,
 `set_outline` and `get_links`.
 
-This group has three cases so far: LINK-01 and LINK-02, written for [M236](../../docs/milestones/M236.md), and LINK-03,
-written for [M238](../../docs/milestones/M238.md). The rest is written later.
+This group has four cases so far: LINK-01 and LINK-02, written for [M236](../../docs/milestones/M236.md), LINK-03, written for
+[M238](../../docs/milestones/M238.md), and LINK-04, written for [M239](../../docs/milestones/M239.md). The rest is
+written later.
+
+Before you write a case about copied pages: a link or a bookmark to a page that is in the document more than once goes to the
+first one. That is the rule, and not a defect ([why](../../docs/closed-follow-ups.md)).
 
 LINK-01 uses [`offer.pdf`](../pdfs/README.md#offerpdf). Page 1 has links under "Contents", which go to other pages of the
 document, and links under "More". Of these, "Our website" goes to a web page, and "Write to us" to an email address. Both
@@ -48,3 +52,16 @@ page 2. The place that "[3]" names is not in the file.
   | [3] | `named` | null | null |
 
   `links_with_unresolved_target` is 1, for "[3]".
+
+## LINK-04: A link by name goes to the right height (app and bridge, known defect #518)
+
+A file can keep its list of named places in more than one way. `named-place.pdf`, made with this case, has the list inside
+its top-level object. It has three pages. Page 1 has the link "To the tide table", which names a place about two thirds down
+page 3.
+
+1. In the app, click the link. The line "Tide table" on page 3 is at the top of the window. In the bridge, call `get_links`.
+   The link's `target_page` is 3, and its `target_top` is 535.
+2. Move page 3 to the second place, and save. In the bridge, call `organize_pages` with `pages` [1, 3, 2].
+3. The link in the new file goes to page 2, and to the same line. In the bridge, `target_top` is still 535.
+
+Today `target_top` is null in step 1, and the link lands at 307 in step 3.

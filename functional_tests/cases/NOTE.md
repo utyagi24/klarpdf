@@ -50,3 +50,20 @@ Open `odd-link.pdf`. Highlight its title, "A link with an odd address". Right-cl
    its row. The tip shows the note.
 
 Choose File ▸ Properties…. Beside "Creator", the program that made the file, it says `Offer <b>maker</b> 2`.
+
+## NOTE-03: The replies stay with their note when its page is moved (app and bridge, known defect #606)
+
+At the top of `annotations.pdf` is Priya's note, and Sam has replied to it.
+
+1. Put a page of [`six-pages.pdf`](../pdfs/README.md#six-pagespdf) in front of it. In the app, open both, and drag "Page 1"
+   of `six-pages.pdf` above the page of `annotations.pdf` in its Pages tab. Save, close the window, and open the file again.
+   In the bridge, call `merge` with `six-pages.pdf` and `annotations.pdf`.
+2. Go to the page with the note, and click its icon. The note opens with both texts: "Priya: Ask Priya about the NOTEWORD
+   figure." and "Sam: The REPLYWORD figure is right." In the bridge, `get_annotations` lists both.
+3. Copy that page. In the app, choose Edit ▸ Duplicate Pages, save, and open the file again. In the bridge, call
+   `organize_pages` with the page twice in `pages`. Each of the two pages has the note and its reply.
+4. Delete the first of the two pages, and save. The other still has the note and its reply.
+
+In every new file, Sam's text is stored as a reply to Priya's note on the same page. The test uses pypdf to see that.
+
+Today Sam's reply is gone after step 1, and nothing says so.
