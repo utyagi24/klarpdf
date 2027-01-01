@@ -4,8 +4,9 @@ Comments, shapes, text boxes and stamps that another program put in the file. Kl
 make some of them its own, with a double-click, so that they can be changed. The bridge lists them with `get_annotations`,
 and deletes them with `edit_annotations`.
 
-This group has three cases so far: FOREIGN-01, written for [M238](../../docs/milestones/M238.md), and FOREIGN-02 and
-FOREIGN-03, written for [M239](../../docs/milestones/M239.md). The rest is written later.
+This group has four cases so far: FOREIGN-01, written for [M238](../../docs/milestones/M238.md), FOREIGN-02 and FOREIGN-03,
+written for [M239](../../docs/milestones/M239.md), and FOREIGN-04, written for [M244](../../docs/milestones/M244.md). The rest
+is written later.
 
 FOREIGN-01 uses [`edge-marks.pdf`](../pdfs/README.md#edge-markspdf). Its marks are by N. Lindqvist: a red rectangle at the left
 edge of the page, and a blue pen stroke at its foot.
@@ -37,3 +38,19 @@ Page 1 of [`settlement.pdf`](../pdfs/README.md#settlementpdf) has a lawyer's rem
 1. Right-click the text box, and choose Delete FreeText. The text box is gone, and the rest of the page looks as it did. The
    remark does not show. The icons of the notes are all there.
 2. Choose Edit ▸ Undo. The page looks as it did at the start.
+
+## FOREIGN-04: Marks that are written inside the page (app and bridge)
+
+In most files, a mark is a part of its own, and the page points to it. A program can also write a mark inside the page.
+[`marks-in-page.pdf`](../pdfs/README.md#marks-in-pagepdf) has two such marks by Priya: a sticky note, "Ask which cutter is
+meant.", and a redaction mark on the words "berth 12". Nothing about them should be different from other marks.
+
+1. Search for "cutter", and click List All. You should see 2 matches: one in the line about the Ashdown Rose, with no label,
+   and "Ask which cutter is meant.", with the label "Comment". In the bridge, call `search`, and `get_annotations`. The
+   second lists both marks.
+2. The app: open Find and Redact. The section Marks lists 1 mark, "berth 12", under "Marks that were there before". Click the ×
+   in its row. Choose File ▸ Export ▸ Image…. KlarPDF writes the picture, and says nothing about marks.
+   The bridge: call `apply_redactions`. "berth 12" is not in the new file, and "cutter" is.
+3. Delete the note. In the app, right-click its icon, choose Delete Text by Priya, save, and open the file again. In the
+   bridge, call `edit_annotations`. The note is not in the file. In the app, the redaction mark is not there either, and you
+   can read "berth 12".

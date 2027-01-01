@@ -20,6 +20,7 @@ import pymupdf as fitz
 
 from klarpdf.model.crops import crop_to, show_whole
 from klarpdf.model.page_copy import copy_pages
+from klarpdf.model.page_items import number_items
 from klarpdf.model.pymupdf_constants import PDF_ENCRYPT_AES_256, PDF_ENCRYPT_KEEP
 from klarpdf.model.virtual_document import VirtualDocument, pin_file_id
 
@@ -637,6 +638,8 @@ class PyMuPDFEngine:
             if ref.uncropped:
                 show_whole(out[i])   # the marks are measured on the whole page
             to_draw = vdoc.marks_to_append(i) if appending else None
+            if appending and to_draw is None:
+                number_items(out, [i])   # ``out`` is the file as it was: its own marks go by their numbers
             replies = Replies(out[i]) if to_draw is None else None
             if to_draw is None:
                 strip_klarpdf_annotations(out[i])

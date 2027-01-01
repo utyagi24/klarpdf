@@ -98,6 +98,11 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2027-01-01 · M244 · A mark that is written inside the page is a mark like any other · Done
+
+In some files a comment or another mark is written inside the page, and not as a part of its own. Find then said "No results" for every
+word of the file, and the bridge's `search` failed (#677). *App and bridge.* Done: [M244](docs/milestones/M244.md).
+
 ### 2027-01-01 · M243 · Insert Pages from File says why a file cannot be opened · Done
 
 Edit ▸ Insert Pages from File… said nothing when the file could not be opened (#739). A dropped file gave a technical reason. Both now

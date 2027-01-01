@@ -800,6 +800,20 @@ def shared_mark(path: Path) -> None:
     _save(doc, path)
 
 
+def marks_in_page(path: Path) -> None:
+    """One page with a sticky note and a redaction mark. Both are written inside the page, and have no number."""
+    doc = fitz.open()
+    page = doc.new_page(width=_WIDTH, height=_HEIGHT)
+    page.insert_text((72, 90), "Notice to skippers", fontsize=16)
+    page.insert_text((72, 130), "The cutter Ashdown Rose leaves from berth 12.", fontsize=12)
+    [words] = page.search_for("berth 12")
+    icon, words = (fitz.Rect(box) * ~page.transformation_matrix for box in ((400, 114, 420, 134), words))
+    about = "/Type/Annot/F 4/T(Priya)/Rect[{0.x0:.1f} {0.y0:.1f} {0.x1:.1f} {0.y1:.1f}]".format
+    note = f"<<{about(icon)}/Subtype/Text/Name/Note/Contents(Ask which cutter is meant.)>>"
+    doc.xref_set_key(page.xref, "Annots", f"[{note}<<{about(words)}/Subtype/Redact/IC[0 0 0]>>]")
+    _save(doc, path)
+
+
 _FILES: dict[str, Callable[[Path], None]] = {
     "harbour-chart.pdf": harbour_chart,
     "six-pages.pdf": six_pages,
@@ -833,6 +847,7 @@ _FILES: dict[str, Callable[[Path], None]] = {
     "odd-link.pdf": odd_link,
     "named-place.pdf": named_place,
     "shared-mark.pdf": shared_mark,
+    "marks-in-page.pdf": marks_in_page,
 }
 
 

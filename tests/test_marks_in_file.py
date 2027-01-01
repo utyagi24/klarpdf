@@ -75,10 +75,11 @@ def test_a_mark_says_when_its_words_are_gone(tmp_path):
 
 
 def test_the_other_items_of_a_page_stay_as_they_were():
-    """Two pages share one list of items. It has a mark of another program, which is written in the list itself."""
+    """Two pages share one list of items. It has a mark of another program."""
     doc = File().pages(b"", b"", b"")
-    items = doc.get_new_xref()
-    doc.update_object(items, "[<</Type/Annot/Subtype/Redact/Rect[10 10 20 20]>>]")
+    mark, items = doc.get_new_xref(), doc.get_new_xref()
+    doc.update_object(mark, "<</Type/Annot/Subtype/Redact/Rect[10 10 20 20]>>")
+    doc.update_object(items, f"[{mark} 0 R]")
     for page in doc.pages(0, 2):
         doc.xref_set_key(page.xref, "Annots", f"{items} 0 R")
     held_open = [doc[0], *parts_of(doc[0])]
