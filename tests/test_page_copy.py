@@ -1,11 +1,12 @@
 """What a page takes along into a new file, and what it leaves (M239.1, ``klarpdf/model/page_copy.py``).
 
-The functional cases PAGES-25, FORM-23 and FORM-25 cover what a person sees: a deleted page is gone, and a form keeps
-its fields. These cover the shapes of a file that those do not have.
+The functional cases PAGES-25, PAGES-26, FORM-23 and FORM-25 cover what a person sees: a deleted page is gone, a layer
+that is off stays off, and a form keeps its fields. These cover the shapes of a file that those do not have.
 """
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pymupdf as fitz
@@ -197,3 +198,89 @@ def test_an_answer_typed_before_the_page_was_copied_is_on_both(tmp_path: Path) -
     vdoc.close()
     with fitz.open(tmp_path / "out.pdf") as out:
         assert [w.field_value for page in out.pages() for w in page.widgets()] == ["Tobias Reed"] * 2
+
+
+def test_a_save_prints_no_message(tmp_path: Path) -> None:
+    """A message of MuPDF goes to the agent's log, one for each page."""
+    path = _save(_pages(3), tmp_path / "a.pdf")
+    fitz.TOOLS.mupdf_warnings()   # this also forgets them
+    _with_pages(path, [2, 0], tmp_path / "b.pdf").close()
+    assert fitz.TOOLS.mupdf_warnings() == ""
+
+
+# ---- layers (M239.2) --------------------------------------------------------------------------
+
+
+def _layered(path: Path, pages: list[str], says: str, order: str = "[]", unused: str = "", intent: str = "View") -> str:
+    """A file with words, each in a layer of its name: "ONE" is in the layer "One". All pages have the same list of
+    layers, and ``unused`` is in the file's list only. ``says`` is what the file says of them, with the word for each
+    layer. In ``order``, ORDER is that list itself."""
+    doc = _pages(len(pages))
+    numbers = {word: _add_object(doc, f"<</Type/OCG/Name({word.title()})/Intent/{intent}>>")
+               for word in " ".join([*pages, unused]).split()}
+    in_pages = " ".join(f"/{word} {xref} 0 R" for word, xref in numbers.items() if word != unused)
+    for page, words in zip(doc.pages(), pages, strict=True):
+        drawn = "".join(f"/OC /{word} BDC BT /helv 12 Tf 72 {600 - 30 * n} Td ({word}) Tj ET EMC\n"
+                        for n, word in enumerate(words.split()))
+        [content] = page.get_contents()
+        doc.update_stream(content, doc.xref_stream(content) + drawn.encode())
+        listed = int(doc.xref_get_key(page.xref, "Resources")[1].split()[0])
+        doc.xref_set_key(listed, "Properties", f"<<{in_pages}>>")
+    layers = " ".join(f"{xref} 0 R" for xref in numbers.values())
+    numbers["ORDER"] = _add_object(doc, "null")
+
+    def numbered(text: str) -> str:
+        return re.sub(r"(?<!/)\b[A-Z]{3,}\b", lambda word: f"{numbers[word[0]]} 0 R", text)
+
+    doc.update_object(numbers["ORDER"], numbered(order))
+    doc.xref_set_key(doc.pdf_catalog(), "OCProperties", f"<</OCGs[{layers}]/D<<{numbered(says + '/Order ORDER')}>>>>")
+    return _save(doc, path)
+
+
+def _shown(doc: fitz.Document) -> list[list[str]]:
+    """The words in capitals that each page shows."""
+    return [re.findall(r"\b[A-Z]{3,}\b", page.get_text()) for page in doc.pages()]
+
+
+def _said_of_layers(doc: fitz.Document) -> str:
+    """What the file says of its layers, with each layer's name in place of its number."""
+    held = doc.xref_get_key(doc.pdf_catalog(), "OCProperties")[1]
+    text = doc.xref_object(int(held.split()[0]), compressed=True) if held.endswith("R") else held
+    return re.sub(r"(\d+) 0 R", lambda layer: str(doc.xref_get_key(int(layer[1]), "Name")[1]), text)
+
+
+def test_each_layer_stays_on_or_off_as_its_own_file_has_it(tmp_path: Path) -> None:
+    """The first file starts from "all off", which must not hide the layers of the second. What goes to the printer is
+    read before it is saved."""
+    first = _layered(tmp_path / "a.pdf", ["ONE TWO"], "/BaseState/OFF/ON[TWO]")
+    second = _layered(tmp_path / "b.pdf", ["THREE FOUR"], "/OFF[FOUR]")
+    vdoc = VirtualDocument.from_path(first)
+    vdoc.append_pages(vdoc.source_pages(vdoc.open_source(second)))
+    with PyMuPDFEngine().render_output(vdoc) as printed:
+        assert _shown(printed) == [["TWO"], ["THREE"]]
+    vdoc.close()
+    with _with_pages(first, [0], tmp_path / "c.pdf", then=second) as doc:
+        assert _shown(doc) == [["TWO"], ["THREE"]]
+
+
+def test_only_the_layers_of_the_copied_pages_come_along(tmp_path: Path) -> None:
+    path = _layered(
+        tmp_path / "a.pdf", ["ONE", "TWO THREE", "FOUR"],
+        "/OFF[ONE TWO]/Locked[TWO FOUR]/RBGroups[[ONE TWO][TWO THREE]]/AS[<</Event/View/Category[/View]/OCGs[ONE TWO]>>"
+        "<</Event/Print/Category[/Print]/OCGs[TWO]>>]",
+        order="[TWO[ONE][(Signs)THREE]THREE[(Lamps)THREE FOUR]ORDER]")
+    with _with_pages(path, [0, 2], tmp_path / "b.pdf") as doc:
+        assert not _holds(doc, "Two") and not _holds(doc, "Three") and not _holds(doc, "Signs")
+        assert _said_of_layers(doc) == (
+            "<</OCGs[One Four]/D<</ON[Four]/OFF[One]/AS[<</Event/View/Category[/View]/OCGs[One]>>]"
+            "/Order[One[(Lamps)Four]]/RBGroups[[One]]/Locked[Four]>>>>")
+
+
+def test_a_file_keeps_all_its_layers_when_all_its_pages_stay(tmp_path: Path) -> None:
+    """Also one that nothing is in, and layers that are for a designer. A viewer leaves those out when the file does not
+    say that it is for a designer."""
+    drawing = _layered(tmp_path / "a.pdf", ["ONE", "TWO"], "/Intent/Design/OFF[TWO]", unused="THREE", intent="Design")
+    plain = _layered(tmp_path / "b.pdf", ["FOUR"], "")
+    with _with_pages(drawing, [1, 0], tmp_path / "c.pdf", then=plain) as doc:
+        assert _shown(doc) == [[], ["ONE"], ["FOUR"]]
+        assert "/OCGs[One Two Three Four]" in _said_of_layers(doc)

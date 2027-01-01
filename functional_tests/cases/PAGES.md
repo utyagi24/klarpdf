@@ -371,7 +371,7 @@ The pages that stay have all their fields, with their names and answers. In the 
 
 Until M239.1, KESTREL and "Unpaid fines" were in all of these files.
 
-## PAGES-26: Text in a layer that is off stays hidden (app and bridge, known defect #673)
+## PAGES-26: Text in a layer that is off stays hidden (app and bridge)
 
 A PDF can hold text in a layer. A layer that is off does not show. In `settlement.pdf`, page 1 has a lawyer's remark in such
 a layer: "Harkness will take 18,000 if we …".
@@ -384,8 +384,6 @@ a layer: "Harkness will take 18,000 if we …".
    `merge` with both. Every page looks as it does in its own file. The layers of one file do not change what the other shows.
 
 The new file of step 3 has the layers of both files, each on or off as before.
-
-Today the remark shows on page 1, in black letters, and so does the hidden text of `layers.pdf`.
 
 ## PAGES-27: No page lands in a document that asks something (app, by hand, not built yet)
 

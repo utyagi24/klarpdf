@@ -110,7 +110,8 @@ were tried on Windows. Design: [`docs/milestones/M240.md`](docs/milestones/M240.
 A deleted page can stay in the file, with all its text, where nobody sees it. That was found while seven open issues were looked into, and it
 comes first. Five of the seven get a fix: #689, #673, #606, #518 and #509. The other two, #514 and #551, need none: a link or a bookmark
 goes to the first copy of its page, as today. Four parts, one PR each: form fields and deleted pages, layers, replies to notes, and two
-smaller ones about links by name and marks on two pages. M239.1, deleted pages and form fields, is built.
+smaller ones about links by name and marks on two pages. M239.1, deleted pages and form fields, and M239.2,
+layers, are built.
 *Core, app and bridge.* Design: [`docs/milestones/M239.md`](docs/milestones/M239.md).
 
 ### 2026-12-31 · M238 · Marks that read upright, links by name, and marks at the page's edge · Done
@@ -917,6 +918,13 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Should a link that does something other than go to a page or an address stay when its page is moved?** (M239.2,
+  2026-12-31). A link can turn a layer on or off, run a script, hide a field or empty a form. When pages are moved, copied,
+  deleted or added, and the document is saved, such a link is gone, and nothing says so. Its words stay on the page. A button
+  that does the same things stays. Links to pages, to web addresses and to other PDFs stay too. A link that opens another kind
+  of file, such as a Word document, is written as a link to a PDF. It is rare: the 473 real PDFs of
+  [M239](docs/milestones/M239.md) have 10,265 links. None is of the lost kinds, and 6 open a file. To decide: fix it in M239,
+  or leave it.
 - **Should Find and Redact name a table line that only the edge of a mark covers?** (the owner, 2026-12-31: "I am not hugely
   concerned by this"). In a bill, the mark for a number in a table also covers a little of the line above it: the mark is
   16.6 points high, and the digits are 8.6. The number is gone, and the line stays. "Stays in the file" then says "1 drawn
