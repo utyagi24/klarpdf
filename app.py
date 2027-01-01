@@ -15,7 +15,7 @@ import time
 from typing import TYPE_CHECKING
 
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 import platform_integration
 from klarpdf.util.paths import normalize_path
@@ -257,6 +257,10 @@ class PdfApp(QApplication):
         Used by cross-window drag/drop to resolve the source window from the dragged payload.
         """
         return self._windows.get(key) if key else None
+
+    def window_that_asks(self, kind: type[QDialog]) -> MainWindow | None:
+        """The window in which a dialog of this ``kind`` is open now, if there is one."""
+        return next((window for window in self._windows.values() if isinstance(dialog_of(window), kind)), None)
 
     def forget_window(self, path: str) -> None:
         self._windows.pop(normalize_path(path), None)

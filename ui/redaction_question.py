@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 )
 
 from klarpdf.model.redaction_warnings import MEANS
+from ui.asking import ask
 from ui.redact_parts import count, in_bold, on_one_line, ranges, wrapped_text
 
 if TYPE_CHECKING:  # named in annotations only
@@ -122,7 +123,7 @@ class RedactionQuestion(_Question):
         return row
 
 
-def marks_come_first(parent: QWidget, marks: int) -> bool:
+async def marks_come_first(parent: QWidget, marks: int) -> bool:
     """Say that the document has this many ``marks``, and that they come before an export or a print. True if the reader
     wants to see them."""
     are, them = ("is", "it") if marks == 1 else ("are", "them")
@@ -132,7 +133,7 @@ def marks_come_first(parent: QWidget, marks: int) -> bool:
     box.setInformativeText(f"Apply {them} or remove {them}. Then you can export or print the document.")
     show = box.addButton("Show Marks", QMessageBox.ButtonRole.AcceptRole)
     box.setDefaultButton(show)
-    box.exec()
+    await ask(box)
     return box.clickedButton() is show
 
 

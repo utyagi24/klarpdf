@@ -102,7 +102,8 @@ everything not yet done:
 
 While a dialog such as Save As is open for one document, all other windows can be used, and files can be opened. *App only.*
 From the owner's request. Sanitize came first, as a panel (M219.6). Four parts, one PR each, in this order: saving and closing,
-exports and Print, all other dialogs, and opening a file with a password. M240.1, saving and closing, is built. Design: [`docs/milestones/M240.md`](docs/milestones/M240.md).
+exports and Print, all other dialogs, and opening a file with a password. M240.1, saving and closing, and M240.2,
+exports and Print, are built. Design: [`docs/milestones/M240.md`](docs/milestones/M240.md).
 
 ### 2026-12-31 · M239 · Moved, copied and deleted pages: the file keeps what stays, and nothing of what goes · In progress
 

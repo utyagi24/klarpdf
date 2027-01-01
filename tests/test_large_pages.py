@@ -128,7 +128,7 @@ def test_a_page_is_printed_with_no_more_pixels_than_the_paper_has(qapp, tmp_path
             doc.new_page(width=shape.width, height=shape.height)
             doc.save(path)
         printer.setOutputFileName(str(tmp_path / "printed.pdf"))
-        assert render_to_printer(printer, VirtualDocument.from_path(path), current_page=0)
+        render_to_printer(printer, VirtualDocument.from_path(path), current_page=0)
         printed[shape.width] = drawn.pop("_page_image")
     assert printed[612] == 2550 * 3300
     assert printed[14400] == pytest.approx(2550 * 3300, rel=0.01)

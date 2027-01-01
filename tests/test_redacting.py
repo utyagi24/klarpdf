@@ -8,7 +8,7 @@ import shutil
 import pymupdf as fitz
 import pytest
 from PySide6.QtGui import QImage
-from PySide6.QtWidgets import QFileDialog, QInputDialog, QLabel, QListWidget, QMessageBox
+from PySide6.QtWidgets import QInputDialog, QLabel, QListWidget
 
 from app import PdfApp
 from klarpdf.model import flattened_copy, redacted_copy
@@ -24,7 +24,6 @@ from tests.built_pdf import sealed_pdf
 from ui.flatten_message import summary
 from ui.redaction_message import AfterClosing
 from ui.redaction_question import RedactionQuestion
-from ui.reduce_dialog import ReduceSizeDialog
 from viewer import search
 from viewer.edited_page import marks_not_applied
 from viewer.redacting import Done
@@ -56,15 +55,12 @@ def win(qapp, tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def out(tmp_path, monkeypatch, answers, agree):
+def out(tmp_path, answers, agree):
     """Where the next save or export goes, in a folder with nothing else."""
     folder = tmp_path / "out"
     folder.mkdir()
     out = folder / "out.pdf"
-    answers["Save PDF As"] = str(out)
-    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *_asked, **_more: (str(out), "")))
-    monkeypatch.setattr(QMessageBox, "information", lambda *_asked, **_more: None)
-    monkeypatch.setattr(ReduceSizeDialog, "exec", lambda _dialog: True)
+    answers["Save PDF As"] = answers["Export Flattened PDF"] = str(out)
     return out
 
 
@@ -88,7 +84,7 @@ def groups(places):
     return {top.text(0): [top.child(row).text(0) for row in range(top.childCount())] for top in tops}
 
 
-def test_the_marks_of_a_folded_list(qapp, win, tmp_path, monkeypatch):
+def test_the_marks_of_a_folded_list(qapp, win, tmp_path, answers):
     """The window about the marks shows the list of them, also when the reader has folded it. Another program has
     written a mark into the page's own list, so the mark has no number (#677)."""
     path = tmp_path / "listed.pdf"
@@ -96,9 +92,7 @@ def test_the_marks_of_a_folded_list(qapp, win, tmp_path, monkeypatch):
         page = doc.new_page()
         doc.xref_set_key(page.xref, "Annots", "[<</Type/Annot/Subtype/Redact/Rect[60 190 330 250]>>]")
         doc.save(path)
-    said = []
-    monkeypatch.setattr(QMessageBox, "exec", lambda box: said.append(box.text()))
-    monkeypatch.setattr(QMessageBox, "clickedButton", lambda box: box.defaultButton())
+    answers["Apply the redaction marks first"] = "Show Marks"
     listed = qapp.open_document(str(path))
     assert marks_not_applied(listed.view) == 1
     listed.close()
@@ -107,7 +101,7 @@ def test_the_marks_of_a_folded_list(qapp, win, tmp_path, monkeypatch):
     part.heading.click()
     assert not win.redact_panel._marks.isVisibleTo(part)
     win._print()
-    assert said == ["This document has 1 redaction mark that is not applied."]
+    assert answers.said == ["This document has 1 redaction mark that is not applied."]
     assert win.redact_panel._marks.isVisibleTo(part)
 
 
@@ -126,9 +120,8 @@ def test_nothing_is_written(win, out, write, stopped_by, monkeypatch, answers):
     else:
         answers["Apply redactions?"] = "Cancel"
     assert not getattr(win, write)()
-    said = [box.text() for box in answers.asked if isinstance(box, QMessageBox)]
-    assert [("Page 2: there is still text under a mark." in one, "Nothing was saved." in one) for one in said] == [
-        (True, True)] * (stopped_by != "the reader")
+    assert [("Page 2: there is still text under a mark." in said, "Nothing was saved." in said)
+            for said in answers.said] == [(True, True)] * (stopped_by != "the reader")
     assert not list(out.parent.iterdir()) and win.vdoc.has_redactions() == (write == "save_as")
 
 
@@ -175,12 +168,15 @@ def test_what_ends_the_message(win, out):
     assert [*groups(panel._stays)] == ["\u201cPage\u201d\nmatches with no mark (2)"]
 
 
-def test_a_file_that_adobe_sealed_is_flattened(qapp, win, out, agree, tmp_path):
+def test_a_file_that_adobe_sealed_is_flattened(qapp, win, out, agree, answers, tmp_path):
     """The seal goes, as a signature does, and nobody signed it by name."""
     window = qapp.open_document(sealed_pdf(tmp_path))
+    yes = answers["Flatten the file?"]
+    answers["Flatten the file?"] = lambda box: in_the_folder.extend(out.parent.iterdir()) or yes(box)
+    in_the_folder = []
     window._export_flattened_pdf()
+    assert not in_the_folder, "the new file is made only after the answer"
     question, message = agree
-    assert question.windowTitle() == "Flatten the file?"
     assert rows(question)[1:] == [f"File  {ADOBES_SEAL}"]
     assert f"Signature removed: {ADOBES_SEAL}" in says(message)
     window.close()

@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections import defaultdict
 from contextlib import contextmanager
 from dataclasses import replace
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, Self
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
@@ -24,7 +24,7 @@ from klarpdf.model.redaction_warnings import Flags, Warned, warnings
 from viewer.edited_page import edited_page
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Callable, Iterator
+    from collections.abc import Iterator
 
     from klarpdf.model.apply_marks import Applied
     from klarpdf.model.flattened_copy import Flattened
@@ -84,9 +84,23 @@ def marks_in(vdoc: VirtualDocument) -> int:
     return sum(isinstance(edit, Redaction) for ref in vdoc.ordered for edit in ref.annotations)
 
 
-class MarksToApply:
-    """``vdoc``, the document in ``view``, with its marks applied. Nothing is written yet, so the reader can be asked
-    first. Use it in a ``with`` statement, which closes it."""
+class _NotWritten:
+    """A new file that is made but not written yet, so that the reader can be asked first. Use it in a ``with``
+    statement, which closes it."""
+
+    _copy: RedactedCopy | FlattenedCopy
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_error: object) -> None:
+        self._copy.close()
+
+
+class MarksToApply(_NotWritten):
+    """``vdoc``, the document in ``view``, with its marks applied."""
+
+    _copy: RedactedCopy
 
     def __init__(self, vdoc: VirtualDocument, view: PdfView) -> None:
         self._vdoc, self._view = vdoc, view
@@ -95,12 +109,6 @@ class MarksToApply:
             #: All that the reader should know before.
             self.said: list[Warned] = warnings(self._copy.applied, _flags(view), range(1, vdoc.page_count + 1))
 
-    def __enter__(self) -> MarksToApply:
-        return self
-
-    def __exit__(self, *_error: object) -> None:
-        self._copy.close()
-
     def write(self, path: str) -> Done:
         """Write it to ``path``, and check the file."""
         with busy():
@@ -108,18 +116,22 @@ class MarksToApply:
         return _done(self._vdoc, self._view, self._copy.applied)
 
 
-def write_flattened(vdoc: VirtualDocument, path: str, agreed: Callable[[list[Warned]], bool]) -> Flattened | None:
-    """Write a flattened copy of ``vdoc`` to ``path``. It has no marks. When it has a signature, the reader is asked
-    first: ``agreed`` gets all that they should know. ``None`` if they do not agree, and nothing is written."""
-    with busy():
-        copy = FlattenedCopy(vdoc)
-    try:
-        if copy.asks_first and not agreed(warnings(copy.applied, (), range(1, vdoc.page_count + 1))):
-            return None
+class ToFlatten(_NotWritten):
+    """A flattened copy of ``vdoc``, which has no marks."""
+
+    _copy: FlattenedCopy
+
+    def __init__(self, vdoc: VirtualDocument) -> None:
         with busy():
-            return copy.write(path)
-    finally:
-        copy.close()
+            self._copy = FlattenedCopy(vdoc)
+        #: All that the reader should know before. ``None`` when they need not be asked.
+        self.said: list[Warned] | None = (
+            warnings(self._copy.applied, (), range(1, vdoc.page_count + 1)) if self._copy.asks_first else None)
+
+    def write(self, path: str) -> Flattened:
+        """Write it to ``path``, and check the file."""
+        with busy():
+            return self._copy.write(path)
 
 
 def _done(vdoc: VirtualDocument, view: PdfView, applied: Applied) -> Done:

@@ -9,7 +9,7 @@ import pymupdf as fitz
 import pytest
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QFileDialog
+from PySide6.QtWidgets import QApplication, QDialog
 
 import main_window
 from app import PdfApp
@@ -58,9 +58,9 @@ def new_file(tmp_path):
 
 
 @pytest.fixture
-def panel(win, new_file, monkeypatch):
+def panel(win, new_file, answers):
     """Open, and about to read the pages. It writes to ``new_file``."""
-    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_asked: (str(new_file), ""))
+    answers["Export Sanitized PDF"] = str(new_file)
     win._export_sanitized_pdf()
     return win.sanitize_panel
 
@@ -95,8 +95,8 @@ def test_closed_while_it_works(win, new_file, panel, answers, while_it, part, le
         QApplication.processEvents()
     assert not panel.isVisible() and not panel._found.topLevelItemCount() and panel._bar.value() < less_than
     assert [one.read_text() for one in new_file.parent.iterdir()] == ["as it was"]
-    assert len(copies) == len(answers.asked) == (while_it == "writes")
-    assert all("this panel" in box.text() for box in answers.asked)
+    assert len(copies) == len(answers.said) == (while_it == "writes")
+    assert all("this panel" in text for text in answers.said)
     win._export_sanitized_pdf()
     QApplication.processEvents()
     ticks = {kind: row.checkState(0) == Qt.CheckState.Checked for kind, row in panel._kinds()}
@@ -115,12 +115,12 @@ def test_a_change_while_it_reads(win, panel):
 
 
 @pytest.mark.parametrize("replaces", [False, True])
-def test_a_change_while_it_writes(win, new_file, panel, replaces, monkeypatch):
+def test_a_change_while_it_writes(win, new_file, panel, replaces, answers):
     """The new file holds the document as it was. When it replaces the one that is open, the change would be lost, so
     there is no new file."""
     if replaces:
         new_file = Path(win.vdoc.path)
-        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_asked: (str(new_file), ""))
+        answers["Export Sanitized PDF"] = str(new_file)
     before = new_file.read_bytes()
     QApplication.processEvents()
     once_past(panel, 5, lambda: win._set_field_value("boat", "Northern Light"))
@@ -136,11 +136,10 @@ def test_a_change_while_it_writes(win, new_file, panel, replaces, monkeypatch):
         assert next(page.widgets()).field_value == "" and not page.get_text().strip()
 
 
-def test_a_change_while_it_asks_for_the_name(win, new_file, panel, monkeypatch):
+def test_a_change_while_it_asks_for_the_name(win, new_file, panel, answers):
     """A text that was still being typed gets into the document then. The list is not about it."""
     QApplication.processEvents()
-    monkeypatch.setattr(QFileDialog, "getSaveFileName",
-                        lambda *_asked: (win._set_field_value("boat", "Northern Light"), (str(new_file), ""))[1])
+    answers["Export Sanitized PDF"] = lambda _window: win._set_field_value("boat", "Northern Light") or str(new_file)
     panel._go_on.click()
     assert new_file.read_text() == "as it was" and says(panel) == "The document has changed."
 
@@ -169,7 +168,7 @@ def test_the_file_is_finished_before_the_reader_answers(win, new_file, panel, an
     QApplication.processEvents()
     once_past(panel, 5, win.close)
     panel._go_on.click()
-    assert answers.asked and dialog_of(win) is None and win.isVisible() and says(panel) == "KlarPDF wrote new.pdf."
+    assert answers.said and dialog_of(win) is None and win.isVisible() and says(panel) == "KlarPDF wrote new.pdf."
 
 
 def test_the_panel_stays_while_it_writes(win, new_file, panel, answers):
@@ -195,7 +194,7 @@ def test_a_check_fails(win, new_file, panel, answers, monkeypatch):
     with monkeypatch.context() as patched:
         patched.setattr(sanitized_copy, "remove", lambda *_asked: None)
         panel._go_on.click()
-    [text] = [box.text() for box in answers.asked]
+    [text] = answers.said
     assert "White 1" in text and text.endswith("Nothing was saved.") and "checked the new file" in text
     assert new_file.read_text() == "as it was"
     QApplication.processEvents()
@@ -218,7 +217,7 @@ def test_the_new_file_does_not_get_its_name(panel, answers, monkeypatch):
     QApplication.processEvents()
     panel._go_on.click()
     QApplication.processEvents()
-    assert len(answers.asked) == 1 and panel.is_ready() and not panel._bar.isVisible()
+    assert len(answers.said) == 1 and panel.is_ready() and not panel._bar.isVisible()
 
 
 def test_the_outline_follows_the_page(win, panel):

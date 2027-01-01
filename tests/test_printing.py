@@ -8,6 +8,8 @@ without a real printer or dialog.
 
 from __future__ import annotations
 
+import sys
+
 import pymupdf as fitz
 import pytest
 from PySide6.QtPrintSupport import QPrinter
@@ -15,6 +17,9 @@ from PySide6.QtPrintSupport import QPrinter
 from app import PdfApp
 from klarpdf.model.edit_engine import PyMuPDFEngine
 from klarpdf.model.virtual_document import VirtualDocument
+from store.settings import Settings
+from ui.asking import dialog_of
+from viewer import printing
 from viewer.printing import _page_image, render_to_printer, selected_pages
 
 
@@ -38,7 +43,7 @@ def _pdf_printer(out_path: str) -> QPrinter:
 def test_print_all_pages_to_pdf(qapp, vdoc, tmp_path):
     out = str(tmp_path / "out.pdf")
     printer = _pdf_printer(out)
-    assert render_to_printer(printer, vdoc, current_page=0) is True
+    render_to_printer(printer, vdoc, current_page=0)
     with fitz.open(out) as doc:
         assert doc.page_count == vdoc.page_count == 3  # every page printed
 
@@ -48,7 +53,7 @@ def test_print_page_range_to_pdf(qapp, vdoc, tmp_path):
     printer = _pdf_printer(out)
     printer.setPrintRange(QPrinter.PrintRange.PageRange)
     printer.setFromTo(2, 3)  # pages 2..3 (1-based)
-    assert render_to_printer(printer, vdoc, current_page=0) is True
+    render_to_printer(printer, vdoc, current_page=0)
     with fitz.open(out) as doc:
         assert doc.page_count == 2
 
@@ -70,7 +75,7 @@ def test_print_current_page_only(qapp, vdoc, tmp_path):
     out = str(tmp_path / "current.pdf")
     printer = _pdf_printer(out)
     printer.setPrintRange(QPrinter.PrintRange.CurrentPage)
-    assert render_to_printer(printer, vdoc, current_page=2) is True
+    render_to_printer(printer, vdoc, current_page=2)
     with fitz.open(out) as doc:
         assert doc.page_count == 1
 
@@ -111,7 +116,35 @@ def test_print_reflects_the_edits(qapp, vdoc, tmp_path):
     vdoc.add_annotation(0, TextBox((0, 0, 612, 792), "", fill_color=(0.0, 0.0, 0.0)))
     out = str(tmp_path / "edited.pdf")
     printer = _pdf_printer(out)
-    assert render_to_printer(printer, vdoc, current_page=0) is True
+    render_to_printer(printer, vdoc, current_page=0)
     with fitz.open(out) as doc:
         assert doc.page_count == 2
         assert max(doc[0].get_pixmap(clip=(100, 220, 500, 680), colorspace=fitz.csGRAY).samples) < 60
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the window is the system's own there, and no test can answer it")
+def test_one_window_for_printing_at_a_time(qapp, a_pdf, b_pdf, answers, monkeypatch, tmp_path):
+    """On Windows, two of them do not work (M240.2). The case EXPORT-06 tries that by hand."""
+    printed = []
+
+    def fails(*given):
+        printed.append(given)
+        raise printing.CannotPrint("Could not start the print job.")
+
+    monkeypatch.setattr(printing, "render_to_printer", fails)
+    answers["Print"] = lambda window: None if isinstance(window, printing.PrintWindow) else "OK"
+    qapp.settings = Settings(tmp_path / "settings.json")
+    a, b = qapp.open_document(a_pdf), qapp.open_document(b_pdf)
+    a.view.goto_page(1)
+    a._print()
+    b._print()
+    assert dialog_of(b) is None and "is open in “A.pdf”" in answers.said.pop()
+    window = dialog_of(a)
+    assert window.printer().toPage() == 3
+    window.done(1)
+    assert printed == [(window.printer(), a.vdoc, 1)] and answers.said == ["Could not start the print job."]
+    b._print()
+    dialog_of(b).reject()
+    assert len(printed) == len(answers.said) == 1
+    for window in (a, b):
+        window.close()
