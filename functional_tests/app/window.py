@@ -131,12 +131,16 @@ class _FileName:
     #: The title of the window that it lies over.
     over: str = ""
 
-    def give(self, dialog: QWidget) -> bool:
+    def give(self, dialog: QWidget) -> bool | None:
         if not isinstance(dialog, QFileDialog):
             return False
+        if not dialog.isActiveWindow():   # with two of them open, the other one has the keyboard
+            dialog.activateWindow()
+            return None
         self.over = dialog.parentWidget().windowTitle()
         box = dialog.findChild(QLineEdit, "fileNameEdit")
         if self.path is not None:
+            box.setFocus()
             box.setText(str(self.path))
 
         def click() -> None:
@@ -205,15 +209,61 @@ class Shown:
         return True
 
 
-def _fill_in(dialog: QWidget, label: str, values: tuple[str, ...]) -> None:
-    """Fill in the row of a form named ``label``: choose each value from its list, or type it."""
+@dataclass
+class LeftOpen:
+    """A window that the case leaves open while it does something else. ``DialogWatch.go_back_to`` goes on with it."""
+
+    title: str
+    dialog: QWidget | None = None
+
+    def give(self, dialog: QWidget) -> bool:
+        if dialog.windowTitle() != self.title:
+            return False
+        assert isinstance(dialog, QDialog)
+        self.dialog = dialog
+        dialog.finished.connect(dialog.parentWidget().activateWindow)   # as a desktop does once it is closed
+        return True
+
+    def is_open(self) -> bool:
+        return self.dialog is not None and self.dialog.isVisible()
+
+    def type_in(self, label: str, text: str) -> None:
+        """Type ``text`` in the box of the row named ``label``."""
+        assert self.dialog is not None
+        _fill_in(self.dialog, label, (text,))
+
+    def reads(self, label: str) -> str:
+        """What is in the box of the row named ``label``."""
+        assert self.dialog is not None
+        return _row(self.dialog, label).text()
+
+    def has_the_keys(self) -> bool:
+        """Whether it is in front, and gets what is typed."""
+        return self.dialog is not None and QApplication.activeWindow() is self.dialog
+
+
+def _open_dialogs() -> list[QWidget]:
+    """The windows on the screen that wait for an answer, the newest first. Each document can have its own."""
+    newest = QApplication.activeModalWidget()
+    return sorted((one for one in QApplication.topLevelWidgets() if one.isVisible() and one.isModal()),
+                  key=lambda one: one is not newest)
+
+
+def _row(dialog: QWidget, label: str) -> QWidget:
+    """What is beside ``label`` in a form."""
     rows = [form.itemAt(row, QFormLayout.ItemRole.FieldRole).widget()
             for form in dialog.findChildren(QFormLayout) for row in range(form.rowCount())
             if (name := form.itemAt(row, QFormLayout.ItemRole.LabelRole)) is not None
             and getattr(name.widget(), "text", str)() == label]
     assert len(rows) == 1, f"the window has {len(rows)} rows named {label!r}"
+    return rows[0]
+
+
+def _fill_in(dialog: QWidget, label: str, values: tuple[str, ...]) -> None:
+    """Fill in the row of a form named ``label``: choose each value from its list, or type it."""
+    row = _row(dialog, label)
     for value in values:
-        parts = [rows[0], *rows[0].findChildren(QWidget)]
+        parts = [row, *row.findChildren(QWidget)]
         lists = [w for w in parts if isinstance(w, QComboBox) and w.findText(value) >= 0]
         if lists:
             lists[0].setCurrentIndex(lists[0].findText(value))
@@ -243,15 +293,17 @@ class DialogWatch:
         self.unexpected: list[str] = []
         self.errors: list[str] = []
         self._answers: list[Expected] = []
+        self._left: list[LeftOpen] = []
         self._timer = QTimer()
         self._timer.setInterval(100)
         self._timer.timeout.connect(self._look)
         self._timer.start()
 
     def _look(self) -> None:
-        dialog = QApplication.activeModalWidget()
-        if dialog is None:
+        dialogs = self._waiting()
+        if not dialogs:
             return
+        dialog = dialogs[0]
         if self._answers:
             expected = self._answers.pop(0)  # before the click, which can open the next window
             try:
@@ -269,6 +321,24 @@ class DialogWatch:
             dialog.reject()
         else:
             dialog.close()
+
+    def _waiting(self) -> list[QWidget]:
+        """The windows that wait for an answer, without those that the case has left open."""
+        left = [one.dialog for one in self._left]
+        return [dialog for dialog in _open_dialogs() if dialog not in left]
+
+    def leave_open(self, title: str) -> LeftOpen:
+        """Expect the next step to open the window named ``title``, and leave it open. The case can then work in another
+        window. Answer it with :meth:`go_back_to`."""
+        left = LeftOpen(title)
+        self._left.append(left)
+        self._answers.append(left)
+        return left
+
+    def go_back_to(self, left: LeftOpen) -> None:
+        """Go on with a window that was left open. Say before what to do with it, as for a window that opens."""
+        assert left.dialog is not None and left.dialog.isVisible(), f"{left.title} is not open any more"
+        self._left.remove(left)
 
     def answer(self, button: str, says: str = "") -> None:
         """Expect the next step to open a message whose text holds ``says``, and click ``button``."""
@@ -315,7 +385,7 @@ class DialogWatch:
         that opens it wait. With none on the screen, it gives up after 10 seconds."""
         seen = time.monotonic()
         while not self.unexpected and not self.errors:
-            if QApplication.activeModalWidget() is not None:
+            if self._waiting():
                 seen = time.monotonic()
             elif not self._answers or time.monotonic() - seen > 10:
                 return
@@ -373,6 +443,20 @@ class User:
         qt.resize(1100, 900)
         self.step_done()
         return Window(self, qt, path)
+
+    def answer_left_open(self, left: LeftOpen) -> None:
+        """Go back to a window that was left open, and do with it what the case has just said."""
+        self.watch.go_back_to(left)
+        self.step_done()
+
+    def ends_klarpdf(self, step: Callable[[], None]) -> bool:
+        """Do ``step``, and say whether KlarPDF ends by itself then, as it does when no document is open any more."""
+        give_up = QTimer()
+        give_up.setSingleShot(True)
+        give_up.timeout.connect(lambda: self.app.exit(1))
+        give_up.start(20_000)
+        QTimer.singleShot(0, step)
+        return self.app.exec() == 0   # Qt ends only what was started like this
 
     def step_done(self) -> None:
         """Wait after a step, as a person does, and fail the case if a window opened that it does
@@ -445,6 +529,34 @@ class Window:
         item = self._menu_item(path)
         assert item.isEnabled(), f"{path} cannot be chosen"
         item.trigger()
+        self.step_done()
+
+    def open_recent(self, path: Path) -> Window:
+        """Choose ``path`` under File ▸ Open Recent. Gives the window that shows it then."""
+        [menu] = [one for one in self.qt.findChildren(QMenu) if one.title().replace("&", "") == "Open Recent"]
+        menu.aboutToShow.emit()   # it fills itself then
+        [item] = [one for one in menu.actions() if one.text().endswith(f"  {path.name}")]
+        item.trigger()
+        self.user.step_done()
+        [qt] = [one for one in QApplication.topLevelWidgets() if one.isVisible() and one.windowTitle().startswith(
+            f"{path.name} ")]
+        return Window(self.user, qt, path)
+
+    def title(self) -> str:
+        """What the title bar says, without KlarPDF's name."""
+        return self.qt.windowTitle().partition(" — ")[0]
+
+    def is_changed(self) -> bool:
+        """Whether the title bar says that there are changes that are not saved."""
+        return self.qt.isWindowModified()
+
+    def click_in_toolbar(self, name: str) -> None:
+        """Click a button of the toolbar. The click goes to the window first, as a real one does, and Qt keeps it away
+        from a window that a dialog locks."""
+        [button] = [b for b in self.qt.findChildren(QToolButton)
+                    if b.isVisible() and b.defaultAction() is not None and b.defaultAction().text() == name]
+        QTest.mouseClick(self.qt.windowHandle(), Qt.MouseButton.LeftButton,
+                         pos=button.mapTo(self.qt, button.rect().center()))
         self.step_done()
 
     def can_choose(self, path: str) -> bool:

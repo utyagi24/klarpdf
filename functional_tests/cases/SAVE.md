@@ -34,7 +34,7 @@ Call `rotate` with `six-pages.pdf`, `degrees` 90, and `out` as out.pdf in that f
 It says that it is not allowed to write in the folder, and which folder it is. The folder still has six-pages.pdf only, and
 that file is as it was.
 
-## SAVE-03: Save As in one document, while you use others (app, not built yet)
+## SAVE-03: Save As in one document, while you use others (app)
 
 Make four copies of `six-pages.pdf`: A.pdf, B.pdf, C.pdf and D.pdf. Open C.pdf once and close it, so that it is under File ▸
 Open Recent.
@@ -44,13 +44,13 @@ Open Recent.
 2. In B.pdf, choose File ▸ Open Recent ▸ C.pdf. C.pdf opens. Turn a page in it.
 3. Double-click D.pdf in File Explorer. It opens. Turn a page in it.
 4. In B.pdf, choose Edit ▸ Rotate Left, and save with Ctrl+S. The file on the disk has the turn.
-5. Try to use A.pdf: click Rotate Right in its toolbar, and the cross that closes its window. Nothing happens. Then choose
+5. Try to use A.pdf: click Rotate Left in its toolbar, and the cross that closes its window. Nothing happens. Then choose
    A.pdf under File ▸ Open Recent in B.pdf. A.pdf comes to the front, and the window that asks for the name lies over it.
 6. Type New.pdf, and click Save. The title of the window is New.pdf now, and the new file has the turn of step 1. A.pdf on the
    disk is as it was.
 7. Turn a page in New.pdf. It can be used again.
 
-## SAVE-04: Two documents ask at the same time (app, not built yet)
+## SAVE-04: Two documents ask at the same time (app)
 
 Open A.pdf and B.pdf, two copies of `six-pages.pdf`. Delete page 2 of A.pdf, and page 5 of B.pdf.
 
@@ -96,7 +96,7 @@ A.pdf can be used again, and B.pdf is as it was.
 
 LINK-01 has the question about a web link, EXPORT-06 has Print, and LOCK-01 has the password to open a file.
 
-## SAVE-06: Close one document while another one asks (app, not built yet)
+## SAVE-06: Close one document while another one asks (app)
 
 Open A.pdf and B.pdf, two copies of `six-pages.pdf`. Turn page 1 of both.
 
@@ -107,7 +107,7 @@ Open A.pdf and B.pdf, two copies of `six-pages.pdf`. Turn page 1 of both.
 4. Choose File ▸ Close again, and then Save. The file has the turn, and the window closes. KlarPDF ends, because no document is
    open any more.
 
-## SAVE-07: The file changes while its document asks something (app, not built yet)
+## SAVE-07: The file changes while its document asks something (app)
 
 Open A.pdf and B.pdf, two copies of `six-pages.pdf`.
 
@@ -117,7 +117,7 @@ Open A.pdf and B.pdf, two copies of `six-pages.pdf`.
 3. Click OK in Properties. Now KlarPDF says that A.pdf was changed by another program, and that loading it again discards your
    changes. Choose Keep My Version. The title is still "Harbour survey".
 
-## SAVE-08: The name of a file that is open in another window (app, not built yet)
+## SAVE-08: The name of a file that is open in another window (app)
 
 Open A.pdf and B.pdf, two copies of `six-pages.pdf`. Delete page 1 of A.pdf. Turn page 1 of B.pdf. Save neither.
 

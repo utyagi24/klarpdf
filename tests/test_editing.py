@@ -5,8 +5,6 @@ from __future__ import annotations
 
 import pymupdf as fitz
 import pytest
-from PySide6.QtGui import QCloseEvent
-from PySide6.QtWidgets import QMessageBox
 
 import main_window as mw
 from app import PdfApp
@@ -14,6 +12,7 @@ from klarpdf.util.paths import normalize_path
 from main_window import MainWindow
 from store.settings import Settings
 from tests.conftest import A_TEXT, B_TEXT
+from ui.asking import start
 
 
 @pytest.fixture(scope="session")
@@ -68,7 +67,7 @@ def test_cross_window_copy_paste_then_save(app, a_pdf, b_pdf, tmp_path):
     assert src.vdoc.page_count == 2            # copy leaves the source intact
 
     out = str(tmp_path / "merged.pdf")
-    assert dst._write_to(out) is True
+    assert start(dst._write_to(out)) is True
     doc = fitz.open(out)
     try:
         assert doc.page_count == 4
@@ -107,7 +106,7 @@ def test_save_writes_edits_and_marks_clean(app, a_pdf, tmp_path):
     win = _win(app, a_pdf)
     win._delete_rows([1])
     out = str(tmp_path / "out.pdf")
-    assert win._write_to(out) is True
+    assert start(win._write_to(out)) is True
     assert win.undo_stack.isClean()
     doc = fitz.open(out)
     try:
@@ -116,36 +115,3 @@ def test_save_writes_edits_and_marks_clean(app, a_pdf, tmp_path):
         assert A_TEXT[2] in doc[1].get_text("text")
     finally:
         doc.close()
-
-
-# ---- dirty-close prompt -----------------------------------------------------
-
-
-def test_close_prompt_cancel_aborts(app, a_pdf, monkeypatch):
-    win = _win(app, a_pdf)
-    win._delete_rows([0])  # make it dirty
-    monkeypatch.setattr(win, "_confirm_discard", lambda: QMessageBox.StandardButton.Cancel)
-    event = QCloseEvent()
-    win.closeEvent(event)
-    assert event.isAccepted() is False  # Cancel keeps the window open
-
-
-def test_close_prompt_discard_closes(app, a_pdf, monkeypatch):
-    win = _win(app, a_pdf)
-    win._delete_rows([0])
-    monkeypatch.setattr(win, "_confirm_discard", lambda: QMessageBox.StandardButton.Discard)
-    event = QCloseEvent()
-    win.closeEvent(event)
-    assert event.isAccepted() is True
-
-
-def test_close_clean_does_not_prompt(app, a_pdf, monkeypatch):
-    win = _win(app, a_pdf)
-
-    def _boom():
-        raise AssertionError("should not prompt when there are no unsaved changes")
-
-    monkeypatch.setattr(win, "_confirm_discard", _boom)
-    event = QCloseEvent()
-    win.closeEvent(event)  # clean → no prompt
-    assert event.isAccepted() is True

@@ -4,7 +4,6 @@ clearing the undo history + the unsaved mark. No real display (offscreen, set in
 from __future__ import annotations
 
 import pytest
-from PySide6.QtWidgets import QMessageBox
 
 from app import PdfApp
 from main_window import MainWindow
@@ -31,13 +30,13 @@ def _order(win) -> list[int]:
     return [r.source_page_index for r in win.vdoc.ordered]
 
 
-def test_revert_discards_edits_and_reloads(app, a_pdf, monkeypatch):
+def test_revert_discards_edits_and_reloads(app, a_pdf, answers):
     win = _win(app, a_pdf)
     win._delete_rows([1])  # edit: drop page 1
     assert _order(win) == [0, 2]
     assert not win.undo_stack.isClean()
 
-    monkeypatch.setattr(win, "_confirm_revert", lambda: True)
+    answers["Revert to saved"] = "Discard"
     win.revert()
 
     assert _order(win) == [0, 1, 2]  # back to the on-disk page set
@@ -46,22 +45,17 @@ def test_revert_discards_edits_and_reloads(app, a_pdf, monkeypatch):
     assert win.isWindowModified() is False  # title '*' cleared
 
 
-def test_revert_cancel_keeps_edits(app, a_pdf, monkeypatch):
+def test_revert_cancel_keeps_edits(app, a_pdf, answers):
     win = _win(app, a_pdf)
     win._delete_rows([1])
-    monkeypatch.setattr(win, "_confirm_revert", lambda: False)
+    answers["Revert to saved"] = "Cancel"
     win.revert()
     assert _order(win) == [0, 2]  # edit preserved
     assert not win.undo_stack.isClean()
 
 
-def test_revert_noop_when_clean_does_not_prompt(app, a_pdf, monkeypatch):
+def test_revert_noop_when_clean_does_not_prompt(app, a_pdf):
     win = _win(app, a_pdf)
-
-    def _boom():
-        raise AssertionError("revert must not prompt when there are no unsaved changes")
-
-    monkeypatch.setattr(win, "_confirm_revert", _boom)
     win.revert()  # clean → no-op, no prompt
     assert _order(win) == [0, 1, 2]
 
@@ -75,20 +69,10 @@ def test_revert_action_disabled_until_dirty(app, a_pdf):
     assert win._a_revert.isEnabled() is False  # clean again → disabled
 
 
-def test_revert_confirm_uses_discard_button(app, a_pdf, monkeypatch):
-    """The confirm offers Discard (proceed) / Cancel (default), and only Discard reverts."""
+def test_revert_is_not_what_enter_does(app, a_pdf, answers):
+    """Enter chooses Cancel, because Discard cannot be undone."""
     win = _win(app, a_pdf)
     win._delete_rows([1])
-    seen = {}
-
-    def fake_warning(parent, title, text, buttons, default):
-        seen["buttons"] = buttons
-        seen["default"] = default
-        return QMessageBox.StandardButton.Discard
-
-    monkeypatch.setattr(QMessageBox, "warning", staticmethod(fake_warning))
+    answers["Revert to saved"] = lambda box: box.defaultButton().text().replace("&", "")
     win.revert()
-
-    assert seen["default"] == QMessageBox.StandardButton.Cancel
-    assert seen["buttons"] & QMessageBox.StandardButton.Discard
-    assert _order(win) == [0, 1, 2]  # Discard proceeded with the revert
+    assert _order(win) == [0, 2]

@@ -20,6 +20,7 @@ from app import PdfApp
 from main_window import MainWindow
 from store.settings import Settings
 from tests.conftest import lock_entries, write_locked_pdf
+from ui.asking import start
 
 
 @pytest.fixture(scope="session")
@@ -81,7 +82,7 @@ def test_insert_pages_asks_for_the_other_files_password(
     assert "“other.pdf” are added. That file needs a password to open" in told[0]
     assert "without a password and without limits" in told[0]
     out = str(tmp_path / "out.pdf")
-    assert win._write_to(out) is True
+    assert start(win._write_to(out)) is True
     assert lock_entries(out) == {}, "the saved file took the other file's lock"
 
 
@@ -125,7 +126,7 @@ def test_inserted_pages_keep_the_lock_of_the_file_they_go_into(app, other, monke
     win._insert_from_file()
     assert win.vdoc.page_count == 3
     out = str(tmp_path / "out.pdf")
-    assert win._write_to(out) is True
+    assert start(win._write_to(out)) is True
     assert lock_entries(out) == lock_entries(target)
 
 
@@ -146,7 +147,7 @@ def test_the_message_names_the_limits_of_the_file_they_go_into(
     assert "without limits" not in told[0]
     assert "set a password and the limits you want" in told[0]
     out = str(tmp_path / "out.pdf")
-    assert win._write_to(out) is True
+    assert start(win._write_to(out)) is True
     assert lock_entries(out) == lock_entries(target)
 
 

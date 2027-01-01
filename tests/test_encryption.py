@@ -23,6 +23,7 @@ from klarpdf.model.virtual_document import VirtualDocument
 from main_window import MainWindow
 from store.settings import Settings
 from tests.conftest import A_TEXT, LOCK_LIMITS, lock_entries, write_locked_pdf
+from ui.asking import start
 from ui.encrypt_dialog import PasswordDialog
 
 
@@ -454,7 +455,7 @@ def test_a_password_changed_with_the_boxes_left_keeps_the_limits(app, tmp_path, 
     dialog._validate_and_accept()
     win.undo_stack.push(SetEncryptionCommand(win.vdoc, dialog.staged()))
     out = str(tmp_path / "copy.pdf")
-    assert win._write_to(out)
+    assert start(win._write_to(out))
     with fitz.open(out) as doc:
         assert doc.authenticate("newpw") == 2
         assert limits_value(int(doc.xref_get_key(-1, "Encrypt/P")[1])) == limits_value(LOCK_LIMITS)

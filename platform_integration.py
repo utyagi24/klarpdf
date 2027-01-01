@@ -96,8 +96,9 @@ def acquire_app_mutex(name: str = APP_MUTEX_NAME) -> bool:
         return False
 
 
-def activate_window(window: QWidget) -> None:
-    """Bring ``window`` to the front and give it focus (one-window-per-document raise)."""
+def activate_window(window: QWidget, dialog: QWidget | None = None) -> None:
+    """Bring ``window`` to the front and give it focus (one-window-per-document raise). ``dialog`` is the one that is
+    open in it, if there is one: that one gets the focus, because it locks the window (M240.1)."""
     if window.isMinimized():
         window.showNormal()
     window.show()
@@ -117,6 +118,9 @@ def activate_window(window: QWidget) -> None:
 
         _raise_to_front_win32(window)
         QApplication.alert(window)
+    elif dialog is not None:   # Windows is asked for it, because the one on screen can be its own and not Qt's
+        dialog.raise_()
+        dialog.activateWindow()
 
 
 def _raise_to_front_win32(window: QWidget) -> None:
@@ -138,6 +142,10 @@ def _raise_to_front_win32(window: QWidget) -> None:
         flags = SWP_NOMOVE | SWP_NOSIZE
         user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags)
         user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags)
+        if not user32.IsWindowEnabled(hwnd):   # a dialog locks it. Qt would give the keys to a window nobody sees
+            GW_ENABLEDPOPUP = 6
+            user32.GetWindow.restype = ctypes.c_void_p
+            user32.SetForegroundWindow(ctypes.c_void_p(user32.GetWindow(hwnd, GW_ENABLEDPOPUP)))
     except Exception:  # noqa: BLE001, S110 — raising the window is best effort; it opens either way
         pass
 

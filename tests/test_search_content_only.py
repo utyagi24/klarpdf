@@ -23,6 +23,7 @@ from edit_commands import (
 from klarpdf.model.page_edits import Highlight, Redaction
 from klarpdf.util.atomic import atomic_replace
 from store.settings import Settings
+from ui.asking import start
 
 
 @pytest.fixture(scope="session")
@@ -194,12 +195,12 @@ def test_moving_the_page_in_view_keeps_its_hit_current(opener, gaps_pdf):
     assert win.find_bar._label.text() == "3 of 3"
 
 
-def test_revert_searches_again_once(opener, multipage_pdf, monkeypatch):
+def test_revert_searches_again_once(opener, multipage_pdf, monkeypatch, answers):
     win = opener(multipage_pdf)
     _find(win, "alpha")
     win.undo_stack.push(DeleteCommand(win.vdoc, [0]))
     assert win.view.search.position()[1] == 2
-    monkeypatch.setattr(win, "_confirm_revert", lambda: True)
+    answers["Revert to saved"] = "Discard"
     searches = _count_searches(win, monkeypatch)
     win.revert()
     assert win.find_bar._label.text() == "3 matches"   # the file was read again: none current
@@ -215,7 +216,7 @@ def test_after_saving_a_redaction_the_find_bar_searches_again_once(opener, multi
     win.undo_stack.push(AddAnnotationCommand(win.vdoc, 0, Redaction(rects=boxes)))
     assert win.view.search.position()[1] == 3      # a mark moves no page
     searches = _count_searches(win, monkeypatch)
-    assert win._write_to(win.path)
+    assert start(win._write_to(win.path))
     assert win.redact_panel.isVisibleTo(win) and not win.find_bar.isVisibleTo(win) and not searches
     win.find_bar.show_bar()
     assert win.find_bar._label.text() == "2 matches"
@@ -239,13 +240,13 @@ def test_a_file_changed_on_disk_and_read_again_searches_again(opener, multipage_
     assert win.find_bar._label.text() == "1 match"
 
 
-def test_a_closed_bar_does_not_search_after_an_edit(opener, multipage_pdf, monkeypatch):
+def test_a_closed_bar_does_not_search_after_an_edit(opener, multipage_pdf, monkeypatch, answers):
     win = opener(multipage_pdf)
     _find(win, "alpha")
     win.find_bar.hide_bar()
     searches = _count_searches(win, monkeypatch)
     win.undo_stack.push(DeleteCommand(win.vdoc, [0]))
-    monkeypatch.setattr(win, "_confirm_revert", lambda: True)
+    answers["Revert to saved"] = "Discard"
     win.revert()
     assert searches == []
     assert win.view.search._items == []

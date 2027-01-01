@@ -84,21 +84,28 @@ def marks_in(vdoc: VirtualDocument) -> int:
     return sum(isinstance(edit, Redaction) for ref in vdoc.ordered for edit in ref.annotations)
 
 
-def write_redacted(vdoc: VirtualDocument, path: str, view: PdfView, agreed: Callable[[list[Warned]], bool]
-                   ) -> Done | None:
-    """Write ``vdoc``, the document in ``view``, to ``path`` with its marks applied, and check the file. The reader is
-    asked first: ``agreed`` gets all that they should know. ``None`` if they do not agree, and nothing is written."""
-    with busy():
-        copy = RedactedCopy(vdoc)
-        said = warnings(copy.applied, _flags(view), range(1, vdoc.page_count + 1))
-    try:
-        if not agreed(said):
-            return None
+class MarksToApply:
+    """``vdoc``, the document in ``view``, with its marks applied. Nothing is written yet, so the reader can be asked
+    first. Use it in a ``with`` statement, which closes it."""
+
+    def __init__(self, vdoc: VirtualDocument, view: PdfView) -> None:
+        self._vdoc, self._view = vdoc, view
         with busy():
-            copy.write(path)
-    finally:
-        copy.close()
-    return _done(vdoc, view, copy.applied)
+            self._copy = RedactedCopy(vdoc)
+            #: All that the reader should know before.
+            self.said: list[Warned] = warnings(self._copy.applied, _flags(view), range(1, vdoc.page_count + 1))
+
+    def __enter__(self) -> MarksToApply:
+        return self
+
+    def __exit__(self, *_error: object) -> None:
+        self._copy.close()
+
+    def write(self, path: str) -> Done:
+        """Write it to ``path``, and check the file."""
+        with busy():
+            self._copy.write(path)
+        return _done(self._vdoc, self._view, self._copy.applied)
 
 
 def write_flattened(vdoc: VirtualDocument, path: str, agreed: Callable[[list[Warned]], bool]) -> Flattened | None:
