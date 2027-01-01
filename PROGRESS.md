@@ -101,7 +101,7 @@ everything not yet done:
 ### 2026-12-31 · M240 · A dialog locks only its own window · Not started
 
 While a dialog such as Save As is open for one document, all other windows can be used, and files can be opened. *App only.*
-From the owner's request. The owner has not agreed to the design yet: [`docs/milestones/M240.md`](docs/milestones/M240.md).
+From the owner's request. Sanitize comes first, as a panel (M219.6). Design: [`docs/milestones/M240.md`](docs/milestones/M240.md).
 
 ### 2026-12-31 · M238 · Marks that read upright, links by name, and marks at the page's edge · Done
 
@@ -906,11 +906,6 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
-- **Should Sanitize be a panel beside the page, like Find and Redact?** (the owner, 2026-12-31: "if it helps we could make it a
-  panel like find and redact"). It is not needed for the other documents: since M219.5, the window locks only its own. A panel
-  would let the reader scroll, zoom and change the document while the list is there. The window does not. KlarPDF would then
-  have to read the pages again after each change, or say that the list is old. A document of 98 pages takes 24 seconds. Tabs
-  ([M186](docs/milestones/M186.md)) speak for a panel: the Sanitize window locks all files that are tabs in the same window.
 - **Should Find and Redact name a table line that only the edge of a mark covers?** (the owner, 2026-12-31: "I am not hugely
   concerned by this"). In a bill, the mark for a number in a table also covers a little of the line above it: the mark is
   16.6 points high, and the digits are 8.6. The number is gone, and the line stays. "Stays in the file" then says "1 drawn
