@@ -101,7 +101,9 @@ everything not yet done:
 ### 2026-12-31 · M240 · A dialog locks only its own window · Not started
 
 While a dialog such as Save As is open for one document, all other windows can be used, and files can be opened. *App only.*
-From the owner's request. Sanitize comes first, as a panel (M219.6). Design: [`docs/milestones/M240.md`](docs/milestones/M240.md).
+From the owner's request. Sanitize came first, as a panel (M219.6). Four parts, one PR each, in this order: saving and closing,
+exports and Print, all other dialogs, and opening a file with a password. The cases are written, and the system's own windows
+were tried on Windows. Design: [`docs/milestones/M240.md`](docs/milestones/M240.md).
 
 ### 2026-12-31 · M239 · Moved, copied and deleted pages: the file keeps what stays, and nothing of what goes · In progress
 

@@ -3,8 +3,9 @@
 Pages written to a file of another kind, and pages printed. In the app, these are in File ▸ Export and in File ▸ Print. The
 bridge has `export_images`.
 
-This group has four cases so far. EXPORT-01 and EXPORT-02 are for [M232](../../docs/milestones/M232.md), and EXPORT-03 and
-EXPORT-04 for [M218](../../docs/milestones/M218.md). The rest is written later. REDACT-39 has the rule that no
+This group has six cases so far. EXPORT-01 and EXPORT-02 are for [M232](../../docs/milestones/M232.md), EXPORT-03 and
+EXPORT-04 for [M218](../../docs/milestones/M218.md), and EXPORT-05 and EXPORT-06 for [M240](../../docs/milestones/M240.md). The
+rest is written later. REDACT-39 has the rule that no
 export starts while the document has redaction marks.
 
 The first two use [`harbour-chart.pdf`](../pdfs/README.md#harbour-chartpdf). Its page 2 is a chart, 200 inches wide and 200 inches
@@ -69,3 +70,29 @@ Scope table: `bridge-marks-first`
    has 5 red outlines, and the words in them can be read.
 3. Call `apply_redactions` on the marked copy, and `export_images` again. The folder has 4 pictures. The first has 5 black
    shapes and no red outline.
+
+## EXPORT-05: Two exports at the same time (app, not built yet)
+
+Reduced Size opens three windows, one after the other: how much to reduce, the name, and a message with the sizes. Each locks
+only its own document.
+
+1. Open `settlement.pdf` and `six-pages.pdf`. In `settlement.pdf`, choose File ▸ Export ▸ Reduced Size PDF…, and click OK. The
+   window for the name opens. Leave it.
+2. In `six-pages.pdf`, click pages 2 and 3 in the Pages tab, and choose File ▸ Export ▸ Selected Pages as PDF…. Leave that
+   window for the name too.
+3. In `settlement.pdf`, type small.pdf, and click Save. The message with the two sizes appears at once, and small.pdf is there.
+   Leave the message open.
+4. In `six-pages.pdf`, type two.pdf, and click Save. The file is there at once. It has pages 2 and 3 of `six-pages.pdf`.
+5. Click OK in the message. Both documents can be used, and neither file has changed.
+
+## EXPORT-06: Print one document, while you use others (app, by hand, not built yet)
+
+The window for printing is the system's own, so a test cannot work it.
+
+1. Open A.pdf and B.pdf, two copies of `six-pages.pdf`. In A.pdf, choose File ▸ Print…. Leave the window open.
+2. In B.pdf, delete page 1, and choose File ▸ Save As…. Type B2.pdf, and click Save. The file is there at once. A.pdf cannot be
+   used.
+3. In B2.pdf, choose File ▸ Print…. KlarPDF says that the window for printing is open in A.pdf, and that only one can be open
+   at a time. Click OK.
+4. Choose Cancel in the window for printing. A.pdf can be used again.
+5. Choose File ▸ Print… in B2.pdf again, and print to a PDF. The new PDF has the five pages of B2.pdf.

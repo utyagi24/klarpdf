@@ -26,7 +26,7 @@ pages the new file should hold, in order. These cases also use `long-report.pdf`
 `form-fields.pdf`, described in the same place.
 
 PAGES-25 and PAGES-26 are for [M239](../../docs/milestones/M239.md): what a file keeps, and what it must not keep, after its
-pages were moved or deleted.
+pages were moved or deleted. PAGES-27 is for [M240](../../docs/milestones/M240.md).
 
 ## PAGES-01: Turns add up, and four quarter turns are none (app)
 
@@ -386,3 +386,16 @@ a layer: "Harkness will take 18,000 if we …".
 The new file of step 3 has the layers of both files, each on or off as before.
 
 Today the remark shows on page 1, in black letters, and so does the hidden text of `layers.pdf`.
+
+## PAGES-27: No page lands in a document that asks something (app, by hand, not built yet)
+
+KlarPDF must not change the pages of a document while it asks about them. The system decides where a drag can land, so a test
+cannot show this.
+
+1. Open A.pdf and B.pdf, two copies of `six-pages.pdf`, with the Pages tab open in both. Place the windows side by side.
+2. In A.pdf, choose Tools ▸ Crop Pages, and drag over a part of page 4. KlarPDF asks which pages to crop. Do not answer yet.
+3. Drag page 1 of B.pdf onto the Pages tab of A.pdf, above page 1. The pointer shows that it cannot land there. Let go.
+   A.pdf still has six pages.
+4. Drag a PDF from File Explorer onto the same place. It cannot land there either.
+5. Choose This Page. Page 4 is cropped, and no other page.
+6. Drag page 1 of B.pdf once more. Now it lands, and A.pdf has seven pages.
