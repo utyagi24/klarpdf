@@ -6,7 +6,7 @@
 #
 annotated-types==0.8.0
     # via pydantic
-anyio==4.14.2
+anyio==4.16.0
     # via
     #   httpx2
     #   mcp
@@ -18,7 +18,7 @@ attrs==26.1.0
     #   referencing
 cffi==2.1.1
     # via cryptography
-click==8.4.2
+click==8.5.1
     # via uvicorn
 cryptography==50.0.0
     # via
@@ -28,11 +28,11 @@ h11==0.16.0
     # via
     #   httpcore2
     #   uvicorn
-httpcore2==2.12.0
+httpcore2==2.18.2
     # via httpx2
-httpx2==2.12.0
+httpx2==2.18.2
     # via mcp
-idna==3.18
+idna==3.22
     # via
     #   anyio
     #   httpx2
@@ -40,19 +40,19 @@ jsonschema==4.26.0
     # via mcp
 jsonschema-specifications==2025.9.1
     # via jsonschema
-mcp==2.3.0
+mcp==2.4.1
     # via -r requirements-mcp.in
-mcp-types==2.3.0
+mcp-types==2.4.1
     # via mcp
-opentelemetry-api==1.45.2
+opentelemetry-api==1.46.2
     # via mcp
 pycparser==3.0
     # via cffi
-pydantic==2.13.4
+pydantic==2.14.4
     # via
     #   mcp
     #   mcp-types
-pydantic-core==2.46.4
+pydantic-core==2.50.5
     # via pydantic
 pyjwt[crypto]==2.15.1
     # via mcp
@@ -60,23 +60,23 @@ pymupdf==1.27.2.3
     # via -r requirements-core.in
 pypdfium2==5.16.0
     # via -r requirements-core.in
-python-multipart==0.0.32
+python-multipart==0.0.37
     # via mcp
 referencing==0.37.0
     # via
     #   jsonschema
     #   jsonschema-specifications
-rpds-py==2026.6.3
+rpds-py==2026.9.1
     # via
     #   jsonschema
     #   referencing
-sse-starlette==3.4.8
+sse-starlette==3.8.0
     # via mcp
-starlette==1.6.0
+starlette==1.11.2
     # via
     #   mcp
     #   sse-starlette
-truststore==0.10.4
+truststore==0.10.5
     # via
     #   httpcore2
     #   httpx2
@@ -92,9 +92,9 @@ typing-extensions==4.16.0
     #   referencing
     #   starlette
     #   typing-inspection
-typing-inspection==0.4.4
+typing-inspection==0.4.5
     # via
     #   mcp
     #   pydantic
-uvicorn==0.52.1
+uvicorn==0.58.0
     # via mcp
