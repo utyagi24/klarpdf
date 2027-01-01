@@ -172,7 +172,7 @@ def pytest_runtest_teardown(item, nextitem):
 class Answers(dict):
     """Answers the windows that the app opens with ``ui.asking``, by their titles, and shows none of them (M240.1).
 
-    An answer is the name of a button, the path of a file to save ("" for Cancel), or what the window gives, such as
+    An answer is the name of a button, the path of a file ("" for Cancel), a colour, or what the window gives, such as
     ``RedactionQuestion.ELSEWHERE``. It can also be a function that gets the window and gives one of these, or ``None``
     to leave it open. A window with no answer fails the test, with what it says."""
 
@@ -186,7 +186,8 @@ class Answers(dict):
         self.said = []
 
     def give(self, dialog):
-        from PySide6.QtWidgets import QFileDialog, QMessageBox, QPushButton
+        from PySide6.QtGui import QColor
+        from PySide6.QtWidgets import QColorDialog, QFileDialog, QMessageBox, QPushButton
 
         self.asked.append(dialog)
         title, text = dialog.windowTitle(), dialog.text() if isinstance(dialog, QMessageBox) else ""
@@ -202,6 +203,9 @@ class Answers(dict):
             if isinstance(dialog, QFileDialog):
                 dialog.selectFile(answer)
                 dialog.done(bool(answer))
+            elif isinstance(dialog, QColorDialog) and isinstance(answer, tuple):
+                dialog.setCurrentColor(QColor.fromRgbF(*answer))
+                dialog.accept()
             elif isinstance(answer, str):
                 [button] = [b for b in dialog.findChildren(QPushButton) if b.text().replace("&", "") == answer]
                 button.click()

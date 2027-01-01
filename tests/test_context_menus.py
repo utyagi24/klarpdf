@@ -174,12 +174,11 @@ def test_web_link_menu_opens_and_copies(app, menu_pdf):
     assert QGuiApplication.clipboard().text() == _URI
 
 
-def test_the_menu_still_says_when_an_address_does_not_work(app, menu_pdf, monkeypatch):
+def test_the_menu_still_says_when_an_address_does_not_work(app, menu_pdf, answers):
     """Its Open Link asks nothing (M236). Without the message, nothing would happen, and nobody would know why."""
-    asked: list[str] = []
-    monkeypatch.setattr("ui.link_question.may_open", lambda parent, uri: asked.append(uri))
+    answers["This link does not work"] = "Close"
     _win(app, menu_pdf)._open_external_link("https://ex ample.org/", address_shown=True)
-    assert asked == ["https://ex ample.org/"]
+    assert len(answers.asked) == 1
 
 
 def test_a_refused_scheme_keeps_only_the_copy(app, menu_pdf):

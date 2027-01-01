@@ -175,7 +175,7 @@ def test_licenses_dialog_has_a_tab_per_bundled_text_with_real_content(qapp):
     dlg.deleteLater()
 
 
-def test_main_window_help_menu_is_wired_to_the_dialogs(app, a_pdf, monkeypatch):
+def test_main_window_help_menu_is_wired_to_the_dialogs(app, a_pdf, monkeypatch, answers):
     """The dialogs are worthless if nothing opens them — so drive the real menu, not the source.
 
     Triggering the actions on a real ``MainWindow`` catches a misnamed slot, an action added to the
@@ -194,8 +194,7 @@ def test_main_window_help_menu_is_wired_to_the_dialogs(app, a_pdf, monkeypatch):
 
     import ui.about as about
 
-    monkeypatch.setattr(about.AboutDialog, "exec", lambda self: None)
-    monkeypatch.setattr(about.LicensesDialog, "exec", lambda self: None)
+    answers.update({"About KlarPDF": "Close", "Open-Source Licenses": "Close"})
     opened: list[str] = []
     monkeypatch.setattr(about.QDesktopServices, "openUrl", staticmethod(lambda url: opened.append(url.toString())))
 

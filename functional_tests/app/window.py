@@ -66,6 +66,7 @@ from PySide6.QtWidgets import (
     QTreeWidget,
     QWidget,
 )
+from shiboken6 import isValid
 
 from functional_tests.app.find_bar import FindBar
 from functional_tests.app.highlights import BLACK, BLUE, Highlight, highlights
@@ -227,12 +228,21 @@ class LeftOpen:
         return True
 
     def is_open(self) -> bool:
-        return self.dialog is not None and self.dialog.isVisible()
+        return self.dialog is not None and isValid(self.dialog) and self.dialog.isVisible()   # KlarPDF deletes it later
 
     def type_in(self, label: str, text: str) -> None:
         """Type ``text`` in the box of the row named ``label``."""
         assert self.dialog is not None
         _fill_in(self.dialog, label, (text,))
+
+    def click(self, name: str) -> None:
+        """Click a button, named by its text or by its row. The click goes to the window first, as a real one does, and
+        Qt keeps it away from a window that another one locks."""
+        assert self.dialog is not None
+        named = [b for b in self.dialog.findChildren(QAbstractButton) if b.text().replace("&", "") == name]
+        button = named[0] if named else _row(self.dialog, name)
+        QTest.mouseClick(self.dialog.windowHandle(), Qt.MouseButton.LeftButton,
+                         pos=button.mapTo(self.dialog, button.rect().center()))
 
     def reads(self, label: str) -> str:
         """What is in the box of the row named ``label``."""
@@ -559,6 +569,21 @@ class Window:
                     if b.isVisible() and b.defaultAction() is not None and b.defaultAction().text() == name]
         QTest.mouseClick(self.qt.windowHandle(), Qt.MouseButton.LeftButton,
                          pos=button.mapTo(self.qt, button.rect().center()))
+        self.step_done()
+
+    def choose_custom_border(self) -> None:
+        """Choose Custom Border… under the colours in the toolbar, which show while a shape is being drawn."""
+        [item] = [one for menu in self.qt.findChildren(QMenu) for one in menu.actions()
+                  if one.text() == "Custom Border…"]
+        [button] = [b for b in self.qt.findChildren(QToolButton) if b.menu() is item.parent()]
+        assert button.isVisible() and item.isEnabled()
+        item.trigger()
+        self.step_done()
+
+    def click_text_colour(self) -> None:
+        """Click the button for the text's colour, in the bar that shows while a text box is being typed."""
+        [button] = [b for b in self.qt.view.viewport().findChildren(QToolButton) if b.toolTip() == "Text colour"]
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
         self.step_done()
 
     def can_choose(self, path: str) -> bool:

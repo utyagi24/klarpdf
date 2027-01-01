@@ -198,11 +198,11 @@ def web_pdf(tmp_path) -> str:
     return path
 
 
-def _handed_to_browser(monkeypatch) -> list[str]:
+def _handed_to_browser(monkeypatch, answers) -> list[str]:
     """Capture what `ui.about._open_url` hands to `QDesktopServices` — the one place a URL leaves. The reader says yes
     to the question before it (M236)."""
     handed: list[str] = []
-    monkeypatch.setattr("ui.link_question.may_open", lambda _parent, _uri: True)
+    answers["Open this link?"] = "Open Link"
     monkeypatch.setattr("ui.about.QDesktopServices.openUrl", lambda url: handed.append(url.toString()))
     return handed
 
@@ -219,20 +219,20 @@ def _click(win, box):
     return event
 
 
-def test_a_click_on_a_web_link_starts_no_text_selection(app, web_pdf, monkeypatch):
+def test_a_click_on_a_web_link_starts_no_text_selection(app, web_pdf, monkeypatch, answers):
     """The link takes the click (#333)."""
     win = app.open_document(web_pdf)
-    handed = _handed_to_browser(monkeypatch)
+    handed = _handed_to_browser(monkeypatch, answers)
     _click(win, _WEB_BOX)
     assert handed == [_WEB_URI]
     assert not win.view.selection.active
 
 
-def test_a_script_link_is_never_handed_anywhere(app, web_pdf, monkeypatch):
+def test_a_script_link_is_never_handed_anywhere(app, web_pdf, monkeypatch, answers):
     """`QDesktopServices.openUrl` hands whatever it is given to the shell, so the gate is an
     allowlist. A refused scheme stays exactly as it was before M149: copy-only."""
     win = app.open_document(web_pdf)
-    handed = _handed_to_browser(monkeypatch)
+    handed = _handed_to_browser(monkeypatch, answers)
     center = _center_of(win.view, 0, _JS_BOX)
     assert win.view.links.uri_at(center) == _JS_URI          # the document's link is still read...
     assert win.view.links.openable_uri_at(center) is None    # ...and refused

@@ -287,12 +287,12 @@ def test_the_pending_range_does_not_leak_into_the_next_mark(win):
 # ---- watermarks: applied, not placed --------------------------------------------
 
 
-def test_watermark_covers_each_page_at_its_own_size(win, monkeypatch):
+def test_watermark_covers_each_page_at_its_own_size(win, monkeypatch, answers):
     """Applied straight across the range, full-page — and sized per page, so a mixed-size document
     does not inherit the current page's rect."""
     from ui.mark_dialog import MarkDialog
 
-    monkeypatch.setattr(MarkDialog, "exec", _compose_whole_page)
+    answers["Add Stamp or Watermark"] = _compose_whole_page
     monkeypatch.setattr(MarkDialog, "selected_pages", lambda self: [0, 1, 2])
     win._add_mark()
     for index in range(3):
@@ -310,39 +310,35 @@ def test_watermark_covers_each_page_at_its_own_size(win, monkeypatch):
 # presented: "highlight and underline work, but just selecting text does not".
 
 
-def _watermark_every_page(win):
-    from ui.mark_dialog import MarkDialog
-
-    exec_, pages = MarkDialog.exec, MarkDialog.selected_pages
-    MarkDialog.exec = _compose_whole_page
-    MarkDialog.selected_pages = lambda self: [0]
-    try:
-        win._add_mark()
-    finally:
-        MarkDialog.exec, MarkDialog.selected_pages = exec_, pages
+@pytest.fixture
+def marked(win, answers):
+    """The window, with a watermark on page 1."""
+    answers["Add Stamp or Watermark"] = _compose_whole_page   # it is offered for the page in view
+    win._add_mark()
+    return win
 
 
-def test_a_watermark_does_not_swallow_the_click(win):
-    _watermark_every_page(win)
+def test_a_watermark_does_not_swallow_the_click(marked):
+    win = marked
     assert win.view.annotations.drawn_mark_at(_scene(win, 200, 300)) is None
     assert win.view.annotations.begin_move(_scene(win, 200, 300)) is False
 
 
-def test_text_selection_still_begins_over_a_watermark(win):
+def test_text_selection_still_begins_over_a_watermark(marked):
     """The reported symptom, at the level it was reported: dragging over text selects it."""
-    _watermark_every_page(win)
+    win = marked
     assert win.view.selection.begin(_scene(win, 100, 100)) is not False
 
 
-def test_a_marquee_does_not_catch_the_watermark(win):
-    _watermark_every_page(win)
+def test_a_marquee_does_not_catch_the_watermark(marked):
+    win = marked
     win.view.annotations.select_in_rect(0, (50, 50, 250, 250))
     assert win.view.annotations.selected_objects == []
 
 
-def test_a_watermark_is_still_removable_from_its_context_menu(win):
+def test_a_watermark_is_still_removable_from_its_context_menu(marked):
     """It gives up the click, so right-click has to be a real removal path — not a dead end."""
-    _watermark_every_page(win)
+    win = marked
     labels = _menu_labels(win, 200, 300)
     assert "Remove watermark" in labels
     # …but not the object verbs, which would do nothing to a page-wide mark.
@@ -581,42 +577,47 @@ def test_restore_tolerates_a_settings_file_from_an_older_build(win):
     dialog.deleteLater()
 
 
-def test_the_stamp_style_is_persisted_on_accept(win, app, monkeypatch):
+def test_the_stamp_style_is_persisted_on_accept(win, app, answers):
     """End to end through the window: composing a stamp writes the style to the settings store, so
     the next session's dialog opens on it."""
-    from ui.mark_dialog import MarkDialog
-
     def compose(dialog):
         dialog.text.setText("REMEMBER ME")
         dialog.fontsize.setValue(26.0)
         return 1
 
-    monkeypatch.setattr(MarkDialog, "exec", compose)
-    monkeypatch.setattr(MarkDialog, "selected_pages", lambda self: [0])
+    answers["Add Stamp or Watermark"] = compose
     win._add_mark()
     saved = app.settings.get_pref("mark_style", {})
     assert saved["text"] == "REMEMBER ME"
     assert saved["fontsize"] == 26.0
 
 
-def test_the_remembered_style_is_offered_to_the_next_dialog(win, app, monkeypatch):
-    from ui.mark_dialog import MarkDialog
+def test_a_wrong_page_range_adds_no_mark(win, answers):
+    def compose(dialog):
+        dialog.pages.scope.setCurrentIndex(2)
+        dialog.pages.text.setText("2, x")
+        return 1
 
+    answers.update({"Add Stamp or Watermark": compose, "Pages": "OK"})
+    win._add_mark()
+    assert len(answers.said) == 1 and win.view.armed is None
+
+
+def test_the_remembered_style_is_offered_to_the_next_dialog(win, app, answers):
     app.settings.set_pref("mark_style", {"text": "FROM LAST TIME", "fontsize": 30.0})
     seen = {}
-    monkeypatch.setattr(MarkDialog, "exec",
-                        lambda self: seen.update(text=self.text.text(),
-                                                 size=self.fontsize.value()) or 0)
+    answers["Add Stamp or Watermark"] = lambda dialog: seen.update(
+        text=dialog.text.text(), size=dialog.fontsize.value()) or 0
     win._add_mark()
     assert seen == {"text": "FROM LAST TIME", "size": 30.0}
 
 
-def test_the_page_range_is_never_remembered(win, app, monkeypatch):
+def test_the_page_range_is_never_remembered(win, app, monkeypatch, answers):
     """Style is sticky; **scope is not**. A persisted "All pages" would silently re-scope the next
     stamp to a whole document — the one field where a stale value is destructive."""
     from ui.mark_dialog import MarkDialog
 
-    monkeypatch.setattr(MarkDialog, "exec", lambda self: 1)
+    answers["Add Stamp or Watermark"] = 1
     monkeypatch.setattr(MarkDialog, "selected_pages", lambda self: [0, 1, 2])
     win._add_mark()
     assert "pages" not in app.settings.get_pref("mark_style", {})
@@ -790,25 +791,25 @@ def test_a_restored_under_flag_cannot_resurrect_the_option(win):
     dialog.deleteLater()
 
 
-def test_marking_every_page_leaves_the_reader_where_they_were(win, monkeypatch):
+def test_marking_every_page_leaves_the_reader_where_they_were(win, monkeypatch, answers):
     """Owner-reported: the current page (and the sidebar's selected row) jumped to the first or last
     page when marking the whole document. A range mark did not land on any *particular* page, so
     there is no page to follow — and following one yanks the reader off what they were reading."""
     from ui.mark_dialog import MarkDialog
 
     win.view.set_current_page(1)
-    monkeypatch.setattr(MarkDialog, "exec", _compose_whole_page)
+    answers["Add Stamp or Watermark"] = _compose_whole_page
     monkeypatch.setattr(MarkDialog, "selected_pages", lambda self: [0, 1, 2])
     win._add_mark()
     assert win.view.current_page == 1
 
 
-def test_marking_one_page_still_follows_the_edit(win, monkeypatch):
+def test_marking_one_page_still_follows_the_edit(win, monkeypatch, answers):
     """The follow behaviour is right for a mark that *did* land somewhere — don't lose it."""
     from ui.mark_dialog import MarkDialog
 
     win.view.set_current_page(0)
-    monkeypatch.setattr(MarkDialog, "exec", _compose_whole_page)
+    answers["Add Stamp or Watermark"] = _compose_whole_page
     monkeypatch.setattr(MarkDialog, "selected_pages", lambda self: [2])
     win._add_mark()
     assert win.view.current_page == 2

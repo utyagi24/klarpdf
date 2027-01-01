@@ -17,6 +17,7 @@ from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QFontMetrics, QTextOption
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QTextEdit, QVBoxLayout, QWidget
 
+from ui.asking import ask
 from ui.redact_parts import wrapped_text
 
 _WIDTH = 520
@@ -76,12 +77,9 @@ def _box_with(address: str, width: int) -> QTextEdit:
     return box
 
 
-def may_open(parent: QWidget, uri: str) -> bool:
+async def may_open(parent: QWidget, uri: str) -> bool:
     """Show the reader where a link goes. True if they want to open it."""
-    question = LinkQuestion(parent, uri)
-    opens = question.exec() == QDialog.DialogCode.Accepted
-    question.deleteLater()   # or the document's window keeps one for each click
-    return opens
+    return bool(await ask(LinkQuestion(parent, uri)))
 
 
 def in_one_line(uri: str, letters: QFontMetrics) -> str:

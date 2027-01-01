@@ -873,23 +873,13 @@ def test_choosing_blue_redraws_the_preview(win, photo_sig):
         dialog.deleteLater()
 
 
-def test_other_opens_the_picker_and_keeps_its_colour(win, photo_sig, monkeypatch):
-    """The picker is modal and cannot run offscreen, so it is replaced: it answers with purple."""
-    from PySide6.QtGui import QColor
-
+def test_other_opens_the_picker_and_keeps_its_colour(win, photo_sig, answers):
     from ui import signature_dialog
 
-    asked = []
-
-    def picker(start, parent, title):
-        asked.append(title)
-        return QColor.fromRgbF(0.5, 0.1, 0.6)
-
-    monkeypatch.setattr(signature_dialog.QColorDialog, "getColor", staticmethod(picker))
+    answers["Ink colour"] = (0.5, 0.1, 0.6)
     dialog = signature_dialog.SignatureDialog(win, [photo_sig])
     try:
         dialog.ink_other.click()
-        assert asked == ["Ink colour"]
         assert dialog.ink_other.isChecked() is True
         assert dialog.image_stamp().ink_color == pytest.approx((0.5, 0.1, 0.6), abs=0.01)
         assert dialog.ink_other.icon().isNull() is False             # the colour shows on it
@@ -897,13 +887,10 @@ def test_other_opens_the_picker_and_keeps_its_colour(win, photo_sig, monkeypatch
         dialog.deleteLater()
 
 
-def test_cancelling_the_picker_changes_nothing(win, photo_sig, monkeypatch):
-    from PySide6.QtGui import QColor
-
+def test_cancelling_the_picker_changes_nothing(win, photo_sig, answers):
     from ui import signature_dialog
 
-    monkeypatch.setattr(signature_dialog.QColorDialog, "getColor",
-                        staticmethod(lambda start, parent, title: QColor()))   # Cancel
+    answers["Ink colour"] = "Cancel"
     dialog = signature_dialog.SignatureDialog(win, [photo_sig])
     try:
         dialog.ink_presets["Blue"].click()
@@ -950,18 +937,14 @@ def test_the_menu_places_it_in_its_colour(win, photo_sig):
     assert _draw_armed_stamp(win).ink_color == BLUE
 
 
-def test_placing_from_the_window_remembers_its_colour(win, photo_sig, monkeypatch):
+def test_placing_from_the_window_remembers_its_colour(win, photo_sig, answers):
     """Tools ▸ Signature / Image…, with Blue chosen and OK pressed: the mark is blue, and so is the
     next placement from the menu."""
-    from PySide6.QtWidgets import QDialog
-
-    from ui import signature_dialog
-
     def choose_blue_and_accept(dialog):
         dialog.ink_presets["Blue"].click()
-        return QDialog.DialogCode.Accepted
+        return "OK"
 
-    monkeypatch.setattr(signature_dialog.SignatureDialog, "exec", choose_blue_and_accept)
+    answers["Place Signature or Image"] = choose_blue_and_accept
     win._settings.add_recent_signature(photo_sig)       # the window opens on it
     win._add_image_stamp()
     assert _draw_armed_stamp(win).ink_color == BLUE

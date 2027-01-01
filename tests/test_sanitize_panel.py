@@ -268,12 +268,10 @@ def test_which_questions_a_text_box_waits_for(qapp, win, tmp_path):
     """While it is being typed, a click beside it does not finish it when a question locks its document."""
     fitz.open(win.vdoc.path).save(tmp_path / "other.pdf")
     other = qapp.open_document(str(tmp_path / "other.pdf"))
-    for on, locks, waits in ((win, Qt.WindowModality.WindowModal, True), (other, Qt.WindowModality.WindowModal, False),
-                             (other, Qt.WindowModality.ApplicationModal, True)):
+    for on, waits in ((win, True), (other, False)):
         question = QDialog(on)
-        question.setWindowModality(locks)
-        question.show()
-        assert win.view.annotations._waits_for_an_answer() == waits
+        question.open()
+        assert win.view.annotations._bar_is_interacting() == waits
         question.close()
     other.close()
 

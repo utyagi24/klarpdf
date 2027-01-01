@@ -329,54 +329,46 @@ def test_adopting_a_moved_mark_keeps_it_where_it_was_put(win):
     assert [a for a in win.vdoc.page_annotations(0) if isinstance(a, ForeignMove)] == []
 
 
-def test_an_unmodeled_type_is_declined_with_an_explanation(app, adopt_pdf, monkeypatch):
+def test_an_unmodeled_type_is_declined_with_an_explanation(app, adopt_pdf, answers):
     """A stamp. A sticky note opens instead (M213.3, NOTE-01)."""
-    from PySide6.QtWidgets import QMessageBox
-
     with fitz.open(adopt_pdf) as doc:
         _foreign(doc[0], "stamp", (300, 200, 400, 240))
         doc.saveIncr()
     win = MainWindow(app, adopt_pdf, app.settings)
-    seen = {}
-    monkeypatch.setattr(QMessageBox, "information",
-                        staticmethod(lambda *a, **k: seen.setdefault("text", a[2])))
+    answers["Edit annotation"] = "OK"
     stamp = next(a for a in win.view.annotations.foreign_annotations(0) if a.kind_name == "Stamp")
     assert win._adopt_foreign_annotation(0, stamp) is False
-    assert "can't edit" in seen["text"]
+    assert "can't edit" in answers.said[0]
     win.close()
 
 
-def test_the_degrade_warning_gates_the_adoption(win, monkeypatch, tmp_path):
+def test_the_degrade_warning_gates_the_adoption(win, answers, tmp_path):
     """Declining the warning must leave the annotation completely untouched."""
     ref = win.vdoc.ordered[0]
     source = win.vdoc.sources[ref.source_id][ref.source_page_index]
     annot = find_annotation(source, _square(win).id)
     source.parent.xref_set_key(annot.xref, "RC", fitz.get_pdf_str("<body>rich</body>"))
 
-    monkeypatch.setattr(MainWindow, "_confirm_degrade", lambda self, mark, lost: False)
+    answers["Editing will simplify this annotation"] = "Cancel"
     assert win._adopt_foreign_annotation(0, _square(win)) is False
     assert _shapes(win) == []
     assert len(win.view.annotations.foreign_annotations(0)) == 2
 
 
-def test_accepting_the_degrade_warning_adopts(win, monkeypatch):
+def test_accepting_the_degrade_warning_adopts(win, answers):
     ref = win.vdoc.ordered[0]
     source = win.vdoc.sources[ref.source_id][ref.source_page_index]
     annot = find_annotation(source, _square(win).id)
     source.parent.xref_set_key(annot.xref, "RC", fitz.get_pdf_str("<body>rich</body>"))
 
-    captured = {}
-    monkeypatch.setattr(MainWindow, "_confirm_degrade",
-                        lambda self, mark, lost: captured.setdefault("lost", lost) or True)
+    answers["Editing will simplify this annotation"] = "Yes"
     assert win._adopt_foreign_annotation(0, _square(win)) is True
-    assert "rich text formatting" in captured["lost"]
+    assert "• rich text formatting" in answers.said[0]
 
 
-def test_no_warning_when_nothing_would_be_lost(win, monkeypatch):
+def test_no_warning_when_nothing_would_be_lost(win):
     """Fires *exactly* when something goes — a warning on every adoption would train people to
     click through the one that matters."""
-    monkeypatch.setattr(MainWindow, "_confirm_degrade",
-                        lambda self, mark, lost: pytest.fail("warned with nothing to lose"))
     assert win._adopt_foreign_annotation(0, _square(win)) is True
 
 
@@ -513,7 +505,6 @@ def test_adopting_a_grey_mark_keeps_the_page_drawing(tmp_path, app, monkeypatch)
     doc.close()
 
     window = MainWindow(app, path, app.settings)
-    monkeypatch.setattr(MainWindow, "_confirm_degrade", lambda self, mark, lost: True)
     try:
         mark = window.view.annotations.foreign_annotations(0)[0]
         assert window._adopt_foreign_annotation(0, mark) is True

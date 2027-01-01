@@ -19,6 +19,8 @@ each held on the day it became a test, by habit alone:
 * **No ``.connect`` to a signal of ``windowHandle()``** (CLAUDE.md, *Never connect a widget's slot
   to a signal on a QObject that outlives it*). PySide6 does not reliably drop the connection when
   the widget dies, so the slot later runs on freed memory: a crash, not an exception.
+* **No dialog locks every window, or waits in place** (M240). The reader is asked with ``ui/asking.py``. ``exec()`` and
+  Qt's ready-made dialogs, such as ``QMessageBox.warning``, lock all documents until the answer is there.
 * **No BOM and no mis-decoded UTF-8 in tracked text.** Windows PowerShell 5.1 reads a UTF-8 file
   without a BOM as ANSI, and one ``Get-Content | Set-Content`` once turned every ``—``, ``×`` and
   ``…`` in a file into two or three wrong characters.
@@ -298,6 +300,60 @@ def test_shipped_code_copies_pages_with_copy_pages():
     assert found == ["klarpdf/model/page_copy.py"], (   # copy_pages itself
         f"insert_pdf is used in {found}. Use copy_pages in klarpdf/model/page_copy.py. insert_pdf by itself shows text "
         "in layers that are off, loses replies, and brings along deleted pages."
+    )
+
+
+# ---- the reader is asked with ui/asking.py (M240) ---------------------------------------------------
+
+#: What waits in place in Qt's ready-made dialogs. Each locks every window of the app.
+_WAITS_IN_PLACE = re.compile(
+    r"QMessageBox\.(about|aboutQt|critical|information|question|warning)"
+    r"|(QFileDialog|QInputDialog|QColorDialog|QFontDialog)\.get\w+"
+    r"|(?!app\.).+\.exec"   # the app's own loop is no dialog, and a menu or a drag is told where, or what
+)
+
+
+def _waits_in_place(tree: ast.AST) -> list[str]:
+    """The calls that show a dialog and wait for its answer, and what makes a window lock all others."""
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            called = ast.unparse(node.func)
+            if _WAITS_IN_PLACE.fullmatch(called) and not (called.endswith(".exec") and node.args):
+                found.append(called)
+        elif isinstance(node, ast.Attribute) and node.attr == "ApplicationModal":
+            found.append(node.attr)
+    return sorted(found)
+
+
+def test_the_dialog_check_finds_each_way_to_wait():
+    tree = ast.parse(
+        "QMessageBox.warning(self, 'Save failed', text)\n"
+        "path, _ = QFileDialog.getOpenFileName(self)\n"
+        "if AboutDialog(self).exec(): pass\n"
+        "dialog.setWindowModality(Qt.WindowModality.ApplicationModal)\n"
+        "sys.exit(app.exec())\n"                        # the app itself
+        "menu.exec(event.globalPos())\n"                # a menu
+        "box = QMessageBox(QMessageBox.Icon.Warning)\n"  # not shown yet
+    )
+    assert _waits_in_place(tree) == [
+        "AboutDialog(self).exec", "ApplicationModal", "QFileDialog.getOpenFileName", "QMessageBox.warning"]
+
+
+@needs_git
+def test_the_reader_is_asked_without_waiting_in_place():
+    found = {
+        path.relative_to(ROOT).as_posix(): calls
+        for path in _shipped_modules()
+        if (calls := _waits_in_place(ast.parse(path.read_text("utf-8"))))
+    }
+    assert found == {   # for M240.4: the password to open a file, and what KlarPDF asks before it has a window
+        "app.py": ["QMessageBox.warning"],
+        "launcher.py": ["QFileDialog.getOpenFileName"],
+        "main_window.py": ["QInputDialog.getText"],
+    }, (
+        f"a dialog is shown in the old way: {found}. It locks every document, and with two open, the first one waits "
+        "for the second. Use ui/asking.py (docs/milestones/M240.md). Is one of the three gone? Take it off this list."
     )
 
 

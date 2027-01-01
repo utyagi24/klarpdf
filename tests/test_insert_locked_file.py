@@ -12,6 +12,8 @@ dropped one was reported as a file that could not be opened. The model's side is
 
 from __future__ import annotations
 
+import os
+
 import pymupdf as fitz
 import pytest
 
@@ -47,7 +49,7 @@ def _answer(monkeypatch, password: str | None) -> list[str]:
     asked: list[str] = []
 
     def prompt(path, retry):
-        asked.append(path)
+        asked.append(os.path.normpath(path))   # Qt gives it with "/" on Windows too
         return None if retry else password
 
     monkeypatch.setattr(mw, "_ask_pdf_password", prompt)
@@ -55,26 +57,19 @@ def _answer(monkeypatch, password: str | None) -> list[str]:
 
 
 @pytest.fixture
-def told(monkeypatch) -> list[str]:
-    """Every message the app shows with ``QMessageBox.information``."""
-    shown: list[str] = []
-    monkeypatch.setattr(mw.QMessageBox, "information",
-                        staticmethod(lambda _parent, _title, text: shown.append(text)))
-    return shown
-
-
-def _pick(monkeypatch, path):
-    monkeypatch.setattr(mw.QFileDialog, "getOpenFileName",
-                        staticmethod(lambda *a, **k: (path, "")))
+def told(answers) -> list[str]:
+    """Every message that pages were added."""
+    answers["Pages added"] = "OK"
+    return answers.said
 
 
 def test_insert_pages_asks_for_the_other_files_password(
-    app, a_pdf, other, monkeypatch, tmp_path, told
+    app, a_pdf, other, monkeypatch, tmp_path, told, answers
 ):
     """And says the pages will be saved without it (the owner, 2026-12-07, TC-052 note 1)."""
     asked = _answer(monkeypatch, "otherpw")
     win = MainWindow(app, a_pdf, app.settings)
-    _pick(monkeypatch, other)
+    answers["Insert Pages from PDF"] = other
     win._insert_from_file()
     assert asked == [other]
     assert win.vdoc.page_count == 5
@@ -86,27 +81,29 @@ def test_insert_pages_asks_for_the_other_files_password(
     assert lock_entries(out) == {}, "the saved file took the other file's lock"
 
 
-def test_a_cancelled_password_adds_nothing(app, a_pdf, other, monkeypatch):
+def test_a_cancelled_password_adds_nothing(app, a_pdf, other, monkeypatch, answers):
     _answer(monkeypatch, None)
     win = MainWindow(app, a_pdf, app.settings)
-    _pick(monkeypatch, other)
+    answers["Insert Pages from PDF"] = other
     win._insert_from_file()
     assert win.vdoc.page_count == 3
     assert win.undo_stack.count() == 0
 
 
 def test_a_dropped_file_that_needs_a_password_is_asked_for_it(
-    app, a_pdf, b_pdf, other, monkeypatch, told
+    app, a_pdf, b_pdf, other, monkeypatch, told, answers, tmp_path
 ):
     """A cancelled prompt is not reported as a file that could not be opened, and the other files
     of the same drop still come in."""
     asked = _answer(monkeypatch, None)
+    answers["Insert file"] = "OK"
+    broken = tmp_path / "broken.pdf"
+    broken.write_text("not a PDF")
     win = MainWindow(app, a_pdf, app.settings)
-    win._on_files_dropped([other, b_pdf], 3)
+    win._on_files_dropped([other, str(broken), b_pdf], 3)
     assert asked == [other]
     assert win.vdoc.page_count == 5
-
-    assert told == []                   # nothing protected came in
+    assert len(told) == 1 and told.pop().startswith("Could not open broken.pdf:")   # nothing protected came in
 
     _answer(monkeypatch, "otherpw")
     win._on_files_dropped([other], 0)
@@ -114,15 +111,15 @@ def test_a_dropped_file_that_needs_a_password_is_asked_for_it(
     assert len(told) == 1 and "“other.pdf”" in told[0]
 
 
-def test_inserted_pages_keep_the_lock_of_the_file_they_go_into(app, other, monkeypatch, tmp_path):
+def test_inserted_pages_keep_the_lock_of_the_file_they_go_into(app, other, monkeypatch, tmp_path, answers):
     """Both files need a password. The saved file needs the target's, and has its limits."""
     target = write_locked_pdf(str(tmp_path / "target.pdf"), method=fitz.PDF_ENCRYPT_RC4_128,
                               opening="openpw", owner="ownerpw", pages=1, limits=-1)
     monkeypatch.setattr(mw, "_ask_pdf_password",
                         lambda path, retry: None if retry else
-                        ("otherpw" if path == other else "openpw"))
+                        ("otherpw" if os.path.samefile(path, other) else "openpw"))
     win = MainWindow(app, target, app.settings)
-    _pick(monkeypatch, other)
+    answers["Insert Pages from PDF"] = other
     win._insert_from_file()
     assert win.vdoc.page_count == 3
     out = str(tmp_path / "out.pdf")
@@ -131,7 +128,7 @@ def test_inserted_pages_keep_the_lock_of_the_file_they_go_into(app, other, monke
 
 
 def test_the_message_names_the_limits_of_the_file_they_go_into(
-    app, other, monkeypatch, told, tmp_path
+    app, other, monkeypatch, told, tmp_path, answers
 ):
     """TC-052, P1: into a file that opens freely and has limits, the message said the pages would
     be saved "without limits", and the saved file had this file's limits."""
@@ -139,7 +136,7 @@ def test_the_message_names_the_limits_of_the_file_they_go_into(
     target = write_locked_pdf(str(tmp_path / "target.pdf"), method=fitz.PDF_ENCRYPT_AES_256,
                               opening=None, owner="o", pages=1)
     win = MainWindow(app, target, app.settings)
-    _pick(monkeypatch, other)
+    answers["Insert Pages from PDF"] = other
     win._insert_from_file()
     assert len(told) == 1
     assert "without a password and with this file's limits on printing, copying or changes, " \
@@ -152,14 +149,14 @@ def test_the_message_names_the_limits_of_the_file_they_go_into(
 
 
 def test_no_message_when_the_file_they_go_into_has_a_password(
-    app, other, monkeypatch, told, tmp_path
+    app, other, monkeypatch, told, tmp_path, answers
 ):
     """The saved file needs this file's password, so the pages stay protected."""
     _answer(monkeypatch, "otherpw")
     target = write_locked_pdf(str(tmp_path / "target.pdf"), method=fitz.PDF_ENCRYPT_AES_256,
                               opening="otherpw", owner="o", pages=1, limits=-1)
     win = MainWindow(app, target, app.settings)
-    _pick(monkeypatch, other)
+    answers["Insert Pages from PDF"] = other
     win._insert_from_file()
     assert win.vdoc.page_count == 3
     assert told == []
