@@ -220,6 +220,18 @@ def test_the_outline_follows_the_page(win, panel):
     assert panel.isVisible() and panel.is_ready() and panel._found.currentItem() is None
 
 
+def test_which_panel_is_open(win):
+    """Sanitize and Find and Redact are never both open. The find bar and Find and Redact are not either."""
+    win._find_and_redact()
+    win._export_sanitized_pdf()
+    win._find_and_redact()
+    assert win.redact_panel.isVisible() and not win.sanitize_panel.isVisible()
+    win._export_sanitized_pdf()
+    win.find_bar.show_bar()
+    win.sanitize_panel.close()
+    assert win.find_bar.isVisible() and not win.redact_panel.isVisible()
+
+
 def test_a_file_that_it_cannot_read(win, monkeypatch):
     """There is nothing to agree to."""
     monkeypatch.setattr(sanitize_panel, "SanitizedCopy", lambda *_asked: 1 / 0)
