@@ -711,8 +711,10 @@ class MainWindow(QMainWindow):
         redo.setShortcut(QKeySequence.StandardKey.Redo)
         redo.setIcon(icons.icon("redo"))
         redo.setProperty("iconName", "redo")
-        edit_menu.addAction(undo)
-        edit_menu.addAction(redo)
+        for action, step in ((undo, self.undo_stack.undo), (redo, self.undo_stack.redo)):
+            action.triggered.disconnect()   # Qt's own step leaves open what is still being typed
+            action.triggered.connect(lambda _checked, step=step: self._undo_or_redo(step))
+            edit_menu.addAction(action)
         edit_menu.addSeparator()
         # Page ops act on the thumbnail selection. No accelerators here: Ctrl+C is text Copy and
         # Delete is handled inside the panel; since M71 the menus + the sidebar context menu are
@@ -1306,8 +1308,7 @@ class MainWindow(QMainWindow):
             tell(self, "Print", f"The window for printing is open in “{os.path.basename(other.path)}”. Only one can be "
                                 "open at a time.\n\nPrint or cancel there first.")
             return
-        if self._form_filler is not None:
-            self._form_filler.commit_pending()  # print what's on screen, incl. a pending fill
+        self._finish_typing()
         window = PrintWindow(self.vdoc, self)
         prints = await ask(window)
         self.activateWindow()   # Windows brings another document to the front after this one
@@ -1730,6 +1731,11 @@ class MainWindow(QMainWindow):
     def _on_clean_changed(self, clean: bool) -> None:
         self.setWindowModified(not clean)
         self._a_revert.setEnabled(not clean)
+
+    def _undo_or_redo(self, step: Callable[[], None]) -> None:
+        """Undo takes back what was just typed. Redo then has nothing left to do, as after any new change."""
+        self._finish_typing()
+        step()
 
     def _insertion_index(self) -> int:
         """Where Paste / Insert land: after the last selected page, else at the end."""
@@ -2786,14 +2792,17 @@ class MainWindow(QMainWindow):
         rows = self.thumbs.selected_rows() or [self.view.current_page]
         rows = [r for r in rows if 0 <= r < self.vdoc.page_count and self.vdoc.page_is_cropped(r)]
         if rows:
+            self._finish_typing()
             self.undo_stack.push(ResetCropCommand(self.vdoc, rows))
 
     def _delete_rows(self, rows: Sequence[int]) -> None:
         if rows:
+            self._finish_typing()
             self.undo_stack.push(DeleteCommand(self.vdoc, rows))
 
     def _copy_pages(self, rows: Sequence[int] | None = None) -> None:
         rows = rows if rows else self.thumbs.selected_rows()
+        self._finish_typing()
         clipboard = []
         for i in rows:
             ref = self.vdoc.ordered[i]
@@ -2815,6 +2824,7 @@ class MainWindow(QMainWindow):
         if not payloads:
             return
         before = self._insertion_index() if before_index is None else before_index
+        self._finish_typing()
         refs = []
         protected: list[str] = []
         for ref, doc, needs_password in payloads:
@@ -2863,6 +2873,8 @@ class MainWindow(QMainWindow):
         )
 
     def _insert_from_file(self) -> None:
+        before = self._insertion_index()
+        self._finish_typing()
         path, _ = QFileDialog.getOpenFileName(self, "Insert Pages from PDF", "", "PDF files (*.pdf)")
         if not path:
             return
@@ -2876,8 +2888,7 @@ class MainWindow(QMainWindow):
         # The pages bring our marks with them (#493). The file may be a copy of this one, so its
         # marks may arrive with IDs already here (M112).
         refs = self.vdoc.pages_with_new_ids(self.vdoc.source_pages(source_id))
-        self.undo_stack.push(InsertCommand(self.vdoc, self._insertion_index(), refs,
-                                           text="Insert pages from file"))
+        self.undo_stack.push(InsertCommand(self.vdoc, before, refs, text="Insert pages from file"))
         if self.vdoc.source_needs_password(source_id):
             self._say_pages_lose_their_password([path])
 
@@ -2887,6 +2898,7 @@ class MainWindow(QMainWindow):
         landscape scan gets a landscape blank. Undoable like any insert."""
         rows = self.thumbs.selected_rows()
         at = rows[-1] + 1 if rows else min(self.view.current_page + 1, self.vdoc.page_count)
+        self._finish_typing()
         if self.vdoc.page_count:
             width, height = self.vdoc.page_visible_size(max(0, at - 1))
         else:
@@ -2918,6 +2930,7 @@ class MainWindow(QMainWindow):
         rows = sorted({r for r in rows if 0 <= r < self.vdoc.page_count})
         if not rows:
             return
+        self._finish_typing()
         # The copies' marks get new IDs (M112): an ID names one mark in the document.
         refs = self.vdoc.pages_with_new_ids(self.vdoc.ordered[i] for i in rows)
         label = "Duplicate page" if len(refs) == 1 else f"Duplicate {len(refs)} pages"
@@ -3130,6 +3143,17 @@ class MainWindow(QMainWindow):
 
     # ---- save (materialize-on-save) ---------------------------------------------
 
+    def _finish_typing(self) -> None:
+        """Finish the form answer, text box or note that is still being typed, so that it is a part of the document
+        (M241, #722). What writes the document does this first, and so does what asks whether changes may be lost. So
+        does what adds, copies or deletes pages, or else the text would go to the page that is in its place then. A
+        click elsewhere finishes them too, but the reader need not click: Ctrl+S leaves the keyboard where it is.
+
+        This is a change, so only one page is marked in the sidebar afterwards. Read which pages are marked first."""
+        if self._form_filler is not None:
+            self._form_filler.commit_pending()
+        self._overlay.finish_typing()
+
     def save(self) -> bool | None:
         """File ▸ Save. ``None`` while KlarPDF still waits for an answer of the reader."""
         return start(self._save())
@@ -3139,8 +3163,7 @@ class MainWindow(QMainWindow):
         return start(self._save_under(self.vdoc.path or ""))
 
     async def _save(self) -> bool:
-        if self._form_filler is not None:
-            self._form_filler.commit_pending()  # flush an open inline field editor (toolbar Save)
+        self._finish_typing()
         if self.vdoc.path is None:
             return await self._save_under("")
         if self._watcher.has_changed():  # the file changed on disk since we opened/last synced it
@@ -3164,8 +3187,7 @@ class MainWindow(QMainWindow):
 
     async def _save_under(self, suggested: str, *, redact: bool = False, agreed: bool = False) -> bool:
         """Ask for a name, and save the document there."""
-        if self._form_filler is not None:
-            self._form_filler.commit_pending()
+        self._finish_typing()
         path, _kind = await name_to_save(self, "Save PDF As", suggested, "PDF files (*.pdf)")
         if not path:
             return False
@@ -3292,8 +3314,7 @@ class MainWindow(QMainWindow):
 
     async def _ask_where(self, title: str, default_tag: str) -> str | None:
         """Ask for the file that an export writes. The name it suggests is that of the document, and ``default_tag``."""
-        if self._form_filler is not None:
-            self._form_filler.commit_pending()  # flush an open inline field editor first
+        self._finish_typing()
         default = self.vdoc.path or ""
         if default:
             base, _ext = os.path.splitext(default)
@@ -3366,8 +3387,7 @@ class MainWindow(QMainWindow):
         when it is closed (the owner, 2026-12-31)."""
         if await self._marks_come_first():
             return
-        if self._form_filler is not None:
-            self._form_filler.commit_pending()   # an answer that is still being typed counts
+        self._finish_typing()
         if self.redact_panel.isVisible():
             self.redact_panel.hide()
             self._back_to_redact = True
@@ -3469,9 +3489,8 @@ class MainWindow(QMainWindow):
         Pages sidebar (Ctrl+A) first."""
         if await self._marks_come_first():
             return
-        if self._form_filler is not None:
-            self._form_filler.commit_pending()
         indices = self.thumbs.selected_rows() or [self.view.current_page]
+        self._finish_typing()   # this takes the marks off the other pages in the sidebar
         default = ""
         if self.vdoc.path:
             default = os.path.splitext(self.vdoc.path)[0] + ".png"
@@ -3546,6 +3565,7 @@ class MainWindow(QMainWindow):
         is disabled in both of those cases."""
         if self.vdoc.path is None or self.undo_stack.isClean():
             return
+        self._finish_typing()   # a text box that stays open would be on a page that may be gone
         start(self._revert(self.vdoc.path))
 
     async def _revert(self, path: str) -> None:
@@ -3586,6 +3606,7 @@ class MainWindow(QMainWindow):
             start(self._ask_to_reload())
 
     async def _ask_to_reload(self) -> None:
+        self._finish_typing()
         if await self._confirm_external_reload():
             self._reload_external()
         else:
@@ -3724,6 +3745,7 @@ class MainWindow(QMainWindow):
         """Ask what has to be asked before the window closes. ``True`` if it can."""
         if not await self.sanitize_panel.may_close("document"):
             return False
+        self._finish_typing()
         if self.undo_stack.isClean():
             return True
         choice = await self._confirm_discard()

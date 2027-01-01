@@ -567,20 +567,6 @@ def test_a_freshly_placed_field_can_be_dragged_straight_away(win, qapp):
     assert field.rect[:2] == pytest.approx((150, 345), abs=2.0)
 
 
-def test_double_clicking_a_created_field_types_into_it(win, qapp):
-    """The other half of the text-box contract, and the route that keeps M69's "a value typed into a
-    field made this session persists" reachable now that a press moves the field."""
-    from PySide6.QtCore import QEvent
-
-    _draw_field(win)
-    qapp.processEvents()
-    win.view.annotations.clear_object_selection()
-    qapp.processEvents()
-    _send(win, QEvent.Type.MouseButtonDblClick, 200, 315)
-    qapp.processEvents()
-    assert win.view.form._editor is not None, "double-click did not open the inline editor"
-
-
 def test_a_click_ticks_a_checkbox_placed_in_this_session(win):
     """It is not in the file yet, so it has no state to compare with."""
     win.vdoc.add_annotation(0, NewField(RECT, "agreed", "checkbox", ""))

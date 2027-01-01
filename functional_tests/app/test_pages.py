@@ -542,3 +542,80 @@ def test_a_layer_that_is_off_stays_off(user: User, copy_pdf: Callable[..., Path]
     assert looks_different(joined, 5, layered, 1) is None
     assert layers(joined) == {"Legal review": "off", "Street names": "on", "Internal notes": "off", "Screen only": "on",
                               "Paper only": "off"}
+
+
+@pytest.mark.case("PAGES-28")
+def test_change_the_pages_while_you_type(user: User, copy_pdf: Callable[..., Path]) -> None:
+    path, other, words = copy_pdf("six-pages.pdf"), copy_pdf("settlement.pdf"), "For the council"
+    window = user.open(path)
+    window.choose("View ▸ Sidebar")
+
+    def type_on(page: int, *marked: int, at: tuple[int, int] = (300, 200)) -> None:
+        """Type on a page, with the pages ``marked`` in the Pages tab. Nothing is clicked after that."""
+        for number, one in enumerate(marked):
+            window.click_page(one, ctrl=number > 0)
+        window.go_to_page(page)
+        window.choose("Tools ▸ Add Text Box")
+        window.click_on_page(page, *at)
+        window.type(words)
+
+    def pages_with_it() -> list[str]:
+        """The pages in the window, each with "*" when the text is on it."""
+        return [label + "*" * len(window.text_boxes(place)) for place, label in enumerate(window.page_labels(), 1)]
+
+    def start_again() -> None:
+        user.watch.answer("Discard", "Discard all changes")
+        window.choose("File ▸ Revert to Saved")
+        assert pages_with_it() == ALL
+
+    for number in (2, 6):
+        type_on(number, number)
+        window.choose("Edit ▸ Delete Pages")
+        assert pages_with_it() == [page for page in ALL if page != f"Page {number}"]
+        window.choose("Edit ▸ Undo")
+        assert pages_with_it() == [page + "*" * (page == f"Page {number}") for page in ALL]
+        start_again()
+
+    for steps in (["Duplicate Pages"], ["Copy Pages", "Paste Pages"]):
+        type_on(3, 3)
+        for step in steps:
+            window.choose(f"Edit ▸ {step}")
+        assert pages_with_it() == [*ALL[:2], "Page 3*", "Page 3*", *ALL[3:]], steps
+        start_again()
+    type_on(3, 3)
+    window.choose("Edit ▸ Cut Pages")
+    window.choose("Edit ▸ Paste Pages")
+    assert sorted(pages_with_it()) == [*ALL[:2], "Page 3*", *ALL[3:]]
+    start_again()
+
+    window.click_page(1)
+    window.choose("Edit ▸ Copy Pages")
+    inserted = {"Insert Blank Page": ["?"], "Paste Pages": ["Page 1"], "Insert Pages from File…": ["?"] * 4}
+    for step, new in inserted.items():
+        type_on(5, 1, 2)
+        if "File" in step:
+            user.watch.save_to(other, button="Open")
+        window.choose(f"Edit ▸ {step}")
+        assert pages_with_it() == [*ALL[:2], *new, *ALL[2:4], "Page 5*", "Page 6"], step
+        start_again()
+
+    window.click_page(1)
+    window.choose("Edit ▸ Insert Blank Page")
+    type_on(6)
+    window.choose("Edit ▸ Undo")
+    assert pages_with_it() == ["Page 1", "?", *ALL[1:]]
+    window.choose("Edit ▸ Undo")
+    assert pages_with_it() == ALL
+    type_on(5)
+    window.choose("Edit ▸ Redo")
+    assert pages_with_it() == [*ALL[:4], "Page 5*", "Page 6"]
+    start_again()
+
+    window.crop(3, (100, 100, 500, 400))
+    window.save()
+    window.choose("File ▸ Close")
+    window = user.open(path)   # its places are now measured from the corner of the crop
+    type_on(3, 3, at=(200, 100))
+    window.choose("Tools ▸ Remove Crop")
+    window.save()
+    assert marks_on_paper(path, 3) == {words: (pytest.approx(300, abs=2), pytest.approx(200, abs=2))}

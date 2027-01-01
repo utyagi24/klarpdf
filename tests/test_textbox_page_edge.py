@@ -44,6 +44,7 @@ def win(qapp, tmp_path):
     w.activateWindow()          # or the editor loses focus when activation arrives, and commits
     QApplication.processEvents()
     yield w
+    w.view.annotations.finish_typing()   # a text box that a test left open is a change too (M241)
     w.undo_stack.setClean()
     w.close()
 

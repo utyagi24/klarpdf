@@ -5,7 +5,8 @@ chooses. In the bridge, an agent reads the fields with `get_form_fields` and fil
 
 These cases were written for [M227](../../docs/milestones/M227.md). They are about filling in fields. FORM-24, written for
 [M238](../../docs/milestones/M238.md), is the first about creating them. FORM-25, for
-[M239](../../docs/milestones/M239.md), is about a form whose pages are moved and copied. The rest is written later.
+[M239](../../docs/milestones/M239.md), is about a form whose pages are moved and copied. FORM-26, for
+[M241](../../docs/milestones/M241.md), is about what a new field shows before the file is saved. The rest is written later.
 
 They use [`berth-form.pdf`](../pdfs/README.md#berth-formpdf), an application for a berth in a harbour that is partly filled
 in. FORM-06, FORM-08, FORM-09 and FORM-22 also use [`form-fields.pdf`](../pdfs/README.md#form-fieldspdf).
@@ -334,3 +335,22 @@ on all three pages.
 5. The fields of the first page 1 have the names they had. The names of the copy's fields start with them.
 
 Until M239.1, the answer in step 4 changed on both pages, and the fields of page 1 got other names.
+
+## FORM-26: A new field shows its answer at once (app)
+
+Open `six-pages.pdf`. Add three fields to page 1 with Tools ▸ Add Form Field, one below the other:
+
+| Kind | Name | Default | Choices |
+| --- | --- | --- | --- |
+| Text Field… | name | Priya Nair | |
+| Dropdown… | quay | | North quay, Fish quay |
+| Checkbox… | power | yes | |
+
+1. Each field shows its answer as soon as it is on the page: "Priya Nair", "North quay", and a tick.
+2. Double-click the first field, type "Tom Whitcombe" in its place, and click beside it. The field shows the new name.
+3. Drag the checkbox to another place. Its tick moves with it. Choose Edit ▸ Undo. It is back in its old place.
+4. Add a text field with the default "Upright" to page 6, which the file stores turned a quarter turn. The word reads upright. Go to
+   page 1, and turn it to the right and back. Go to page 6 again. The word is still there.
+5. Save, close the window, and open the file again. Each field looks as it did before the save, and in the same place.
+
+Until M241, every new field was an empty blue box until the file was saved and opened again.

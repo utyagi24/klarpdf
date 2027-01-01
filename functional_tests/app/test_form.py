@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+import pymupdf as fitz
 import pytest
 from PySide6.QtCore import Qt
 
@@ -394,3 +395,60 @@ def test_move_and_copy_the_pages_of_a_form_in_groups(user: User, copy_pdf: CopyP
     form.replace(names[1], "Tobias Reed")
     window.press("Return")
     assert (form.shows("permit.page1.name"), form.shows(names[1])) == ("Eleanor Whitcombe", "Tobias Reed"), "4."
+
+
+@pytest.mark.case("FORM-26")
+def test_a_new_field_shows_its_answer(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("six-pages.pdf")
+    window, form = open_form(user, path)
+    boxes = {"name": fitz.Rect(300, 300, 480, 324), "quay": fitz.Rect(300, 350, 480, 374),
+             "power": fitz.Rect(300, 400, 320, 420)}
+    given = {"name": ("Text Field…", "Priya Nair", ""), "quay": ("Dropdown…", "", "North quay\nFish quay"),
+             "power": ("Checkbox…", "yes", "")}
+
+    def ink() -> dict[str, tuple[int, int, int, int] | None]:
+        """Where the dark part of each field on page 1 is."""
+        return {name: window.ink_in(1, box) for name, box in boxes.items()}
+
+    for name, (kind, default, choices) in given.items():
+        rows = {"Choices": (choices,)} if choices else {"Default": (default,)}
+        window.add_field(1, kind, tuple(boxes[name].tl), tuple(boxes[name].br), Name=(name,), **rows)
+    window.click_on_page(1, 200, 500)   # the last field is marked no more
+    shown = ink()
+    assert None not in shown.values()
+
+    window.double_click_on_page(1, 350, 312)
+    window.press("Ctrl+A")
+    window.type("Tom Whitcombe")
+    window.click_on_page(1, 200, 500)
+    longer = ink()
+    assert longer["name"] is not None and longer["name"][2] > shown["name"][2] + 10
+    assert (longer["quay"], longer["power"]) == (shown["quay"], shown["power"])
+
+    there = boxes["power"] + (100, 50, 100, 50)
+    window.drag_on_page(1, (310, 410), (410, 460))
+    window.click_on_page(1, 200, 500)
+    assert window.ink_in(1, there) is not None and window.ink_in(1, boxes["power"]) is None
+    window.choose("Edit ▸ Undo")
+    assert ink() == longer and window.ink_in(1, there) is None
+
+    window.go_to_page(6)
+    turned = fitz.Rect(300, 232, 324, 412)   # it shows 180 points wide and 24 high
+    window.add_field(6, "Text Field…", (300, 412), (324, 232), Name=("turned",), Default=("Upright",))
+    window.click_on_page(6, 400, 200)
+    upright = window.ink_in(6, turned)
+    assert upright is not None and upright[2] - upright[0] > 2 * (upright[3] - upright[1])
+    window.go_to_page(1)
+    window.choose("Edit ▸ Rotate Right")
+    window.choose("Edit ▸ Undo")
+    window.go_to_page(6)
+    assert window.ink_in(6, turned) == upright
+
+    window.save()
+    window.choose("File ▸ Close")
+    window, form = open_form(user, path)
+    assert [form.shows(name) for name in ("name", "quay")] == ["Tom Whitcombe", "North quay"]
+    for name, place in ink().items():
+        assert place == pytest.approx(longer[name], abs=2), name
+    window.go_to_page(6)
+    assert window.ink_in(6, turned) == pytest.approx(upright, abs=2)

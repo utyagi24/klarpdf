@@ -29,6 +29,7 @@ from PySide6.QtGui import (
     QAction,
     QColor,
     QContextMenuEvent,
+    QCursor,
     QDrag,
     QDragEnterEvent,
     QDragMoveEvent,
@@ -71,6 +72,7 @@ from functional_tests.app.highlights import BLACK, BLUE, Highlight, highlights
 from functional_tests.app.redact_panel import QUESTION, RedactPanel
 from functional_tests.app.sanitizing import SanitizePanel
 from functional_tests.letters import opened
+from viewer.text_format_bar import TextFormatBar
 
 if TYPE_CHECKING:
     from app import PdfApp
@@ -665,11 +667,17 @@ class Window:
 
     def has_ink(self, position: int, area: fitz.Rect) -> bool:
         """Whether something dark is drawn in an area of a page, all of which is on screen."""
-        assert self.shows(position, area), f"{area} on page {position} is not on screen"
+        return self.ink_in(position, area) is not None
+
+    def ink_in(self, position: int, area: fitz.Rect) -> tuple[int, int, int, int] | None:
+        """Where the dark part of an area of a page begins and ends, in pixels from the area's top left corner on the
+        screen: left, top, right and bottom. ``None`` if nothing dark is there."""
         ends = [self._on_screen(position, *corner) for corner in (area.tl, area.br)]
         picture = self.qt.view.viewport().grab(QRect(*ends).normalized()).toImage()
-        return any(picture.pixelColor(x, y).lightness() < 100
-                   for x in range(picture.width()) for y in range(picture.height()))
+        dark = [(x, y) for x in range(picture.width()) for y in range(picture.height())
+                if picture.pixelColor(x, y).lightness() < 100]
+        across, down = [x for x, _y in dark], [y for _x, y in dark]
+        return (min(across), min(down), max(across), max(down)) if dark else None
 
     def _rows_shown(self, area: QRectF) -> Iterator[bytes]:
         """The colours in an area of the main view, row by row: four bytes for each pixel."""
@@ -812,6 +820,16 @@ class Window:
                 self.press("Return")
             self.type(line)
         self.click_on_page(position, *then_click)
+
+    @contextmanager
+    def pointer_on_font_bar(self) -> Iterator[None]:
+        """Rest the pointer on the bar with the font and the colours, which shows while a text box is being typed."""
+        [bar] = [one for one in self.qt.view.viewport().findChildren(TextFormatBar) if one.isVisible()]
+        was = QCursor.pos()
+        QCursor.setPos(bar.mapToGlobal(bar.rect().center()))
+        self.step_done()
+        yield
+        QCursor.setPos(was)
 
     def typing(self) -> tuple[str, bool]:
         """The words in the text box or the field open for typing, and whether all of them show, on one line."""

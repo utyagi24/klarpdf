@@ -51,6 +51,7 @@ def win(qapp, a_pdf, tmp_path):
     w.show()
     qapp.processEvents()
     yield w
+    w.view.form.commit_pending()   # an answer that a test left open is a change too (M241)
     w.undo_stack.setClean()
     w.close()
 
