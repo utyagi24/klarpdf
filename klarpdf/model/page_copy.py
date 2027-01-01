@@ -29,6 +29,9 @@ different. So that is copied here too.
 
 **Pictures.** Some programs give all pages one list of pictures. A page takes along only the ones that it draws.
 
+**Layers.** Text in a layer that is off does not show. The list that says which layers are on and off belongs to the
+file, so ``insert_pdf`` leaves it out, and a layer in no list shows (#673). So the new file gets a list of its own.
+
 Model-layer (uses PyMuPDF, no GUI) and headless-testable.
 """
 
@@ -84,8 +87,11 @@ def copy_pages(
         form.add_page(position, source, ref.source_page_index, copies.get(key, 0))
         copies[key] = copies.get(key, 0) + 1
     form.finish(sources.values())
+    layers = _Layers(out)
     for source in sources.values():
+        layers.add_those_of(source)
         source.done()
+    layers.finish()
     _mupdf.pdf_sync_open_pages(_pdf(out))
     return form.renamed
 
@@ -127,6 +133,9 @@ class _Source:
         self.pages = [_mupdf.pdf_lookup_page_obj(self._pdf, n) for n in range(doc.page_count)]
         self._kept_pages = {_mupdf.pdf_to_num(self.pages[n]) for n in kept}
         self.form = get(_mupdf.pdf_trailer(self._pdf), "Root", "AcroForm")
+        self.layers = get(_mupdf.pdf_trailer(self._pdf), "Root", "OCProperties")
+        #: Whether every page is copied.
+        self.whole = len(kept) == len(self.pages)
         #: The names of the fields and groups on the pages that are copied.
         self.names: set[str] = set()
         for index in kept:
@@ -134,8 +143,8 @@ class _Source:
                 self._cut_dead_jumps(annot)
                 if _is_box(annot):
                     self.names |= set(names_along(path_to(annot)))
-            if len(kept) < len(self.pages):
-                self._leave_other_pictures(index)
+            if not self.whole:
+                self._leave_what_others_draw(index)
         self._map = fitz.Graftmap(out)
         out.Graftmaps[doc._graft_id] = self._map
         #: The number of each stand-in in the new file, by the number of what it stands for.
@@ -188,17 +197,18 @@ class _Source:
             yield node
             waiting += _items(get(node, "Kids"))
 
-    # ---- pictures ------------------------------------------------------------------------------
+    # ---- pictures and layers -------------------------------------------------------------------
 
-    def _leave_other_pictures(self, index: int) -> None:
-        """Give the page a list with only the pictures, drawings and patterns that it names. The others can belong to a
-        page that stays behind."""
+    def _leave_what_others_draw(self, index: int) -> None:
+        """Give the page a list with only the pictures, drawings, patterns and layers that it names. The others can
+        belong to a page that stays behind."""
         page = self.pages[index]
         listed = _mupdf.pdf_dict_get_inheritable(page, _mupdf.pdf_new_name("Resources"))
         if any(name_in(get(font, "Subtype")) == "Type3" and not is_there(get(font, "Resources"))
                for _, font in entries_of(get(listed, "Font"))):
             return   # its letters can draw with the page's list
-        kinds = {kind: get(listed, kind) for kind in ("XObject", "Pattern") if _mupdf.pdf_dict_len(get(listed, kind))}
+        kinds = {kind: get(listed, kind) for kind in ("XObject", "Pattern", "Properties")
+                 if _mupdf.pdf_dict_len(get(listed, kind))}
         if not kinds:
             return
         named = self._names_drawn(page, kinds.get("XObject"))
@@ -344,7 +354,8 @@ def _take_their_places(out: fitz.Document, ordered: list[PageRef], sources: dict
             if number in moved:
                 _mupdf.pdf_update_object(pdf, moved[number], _mupdf.pdf_load_object(pdf, number))
                 _mupdf.pdf_array_put(kids, n, _mupdf.pdf_new_indirect(pdf, moved[number], 0))
-                _mupdf.pdf_delete_object(pdf, number)
+                # Not deleted: a save would then look for it, and print a message. Nothing uses it, so a save drops it.
+                _mupdf.pdf_update_object(pdf, number, _mupdf.pdf_new_dict(pdf, 1))
             elif is_there(get(kid, "Kids")):
                 waiting.append(kid)
     out._reset_page_refs()
@@ -481,3 +492,96 @@ class _Form:
         for part in ("Fields", "CO", "XFA"):
             _mupdf.pdf_dict_dels(plain, part)
         return source.copy(plain)
+
+
+class _Layers:
+    """The list of layers of the new file: which there are, which are on and off, and how a viewer lists them.
+
+    Each layer stays on or off as its own file has it. A file can start from "all off" and name those that are on, which
+    would hide the layers of another file. So the new file names each layer as on or off.
+    """
+
+    def __init__(self, out: fitz.Document) -> None:
+        self._pdf = _pdf(out)
+        self._listed: dict[str, list[Any]] = {
+            key: [] for key in ("OCGs", "ON", "OFF", "AS", "Order", "RBGroups", "Locked")}
+        #: What the layers are for. A viewer leaves out a layer that is for something else than the file says.
+        self._intents: dict[str, None] = {}
+
+    def add_those_of(self, source: _Source) -> None:
+        """Add the layers that the copied pages of ``source`` use. When all its pages are copied, add all its layers."""
+        here: dict[int, Any] = {}
+        for layer in _items(get(source.layers, "OCGs")):
+            size = _mupdf.pdf_xref_len(self._pdf)
+            copied = source.copy(layer)
+            # A layer that a copied page uses is there already, so this copy adds nothing to the file. What it adds for
+            # another layer is used by nothing, and the save drops it.
+            if source.whole or _mupdf.pdf_xref_len(self._pdf) == size:
+                here[_mupdf.pdf_to_num(layer)] = copied
+        if not here:
+            return
+        says = get(source.layers, "D")
+        on, off = ({_mupdf.pdf_to_num(layer) for layer in _items(get(says, key))} for key in ("ON", "OFF"))
+        all_off = name_in(get(says, "BaseState")) == "OFF"
+        for number, layer in here.items():
+            self._listed["OCGs"].append(layer)
+            self._listed["OFF" if number in off or (all_off and number not in on) else "ON"].append(layer)
+        for key in ("Order", "RBGroups", "Locked"):
+            self._listed[key] += self._those_here(get(says, key), here, set())
+        for rule in _items(get(says, "AS")):   # a layer can show on the screen and not on paper
+            layers = self._those_here(get(rule, "OCGs"), here, set())
+            if layers:
+                plain = _mupdf.pdf_copy_dict(rule)
+                _mupdf.pdf_dict_dels(plain, "OCGs")
+                made = source.copy(plain)
+                _mupdf.pdf_dict_puts(made, "OCGs", self._array(layers))
+                self._listed["AS"].append(made)
+        intents = get(says, "Intent")
+        for intent in _items(intents) if _mupdf.pdf_is_array(intents) else [intents]:
+            self._intents[name_in(intent) or "View"] = None
+
+    def _those_here(self, several: Any, here: dict[int, Any], seen: set[int]) -> list[Any]:
+        """A list of layers, with only those that are in the new file. It can hold lists, each with a heading. A list
+        that comes after a layer belongs to it, and moves up when that layer is gone."""
+        number = _mupdf.pdf_to_num(several)
+        if number in seen:   # a damaged file can lead back to itself
+            return []
+        if number:
+            seen.add(number)
+        found: list[Any] = []
+        above_is_gone = False
+        for one in _items(several):
+            if _mupdf.pdf_is_array(one):
+                inner = self._those_here(one, here, seen)
+                if above_is_gone and not _mupdf.pdf_is_string(_mupdf.pdf_array_get(one, 0)):
+                    found += inner
+                elif any(not _mupdf.pdf_is_string(part) for part in inner):
+                    found.append(self._array(inner))
+            elif _mupdf.pdf_is_string(one):
+                found.append(_mupdf.pdf_new_text_string(text_in(one)))
+            elif _mupdf.pdf_to_num(one) in here:
+                found.append(here[_mupdf.pdf_to_num(one)])
+            above_is_gone = _mupdf.pdf_is_dict(one) and _mupdf.pdf_to_num(one) not in here
+        return found
+
+    def _array(self, things: list[Any]) -> Any:
+        array = _mupdf.pdf_new_array(self._pdf, len(things))
+        for thing in things:
+            _mupdf.pdf_array_push(array, thing)
+        return array
+
+    def finish(self) -> None:
+        """Write the list itself. Other lists that a file can have to choose from (``/Configs``) are left out."""
+        if not self._listed["OCGs"]:
+            return
+        says = _mupdf.pdf_new_dict(self._pdf, 8)
+        for key, things in self._listed.items():
+            if things and key != "OCGs":
+                _mupdf.pdf_dict_puts(says, key, self._array(things))
+        if list(self._intents) != ["View"]:
+            _mupdf.pdf_dict_puts(says, "Intent", self._array([_mupdf.pdf_new_name(one) for one in self._intents]))
+        held = _mupdf.pdf_new_dict(self._pdf, 2)
+        _mupdf.pdf_dict_puts(held, "OCGs", self._array(self._listed["OCGs"]))
+        _mupdf.pdf_dict_puts(held, "D", says)
+        root = get(_mupdf.pdf_trailer(self._pdf), "Root")
+        _mupdf.pdf_dict_puts(root, "OCProperties", _mupdf.pdf_add_object(self._pdf, held))

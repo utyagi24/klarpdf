@@ -14,6 +14,7 @@ from pathlib import Path
 import pymupdf as fitz
 
 from functional_tests.letters import box, letters_under, plain
+from functional_tests.redacted_file import changed_beside, corners
 
 _LABEL = re.compile(r"\bPage (\d+)\b")
 
@@ -188,3 +189,21 @@ def button_jumps_to(path: Path, page: int, name: str) -> int | None:
             return None
         target = int(doc.xref_get_key(button, "A/D")[1].strip("[ ").split()[0])
         return [doc.page_xref(n) for n in range(doc.page_count)].index(target) + 1
+
+
+def layers(path: Path) -> dict[str, str]:
+    """The list of layers, each with "on" or "off"."""
+    with fitz.open(path) as doc:
+        off = doc.get_layer().get("off", [])
+        return {layer["name"]: "off" if xref in off else "on" for xref, layer in doc.get_ocgs().items()}
+
+
+def looks_different(path: Path, page: int, given: Path, given_page: int) -> fitz.Rect | None:
+    """The box around all that looks different on a page than on a page of the file it came from, or None.
+
+    The icons of sticky notes are left out. A note and its reply lie on top of each other in some files, and a new file
+    does not have the reply (#606)."""
+    with fitz.open(path) as doc, fitz.open(given) as old:
+        was = old[given_page - 1]
+        notes = [corners(annot.rect) for annot in was.annots() if annot.type[0] == fitz.PDF_ANNOT_TEXT]
+        return changed_beside(was, doc[page - 1], notes)
