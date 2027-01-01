@@ -403,6 +403,12 @@ class Window:
         self.find_bar.wait_until_searched()
         self.panel.wait_until_searched()
 
+    def to_front(self) -> None:
+        """Click the window, so that the keyboard is there. The other clicks here go straight to a part of the window,
+        which does not bring it to the front."""
+        self.qt.activateWindow()
+        self.step_done()
+
     def make_narrow(self) -> None:
         """Drag the edge of the window, to make it as narrow as it goes."""
         self.qt.resize(1, self.qt.height())

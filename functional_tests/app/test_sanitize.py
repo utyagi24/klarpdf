@@ -259,6 +259,7 @@ def test_the_documents_stay_usable(user: User, copy_pdf: CopyPdf) -> None:
     assert form.shows("claimant") == "Imogen Finch" and window.sanitize.is_open()
 
     beside = fitz.Rect(300, 690, 500, 720)
+    other.to_front()
     other.choose("Tools ▸ Add Text Box")   # a toolbar opens, and the page gets smaller
     empty = other.picture_of(1, beside)
     other.click_on_page(1, 310, 700)
@@ -269,6 +270,7 @@ def test_the_documents_stay_usable(user: User, copy_pdf: CopyPdf) -> None:
     others = other.sanitize.open().found
     assert others != kinds.found and window.sanitize.found() == kinds.found
 
+    window.to_front()
     while window.can_choose("Edit ▸ Undo"):
         window.choose("Edit ▸ Undo")
     out, over, says = window.sanitize.write()

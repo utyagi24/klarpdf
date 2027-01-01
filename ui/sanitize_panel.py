@@ -78,7 +78,7 @@ class _Stopped(Exception):
 
 
 class _Work:
-    """A look at the document, and the writing of a new file from what it found. The core calls the same step in both."""
+    """A look at the document, and the writing of a new file from what it found. Both have the same step."""
 
     def __init__(self, of: State | None) -> None:
         #: The document that it is about.
@@ -371,7 +371,7 @@ class SanitizePanel(QDockWidget):
                  "KlarPDF found nothing to remove. You can still write the new file. It holds no earlier version of "
                  "the document."))
         self._bar.setVisible(works)
-        self._again_button.setVisible(not works and not marks and not fresh)
+        self._again_button.setVisible(not works and not marks and not fresh and not self._wrote)
         self._summary_area.setVisible(bool(self._wrote))
         self._signed.setVisible(has_list and bool(self._signed.text()))
         for thing in (self._found, self._stays):

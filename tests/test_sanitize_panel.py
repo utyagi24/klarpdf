@@ -8,6 +8,7 @@ from pathlib import Path
 import pymupdf as fitz
 import pytest
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox
 
 import main_window
@@ -140,6 +141,23 @@ def test_a_change_while_it_writes(win, new_file, panel, failed, replaces, monkey
         assert next(page.widgets()).field_value == "" and not page.get_text().strip()
 
 
+def test_a_change_while_it_asks_for_the_name(win, new_file, panel, monkeypatch):
+    """A text that was still being typed gets into the document then. The list is not about it."""
+    QApplication.processEvents()
+    monkeypatch.setattr(QFileDialog, "getSaveFileName",
+                        lambda *_asked: (win._set_field_value("boat", "Northern Light"), (str(new_file), ""))[1])
+    panel._go_on.click()
+    assert new_file.read_text() == "as it was" and says(panel) == "The document has changed."
+
+
+def test_the_file_is_read_again(win, panel):
+    """Another program changed it, and nothing in the window differs."""
+    QApplication.processEvents()
+    assert panel.is_ready()
+    win._reset_to_file(win.vdoc.path)
+    assert says(panel) == "The document has changed." and not panel.is_ready()
+
+
 @pytest.mark.parametrize("answer", ["Cancel", "Close"])
 def test_the_document_is_closed_while_it_writes(win, new_file, panel, answer, monkeypatch):
     """KlarPDF asks first, because the new file would be missing."""
@@ -191,6 +209,11 @@ def test_the_outline_follows_the_page(win, panel):
     win.view.set_zoom(2 * win.view.zoom)
     [item] = win.view.shown_place._items
     assert item.scene() is win.view.scene() and item.boundingRect().width() > 1.8 * before
+    win.view.goto_page(2)
+    row = panel._found.visualItemRect(panel._found.currentItem()).center()
+    QTest.mouseClick(panel._found.viewport(), Qt.MouseButton.LeftButton, pos=row)
+    assert win.view.current_page == 0
+    [item] = win.view.shown_place._items
     win._enter_chromeless(slideshow=False)
     assert item.scene() is None and not panel.isVisible()
     win._exit_chromeless()
