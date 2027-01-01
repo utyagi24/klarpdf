@@ -10,7 +10,8 @@ nothing here waits like that. What the reader does, such as Save As, is an ``asy
         ...
 
 :func:`start` runs such a function until it asks something, and comes back. Qt then goes on with everything else. When
-that dialog is answered, the function goes on from the same line, whatever is open in another window.
+that dialog is answered, the function goes on from the same line, whatever is open in another window. What a menu item
+calls is marked with :func:`starts`.
 
 A dialog locks the window that it was opened from, and no other. Everything that other windows can change in the
 meantime, such as which files are open, has to be read after the answer and not before.
@@ -19,11 +20,13 @@ meantime, such as which files are open, has to be read after the answer and not 
 from __future__ import annotations
 
 from collections.abc import Callable, Coroutine, Generator
+from functools import wraps
 from typing import Any, TypeVar
 
-from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox, QWidget
+from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMessageBox, QWidget
 
 _Gives = TypeVar("_Gives")
+_Window = TypeVar("_Window")
 
 _Button = QMessageBox.StandardButton
 
@@ -40,7 +43,7 @@ class ask:
 
 def _show(dialog: QDialog) -> None:
     """Put it on screen. It locks its own window, and this comes back at once. The unit tests put an answer here."""
-    dialog.open()
+    QDialog.open(dialog)   # the window for printing has an ``open`` of its own, which takes other things
 
 
 def start(work: Coroutine[QDialog, Any, _Gives], later: Callable[[_Gives], None] | None = None) -> _Gives | None:
@@ -72,6 +75,16 @@ def start(work: Coroutine[QDialog, Any, _Gives], later: Callable[[_Gives], None]
     return gave[0] if gave else None
 
 
+def starts(work: Callable[[_Window], Coroutine[QDialog, Any, _Gives]]) -> Callable[[_Window], _Gives | None]:
+    """Mark an ``async`` method that a menu item or a button calls. Calling it then runs it with :func:`start`. It takes
+    nothing else: to a function that can, a menu item passes whether it is checked."""
+    @wraps(work)
+    def started(self: _Window) -> _Gives | None:
+        return start(work(self))
+
+    return started
+
+
 def dialog_of(window: QWidget) -> QDialog | None:
     """The dialog that locks ``window`` now. Qt's ``activeModalWidget`` knows only the newest one of all windows."""
     return next((one for one in reversed(window.findChildren(QDialog)) if one.isVisible() and one.isModal()), None)
@@ -86,17 +99,31 @@ async def choose(parent: QWidget, title: str, text: str, buttons: _Button, defau
     return box.standardButton(box.clickedButton())
 
 
+async def say(parent: QWidget, title: str, text: str, icon: QMessageBox.Icon = QMessageBox.Icon.Information) -> None:
+    """Show a message, and go on when the reader has closed it."""
+    await ask(QMessageBox(icon, title, text, _Button.Ok, parent))
+
+
 def tell(parent: QWidget, title: str, text: str, icon: QMessageBox.Icon = QMessageBox.Icon.Information) -> None:
     """Show a message. Nothing waits for it."""
-    async def told() -> None:
-        await ask(QMessageBox(icon, title, text, _Button.Ok, parent))
-
-    start(told())
+    start(say(parent, title, text, icon))
 
 
-async def name_to_save(parent: QWidget, title: str, suggested: str, kinds: str) -> str:
-    """Ask for the name of a file to write. Empty when the reader chose Cancel."""
+async def number(parent: QWidget, title: str, text: str, suggested: int, least: int, most: int) -> int | None:
+    """Ask for a whole number. ``None`` when the reader chose Cancel."""
+    dialog = QInputDialog(parent)
+    dialog.setWindowTitle(title)
+    dialog.setLabelText(text)
+    dialog.setInputMode(QInputDialog.InputMode.IntInput)
+    dialog.setIntRange(least, most)
+    dialog.setIntValue(suggested)
+    return dialog.intValue() if await ask(dialog) else None
+
+
+async def name_to_save(parent: QWidget, title: str, suggested: str, kinds: str) -> tuple[str, str]:
+    """Ask for the name of a file to write, and which of the ``kinds`` it is. The name is empty when the reader chose
+    Cancel."""
     dialog = QFileDialog(parent, title, suggested, kinds)
     dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
     dialog.setSupportedSchemes(["file"])   # a place on the network that is not a folder cannot be written to
-    return dialog.selectedFiles()[0] if await ask(dialog) else ""
+    return (dialog.selectedFiles()[0], dialog.selectedNameFilter()) if await ask(dialog) else ("", "")

@@ -71,7 +71,7 @@ Scope table: `bridge-marks-first`
 3. Call `apply_redactions` on the marked copy, and `export_images` again. The folder has 4 pictures. The first has 5 black
    shapes and no red outline.
 
-## EXPORT-05: Two exports at the same time (app, not built yet)
+## EXPORT-05: Two exports at the same time (app)
 
 Reduced Size opens three windows, one after the other: how much to reduce, the name, and a message with the sizes. Each locks
 only its own document.
@@ -85,7 +85,7 @@ only its own document.
 4. In `six-pages.pdf`, type two.pdf, and click Save. The file is there at once. It has pages 2 and 3 of `six-pages.pdf`.
 5. Click OK in the message. Both documents can be used, and neither file has changed.
 
-## EXPORT-06: Print one document, while you use others (app, by hand, not built yet)
+## EXPORT-06: Print one document, while you use others (app, by hand)
 
 The window for printing is the system's own, so a test cannot work it.
 
@@ -94,5 +94,5 @@ The window for printing is the system's own, so a test cannot work it.
    used.
 3. In B2.pdf, choose File ▸ Print…. KlarPDF says that the window for printing is open in A.pdf, and that only one can be open
    at a time. Click OK.
-4. Choose Cancel in the window for printing. A.pdf can be used again.
+4. Choose Cancel in the window for printing. A.pdf can be used again, and it is in front.
 5. Choose File ▸ Print… in B2.pdf again, and print to a PDF. The new PDF has the five pages of B2.pdf.

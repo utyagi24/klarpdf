@@ -211,13 +211,11 @@ def test_save_succeeds_when_the_first_rename_is_locked(app, a_pdf, monkeypatch):
     assert len(win.vdoc.ordered) == 2  # the deletion is on disk, not just in memory
 
 
-def test_export_succeeds_when_the_first_rename_is_locked(app, a_pdf, tmp_path, monkeypatch, agree):
+def test_export_succeeds_when_the_first_rename_is_locked(app, a_pdf, tmp_path, monkeypatch, agree, answers):
     """The same rename, on the export path (``_export_pdf``) — one fix covers both call sites."""
-    from PySide6.QtWidgets import QFileDialog
-
     out = tmp_path / "flat.pdf"
     win = MainWindow(app, a_pdf, app.settings)
-    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(out), "")))
+    answers["Export Flattened PDF"] = str(out)
     monkeypatch.setattr(atomic.os, "replace", _moving_replace(2, []))
 
     win._export_flattened_pdf()
@@ -246,6 +244,6 @@ def test_a_failed_save_says_why_and_names_the_readers_file(app, a_pdf, tmp_path,
     answers["Save failed"] = "OK"
 
     assert start(win._write_to(str(out))) is False
-    [said] = [box.text() for box in answers.asked]
+    [said] = answers.said
     assert said.startswith("“out.pdf” was not saved.") and says in said
     assert "tmp1" not in said and not list(tmp_path.glob("folder/*"))

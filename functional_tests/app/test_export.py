@@ -13,6 +13,7 @@ from functional_tests.app.test_redact import differences, select
 from functional_tests.app.window import User
 from functional_tests.conftest import fingerprint
 from functional_tests.redact_expected import Search
+from functional_tests.saved_file import labels
 
 
 @pytest.mark.case("EXPORT-02")
@@ -89,3 +90,39 @@ def test_an_export_replaces_the_open_file(user: User, copy_pdf: Callable[..., Pa
     replace("Selected Pages as PDF…", "Reload")
     assert not window.can_choose("File ▸ Revert to Saved") and window.page_count_shown() == "of 2"
     assert not differences(window.panel, Search(path.name, note))
+
+
+@pytest.mark.case("EXPORT-05")
+def test_two_exports_at_the_same_time(user: User, copy_pdf: Callable[..., Path], tmp_path: Path) -> None:
+    paths = [copy_pdf("settlement.pdf"), copy_pdf("six-pages.pdf")]
+    small, two, before = tmp_path / "small.pdf", tmp_path / "two.pdf", [fingerprint(path) for path in paths]
+    windows = settlement, six = [user.open(path) for path in paths]
+    watch = user.watch
+
+    watch.read("Reduce File Size", "OK")
+    names_small = watch.leave_open("Export Reduced Size PDF")
+    settlement.choose("File ▸ Export ▸ Reduced Size PDF…")
+
+    six.choose("View ▸ Sidebar")
+    six.click_page(2)
+    six.click_page(3, ctrl=True)
+    names_two = watch.leave_open("Export Selected Pages")
+    six.choose("File ▸ Export ▸ Selected Pages as PDF…")
+
+    watch.save_to(small)
+    message = watch.leave_open("Reduced Size PDF")
+    user.answer_left_open(names_small)
+    assert message.is_open() and small.exists() and names_two.is_open()
+
+    watch.save_to(two)
+    user.answer_left_open(names_two)
+    assert labels(two) == ["Page 2", "Page 3"], "it is not there at once"
+
+    sizes = watch.read("Reduced Size PDF", "OK")
+    user.answer_left_open(message)
+    assert re.search(r"\d (MB|KB|bytes).*\d (MB|KB|bytes)", sizes.text)
+    assert [fingerprint(path) for path in paths] == before
+    for window in windows:
+        shape = window.shape_on_page(window.page_shown())
+        window.click_in_toolbar("Rotate Left")
+        assert window.shape_on_page(window.page_shown()) != shape, f"{window.title()} cannot be used"

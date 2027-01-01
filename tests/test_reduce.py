@@ -14,9 +14,7 @@ import os
 
 import pymupdf as fitz
 import pytest
-from PySide6.QtWidgets import QMessageBox
 
-import main_window as mw
 from app import PdfApp
 from klarpdf.model.edit_engine import GARBAGE_DEDUP, PyMuPDFEngine
 from klarpdf.model.export import export_reduced_pdf
@@ -206,61 +204,22 @@ def test_human_size_formats():
 # ---- the menu wiring ---------------------------------------------------------
 
 
-def _accept_dialog_with(monkeypatch, dpi: int, quality: int) -> None:
-    import ui.reduce_dialog as rd
-
-    monkeypatch.setattr(rd.ReduceSizeDialog, "exec", lambda self: 1)
-    monkeypatch.setattr(rd.ReduceSizeDialog, "chosen", lambda self: (dpi, quality))
-
-
-def test_reduced_export_menu_writes_file_and_reports_before_after(
-    app, image_pdf, tmp_path, monkeypatch
-):
-    win = MainWindow(app, image_pdf, app.settings)
-    target = str(tmp_path / "small.pdf")
-    _accept_dialog_with(monkeypatch, 72, 30)
-    monkeypatch.setattr(
-        mw.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (target, ""))
-    )
-    reports = []
-    monkeypatch.setattr(
-        mw.QMessageBox, "information",
-        staticmethod(lambda parent, title, text, *a, **k: reports.append(text)),
-    )
-    win._export_reduced_pdf()
-    assert os.path.isfile(target)
-    assert len(reports) == 1 and reports[0].startswith("Reduced from ")  # actual before → after
-    assert win.vdoc.path == image_pdf and win.undo_stack.isClean()       # side artifact
-
-
 def test_reduced_export_cancelled_at_the_options_dialog_writes_nothing(
-    app, image_pdf, tmp_path, monkeypatch
+    app, image_pdf, tmp_path, answers
 ):
     win = MainWindow(app, image_pdf, app.settings)
-    import ui.reduce_dialog as rd
-
-    monkeypatch.setattr(rd.ReduceSizeDialog, "exec", lambda self: 0)  # user cancels
+    answers["Reduce File Size"] = "Cancel"
     win._export_reduced_pdf()  # must return before the save dialog (conftest would raise on it)
     assert {p.name for p in tmp_path.glob("*.pdf")} == {"img.pdf"}
 
 
-def test_overwriting_the_original_needs_the_quality_loss_confirm(
-    app, image_pdf, monkeypatch
-):
+def test_overwriting_the_original_needs_the_quality_loss_confirm(app, image_pdf, answers):
     """Cancel leaves the file as it is. The case EXPORT-03 says yes."""
     win = MainWindow(app, image_pdf, app.settings)
     original_size = os.path.getsize(image_pdf)
-    _accept_dialog_with(monkeypatch, 72, 30)
-    monkeypatch.setattr(
-        mw.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (image_pdf, ""))
-    )
     prompts = []
-
-    def deny(parent, title, text, *a, **k):
-        prompts.append(text)
-        return QMessageBox.StandardButton.Cancel
-
-    monkeypatch.setattr(mw.QMessageBox, "warning", staticmethod(deny))
+    answers.update({"Reduce File Size": "OK", "Export Reduced Size PDF": image_pdf,
+                    "Replace the original?": lambda box: prompts.append(box.text()) or "Cancel"})
     win._export_reduced_pdf()
     assert len(prompts) == 1 and "permanently lost" in prompts[0]  # the honest wording
     assert os.path.getsize(image_pdf) == original_size             # cancel → untouched

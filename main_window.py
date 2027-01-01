@@ -111,7 +111,7 @@ from organize.thumbnail_panel import ThumbnailPanel
 from store.file_watch import FileWatcher
 from store.settings import Settings
 from ui import icons
-from ui.asking import ask, choose, dialog_of, name_to_save, start, tell
+from ui.asking import ask, choose, dialog_of, name_to_save, number, say, start, starts, tell
 from ui.redact_panel import RedactPanel
 from ui.sanitize_panel import SanitizePanel
 from viewer.annotations import (
@@ -135,7 +135,7 @@ from viewer.markup_style import (
 from viewer.page_widget import PageWidget
 from viewer.pdf_view import PdfView
 from viewer.redact_marks import Made
-from viewer.redacting import MarksToApply, busy, marks_in, marks_on_selection, write_flattened
+from viewer.redacting import MarksToApply, ToFlatten, busy, marks_in, marks_on_selection
 from viewer.search import FindBar, SearchController, SearchResultsPanel
 from viewer.text_selection import TextSelection
 from viewer.tools import REDACT_TOOLS, ArmedTool, InteractionMode
@@ -146,7 +146,6 @@ if TYPE_CHECKING:  # imported where they are built, so a document that needs nei
     from klarpdf.model.content_marks import ContentMark
     from klarpdf.model.foreign_annots import ForeignAnnot
     from klarpdf.model.page_edits import Mark, PageEdit
-    from klarpdf.model.redaction_warnings import Warned
     from klarpdf.model.tuples import Box, Color, Point
     from organize.annotations_panel import AnnotationsPanel
     from organize.outline_panel import OutlinePanel
@@ -1296,14 +1295,27 @@ class MainWindow(QMainWindow):
 
         _open_url(DONATE_URL)
 
-    def _print(self) -> None:
-        from viewer.printing import print_document
+    @starts
+    async def _print(self) -> None:
+        from viewer.printing import CannotPrint, PrintWindow, render_to_printer
 
-        if self._marks_come_first():
+        if await self._marks_come_first():
+            return
+        other = self._app.window_that_asks(PrintWindow)
+        if other is not None:
+            tell(self, "Print", f"The window for printing is open in “{os.path.basename(other.path)}”. Only one can be "
+                                "open at a time.\n\nPrint or cancel there first.")
             return
         if self._form_filler is not None:
             self._form_filler.commit_pending()  # print what's on screen, incl. a pending fill
-        print_document(self.vdoc, self.view.current_page, self)
+        window = PrintWindow(self.vdoc, self)
+        prints = await ask(window)
+        self.activateWindow()   # Windows brings another document to the front after this one
+        if prints:
+            try:
+                render_to_printer(window.to_print_on, self.vdoc, self.view.current_page)
+            except CannotPrint as why:
+                tell(self, "Print", str(why), QMessageBox.Icon.Warning)
 
     def _copy_selection(self) -> None:
         self._text_selection.copy()
@@ -1992,20 +2004,16 @@ class MainWindow(QMainWindow):
         self.redact_panel.open()
         return True
 
-    def _marks_come_first(self) -> bool:
+    async def _marks_come_first(self) -> bool:
         """True while the document has marks for redaction, the reader's own or another program's. Nothing is exported
         or printed then (M218.5, ``export-while-marks-wait`` in ``docs/redaction-scope.md``). This says so, and offers
         to show them. Each export and Print ask this before anything else."""
         from ui.redaction_question import marks_come_first
 
         marks = marks_not_applied(self.view)
-        if marks and marks_come_first(self, marks):
-            start(self._show_marks())
-        return bool(marks)
-
-    async def _show_marks(self) -> None:
-        if await self._to_find_and_redact():
+        if marks and await marks_come_first(self, marks) and await self._to_find_and_redact():
             self.redact_panel.show_marks()
+        return bool(marks)
 
     def _add_marks(self, marks: dict[int, list[Redaction]]) -> None:
         """Put these marks for redaction on the pages, as one step to undo."""
@@ -3158,7 +3166,7 @@ class MainWindow(QMainWindow):
         """Ask for a name, and save the document there."""
         if self._form_filler is not None:
             self._form_filler.commit_pending()
-        path = await name_to_save(self, "Save PDF As", suggested, "PDF files (*.pdf)")
+        path, _kind = await name_to_save(self, "Save PDF As", suggested, "PDF files (*.pdf)")
         if not path:
             return False
         if not path.lower().endswith(".pdf"):
@@ -3269,28 +3277,20 @@ class MainWindow(QMainWindow):
 
     # ---- export (a derived copy, not the editable document) ---------------------
 
-    def _export_pdf(self, title: str, default_tag: str, write: Callable[[str], _Written],
-                    confirm: Callable[[str], bool] | None = None) -> _Written | None:
-        """Export Selected Pages and Reduced Size: ask for the target (default name = the document's, tagged
-        ``default_tag``), then ``write`` a file of its own. Each is a *derived* artifact like Print: the working
-        document's path, undo history and file watcher are untouched.
+    def _export_pdf(self, path: str, write: Callable[[str], _Written]) -> _Written | None:
+        """Export Selected Pages and Reduced Size: ``write`` a file of its own to ``path``. Each is a *derived* artifact
+        like Print: the working document's path, undo history and file watcher are untouched.
 
-        ``confirm(path)``, when given, runs after the target is chosen and vetoes the export by
-        returning False (the reduced export's overwrite-the-original guard). Returns the write's
-        result on success, else ``None`` — so a caller can report on the written file. When it is the file that is open,
-        the caller asks afterwards whether to load it again, as for any other change on the disk
+        Returns the write's result on success, else ``None`` — so a caller can report on the written file. When it is
+        the file that is open, the caller asks afterwards whether to load it again, as for any other change on the disk
         (``_prompt_external_change``)."""
-        path = self._ask_where(title, default_tag)
-        if path is None or (confirm is not None and not confirm(path)):
-            return None
-
         def make(tmp: str) -> _Written:
             with busy():
                 return write(tmp)
 
         return self._put_export_in_place(path, make)
 
-    def _ask_where(self, title: str, default_tag: str) -> str | None:
+    async def _ask_where(self, title: str, default_tag: str) -> str | None:
         """Ask for the file that an export writes. The name it suggests is that of the document, and ``default_tag``."""
         if self._form_filler is not None:
             self._form_filler.commit_pending()  # flush an open inline field editor first
@@ -3298,7 +3298,7 @@ class MainWindow(QMainWindow):
         if default:
             base, _ext = os.path.splitext(default)
             default = f"{base} ({default_tag}).pdf"
-        path, _ = QFileDialog.getSaveFileName(self, title, default, "PDF files (*.pdf)")
+        path, _kind = await name_to_save(self, title, default, "PDF files (*.pdf)")
         if not path:
             return None
         return path if path.lower().endswith(".pdf") else f"{path}.pdf"
@@ -3331,34 +3331,40 @@ class MainWindow(QMainWindow):
             shows_it._watcher.record_export()
         return made
 
-    def _export_flattened_pdf(self) -> None:
+    @starts
+    async def _export_flattened_pdf(self) -> None:
         """Export → Flattened PDF… (M218.3): a final copy, in which what the pages show of the fields and annotations is
         a part of the pages. The document in the window stays as it is. When the reader replaces the file that is open,
         the window shows the new file (``flatten-open-file`` in ``docs/redaction-scope.md``)."""
         from ui.flatten_message import AfterFlatten
         from ui.redaction_question import FlattenQuestion
 
-        if self._marks_come_first():
+        if await self._marks_come_first():
             return
-        path = self._ask_where("Export Flattened PDF", "flattened")
+        path = await self._ask_where("Export Flattened PDF", "flattened")
         if path is None:
             return
-
-        def agreed(said: list[Warned]) -> bool:
-            return FlattenQuestion(self, said, path).exec() == QDialog.DialogCode.Accepted
-
-        flattened = self._put_export_in_place(path, lambda tmp: write_flattened(self.vdoc, tmp, agreed))
+        try:
+            copy = ToFlatten(self.vdoc)
+        except Exception as exc:  # noqa: BLE001 — say that any failure stopped the export
+            self._say_failed("Export failed", path, exc)
+            return
+        with copy:
+            if copy.said is not None and not await ask(FlattenQuestion(self, copy.said, path)):
+                return
+            flattened = self._put_export_in_place(path, copy.write)
         if flattened is None:
             return
         if self._is_the_open_file(path):
             self._reset_to_file(path)
-        AfterFlatten(self, flattened, path).exec()
+        await ask(AfterFlatten(self, flattened, path))
 
-    def _export_sanitized_pdf(self) -> None:
+    @starts
+    async def _export_sanitized_pdf(self) -> None:
         """Export → Sanitized PDF… (M219.6): a copy without what the file holds and its pages do not show. A panel lists
         that first, by kind, and the reader chooses the kinds. It takes the place of Find and Redact, which comes back
         when it is closed (the owner, 2026-12-31)."""
-        if self._marks_come_first():
+        if await self._marks_come_first():
             return
         if self._form_filler is not None:
             self._form_filler.commit_pending()   # an answer that is still being typed counts
@@ -3372,11 +3378,12 @@ class MainWindow(QMainWindow):
             self._back_to_redact = False
             self.redact_panel.show()
 
-    def _write_sanitized(self) -> None:
+    @starts
+    async def _write_sanitized(self) -> None:
         """Sanitize and Save As…. The document in the window stays as it is. When the reader replaces the file that is
         open, the window shows the new file, as with Flattened PDF."""
         panel = self.sanitize_panel
-        path = self._ask_where("Export Sanitized PDF", "sanitized")
+        path = await self._ask_where("Export Sanitized PDF", "sanitized")
         if path is None or not panel.is_ready():   # a text that was still being typed is a change
             return
         done = self._put_export_in_place(path, lambda tmp: panel.write(tmp, replaces=self._is_the_open_file(path)))
@@ -3387,13 +3394,14 @@ class MainWindow(QMainWindow):
             self._reset_to_file(path)
         panel.show_done(done, path)
 
-    def _export_selected_pages(self) -> None:
+    @starts
+    async def _export_selected_pages(self) -> None:
         """Export → Selected Pages as PDF… (M51): the selected pages — or the current page when
         nothing is selected — extracted object-level into a new, still-editable PDF (text layer /
         forms / our annotations carried; origin bookmarks + internal links remapped)."""
         from klarpdf.model.export import export_selected_pages
 
-        if self._marks_come_first():
+        if await self._marks_come_first():
             return
         indices = self.thumbs.selected_rows() or [self.view.current_page]
 
@@ -3401,10 +3409,12 @@ class MainWindow(QMainWindow):
             export_selected_pages(self.vdoc, indices, tmp)
             return True
 
-        if self._export_pdf("Export Selected Pages", "extracted", write):
+        path = await self._ask_where("Export Selected Pages", "extracted")
+        if path is not None and self._export_pdf(path, write):
             self._prompt_external_change()
 
-    def _export_reduced_pdf(self) -> None:
+    @starts
+    async def _export_reduced_pdf(self) -> None:
         """Export → Reduced Size PDF… (M52): the lossy tier — images downsampled + re-encoded
         JPEG at the chosen preset/custom dpi & quality, fonts subset — reporting the **actual**
         before → after sizes. Overwriting the original goes through the guard below with
@@ -3412,15 +3422,16 @@ class MainWindow(QMainWindow):
         from klarpdf.model.export import export_reduced_pdf
         from ui.reduce_dialog import ReduceSizeDialog, human_size
 
-        if self._marks_come_first():
+        if await self._marks_come_first():
             return
         dialog = ReduceSizeDialog(self)
-        if not dialog.exec():
+        if not await ask(dialog):
             return
         dpi, quality = dialog.chosen()
-        sizes = self._export_pdf("Export Reduced Size PDF", "reduced",
-                                 lambda tmp: export_reduced_pdf(self.vdoc, tmp, dpi, quality),
-                                 confirm=self._confirm_reduce_overwrite)
+        path = await self._ask_where("Export Reduced Size PDF", "reduced")
+        if path is None or not await self._confirm_reduce_overwrite(path):
+            return
+        sizes = self._export_pdf(path, lambda tmp: export_reduced_pdf(self.vdoc, tmp, dpi, quality))
         if sizes is None:
             return
         before, after = sizes
@@ -3432,35 +3443,31 @@ class MainWindow(QMainWindow):
                 f"The reduced copy is {human_size(after)} — no smaller than a plain save "
                 f"({human_size(before)}). This document has little image data to recompress."
             )
-        QMessageBox.information(self, "Reduced Size PDF", message)
+        await say(self, "Reduced Size PDF", message)
         self._prompt_external_change()
 
-    def _confirm_reduce_overwrite(self, path: str) -> bool:
+    async def _confirm_reduce_overwrite(self, path: str) -> bool:
         """The reduced export chose the **original file** as its target: confirm with the
         permanent-quality-loss wording (any other target needs no guard — the original is
         untouched by default)."""
         if not self._is_the_open_file(path):
             return True
-        return (
-            QMessageBox.warning(
-                self,
-                "Replace the original?",
-                "This will overwrite the original file with the reduced copy. The removed image "
-                "detail is permanently lost — the full-quality original will be gone.\n\n"
-                "Replace it?",
-                QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Cancel,
-                QMessageBox.StandardButton.Cancel,
-            )
-            == QMessageBox.StandardButton.Save
-        )
+        return await choose(
+            self, "Replace the original?",
+            "This will overwrite the original file with the reduced copy. The removed image "
+            "detail is permanently lost — the full-quality original will be gone.\n\n"
+            "Replace it?",
+            QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel,
+        ) == QMessageBox.StandardButton.Save
 
-    def _export_images(self) -> None:
+    @starts
+    async def _export_images(self) -> None:
         """Export → Image (M36): rasterise the selected page(s) — or the current page when nothing
         is selected — to PNG / JPEG at a chosen DPI, one file per page. Edits-aware like the flatten
         export (each image shows the annotations / fills a Save would write); a side
         artifact that leaves the working document untouched. To export every page, select all in the
         Pages sidebar (Ctrl+A) first."""
-        if self._marks_come_first():
+        if await self._marks_come_first():
             return
         if self._form_filler is not None:
             self._form_filler.commit_pending()
@@ -3468,9 +3475,7 @@ class MainWindow(QMainWindow):
         default = ""
         if self.vdoc.path:
             default = os.path.splitext(self.vdoc.path)[0] + ".png"
-        path, selected = QFileDialog.getSaveFileName(
-            self, "Export Image", default, "PNG image (*.png);;JPEG image (*.jpg)"
-        )
+        path, selected = await name_to_save(self, "Export Image", default, "PNG image (*.png);;JPEG image (*.jpg)")
         if not path:
             return
         # Make the extension agree with the chosen filter, so the format is unambiguous.
@@ -3485,20 +3490,18 @@ class MainWindow(QMainWindow):
         most = max(1, most_dpi((fitz.Rect(ref.crop_override) if ref.crop_override else self.vdoc.page_of(ref).rect
                                 for ref in refs), jpeg=jpeg))
         label = "Resolution (DPI):" if most >= 600 else f"Resolution (DPI), at most {most} for a page this large:"
-        dpi, ok = QInputDialog.getInt(self, "Export Image", label, min(150, most), min(36, most), min(600, most), 1)
-        if not ok:
+        dpi = await number(self, "Export Image", label, min(150, most), min(36, most), min(600, most))
+        if dpi is None:
             return
         try:
             from klarpdf.model.export import export_page_images
 
             written = export_page_images(self.vdoc, indices, path, dpi=dpi)
         except Exception as exc:  # noqa: BLE001 — report any failure rather than lose the window
-            QMessageBox.critical(self, "Export failed", str(exc))
+            tell(self, "Export failed", str(exc), QMessageBox.Icon.Critical)
             return
         if len(written) > 1:
-            QMessageBox.information(
-                self, "Export Image", f"Exported {len(written)} pages to image files."
-            )
+            tell(self, "Export Image", f"Exported {len(written)} pages to image files.")
 
     async def _confirm_stamps(self) -> bool:
         """Confirm a save that makes stamps, signatures and watermarks a part of their pages. After it they cannot be

@@ -176,21 +176,25 @@ class Answers(dict):
     ``RedactionQuestion.ELSEWHERE``. It can also be a function that gets the window and gives one of these, or ``None``
     to leave it open. A window with no answer fails the test, with what it says."""
 
-    def __init__(self, monkeypatch):
+    def __init__(self, monkeypatch, show):
         super().__init__()
+        self._show = show
         self._monkeypatch = monkeypatch
         #: The windows, the newest last.
         self.asked = []
+        #: The text of each message and question among them.
+        self.said = []
 
     def give(self, dialog):
         from PySide6.QtWidgets import QFileDialog, QMessageBox, QPushButton
 
         self.asked.append(dialog)
         title, text = dialog.windowTitle(), dialog.text() if isinstance(dialog, QMessageBox) else ""
+        self.said += [text] if text else []
         assert title in self, f"unexpected window in headless test: {title!r} {text!r}"
         answer = self[title](dialog) if callable(self[title]) else self[title]
         if answer is None:
-            dialog.open()
+            self._show(dialog)
             return
         errors = []
         with self._monkeypatch.context() as patch:   # Qt calls what comes after the answer, and only prints its errors
@@ -228,6 +232,8 @@ def _no_real_modals(monkeypatch):
         return None
     from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
 
+    import ui.asking
+
     def deny(cls_name: str, method: str):
         def raiser(*args, **kwargs):
             raise AssertionError(f"unexpected modal {cls_name}.{method} in headless test: {args!r}")
@@ -241,7 +247,7 @@ def _no_real_modals(monkeypatch):
         monkeypatch.setattr(QInputDialog, method, staticmethod(deny("QInputDialog", method)))
     for method in ("getOpenFileName", "getSaveFileName"):
         monkeypatch.setattr(QFileDialog, method, staticmethod(deny("QFileDialog", method)))
-    answers = Answers(monkeypatch)
+    answers = Answers(monkeypatch, ui.asking._show)
     monkeypatch.setattr("ui.asking._show", answers.give)
     return answers
 
@@ -920,17 +926,11 @@ def dynamic_xfa_pdf(awkward_form_pdf) -> str:
 
 
 @pytest.fixture
-def agree(monkeypatch, answers):
+def agree(answers):
     """Say yes when the app asks about its marks for redaction or about a signed file, and close the message afterwards.
     Gives those windows, to see what they said."""
-    from PySide6.QtWidgets import QDialog
-
-    from ui.flatten_message import AfterFlatten
-    from ui.redaction_question import FlattenQuestion
-
     windows = []
-    monkeypatch.setattr(FlattenQuestion, "exec", lambda one: windows.append(one) or QDialog.DialogCode.Accepted)
-    monkeypatch.setattr(AfterFlatten, "exec", lambda one: windows.append(one) or one.reject())
-    answers["Apply redactions?"] = lambda one: windows.append(one) or "Apply and Save"
-    answers["Redactions applied"] = lambda one: windows.append(one) or "Close"
+    for title, button in (("Apply redactions?", "Apply and Save"), ("Redactions applied", "Close"),
+                          ("Flatten the file?", "Flatten and Save"), ("File flattened", "Close")):
+        answers[title] = lambda one, button=button: windows.append(one) or button
     return windows
