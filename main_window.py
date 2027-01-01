@@ -2494,14 +2494,21 @@ class MainWindow(QMainWindow):
         text, placeholder = annot.contents, "Double-click the mark to make it editable"
         if annot.kind == PDF_ANNOT_TEXT:
             placeholder = "This note is empty"
-            here = [a for a in self._overlay.foreign_annotations(page_index)
-                    if a.kind == PDF_ANNOT_TEXT and a.on_screen and a.rect == annot.rect and a.contents.strip()]
-            if found is None and len(here) > 1:
-                text = "\n\n".join(f"{a.author}: {a.contents}" if a.author else a.contents for a in here)
+            if found is None:
+                text = self._texts_under_icon(page_index, annot)
         self._overlay.notes.open_on(
             page_index, annot.rect, text, FOREIGN_NOTE_GREY, read_only=True,
             placeholder=placeholder, target=annot, found=found,
         )
+
+    def _texts_under_icon(self, page_index: int, annot: ForeignAnnot) -> str:
+        """What another program's mark says. For a sticky note, also what the other notes in the same place say, such as
+        the replies to it, each with its author."""
+        here = [a for a in self._overlay.foreign_annotations(page_index)
+                if a.kind == PDF_ANNOT_TEXT and a.on_screen and a.rect == annot.rect and a.contents.strip()]
+        if annot.kind != PDF_ANNOT_TEXT or len(here) < 2:
+            return annot.contents
+        return "\n\n".join(f"{a.author}: {a.contents}" if a.author else a.contents for a in here)
 
     def _note_from_sidebar(self, page_index: int, mark: TextMarkup) -> None:
         """An Annotations row was double-clicked (M90.3) → scroll the mark into view, then open
@@ -2712,26 +2719,20 @@ class MainWindow(QMainWindow):
         made from the annotation's box, so a second descriptor keyed on the moved position would no
         longer match the annotation as it arrives at materialise. One descriptor per mark, always
         holding the ID the page arrived with.
+
+        The replies to the mark in the same place go with it (#607).
         """
         from klarpdf.model.foreign_annots import ForeignMove
 
         self._note_edit_on(page_index)
-        existing = next(
-            (a for a in self.vdoc.page_annotations(page_index)
-             if isinstance(a, ForeignMove) and a.mark_id == mark.id),
-            None,
-        )
-        label = f"Move {mark.label}"
-        if existing is not None:
-            self.undo_stack.push(ReplaceAnnotationCommand(
-                self.vdoc, page_index, existing,
-                ForeignMove(mark.id, existing.dx + dx, existing.dy + dy, mark.label),
-                label,
-            ))
-        else:
-            self.undo_stack.push(AddAnnotationCommand(
-                self.vdoc, page_index, ForeignMove(mark.id, dx, dy, mark.label), text=label
-            ))
+        edits = self.vdoc.page_annotations(page_index)
+        moves = {edit.mark_id: edit for edit in edits if isinstance(edit, ForeignMove)}
+        for one in self._overlay.with_replies_here(page_index, mark):
+            before = moves.get(one.id, ForeignMove(one.id, 0.0, 0.0))
+            moves[one.id] = ForeignMove(one.id, before.dx + dx, before.dy + dy, one.label)
+        others = tuple(edit for edit in edits if not isinstance(edit, ForeignMove))
+        self.undo_stack.push(SetAnnotationsCommand(
+            self.vdoc, page_index, (*others, *moves.values()), f"Move {mark.label}"))
 
     def _on_crop_dragged(self, page_index: int, rect: Box) -> None:
         """An armed-CROP drag finished (M48): ask the scope, then crop as one undo step."""
@@ -3025,9 +3026,9 @@ class MainWindow(QMainWindow):
         if foreign is not None:
             page_index, mark = foreign
             self._overlay.outline_foreign(page_index, mark)  # show what will be deleted
-            if mark.contents:
-                menu.addAction("Copy Comment Text",
-                               lambda: QGuiApplication.clipboard().setText(mark.contents))
+            says = self._texts_under_icon(page_index, mark)
+            if says:
+                menu.addAction("Copy Comment Text", lambda: QGuiApplication.clipboard().setText(says))
             menu.addAction(f"Delete {mark.label}",
                            lambda: self._delete_foreign_annotation(page_index, mark))
             return menu

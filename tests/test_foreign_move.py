@@ -24,6 +24,7 @@ from klarpdf.model.foreign_annots import (
     apply_foreign_edits,
     read_foreign_annotations,
 )
+from klarpdf.model.page_edits import Highlight
 from klarpdf.model.virtual_document import VirtualDocument
 from main_window import MainWindow
 from store.settings import Settings
@@ -425,6 +426,43 @@ def test_the_render_shows_the_moved_position(win):
     assert rendered is not None
     moved = read_foreign_annotations(rendered)[0]
     assert moved.rect[0] == pytest.approx(100 + 40, abs=3)
+
+
+def test_only_the_replies_under_the_icon_move_with_a_note(app, tmp_path):
+    """A hidden reply moves too, as Acrobat keeps one for each review status. A reply that lies elsewhere has an icon of
+    its own: a drag of either leaves the other. Two notes that answer each other are a fault in the file, and no end is
+    looked for (#607)."""
+    path = str(tmp_path / "thread.pdf")
+    with fitz.open() as doc:
+        page = doc.new_page()
+        marks = {says: page.add_text_annot(at, says) for says, at in {
+            "note": (300, 300), "reply": (300, 300), "hidden": (300, 300), "elsewhere": (400, 400),
+            "first": (100, 500), "second": (100, 500)}.items()}
+        marks["hidden"].set_flags(fitz.PDF_ANNOT_IS_HIDDEN)
+        for reply, answered in (("reply", "note"), ("hidden", "reply"), ("elsewhere", "note"), ("first", "second"),
+                                ("second", "first")):
+            doc.xref_set_key(marks[reply].xref, "IRT", f"{marks[answered].xref} 0 R")
+        doc.save(path)
+    window = MainWindow(app, path, app.settings)
+    try:
+        says = {mark.id: mark.contents for mark in window.view.annotations.foreign_annotations(0)}
+        ours = Highlight(((72.0, 60.0, 140.0, 76.0),))
+        window.vdoc.add_annotation(0, ours)
+
+        def moved(start, end) -> list[str]:
+            before = set(_moves(window))
+            _drag(window, start, end)
+            return sorted(says[move.mark_id] for move in set(_moves(window)) - before)
+
+        assert moved((308, 308), (340, 320)) == ["hidden", "note", "reply"]
+        assert moved((408, 408), (440, 420)) == ["elsewhere"]
+        assert moved((340, 320), (360, 330)) == ["hidden", "note", "reply"], "and again from the new place"
+        assert len(_moves(window)) == 4
+        assert moved((108, 508), (140, 520)) == ["first", "second"]
+        assert ours in window.vdoc.page_annotations(0)
+    finally:
+        window.undo_stack.setClean()
+        window.close()
 
 
 def test_an_editable_mark_wins_a_shared_spot(win):

@@ -108,8 +108,8 @@ exports and Print, all other dialogs, and opening a file with a password. M240.1
 
 A deleted page can stay in the file, with all its text, where nobody sees it. That was found while seven open issues were looked into, and it
 comes first. Five of the seven get a fix: #689, #673, #606, #518 and #509. The other two, #514 and #551, need none: a link or a bookmark
-goes to the first copy of its page, as today. Four parts, one PR each: form fields and deleted pages, layers, replies to notes, and two
-smaller ones about links by name and marks on two pages.
+goes to the first copy of its page, as today. Five parts, one PR each: form fields and deleted pages, layers, replies to notes, two
+smaller ones about links by name and marks on two pages, and a note that is moved or deleted together with its replies (#607).
 *Core, app and bridge.* Done: [M239](docs/milestones/M239.md).
 
 ### 2026-12-31 · M238 · Marks that read upright, links by name, and marks at the page's edge · Done
@@ -963,9 +963,8 @@ raising a question again.
   notes without HUS, can we atleast just support opening, closing and optionally editing it?", and then
   "no need for editing support for now". Editing needs a new kind of change in the core, one that keeps the note's icon, author
   and replies. [M194](docs/milestones/M194.md) does not cover it: that is for notes on a mark. **Open
-  question:** which milestone adds it. [#607](https://github.com/utyagi24/klarpdf/issues/607), about moving
-  and deleting a note that has a reply, belongs with it. A save keeps the replies since
-  [M239.3](docs/milestones/M239.md). Until this is built, a reply goes away with the highlight or note that it
+  question:** which milestone adds it. A save keeps the replies to a note since
+  [M239](docs/milestones/M239.md). Until this is built, a reply goes away with the highlight or note that it
   answers. **Then it must stay**, as a note of its own (the owner, 2026-12-31): "down the line I would like to support
   notes/comments independent of HUS, and at that time we would need to keep the note independently." The place to change
   is `VirtualDocument._replies_that_go`.

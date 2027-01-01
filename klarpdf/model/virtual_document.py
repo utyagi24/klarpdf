@@ -1468,17 +1468,22 @@ class VirtualDocument:
         ref = self.ordered[index]
         self.ordered[index] = ref.with_annotations(annotations + self._replies_that_go(ref, annotations))
 
-    def _replies_that_go(self, ref: PageRef, annotations: tuple[PageEdit, ...]) -> tuple[PageEdit, ...]:
-        """A deletion for each reply whose mark is on the page now, and not with ``annotations``. A highlight that is
-        joined into another one is still there in this sense: nobody deleted it."""
-        from klarpdf.model.foreign_annots import ForeignDeletion
-        from klarpdf.model.page_edits import TextMarkup, mark_id, marks_over
+    def replies_on(self, ref: PageRef) -> dict[str, str]:
+        """The ID of each reply on a page, with the ID of the mark that it answers, as the page arrived (M239.3)."""
         from klarpdf.model.replies import threads_on
 
         key = (ref.source_id, ref.source_page_index, ref.uncropped)
         if key not in self._source_threads:
             self._source_threads[key] = threads_on(self.page_of(ref))
-        threads = self._source_threads[key]
+        return self._source_threads[key]
+
+    def _replies_that_go(self, ref: PageRef, annotations: tuple[PageEdit, ...]) -> tuple[PageEdit, ...]:
+        """A deletion for each reply whose mark is on the page now, and not with ``annotations``. A highlight that is
+        joined into another one is still there in this sense: nobody deleted it."""
+        from klarpdf.model.foreign_annots import ForeignDeletion
+        from klarpdf.model.page_edits import TextMarkup, mark_id, marks_over
+
+        threads = self.replies_on(ref)
         if not threads:
             return ()
         first_ids = {now: was for was, now in ref.new_ids().items()}   # a reply names the mark of the source page

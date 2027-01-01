@@ -80,3 +80,16 @@ not get lost.
 5. Delete the highlight. In the app, right-click it, and click the dot with a line through it beside the colours of
    "Highlight". The icon of the reply goes with it. Edit ▸ Undo brings both back, and Edit ▸ Redo takes both away again. Save.
    In the bridge, call `edit_annotations`. Its `deleted` has the highlight and the reply. Neither is in the new file.
+
+## NOTE-05: Move and delete a note together with its replies (app)
+
+The icon at the top of `annotations.pdf` stands for Priya's note and for Sam's reply to it.
+
+1. Drag the icon to the right, by about 2 inches. It is in the new place, and nothing is left in the old one. Click it. The
+   note opens with both texts.
+2. Choose Edit ▸ Undo, once. The icon is back in its old place, and opens both texts. Choose Edit ▸ Redo.
+3. Save, close the window, and open the file again. The icon is where you let it go, and opens both texts. In the file, both
+   notes have moved by the same distance, and Sam's is still a reply to Priya's.
+4. Right-click the icon, and choose Copy Comment Text. Both texts are copied, as the open note shows them.
+5. Right-click the icon, and choose Delete Text by Priya. The icon is gone. Edit ▸ Undo brings it back, with both texts.
+   Choose Edit ▸ Redo, and save. Neither note is in the file.
