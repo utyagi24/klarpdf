@@ -6,6 +6,12 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **The Save As window fills the whole screen, and cannot be moved or made smaller** (the owner, 2026-12-31, M240.1) — nothing
+  to change. The window was maximized. Windows remembers that for each program, and gives this window no button to undo it. A
+  double click on its title bar makes it small again, and Windows remembers that too. Windows keeps it in the registry, under
+  `CurrentVersion\Explorer\ComDlg32\CIDSizeMRU`: the last number for the program is -1 when the window is maximized, and 0 when
+  not. On Windows, KlarPDF was started maximized, without a file, and with its own window maximized. The window opened at its
+  normal size each time. How it became maximized on the owner's laptop is not known.
 - **Links and bookmarks in the second copy of a page or a file** ([#514](https://github.com/utyagi24/klarpdf/issues/514),
   [#551](https://github.com/utyagi24/klarpdf/issues/551)) — decided on 2026-12-31 (the owner): this is how KlarPDF works, and
   not a defect. **Do not report it again.** A link or a bookmark goes to its page. If that page is in the document more than
