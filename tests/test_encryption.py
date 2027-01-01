@@ -340,7 +340,6 @@ def test_password_action_pushes_one_undoable_command(app, a_pdf, monkeypatch, an
 
 
 def test_gui_save_writes_encrypted_and_reopens_via_prompt(app, a_pdf, monkeypatch):
-    import main_window as mw
 
     win = MainWindow(app, a_pdf, app.settings)
     win.undo_stack.push(SetEncryptionCommand(win.vdoc, LockChange(-1, password="gui-pw")))
@@ -348,8 +347,7 @@ def test_gui_save_writes_encrypted_and_reopens_via_prompt(app, a_pdf, monkeypatc
     with fitz.open(a_pdf) as doc:
         assert doc.needs_pass                     # the on-disk file is protected now
 
-    monkeypatch.setattr(mw, "_ask_pdf_password", lambda path, retry: "gui-pw")
-    win2 = MainWindow(app, a_pdf, app.settings)   # the second open path: the GUI prompt
+    win2 = MainWindow(app, a_pdf, app.settings, lambda path, retry: "gui-pw")
     assert win2.vdoc.page_count == 3
     assert win2.vdoc.password == "gui-pw"         # carry-through armed for the next save
 
@@ -442,11 +440,9 @@ def test_the_boxes_show_the_limits_written_in_the_file(qapp, tmp_path, opening, 
 def test_a_password_changed_with_the_boxes_left_keeps_the_limits(app, tmp_path, monkeypatch):
     """#544's steps, through the app: open K1 with the owner password, change the password and
     leave the boxes, save. The copy kept no limits."""
-    import main_window as mw
 
     path = _k1(tmp_path)
-    monkeypatch.setattr(mw, "_ask_pdf_password", lambda _path, retry: None if retry else "ownerpw")
-    win = MainWindow(app, path, app.settings)
+    win = MainWindow(app, path, app.settings, lambda _path, retry: None if retry else "ownerpw")
     dialog = PasswordDialog(win.vdoc)
     dialog._set.setChecked(True)
     dialog._current.setText("ownerpw")

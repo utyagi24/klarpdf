@@ -347,13 +347,9 @@ def test_the_reader_is_asked_without_waiting_in_place():
         for path in _shipped_modules()
         if (calls := _waits_in_place(ast.parse(path.read_text("utf-8"))))
     }
-    assert found == {   # for M240.4: the password to open a file, and what KlarPDF asks before it has a window
-        "app.py": ["QMessageBox.warning"],
-        "launcher.py": ["QFileDialog.getOpenFileName"],
-        "main_window.py": ["QInputDialog.getText"],
-    }, (
+    assert not found, (
         f"a dialog is shown in the old way: {found}. It locks every document, and with two open, the first one waits "
-        "for the second. Use ui/asking.py (docs/milestones/M240.md). Is one of the three gone? Take it off this list."
+        "for the second. Use ui/asking.py (docs/milestones/M240.md)."
     )
 
 

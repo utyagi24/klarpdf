@@ -13,8 +13,9 @@ nothing here waits like that. What the reader does, such as Save As, is an ``asy
 that dialog is answered, the function goes on from the same line, whatever is open in another window. What a menu item
 calls is marked with :func:`starts`.
 
-A dialog locks the window that it was opened from, and no other. Everything that other windows can change in the
-meantime, such as which files are open, has to be read after the answer and not before.
+A dialog locks the window that it was opened from, and no other. One that belongs to no window, such as the password to
+open a file, locks none. Everything that other windows can change in the meantime, such as which files are open, has to
+be read after the answer and not before.
 """
 
 from __future__ import annotations
@@ -133,8 +134,8 @@ async def pick_color(parent: QWidget, title: str, now: Color) -> Color | None:
     return chosen.redF(), chosen.greenF(), chosen.blueF()
 
 
-async def name_to_open(parent: QWidget, title: str, kinds: str) -> str:
-    """Ask for a file to read. Empty when the reader chose Cancel."""
+async def name_to_open(parent: QWidget | None, title: str, kinds: str) -> str:
+    """Ask for a file to read. Empty when the reader chose Cancel. Without a ``parent``, no window is locked."""
     dialog = QFileDialog(parent, title, "", kinds)
     dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
     dialog.setSupportedSchemes(["file"])

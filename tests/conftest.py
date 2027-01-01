@@ -172,9 +172,9 @@ def pytest_runtest_teardown(item, nextitem):
 class Answers(dict):
     """Answers the windows that the app opens with ``ui.asking``, by their titles, and shows none of them (M240.1).
 
-    An answer is the name of a button, the path of a file ("" for Cancel), a colour, or what the window gives, such as
-    ``RedactionQuestion.ELSEWHERE``. It can also be a function that gets the window and gives one of these, or ``None``
-    to leave it open. A window with no answer fails the test, with what it says."""
+    An answer is the name of a button, the path of a file ("" for Cancel), a colour, a password, or what the window
+    gives, such as ``RedactionQuestion.ELSEWHERE``. It can also be a function that gets the window and gives one of
+    these, or ``None`` to leave it open. A window with no answer fails the test, with what it says."""
 
     def __init__(self, monkeypatch, show):
         super().__init__()
@@ -187,7 +187,7 @@ class Answers(dict):
 
     def give(self, dialog):
         from PySide6.QtGui import QColor
-        from PySide6.QtWidgets import QColorDialog, QFileDialog, QMessageBox, QPushButton
+        from PySide6.QtWidgets import QColorDialog, QFileDialog, QInputDialog, QMessageBox, QPushButton
 
         self.asked.append(dialog)
         title, text = dialog.windowTitle(), dialog.text() if isinstance(dialog, QMessageBox) else ""
@@ -206,6 +206,9 @@ class Answers(dict):
             elif isinstance(dialog, QColorDialog) and isinstance(answer, tuple):
                 dialog.setCurrentColor(QColor.fromRgbF(*answer))
                 dialog.accept()
+            elif isinstance(dialog, QInputDialog) and isinstance(answer, str):   # it makes its buttons when it shows
+                dialog.setTextValue(answer)
+                dialog.done(answer != "Cancel")
             elif isinstance(answer, str):
                 [button] = [b for b in dialog.findChildren(QPushButton) if b.text().replace("&", "") == answer]
                 button.click()

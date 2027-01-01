@@ -12,12 +12,9 @@ dropped one was reported as a file that could not be opened. The model's side is
 
 from __future__ import annotations
 
-import os
-
 import pymupdf as fitz
 import pytest
 
-import main_window as mw
 from app import PdfApp
 from main_window import MainWindow
 from store.settings import Settings
@@ -44,18 +41,6 @@ def other(tmp_path) -> str:
                             opening="otherpw", owner="otherowner", pages=2)
 
 
-def _answer(monkeypatch, password: str | None) -> list[str]:
-    """Answer every password prompt with ``password`` (``None`` cancels); return the paths asked."""
-    asked: list[str] = []
-
-    def prompt(path, retry):
-        asked.append(os.path.normpath(path))   # Qt gives it with "/" on Windows too
-        return None if retry else password
-
-    monkeypatch.setattr(mw, "_ask_pdf_password", prompt)
-    return asked
-
-
 @pytest.fixture
 def told(answers) -> list[str]:
     """Every message that pages were added."""
@@ -64,14 +49,13 @@ def told(answers) -> list[str]:
 
 
 def test_insert_pages_asks_for_the_other_files_password(
-    app, a_pdf, other, monkeypatch, tmp_path, told, answers
+    app, a_pdf, other, tmp_path, told, answers
 ):
     """And says the pages will be saved without it (the owner, 2026-12-07, TC-052 note 1)."""
-    asked = _answer(monkeypatch, "otherpw")
+    answers["Password required"] = "otherpw"
     win = MainWindow(app, a_pdf, app.settings)
     answers["Insert Pages from PDF"] = other
     win._insert_from_file()
-    assert asked == [other]
     assert win.vdoc.page_count == 5
     assert len(told) == 1
     assert "“other.pdf” are added. That file needs a password to open" in told[0]
@@ -81,8 +65,8 @@ def test_insert_pages_asks_for_the_other_files_password(
     assert lock_entries(out) == {}, "the saved file took the other file's lock"
 
 
-def test_a_cancelled_password_adds_nothing(app, a_pdf, other, monkeypatch, answers):
-    _answer(monkeypatch, None)
+def test_a_cancelled_password_adds_nothing(app, a_pdf, other, answers):
+    answers["Password required"] = "Cancel"
     win = MainWindow(app, a_pdf, app.settings)
     answers["Insert Pages from PDF"] = other
     win._insert_from_file()
@@ -91,34 +75,31 @@ def test_a_cancelled_password_adds_nothing(app, a_pdf, other, monkeypatch, answe
 
 
 def test_a_dropped_file_that_needs_a_password_is_asked_for_it(
-    app, a_pdf, b_pdf, other, monkeypatch, told, answers, tmp_path
+    app, a_pdf, b_pdf, other, told, answers, tmp_path
 ):
     """A cancelled prompt is not reported as a file that could not be opened, and the other files
     of the same drop still come in."""
-    asked = _answer(monkeypatch, None)
+    answers["Password required"] = "Cancel"
     answers["Insert file"] = "OK"
     broken = tmp_path / "broken.pdf"
     broken.write_text("not a PDF")
     win = MainWindow(app, a_pdf, app.settings)
     win._on_files_dropped([other, str(broken), b_pdf], 3)
-    assert asked == [other]
     assert win.vdoc.page_count == 5
     assert len(told) == 1 and told.pop().startswith("Could not open broken.pdf:")   # nothing protected came in
 
-    _answer(monkeypatch, "otherpw")
+    answers["Password required"] = "otherpw"
     win._on_files_dropped([other], 0)
     assert win.vdoc.page_count == 7
     assert len(told) == 1 and "“other.pdf”" in told[0]
 
 
-def test_inserted_pages_keep_the_lock_of_the_file_they_go_into(app, other, monkeypatch, tmp_path, answers):
+def test_inserted_pages_keep_the_lock_of_the_file_they_go_into(app, other, tmp_path, answers):
     """Both files need a password. The saved file needs the target's, and has its limits."""
     target = write_locked_pdf(str(tmp_path / "target.pdf"), method=fitz.PDF_ENCRYPT_RC4_128,
                               opening="openpw", owner="ownerpw", pages=1, limits=-1)
-    monkeypatch.setattr(mw, "_ask_pdf_password",
-                        lambda path, retry: None if retry else
-                        ("otherpw" if os.path.samefile(path, other) else "openpw"))
-    win = MainWindow(app, target, app.settings)
+    answers["Password required"] = "otherpw"
+    win = MainWindow(app, target, app.settings, lambda _path, retry: None if retry else "openpw")
     answers["Insert Pages from PDF"] = other
     win._insert_from_file()
     assert win.vdoc.page_count == 3
@@ -128,11 +109,11 @@ def test_inserted_pages_keep_the_lock_of_the_file_they_go_into(app, other, monke
 
 
 def test_the_message_names_the_limits_of_the_file_they_go_into(
-    app, other, monkeypatch, told, tmp_path, answers
+    app, other, told, tmp_path, answers
 ):
     """TC-052, P1: into a file that opens freely and has limits, the message said the pages would
     be saved "without limits", and the saved file had this file's limits."""
-    _answer(monkeypatch, "otherpw")
+    answers["Password required"] = "otherpw"
     target = write_locked_pdf(str(tmp_path / "target.pdf"), method=fitz.PDF_ENCRYPT_AES_256,
                               opening=None, owner="o", pages=1)
     win = MainWindow(app, target, app.settings)
@@ -149,13 +130,13 @@ def test_the_message_names_the_limits_of_the_file_they_go_into(
 
 
 def test_no_message_when_the_file_they_go_into_has_a_password(
-    app, other, monkeypatch, told, tmp_path, answers
+    app, other, told, tmp_path, answers
 ):
     """The saved file needs this file's password, so the pages stay protected."""
-    _answer(monkeypatch, "otherpw")
+    answers["Password required"] = "otherpw"
     target = write_locked_pdf(str(tmp_path / "target.pdf"), method=fitz.PDF_ENCRYPT_AES_256,
                               opening="otherpw", owner="o", pages=1, limits=-1)
-    win = MainWindow(app, target, app.settings)
+    win = MainWindow(app, target, app.settings, lambda _path, _retry: "otherpw")
     answers["Insert Pages from PDF"] = other
     win._insert_from_file()
     assert win.vdoc.page_count == 3
@@ -164,9 +145,9 @@ def test_no_message_when_the_file_they_go_into_has_a_password(
 
 @pytest.mark.parametrize("how", ["paste", "drag"])
 def test_pages_pasted_or_dragged_from_a_protected_file_are_said_to_lose_it(
-    app, a_pdf, other, monkeypatch, told, how
+    app, a_pdf, other, told, how, answers
 ):
-    _answer(monkeypatch, "otherpw")
+    answers["Password required"] = "otherpw"
     source = app.open_document(other)
     target = app.open_document(a_pdf)
     if how == "paste":

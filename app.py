@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import time
+from functools import partial
 from typing import TYPE_CHECKING
 
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
@@ -20,7 +21,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 import platform_integration
 from klarpdf.util.paths import normalize_path
 from store.settings import Settings
-from ui.asking import dialog_of
+from ui.asking import ask, dialog_of, name_to_open, start
 
 if TYPE_CHECKING:  # named in annotations only
     import pymupdf as fitz
@@ -130,6 +131,9 @@ class PdfApp(QApplication):
         popup_closer.install(self)
         self.settings = Settings()
         self._windows: dict[str, MainWindow] = {}
+        # What KlarPDF asks or says about a file that is not open, by the key of the file: its password, or that it
+        # cannot be opened.
+        self._asked_about: dict[str, QDialog] = {}
         # Page clipboard for cross-window cut/copy/paste (PLAN.md): each entry is
         # the PageRef with its per-page edits, its source fitz.Document, and whether its file
         # needs a password (M202). Holding the source doc lets the paste target register it and
@@ -194,26 +198,34 @@ class PdfApp(QApplication):
 
     # ---- window registry --------------------------------------------------------
 
-    def open_document(self, path: str) -> MainWindow | None:
+    def open_document(self, path: str, asked_in: MainWindow | None = None) -> MainWindow | None:
         """Open ``path``, or raise its existing window if already open (no duplicate).
 
-        Returns ``None`` when **no window opened** — an encrypted document's password prompt was
-        cancelled, or the file could not be opened at all and the reader has been told so (M149).
-        Callers must check: ``launcher.main`` would otherwise run an event loop with no window in
-        it, a process alive with nothing on screen (#374).
+        Returns ``None`` when **no window opened**: the file could not be opened at all, and the reader has been told
+        so (M149), or KlarPDF asks for its password. Then the window opens when the reader has given it, and until then
+        every document can be used. A file that is chosen again meanwhile brings its question to the front (M240.4).
+
+        ``asked_in`` is the window in which the reader chose the file. When the file cannot be opened, the message
+        belongs there. It is ``None`` for a file from File Explorer.
         """
         key = normalize_path(path)
-        existing = self._windows.get(key)
-        if existing is not None:
-            self.settings.add_recent(path)  # bump the MRU for the re-raised doc
-            self._raise(existing)
-            return existing
+        window = None if key in self._asked_about else start(self._open(path, key, asked_in))
+        dialog = self._asked_about.get(key)
+        if dialog is not None:   # after a hand-off KlarPDF is in the background, and the dialog would open there
+            platform_integration.activate_window(dialog.parentWidget() or dialog, dialog)
+        return window
 
-        from klarpdf.model.virtual_document import PasswordRequired
+    async def _open(self, path: str, key: str, asked_in: MainWindow | None) -> MainWindow | None:
+        from klarpdf.model.virtual_document import PasswordProvider, PasswordRequired
         from main_window import MainWindow  # local import avoids a cycle at module load
+        from ui.password_question import unlocked
+
+        def window_for(password_provider: PasswordProvider) -> MainWindow:
+            # Looked up after the password too: a Save As can have given this name to another document meanwhile.
+            return self._windows.get(key) or MainWindow(self, path, self.settings, password_provider)
 
         try:
-            window = MainWindow(self, path, self.settings)
+            window = await unlocked(None, path, window_for, show=partial(self._ask_about, key))
         except PasswordRequired:
             return None  # encrypted + the password prompt was cancelled → open nothing
         except (OSError, RuntimeError) as exc:
@@ -228,28 +240,35 @@ class PdfApp(QApplication):
             # PyMuPDF error (`FileDataError` and friends subclass it); a `TypeError` or
             # `AttributeError` from our own construction code is a bug in KlarPDF, and must keep
             # crashing loudly instead of being reported to the reader as a broken document.
-            self._report_unopenable(path, exc)
-            return None
+            why = unopenable_reason(exc)
+        else:
+            self.settings.add_recent(path)  # record only a document we actually opened, or raised again
+            self._windows[key] = window
+            window.show()
+            self._raise(window)
+            return window
+        parent = asked_in if asked_in in self._windows.values() else None   # it can be closed since
+        await self._ask_about(key, QMessageBox(
+            QMessageBox.Icon.Warning, "Can't open document", f"“{os.path.basename(path)}” can't be opened.\n\n{why}",
+            QMessageBox.StandardButton.Ok, parent))
+        return None
 
-        self.settings.add_recent(path)  # record only a document we actually opened
-        self._windows[key] = window
-        window.show()
-        self._raise(window)
-        return window
+    def ask_for_a_document(self) -> None:
+        """Ask which file to open. KlarPDF starts like this when it gets none."""
+        start(self._ask_for_a_document())
 
-    def _report_unopenable(self, path: str, exc: BaseException) -> None:
-        """Tell the reader this document would not open, and stay running.
+    async def _ask_for_a_document(self) -> None:
+        path = await name_to_open(None, "Open PDF", "PDF files (*.pdf)")
+        if path:
+            self.open_document(path)
 
-        Parented to whatever window is in front, so the dialog belongs to the document they were
-        looking at. At a cold start there is no window yet and ``activeWindow()`` is ``None`` —
-        which is what we want: a parentless ``QMessageBox`` still shows, and still spins its own
-        event loop, so this works *before* ``app.exec()`` has been entered (#332's cold-start half).
-        """
-        QMessageBox.warning(
-            self.activeWindow(),
-            "Can't open document",
-            f"“{os.path.basename(path)}” can't be opened.\n\n{unopenable_reason(exc)}",
-        )
+    async def _ask_about(self, key: str, dialog: QDialog) -> int:
+        """Show ``dialog``, which is about the file ``key``, and go on with its result."""
+        self._asked_about[key] = dialog
+        try:
+            return await ask(dialog)
+        finally:
+            del self._asked_about[key]
 
     def window_for_key(self, key: str | None) -> MainWindow | None:
         """Return the open window registered under a normalized identity key, or None.

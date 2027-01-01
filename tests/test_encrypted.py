@@ -5,7 +5,7 @@ On open, an encrypted source is authenticated via an injected password provider 
 password-free. Since M54 the password that opened the document is **carried through**: a save
 re-encrypts with it (superseding M32's save-unencrypted deferral — the set/change/remove verbs
 live in ``test_encryption.py``). Cancelling the prompt raises ``PasswordRequired`` and the GUI
-simply opens no window. Model tests are headless; two offscreen GUI tests cover the prompt wiring.
+simply opens no window. The cases LOCK-01 to LOCK-03 cover how the app asks.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ from __future__ import annotations
 import pymupdf as fitz
 import pytest
 
-import main_window as mw
 from app import PdfApp
 from klarpdf.model.edit_engine import PyMuPDFEngine
 from klarpdf.model.virtual_document import PasswordRequired, VirtualDocument
@@ -105,17 +104,16 @@ def test_reload_tries_the_known_password_before_prompting(encrypted_pdf):
         calls.append(retry)
         return "secret"
 
-    vd = VirtualDocument.from_path(encrypted_pdf, password_provider=provider)
-    before = len(calls)
-    vd.reload_from_file(encrypted_pdf)
+    vd = VirtualDocument.from_path(encrypted_pdf, password_provider=_correct)
+    vd.reload_from_file(encrypted_pdf, provider)
     assert vd.page_count == 1
-    assert len(calls) == before                   # the known password opened it — no prompt
+    assert not calls                              # the known password opened it — no prompt
     assert vd.password == "secret"                # carry-through still armed
 
 
 def test_reload_falls_back_to_the_provider_on_a_changed_password(encrypted_pdf, tmp_path):
     """If an external program re-encrypted the file with a different password, the known one
-    fails and the stored provider is consulted (the ordinary retry loop)."""
+    fails and the provider is consulted (the ordinary retry loop)."""
     other = str(tmp_path / "rekeyed.pdf")
     doc = fitz.open(encrypted_pdf)
     doc.authenticate("secret")
@@ -125,14 +123,12 @@ def test_reload_falls_back_to_the_provider_on_a_changed_password(encrypted_pdf, 
 
     def provider(path, retry):
         calls.append(retry)
-        # First open (not a retry) → the original password; the reload's fallback arrives as a
-        # retry, after the silently-tried known password failed → the new one.
-        return "changed" if retry else "secret"
+        return "changed"
 
-    vd = VirtualDocument.from_path(encrypted_pdf, password_provider=provider)
-    vd.reload_from_file(other)
+    vd = VirtualDocument.from_path(encrypted_pdf, password_provider=_correct)
+    vd.reload_from_file(other, provider)
     assert vd.page_count == 1
-    assert calls[-1] is True                      # the fallback ran as a retry after "secret" failed
+    assert calls == [True]                        # the fallback ran as a retry after "secret" failed
     assert vd.password == "changed"               # re-baselined to what actually opened it
 
 
@@ -158,14 +154,19 @@ def app(qapp, tmp_path):
     qapp._windows.clear()
 
 
-def test_open_document_encrypted_prompts_then_opens(app, encrypted_pdf, monkeypatch):
-    monkeypatch.setattr(mw, "_ask_pdf_password", lambda path, retry: "secret")
-    win = app.open_document(encrypted_pdf)
-    assert win is not None and win.vdoc.page_count == 1
+def test_the_name_goes_to_another_document_while_its_password_is_asked(app, encrypted_pdf, tmp_path, answers):
+    """A Save As gives another document the name of the file that KlarPDF asks about. There is one window for a file,
+    and never a second one (M240.4)."""
+    path = str(tmp_path / "other.pdf")
+    with fitz.open() as doc:
+        doc.new_page()
+        doc.save(path)
+    other = app.open_document(path)
 
+    def save_as(_dialog):
+        app.rename_window(path, encrypted_pdf, other)
+        return "secret"
 
-def test_open_document_encrypted_cancel_opens_no_window(app, encrypted_pdf, monkeypatch):
-    monkeypatch.setattr(mw, "_ask_pdf_password", lambda path, retry: None)
-    before = len(app._windows)
-    assert app.open_document(encrypted_pdf) is None  # cancelled → no window
-    assert len(app._windows) == before
+    answers["Password required"] = save_as
+    assert app.open_document(encrypted_pdf) is other
+    assert list(app._windows.values()) == [other]

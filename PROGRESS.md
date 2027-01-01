@@ -104,12 +104,11 @@ A text box or a note that was still being typed was missing from a file saved wi
 ask, and the text was lost, also an answer in a form. When its page was deleted, the text went to the next page. A new form field looked
 empty until the file was saved (#721). *App only.* Done: [M241](docs/milestones/M241.md).
 
-### 2026-12-31 · M240 · A dialog locks only its own window · In progress
+### 2026-12-31 · M240 · A dialog locks only its own window · Done
 
 While a dialog such as Save As is open for one document, all other windows can be used, and files can be opened. *App only.*
 From the owner's request. Sanitize came first, as a panel (M219.6). Four parts, one PR each, in this order: saving and closing,
-exports and Print, all other dialogs, and opening a file with a password. Saving and closing (M240.1), exports and
-Print (M240.2) and all other dialogs (M240.3) are built. Design: [`docs/milestones/M240.md`](docs/milestones/M240.md).
+exports and Print, all other dialogs, and opening a file with a password. Done: [M240](docs/milestones/M240.md).
 
 ### 2026-12-31 · M239 · Moved, copied and deleted pages: the file keeps what stays, and nothing of what goes · Done
 
