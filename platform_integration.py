@@ -105,7 +105,9 @@ def activate_window(window: QWidget, dialog: QWidget | None = None) -> None:
     window.raise_()
     window.activateWindow()
 
-    if sys.platform == "win32":
+    from PySide6.QtWidgets import QApplication
+
+    if QApplication.platformName() == "windows":   # not in the tests: there Windows knows nothing of Qt's windows
         # A background process (the resident instance opening a window from an Explorer double-click)
         # can't always steal focus on Windows. Nudge the window to the top of the z-order with
         # SetWindowPos TOPMOST→NOTOPMOST + flash the taskbar.
@@ -114,8 +116,6 @@ def activate_window(window: QWidget, dialog: QWidget | None = None) -> None:
         # Windows *destroys and recreates the native window*, a visible flash/flicker every raise
         # (the previous approach; the cause of the open-from-Explorer flicker). SetWindowPos only
         # reorders the existing window, so there's no recreation and no flicker.
-        from PySide6.QtWidgets import QApplication
-
         _raise_to_front_win32(window)
         QApplication.alert(window)
     elif dialog is not None:   # Windows is asked for it, because the one on screen can be its own and not Qt's
