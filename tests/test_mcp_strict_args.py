@@ -19,6 +19,7 @@ works after an SDK bump.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 
 import pytest
@@ -197,7 +198,7 @@ def test_the_guard_covers_every_tool():
 def test_a_correctly_spelled_call_is_untouched(a_pdf):
     result = call("get_info", {"path": a_pdf})
     assert not result.is_error
-    assert '"pages": 3' in result.content[0].text
+    assert json.loads(result.content[0].text)["pages"] == 3
 
 
 def test_the_guard_runs_above_argument_validation():

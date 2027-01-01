@@ -98,6 +98,11 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2027-01-01 · M246 · Newer versions of the MCP library and the packages it needs · Done
+
+17 packages are newer before v0.22.0. The bridge's replies say the same and are shorter, by 40 to 47% in the four that were measured.
+*Bridge only.* Done: [M246](docs/milestones/M246.md).
+
 ### 2027-01-01 · M245 · Newer versions of pypdfium2 and cryptography · Done
 
 Both are the newest before v0.22.0. cryptography now brings OpenSSL 4.1.1. The PDFium inside pypdfium2 is the same as before.
