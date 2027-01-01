@@ -508,6 +508,11 @@ class Window:
         move."""
         return self.qt.view.verticalScrollBar().value()
 
+    def top_of_window_on(self, position: int) -> float:
+        """How far down a page the top of the window is, in points."""
+        with self.sheet(position) as sheet:
+            return sheet.to_points(self.qt.view.mapToScene(0, 0))[1]
+
     @contextmanager
     def sheet(self, position: int) -> Iterator[Sheet]:
         """The page at ``position``, to tell which place on it a place on screen is."""
