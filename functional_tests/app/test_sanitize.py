@@ -14,13 +14,11 @@ from functional_tests import sanitize_expected as expected
 from functional_tests.app.form import Form
 from functional_tests.app.highlights import PURPLE, highlights
 from functional_tests.app.sanitizing import (
+    AGAIN,
+    GO_ON,
     IN_THE_PANEL,
     ITEM,
     Kinds,
-    cancel,
-    cancel_the_name,
-    go_on,
-    leave_open,
     look,
     sanitize,
 )
@@ -37,6 +35,7 @@ from functional_tests.sanitize_expected import (
     FORM_DATA,
     PROPERTIES,
     WEB_LINKS,
+    Found,
     Sanitizing,
     Says,
     wrong_list,
@@ -60,13 +59,13 @@ def searched(window: Window, searches: Iterable[Search]) -> list[str]:
 
 
 def sanitized(window: Window, one: Sanitizing, to: Path | None = None) -> tuple[Path, Kinds, Says, list[str]]:
-    """Sanitize a file as the case says. Gives the new file, the window with the kinds, the message, and all that is
-    wrong with those two."""
+    """Sanitize a file as the case says. Gives the new file, what the panel showed, what it said in the end, and
+    all that is wrong with those two."""
     before = fingerprint(window.path)
     out, kinds, says = sanitize(window, to, tick=one.tick, untick=one.untick)
     goes = one.goes(kinds.found)
     assert fingerprint(window.path) == before, "the file from before changed"
-    assert "Flattened PDF first" in kinds.says or not kinds.found, "the window does not say to use Flattened PDF first"
+    assert "Flattened PDF first" in kinds.says or not kinds.found, "the panel does not say to use Flattened PDF first"
     return out, kinds, says, [*wrong_list(kinds.found, one), *wrong_words(says, kinds.found, goes, one)]
 
 
@@ -204,51 +203,83 @@ def test_a_click_on_a_finding_shows_its_place(user: User, copy_pdf: CopyPdf) -> 
 def test_the_list_follows_the_document(user: User, copy_pdf: CopyPdf) -> None:
     one, path = expected.SETTLEMENT, copy_pdf("settlement.pdf")
     window = user.open(path)
-    first = look(window).found
-    assert look(window).found == first
-    window.crop(2, (50, 20, 560, 240))
+    panel = window.sanitize
+    first = panel.open().found
+    panel.change_ticks(untick=(BOOKMARKS,))
+    unticked = panel.found()
+    panel.close()
+    assert panel.open().found == unticked != first
+
     line = "Payments to Ms Harkness are made by bank transfer"
-    for found, is_there in ((first, False), (look(window).found, True)):
+
+    def has_line(found: list[Found]) -> bool:
         cut_off = next(kind.things for kind in found if kind.kind == CUT_OFF)
-        assert any(page == 2 and text.startswith(line) for page, text in cut_off) == is_there
+        return any(page == 2 and text.startswith(line) for page, text in cut_off)
+
+    window.crop(2, (50, 20, 560, 240))
+    assert "The document has changed" in panel.says() and panel.can_click(AGAIN)
+    assert panel.is_list_greyed_out() and not panel.can_click(GO_ON)
     window.choose("Edit ▸ Undo")
-    out, kinds, says, wrong = sanitized(window, one)
-    new, more = wrong_file(user, one, path, out, kinds)
-    assert kinds.found == first and not (wrong := wrong + more), "\n" + "\n".join(wrong)
+    assert panel.found() == unticked and not panel.is_list_greyed_out() and not panel.can_click(AGAIN)
+    assert panel.can_click(GO_ON) and "has changed" not in panel.says()
+    window.choose("Edit ▸ Redo")
+    panel.click(AGAIN)
+    assert has_line(panel.found()) and not has_line(first)
+    assert not next(kind.ticked for kind in panel.found() if kind.kind == BOOKMARKS)
+    window.choose("Edit ▸ Undo")
+    panel.click(AGAIN)
+    panel.change_ticks(tick=(BOOKMARKS,))
+
+    window.choose("Tools ▸ Redact")
+    window.drag_on_page(2, (100, 100), (200, 120))
+    assert "Apply the redaction marks first" in panel.says() and not panel.can_click(GO_ON)
+    window.choose("Edit ▸ Undo")
+    assert panel.found() == first
+    out, _over, says = panel.write()
+    goes = one.goes(first)
+    wrong = wrong_words(says, first, goes, one) + wrong_in(one, path, out, goes)
+    assert not wrong, "\n" + "\n".join(wrong)
 
 
 @pytest.mark.case("SANITIZE-26")
-def test_the_other_documents_stay_usable(user: User, copy_pdf: CopyPdf) -> None:
+def test_the_documents_stay_usable(user: User, copy_pdf: CopyPdf) -> None:
     one = expected.SETTLEMENT
     window, other = user.open(copy_pdf(one.pdf)), user.open(copy_pdf("six-pages.pdf"))
-    kinds = leave_open(window)
-    assert not window.takes_a_click() and other.takes_a_click()
+    kinds = window.sanitize.open()
+    window.go_to_page(3)
+    window.choose("View ▸ Fit Page")
+    sheet = fitz.Rect(5, 5, 600, 780)
+    assert window.shows(3, sheet)
+    window.choose("View ▸ Zoom In")
+    assert not window.shows(3, sheet)
+    form = Form(window)
+    form.replace("claimant", "Imogen Finch")
+    window.press("Tab")
+    window.press("Esc")
+    assert form.shows("claimant") == "Imogen Finch" and window.sanitize.is_open()
+
     beside = fitz.Rect(300, 690, 500, 720)
     other.choose("Tools ▸ Add Text Box")   # a toolbar opens, and the page gets smaller
-    before = other.picture_of(1, beside)
+    empty = other.picture_of(1, beside)
     other.click_on_page(1, 310, 700)
     other.type("Seen by Ms Abara")
-    assert other.takes_a_click()
-    other.step_done()
-    assert other.can_choose("Edit ▸ Undo") and other.picture_of(1, beside) != before
-    other.go_to_page(3)
-    others = leave_open(other)
-    assert not window.takes_a_click() and not other.takes_a_click()
+    other.go_to_page(1)
+    assert other.can_choose("Edit ▸ Undo") and other.picture_of(1, beside) != empty
+    other.choose("Edit ▸ Undo")
+    others = other.sanitize.open().found
+    assert others != kinds.found and window.sanitize.found() == kinds.found
 
-    out, over, says = go_on(window, kinds)
-    assert over == f"Sanitize {window.path.name}"
+    while window.can_choose("Edit ▸ Undo"):
+        window.choose("Edit ▸ Undo")
+    out, over, says = window.sanitize.write()
+    assert over == window.qt.windowTitle()
     goes = one.goes(kinds.found)
     wrong = wrong_words(says, kinds.found, goes, one) + wrong_in(one, window.path, out, goes)
     assert not wrong, "\n" + "\n".join(wrong)
-    assert window.takes_a_click() and not other.takes_a_click()
-    cancel(other, others)
-    assert other.takes_a_click() and other.page_shown() == 3
-    other.choose("Edit ▸ Undo")
-    other.go_to_page(1)
-    assert other.picture_of(1, beside) == before
+    assert other.sanitize.found() == others and other.sanitize.can_click(GO_ON)
 
 
-# ---- the window with the kinds -----------------------------------------------------------------------
+# ---- the panel with the kinds ------------------------------------------------------------------------
 
 
 @pytest.mark.case("SANITIZE-04")
@@ -275,7 +306,7 @@ def test_a_signed_file(user: User, copy_pdf: CopyPdf) -> None:
     window = user.open(path)
     files = sorted(path.parent.iterdir())
     first = look(window)
-    assert sorted(path.parent.iterdir()) == files, "Cancel wrote a file"
+    assert sorted(path.parent.iterdir()) == files, "a file was written"
     [line] = [said for said in first.says.split("\n") if "Edda Varn" in said]
     assert "signed" in line and "signature" in line
     out, kinds, says, wrong = sanitized(window, one)
@@ -376,7 +407,8 @@ def test_the_file_that_is_open_is_replaced(user: User, copy_pdf: CopyPdf) -> Non
     assert window.outline()
     icon = fitz.Rect(554, 110, 570, 126)
     assert window.has_ink(1, icon)
-    _out, kinds, says = sanitize(window, path, replaces=True)
+    kinds = window.sanitize.open()
+    _out, _over, says = window.sanitize.write(path, replaces=True)
     settle(1500)   # a change of the file on the disk is noticed a moment later
     user.watch.check()
     goes = one.goes(kinds.found)
@@ -384,6 +416,7 @@ def test_the_file_that_is_open_is_replaced(user: User, copy_pdf: CopyPdf) -> Non
     assert not wrong, "\n" + "\n".join(wrong)
     assert not window.has_ink(1, icon) and not window.has_tab("Outline")
     assert not window.can_choose("Edit ▸ Undo")
+    assert path.name in window.sanitize.says()
 
 
 @pytest.mark.case("SANITIZE-21")
@@ -395,10 +428,17 @@ def test_from_find_and_redact_to_sanitize(user: User, copy_pdf: CopyPdf) -> None
     wrong = differences(panel, expected.TOBIAS_BEFORE)
     assert [row.says[-1] for row in panel.reports("Tobias Harkness")].count(SANITIZE) == 3
 
-    first, then = cancel_the_name(window, untick=(BOOKMARKS,), from_the_panel=True)
-    wrong += wrong_list(first.found, expected.SETTLEMENT)
-    ticked, ticked_then = ({one.kind for one in this.found if one.ticked} for this in (first, then))
+    sanitizing = window.sanitize
+    first = sanitizing.open(from_the_panel=True).found
+    assert not panel.is_open()
+    wrong += wrong_list(first, expected.SETTLEMENT)
+    sanitizing.change_ticks(untick=(BOOKMARKS,))
+    user.watch.save_to(None, "Cancel")
+    sanitizing.click(GO_ON)
+    ticked, ticked_then = ({one.kind for one in found if one.ticked} for found in (first, sanitizing.found()))
     assert ticked - ticked_then == {BOOKMARKS}
+    sanitizing.close()
+    assert panel.is_open() and len(panel.reports("Tobias Harkness")) == 5
     assert sorted(path.parent.iterdir()) == files and fingerprint(path) == before
     assert not window.can_choose("Edit ▸ Undo")
 

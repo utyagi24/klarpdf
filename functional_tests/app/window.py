@@ -69,6 +69,7 @@ from PySide6.QtWidgets import (
 from functional_tests.app.find_bar import FindBar
 from functional_tests.app.highlights import BLACK, BLUE, Highlight, highlights
 from functional_tests.app.redact_panel import QUESTION, RedactPanel
+from functional_tests.app.sanitizing import SanitizePanel
 from functional_tests.letters import opened
 
 if TYPE_CHECKING:
@@ -242,8 +243,6 @@ class DialogWatch:
         self.unexpected: list[str] = []
         self.errors: list[str] = []
         self._answers: list[Expected] = []
-        #: The windows that a case leaves open, to work in another document.
-        self.left_open: list[QWidget] = []
         self._timer = QTimer()
         self._timer.setInterval(100)
         self._timer.timeout.connect(self._look)
@@ -251,7 +250,7 @@ class DialogWatch:
 
     def _look(self) -> None:
         dialog = QApplication.activeModalWidget()
-        if dialog is None or dialog in self.left_open:
+        if dialog is None:
             return
         if self._answers:
             expected = self._answers.pop(0)  # before the click, which can open the next window
@@ -316,7 +315,7 @@ class DialogWatch:
         that opens it wait. With none on the screen, it gives up after 10 seconds."""
         seen = time.monotonic()
         while not self.unexpected and not self.errors:
-            if QApplication.activeModalWidget() not in (None, *self.left_open):
+            if QApplication.activeModalWidget() is not None:
                 seen = time.monotonic()
             elif not self._answers or time.monotonic() - seen > 10:
                 return
@@ -392,6 +391,7 @@ class Window:
         self.path = path
         self.find_bar = FindBar(self)
         self.panel = RedactPanel(self)
+        self.sanitize = SanitizePanel(self)
         self._above: list[QAction] = []
 
     def step_done(self) -> None:
@@ -402,19 +402,6 @@ class Window:
             self.qt.activateWindow()
         self.find_bar.wait_until_searched()
         self.panel.wait_until_searched()
-
-    def takes_a_click(self) -> bool:
-        """Click the page box in the toolbar, and see whether the keyboard goes there. It does not while a window that
-        waits for an answer locks this one. The click goes to the window, as one with a mouse does. The other clicks
-        here go straight to a part of the window, which no lock stops."""
-        box, qt = self.qt.page_widget.field, self.qt
-        qt.activateWindow()
-        qt.view.setFocus()
-        settle()
-        QTest.mouseClick(qt.windowHandle(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
-                         box.mapTo(qt, box.rect().center()))
-        settle()
-        return qt.focusWidget() is box
 
     def make_narrow(self) -> None:
         """Drag the edge of the window, to make it as narrow as it goes."""

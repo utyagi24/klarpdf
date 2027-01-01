@@ -1,14 +1,16 @@
-"""The window of File ▸ Export ▸ Sanitized PDF… while it works, and when something goes wrong (M219.3). What it shows
+"""The Sanitize panel while it works, and when something goes wrong (M219.3, M219.6). What it shows
 and writes has the functional cases in ``functional_tests/cases/SANITIZE.md``."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pymupdf as fitz
 import pytest
-from PySide6.QtCore import QEvent, Qt, QTimer
-from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QFileDialog, QLabel, QMessageBox
-from shiboken6 import isValid
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox
 
+import main_window
 from app import PdfApp
 from klarpdf.model import sanitized_copy
 from klarpdf.model.hidden_data import NeedsFlatten
@@ -16,8 +18,8 @@ from klarpdf.model.redaction_warnings import ADOBES_SEAL
 from klarpdf.model.sanitized_copy import Sanitized, SanitizedCopy
 from store.settings import Settings
 from tests.built_pdf import sealed_pdf
-from ui import sanitize_window
-from ui.sanitize_window import AfterSanitize, SanitizeWindow, summary
+from ui import sanitize_panel
+from ui.sanitize_panel import summary
 
 
 @pytest.fixture(scope="session")
@@ -38,9 +40,7 @@ def win(qapp, tmp_path, monkeypatch):
         doc.set_metadata({"title": "Plan"})
         doc.save(tmp_path / "source.pdf")
     qapp.settings = Settings(tmp_path / "settings.json")
-    monkeypatch.setattr(sanitize_window, "_A_MOMENT", -1)   # Qt has a turn at every step
-    for one in (SanitizeWindow, AfterSanitize):   # it locks every document, and here it would wait for ever
-        monkeypatch.setattr(one, "exec", None)
+    monkeypatch.setattr(sanitize_panel, "_A_MOMENT", -1)   # Qt has a turn at every step
     window = qapp.open_document(str(tmp_path / "source.pdf"))
     yield window
     window.undo_stack.setClean()
@@ -55,106 +55,158 @@ def new_file(tmp_path):
     return tmp_path / "out" / "new.pdf"
 
 
-def opened(win, new_file):
-    window = SanitizeWindow(win, win.vdoc, win.view.shown_place, lambda make: win._put_in_place(str(new_file), make))
-    window.open()
-    return window
+@pytest.fixture
+def panel(win, new_file, monkeypatch):
+    """Open, and about to read the pages. It writes to ``new_file``."""
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_asked: (str(new_file), ""))
+    win._export_sanitized_pdf()
+    return win.sanitize_panel
 
 
-def cancel_when(window, part):
-    """Click Cancel once the bar is past ``part`` of a hundred."""
-    button = window.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Cancel)
-    window._bar.valueChanged.connect(lambda now: now > part and QTimer.singleShot(0, button.click))
+@pytest.fixture
+def failed(monkeypatch):
+    """What the messages say about something that failed."""
+    said = []
+    monkeypatch.setattr(QMessageBox, "critical", lambda _on, _title, text: said.append(text))
+    return said
+
+
+def once_past(panel, part, do):
+    """``do`` something once the bar is past ``part`` of a hundred."""
+    todo = [do]
+    panel._bar.valueChanged.connect(lambda now: now > part and todo and QTimer.singleShot(0, todo.pop()))
+
+
+def says(panel):
+    return panel._says.text()
 
 
 @pytest.mark.parametrize(("while_it", "part", "less_than"), [
     ("reads", 30, 100), ("writes", 5, 33), ("writes", 60, 100)]
 )
-def test_cancel_while_it_works(win, new_file, while_it, part, less_than, monkeypatch):
-    """It stops there. A file with the name stays as it was, and no message says that something failed. The window goes
-    when the work has ended, and not before: Qt still works in it."""
-    copies, failed, there = [], [], []
-    step = SanitizeWindow._step
-
-    def stepped(window, part):
-        try:
-            step(window, part)
-        finally:
-            there.append(isValid(window))
-
-    monkeypatch.setattr(SanitizeWindow, "_step", stepped)
+def test_closed_while_it_works(win, new_file, panel, failed, while_it, part, less_than, monkeypatch):
+    """It stops there. A file with the name stays as it was, and no message says that something failed. Open the panel
+    again, and it has its list, with the ticks as they were."""
+    copies = []
     close = SanitizedCopy.close
     monkeypatch.setattr(SanitizedCopy, "close", lambda copy: copies.append(copy) or close(copy))
-    monkeypatch.setattr(QMessageBox, "critical", lambda *said: failed.append(said))
-    window = opened(win, new_file)
     if while_it == "writes":
         QApplication.processEvents()
-    cancel_when(window, part)
+        dict(panel._kinds())["properties"].setCheckState(0, Qt.CheckState.Unchecked)
+    once_past(panel, part, panel.close)
     if while_it == "writes":
-        window._go_on.click()
+        panel._go_on.click()
     else:
         QApplication.processEvents()
-        assert not window._found.topLevelItemCount()
-    assert not window.isVisible() and window._bar.value() < less_than and window.sanitized is None
+    assert not panel.isVisible() and not panel._found.topLevelItemCount() and panel._bar.value() < less_than
     assert [one.read_text() for one in new_file.parent.iterdir()] == ["as it was"]
     assert not failed and len(copies) == (while_it == "writes")
-    assert all(there)
-    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-    assert not isValid(window)
-
-
-def test_a_check_fails(win, new_file, monkeypatch):
-    """The window stays, with the ticks as the reader left them. The next try works. Then the window goes, and the
-    message after it locks only its own document."""
-    failed = []
-    monkeypatch.setattr(QMessageBox, "critical", lambda on, _title, text: failed.append((on, text)))
-    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_asked: (str(new_file), ""))
     win._export_sanitized_pdf()
-    window = win.findChild(SanitizeWindow)
     QApplication.processEvents()
-    dict(window._kinds())["properties"].setCheckState(0, Qt.CheckState.Unchecked)
+    ticks = {kind: row.checkState(0) == Qt.CheckState.Checked for kind, row in panel._kinds()}
+    assert panel.is_ready() and ticks == {"hidden_text": True, "properties": while_it == "reads"}
+
+
+def test_a_change_while_it_reads(win, panel):
+    """It stops, and waits until the reader wants it to look again."""
+    once_past(panel, 30, lambda: win._set_field_value("boat", "Northern Light"))
+    QApplication.processEvents()
+    assert says(panel) == "The document has changed." and not panel._found.topLevelItemCount()
+    assert panel._again_button.isVisible() and not panel._bar.isVisible() and not panel._go_on.isEnabled()
+    panel._again_button.click()
+    QApplication.processEvents()
+    assert panel.is_ready() and not panel._again_button.isVisible()
+
+
+@pytest.mark.parametrize("replaces", [False, True])
+def test_a_change_while_it_writes(win, new_file, panel, failed, replaces, monkeypatch):
+    """The new file holds the document as it was. When it replaces the one that is open, the change would be lost, so
+    there is no new file."""
+    if replaces:
+        new_file = Path(win.vdoc.path)
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_asked: (str(new_file), ""))
+    before = new_file.read_bytes()
+    QApplication.processEvents()
+    once_past(panel, 5, lambda: win._set_field_value("boat", "Northern Light"))
+    panel._go_on.click()
+    assert win.vdoc.field_value("boat") == "Northern Light" and win.undo_stack.canUndo() and not failed
+    if replaces:
+        assert new_file.read_bytes() == before and says(panel).endswith("KlarPDF stopped, and the file is as it was.")
+        assert panel._again_button.isVisible() and not panel._bar.isVisible()
+        return
+    assert says(panel) == "KlarPDF wrote new.pdf."
+    with fitz.open(new_file) as doc:
+        page = doc[0]
+        assert next(page.widgets()).field_value == "" and not page.get_text().strip()
+
+
+@pytest.mark.parametrize("answer", ["Cancel", "Close"])
+def test_the_document_is_closed_while_it_writes(win, new_file, panel, answer, monkeypatch):
+    """KlarPDF asks first, because the new file would be missing."""
+    monkeypatch.setattr(QMessageBox, "question", lambda *_asked: QMessageBox.StandardButton[answer])
+    QApplication.processEvents()
+    once_past(panel, 5, win.close)
+    panel._go_on.click()
+    assert win.isVisible() == (answer == "Cancel") and (new_file.read_bytes() == b"as it was") == (answer == "Close")
+
+
+def test_a_check_fails(win, new_file, panel, failed, monkeypatch):
+    """The list comes back, with the ticks as the reader left them. The next try works."""
+    QApplication.processEvents()
+    dict(panel._kinds())["properties"].setCheckState(0, Qt.CheckState.Unchecked)
     with monkeypatch.context() as patched:
         patched.setattr(sanitized_copy, "remove", lambda *_asked: None)
-        window._go_on.click()
-    [(on, text)] = failed
-    assert on is window and "White 1" in text and text.endswith("Nothing was saved.") and "checked the new file" in text
-    assert new_file.read_text() == "as it was" and window.isVisible()
+        panel._go_on.click()
+    [text] = failed
+    assert "White 1" in text and text.endswith("Nothing was saved.") and "checked the new file" in text
+    assert new_file.read_text() == "as it was"
+    QApplication.processEvents()
     bar = []
-    window._bar.valueChanged.connect(bar.append)
-    window._go_on.click()
+    panel._bar.valueChanged.connect(bar.append)
+    panel._go_on.click()
     assert bar == [0, 11, 22, 33, 56, 78]   # it moves on with each page, and never back
-    assert not window.isVisible() and {thing.kind for thing in window.sanitized.still} == {"properties"}
+    assert panel._summary.text().endswith("\nDocument properties: 1")
     with fitz.open(new_file) as doc:
         assert doc.metadata["title"] == "Plan" and not doc[0].get_text().strip()
-    after = win.findChild(AfterSanitize)
-    assert after.isVisible() and after.windowModality() == Qt.WindowModality.WindowModal
-    after.close()
-    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-    assert not isValid(window)
 
 
-def test_the_pages_are_laid_out_again(win, new_file):
-    """The outline comes back, at the new size. Another screen can do that while the window is open."""
-    window = opened(win, new_file)
+def test_the_new_file_does_not_get_its_name(panel, failed, monkeypatch):
+    """Another program holds the file with that name. The list comes back."""
+    def refused(*_asked):
+        raise PermissionError
+
+    monkeypatch.setattr(main_window, "atomic_replace", refused)
     QApplication.processEvents()
-    window._found.setCurrentItem(dict(window._kinds())["hidden_text"].child(0))
+    panel._go_on.click()
+    QApplication.processEvents()
+    assert len(failed) == 1 and panel.is_ready() and not panel._bar.isVisible()
+
+
+def test_the_outline_follows_the_page(win, panel):
+    """It is there again at the new size when the pages are laid out again. Full Screen takes it away with the panel. A
+    click on the same finding shows it once more."""
+    QApplication.processEvents()
+    panel._found.setCurrentItem(dict(panel._kinds())["hidden_text"].child(0))
     [before] = [item.boundingRect().width() for item in win.view.shown_place._items]
     win.view.set_zoom(2 * win.view.zoom)
     [item] = win.view.shown_place._items
     assert item.scene() is win.view.scene() and item.boundingRect().width() > 1.8 * before
-    window.reject()
-    assert item.scene() is None
+    win._enter_chromeless(slideshow=False)
+    assert item.scene() is None and not panel.isVisible()
+    win._exit_chromeless()
+    assert panel.isVisible() and panel.is_ready() and panel._found.currentItem() is None
 
 
-def test_a_file_that_it_cannot_read(win, new_file, monkeypatch):
+def test_a_file_that_it_cannot_read(win, monkeypatch):
     """There is nothing to agree to."""
-    monkeypatch.setattr(sanitize_window, "SanitizedCopy", lambda *_asked: 1 / 0)
-    window = SanitizeWindow(win, win.vdoc, win.view.shown_place, lambda make: None)
+    monkeypatch.setattr(sanitize_panel, "SanitizedCopy", lambda *_asked: 1 / 0)
+    panel = win.sanitize_panel
+    monkeypatch.setattr(panel, "_look", lambda: None)
+    win._export_sanitized_pdf()
     with pytest.raises(ZeroDivisionError):
-        window._read()
-    assert not window._go_on.isEnabled()
-    assert "KlarPDF could not read all of the document, so it cannot sanitize it." in [
-        label.text() for label in window.findChildren(QLabel)]
+        panel._read(sanitize_panel._Work(None), lambda _part: None)
+    assert not panel._go_on.isEnabled()
+    assert says(panel) == "KlarPDF could not read all of the document, so it cannot sanitize it."
 
 
 def test_which_questions_a_text_box_waits_for(qapp, win, tmp_path):
@@ -171,24 +223,23 @@ def test_which_questions_a_text_box_waits_for(qapp, win, tmp_path):
     other.close()
 
 
-def test_an_answer_that_is_still_being_typed(win, monkeypatch):
-    """It is in the document before the window opens. On some systems the keyboard leaves the field only later."""
-    seen = []
-    monkeypatch.setattr(SanitizeWindow, "open", lambda _window: seen.append(win.vdoc.field_value("boat")))
+def test_an_answer_that_is_still_being_typed(win):
+    """It is in the document before KlarPDF reads it. On some systems the keyboard leaves the field only later."""
     win.view.form.handle_press(win.view.scene_rect_for_box(0, (72, 200, 272, 220)).center())
     win.view.form._editor.setText("Northern Light")
     win._export_sanitized_pdf()
-    assert seen == ["Northern Light"]
+    assert win.vdoc.field_value("boat") == "Northern Light" and win.sanitize_panel._work is not None
 
 
-def test_a_file_that_adobe_sealed(qapp, win, new_file, tmp_path):
+def test_a_file_that_adobe_sealed(qapp, panel, tmp_path):
     """Nobody signed it by name."""
     sealed = qapp.open_document(sealed_pdf(tmp_path))
-    window = opened(sealed, new_file)
+    sealed._export_sanitized_pdf()
     QApplication.processEvents()
-    assert window._signed.text().startswith("Adobe signed this file, so that Adobe Reader can save the form.")
-    window._go_on.click()
-    assert f"Signature removed: {ADOBES_SEAL}" in list(summary(window.sanitized))
+    panel = sealed.sanitize_panel
+    assert panel._signed.text().startswith("Adobe signed this file, so that Adobe Reader can save the form.")
+    panel._go_on.click()
+    assert f"Signature removed: {ADOBES_SEAL}" in panel._summary.text()
     sealed.close()
 
 

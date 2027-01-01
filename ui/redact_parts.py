@@ -443,7 +443,7 @@ class Sections(QSplitter):
 
 
 class PanelBody(QWidget):
-    """What is in a panel beside the page. It asks for the same width whatever it shows, so the page beside it stays where it is."""
+    """What is in a panel. It asks for the same width whatever it shows, so the page beside it stays where it is."""
 
     def sizeHint(self) -> QSize:
         return QSize(340, 480)

@@ -1,20 +1,20 @@
 """The Sanitize panel, on the right side of the window (M219.6): File ▸ Export ▸ Sanitized PDF….
 
-It lists what the file holds and its pages do not show. ``docs/redaction-scope.md`` decides what belongs to each kind and
-which ones have a tick at first. The core finds and removes it (:mod:`klarpdf.model.sanitized_copy`).
+It lists what the file holds and its pages do not show. ``docs/redaction-scope.md`` decides what belongs to each kind
+and which ones have a tick at first. The core finds and removes it (:mod:`klarpdf.model.sanitized_copy`).
 ``functional_tests/cases/SANITIZE.md`` says all that the panel shows.
 
 **The reader decides by kind.** Each kind can be opened, to see its pages and its words. A click on something that has a
 page shows its place there.
 
-**It locks nothing** (the owner, 2026-12-31). The reader can use and change the document while the panel is open. So the
-panel compares the document with the one that its list is about, after every change. When they differ, the list is old, and
-nothing can be written until KlarPDF has looked again. It does not look again by itself: that can take a minute, and would
-begin anew with every change.
+**It locks nothing** (the owner, 2026-12-31). The reader can use and change the document while the panel is open. So
+the panel compares the document with the one that its list is about, after every change. When they differ, the list is
+old, and nothing can be written until KlarPDF has looked again. It does not look again by itself: that can take a
+minute, and would begin anew with every change.
 
-**A long file takes minutes to read and to write.** The core says again and again how far it is. The panel shows that, and
-lets Qt work off what waits. In that time the reader can do anything, also start the next look. So each work has an object
-of its own (:class:`_Work`), and ends at its next step when it is no longer the one that the panel waits for.
+**A long file takes minutes to read and to write.** The core says again and again how far it is. The panel shows that,
+and lets Qt work off what waits. In that time the reader can do anything, also start the next look. So each work has an
+object of its own (:class:`_Work`), and ends at its next step when it is no longer the one that the panel waits for.
 """
 
 from __future__ import annotations
@@ -31,7 +31,9 @@ from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
     QDockWidget,
+    QFrame,
     QProgressBar,
+    QScrollArea,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -76,14 +78,14 @@ class _Stopped(Exception):
 
 
 class _Work:
-    """A look at the document, or the writing of a new file."""
+    """A look at the document, and the writing of a new file from what it found. The core calls the same step in both."""
 
-    def __init__(self, of: State | None, *, writes: bool = False, replaces: bool = False) -> None:
+    def __init__(self, of: State | None) -> None:
         #: The document that it is about.
         self.of = of
-        self.writes = writes
+        self.writes = False
         #: The new file takes the place of the one that is open, so a change would be lost.
-        self.replaces = replaces
+        self.replaces = False
 
 
 class _Row(QTreeWidgetItem):
@@ -110,15 +112,21 @@ class SanitizePanel(QDockWidget):
         self.setAllowedAreas(Qt.DockWidgetArea.RightDockWidgetArea)
         self._view = view
         self._copy: SanitizedCopy | None = None   # what the list is about
-        self._of: State | None = None   # the document as it was then
-        self._work: _Work | None = None
+        self._looked: _Work | None = None   # the look that made the list
+        self._work: _Work | None = None   # what goes on now
         self._ticks: dict[str, Qt.CheckState] = {}   # those that the reader has seen, by kind
         self._wrote = self._why = ""   # what the panel says after it wrote a file, or why there is no list
         self._last = 0.0   # when Qt had its last turn
+        self._is_open = False   # also while Full Screen hides the panel
 
         self._says = wrapped_text(bold=True)
         self._again_button = push_button("Look Again", "Read the document again, and list what it holds now")
         self._summary = wrapped_text()
+        self._summary.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self._summary_area = QScrollArea()   # it can have more lines than the window has room for
+        self._summary_area.setWidget(self._summary)
+        self._summary_area.setWidgetResizable(True)
+        self._summary_area.setFrameShape(QFrame.Shape.NoFrame)
         self._signed = wrapped_text()
         self._bar = QProgressBar()
         self._bar.setTextVisible(False)
@@ -137,8 +145,9 @@ class SanitizePanel(QDockWidget):
         says = row_of(self._says, self._again_button)
         says.setStretch(0, 1)   # the text has all the room beside the button
         column.addLayout(says)
-        for thing in (self._bar, self._summary, self._signed, self._how):
+        for thing in (self._bar, self._signed, self._how):
             column.addWidget(thing)
+        column.addWidget(self._summary_area, 1)
         column.addWidget(self._found, 1)
         column.addWidget(self._stays)
         column.addStretch()   # it takes the space while there is no list
@@ -148,6 +157,7 @@ class SanitizePanel(QDockWidget):
         for button in self.findChildren(QAbstractButton, "qt_dockwidget_closebutton"):
             button.setAccessibleName("Close")
         self._found.currentItemChanged.connect(self._go_to)
+        self._found.itemClicked.connect(self._go_to)   # once more, when the reader has scrolled away from it
         self._again_button.clicked.connect(self._look)
         self._go_on.clicked.connect(self.saveWanted)
         self.hide()
@@ -156,11 +166,10 @@ class SanitizePanel(QDockWidget):
 
     def open(self) -> None:
         """Show the panel, with a list of what the document holds now."""
-        was_open = self.isVisible()
+        self._is_open = True
         self.show()
-        self._go_on.setFocus()
         self.widget().setFocus()
-        if not was_open or self._wrote or not self.is_ready() and self._work is None:
+        if self._work is None and not self.is_ready():
             self._look()
 
     def closeEvent(self, event: QCloseEvent) -> None:
@@ -172,7 +181,7 @@ class SanitizePanel(QDockWidget):
     def hideEvent(self, event: QHideEvent) -> None:
         super().hideEvent(event)
         if not event.spontaneous():
-            self._view.shown_place.clear()
+            self._leave_row()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """The keys that nothing in the panel took."""
@@ -183,6 +192,7 @@ class SanitizePanel(QDockWidget):
 
     def clear(self) -> None:
         """The panel or the window closes. Work that still goes on ends at its next step. The ticks stay."""
+        self._is_open = False
         self._work = None
         self._drop_copy()
         self._wrote = self._why = ""
@@ -192,6 +202,7 @@ class SanitizePanel(QDockWidget):
         if self._copy is not None:
             self._copy.close()
             self._copy = None
+        self._leave_row()   # Qt does not say that the row is gone when it clears a list
         self._found.clear()   # it can have thousands of rows
 
     # ---- the document changes -----------------------------------------------------------------
@@ -212,14 +223,16 @@ class SanitizePanel(QDockWidget):
 
     def file_reloaded(self) -> None:
         """The file was read again. Call :meth:`document_changed` when the view shows it."""
-        self._of = None
-        if self._work is not None:
-            self._work.of = None
+        for work in (self._looked, self._work):
+            if work is not None:
+                work.of = None
 
     def is_ready(self) -> bool:
         """Whether the new file can be written: the list is about the document as it is now."""
-        return (self._work is None and self._copy is not None and self._of == self._document()
-                and not marks_not_applied(self._view))
+        return self._work is None and self._is_fresh() and not marks_not_applied(self._view)
+
+    def _is_fresh(self) -> bool:
+        return self._copy is not None and self._looked is not None and self._looked.of == self._document()
 
     @property
     def writes(self) -> bool:
@@ -264,7 +277,7 @@ class SanitizePanel(QDockWidget):
             self._why = "KlarPDF could not read all of the document, so it cannot sanitize it."
             self._show_state()
             raise
-        self._work, self._copy, self._of = None, found, work.of
+        self._work, self._copy, self._looked = None, found, work
         self._list(found.found, found.applied)
         self._show_state()
         if self.widget().hasFocus():   # not when the reader went on in the document meanwhile
@@ -272,24 +285,27 @@ class SanitizePanel(QDockWidget):
 
     def write(self, path: str, *, replaces: bool) -> Sanitized | None:
         """Write the new file to ``path``. ``None`` when the reader closed the panel, or changed the document that the
-        new file ``replaces``."""
+        new file ``replaces``. Call :meth:`show_done` or :meth:`nothing_written` once it has its name."""
         kinds = {kind for kind, row in self._kinds() if row.checkState(0) == Qt.CheckState.Checked}
         copy, self._copy = self._copy, None   # it can be written once
-        assert copy is not None
-        work = _Work(self._of, writes=True, replaces=replaces)
+        work = self._looked
+        assert copy is not None and work is not None
+        work.writes, work.replaces = True, replaces
         step = self._begin(work, "KlarPDF is writing the new file, and looks through it again…")
         try:
             step(0)
-            done = copy.write(path, kinds)
-            self._work = None
-            return done
+            return copy.write(path, kinds)
         except _Stopped:
             return None
-        except Exception:
-            self._look()   # a message says what went wrong, and the list comes back
-            raise
         finally:
+            if self._work is work:
+                self._work = None
             copy.close()
+
+    def nothing_written(self) -> None:
+        """It went wrong, and a message said so. The list comes back."""
+        if self._is_open and self._work is None and self._copy is None and not self._why:
+            self._look()
 
     def show_done(self, done: Sanitized, path: str) -> None:
         """Say which file was written, what was removed, and what is still there."""
@@ -314,6 +330,10 @@ class SanitizePanel(QDockWidget):
         else:
             self._view.shown_place.clear()
 
+    def _leave_row(self) -> None:
+        """No finding is chosen, and its outline goes."""
+        self._found.selectionModel().clear()
+
     def _keep_ticks(self) -> None:
         self._ticks.update((kind, row.checkState(0)) for kind, row in self._kinds())
 
@@ -336,11 +356,11 @@ class SanitizePanel(QDockWidget):
 
     def _show_state(self) -> None:
         """Show whether KlarPDF works, and whether the list is about the document as it is now."""
+        if not self._is_open:
+            return
         works, has_list = self._work is not None, self._copy is not None
-        if not works and not has_list and not self._wrote and not self._why and not self.isVisible():
-            return   # closed
-        fresh = has_list and self._of == self._document()
-        marks = not works and not self._wrote and bool(marks_not_applied(self._view))
+        fresh = self._is_fresh()
+        marks = bool(marks_not_applied(self._view))
         rows = self._found.topLevelItemCount() > 0
         if not works:
             self._says.setText(
@@ -348,21 +368,21 @@ class SanitizePanel(QDockWidget):
                 ("Apply the redaction marks first, or remove them." if marks else
                  "The document has changed." if not fresh else
                  "What is ticked will not be in the new file." if rows else
-                 "KlarPDF found nothing to remove. You can still write the new file. It holds no earlier version of the "
-                 "document."))
+                 "KlarPDF found nothing to remove. You can still write the new file. It holds no earlier version of "
+                 "the document."))
         self._bar.setVisible(works)
         self._again_button.setVisible(not works and not marks and not fresh)
-        self._summary.setVisible(bool(self._wrote))
+        self._summary_area.setVisible(bool(self._wrote))
         self._signed.setVisible(has_list and bool(self._signed.text()))
         for thing in (self._found, self._stays):
-            thing.setVisible(has_list and rows)
-        if not has_list or not rows:
+            thing.setVisible(rows)
+        if not rows:
             self._how.hide()
         self._found.setEnabled(fresh)
         self._go_on.setVisible(not self._wrote)
         self._go_on.setEnabled(fresh and not works and not marks)
         if not fresh:
-            self._view.shown_place.clear()
+            self._leave_row()
 
 
 def _about_signatures(applied: Applied) -> str:

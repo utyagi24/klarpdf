@@ -184,6 +184,7 @@ class _ChromeState(TypedDict):
     sidebar: bool
     findbar: bool
     redact: bool
+    sanitize: bool
     results: bool
     zoom: float
     fit: str | None
@@ -3339,10 +3340,11 @@ class MainWindow(QMainWindow):
         open, the window shows the new file, as with Flattened PDF."""
         panel = self.sanitize_panel
         path = self._ask_where("Export Sanitized PDF", "sanitized")
-        if path is None or not panel.is_ready():   # an answer that was still being typed is a change
+        if path is None or not panel.is_ready():   # a text that was still being typed is a change
             return
         done = self._put_in_place(path, lambda tmp: panel.write(tmp, replaces=self._is_the_open_file(path)))
         if done is None:
+            panel.nothing_written()
             return
         if self._is_the_open_file(path):
             self._reset_to_file(path)
@@ -3682,8 +3684,9 @@ class MainWindow(QMainWindow):
 
     def _confirm_stop_writing(self) -> bool:
         return QMessageBox.question(
-            self, "Sanitize is not finished", "KlarPDF is still writing the sanitized file. Close anyway? Then there is no "
-            "new file.", QMessageBox.StandardButton.Close | QMessageBox.StandardButton.Cancel,
+            self, "Sanitize is not finished",
+            "KlarPDF is still writing the sanitized file. If you close this document now, there will be no new file.",
+            QMessageBox.StandardButton.Close | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel) == QMessageBox.StandardButton.Close
 
     def closeEvent(self, event: QCloseEvent) -> None:
