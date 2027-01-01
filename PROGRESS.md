@@ -103,6 +103,11 @@ everything not yet done:
 Both are the newest before v0.22.0. cryptography now brings OpenSSL 4.1.1. The PDFium inside pypdfium2 is the same as before.
 *App and bridge.* Done: [M245](docs/milestones/M245.md).
 
+### 2027-01-01 · M244 · A mark that is written inside the page is a mark like any other · Done
+
+In some files a comment or another mark is written inside the page, and not as a part of its own. Find then said "No results" for every
+word of the file, and the bridge's `search` failed (#677). *App and bridge.* Done: [M244](docs/milestones/M244.md).
+
 ### 2027-01-01 · M243 · Insert Pages from File says why a file cannot be opened · Done
 
 Edit ▸ Insert Pages from File… said nothing when the file could not be opened (#739). A dropped file gave a technical reason. Both now

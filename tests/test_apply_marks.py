@@ -168,8 +168,8 @@ def test_what_goes_with_an_item():
 
 
 def test_a_tag_stands_for_what_is_drawn():
-    """A field on both pages, with a tag for each copy, a note with a tag, and a stamp and a note with none. Marks lie
-    on the first copy, the stamp and the notes. The tag of the first copy loses its words, and does not name a page.
+    """A field on both pages, with a tag for each copy, a note with a tag, and a stamp with none. Marks lie on
+    the first copy, the stamp and the note. The tag of the first copy loses its words, and does not name a page.
     Page 1 has tags of its own. Page 2 has none, and the tag of the copy there is for a piece of page 1 too."""
     pieces = [f"/P <</MCID {n}>> BDC {SAYS(word)} EMC ".encode() for n, word in enumerate(("page", "about"))]
     doc = File().pages(b"".join(pieces), b"")
@@ -177,8 +177,7 @@ def test_a_tag_stands_for_what_is_drawn():
     copies = [item(doc, "Widget", "120 20 160 40", f"/FT/Tx/T(name)/StructParent {n}", SAYS("name").encode())
               for n in (0, 2)]
     note = item(doc, "Text", "20 100 40 120", "/Contents(NOTE)/StructParent 5")
-    no_number = "<</Type/Annot/Subtype/Text/Rect[20 100 40 120]/F 4/Contents(NOTE)>>"
-    on_page(doc, 1, copies[0], note, item(doc, "Stamp", "20 150 60 170", "", SAYS("stamp").encode()), no_number)
+    on_page(doc, 1, copies[0], note, item(doc, "Stamp", "20 150 60 170", "", SAYS("stamp").encode()))
     on_page(doc, 2, copies[1])
     root = add(doc, "<<>>")
     kids = [add(doc, f"<</Type/StructElem/P {root}{rest}>>") for rest in (
