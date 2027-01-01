@@ -124,7 +124,9 @@ Open A.pdf and B.pdf, two copies of `six-pages.pdf`. Delete page 1 of A.pdf. Tur
 1. In A.pdf, choose File ▸ Save As…. Choose B.pdf, and say that it may be replaced. KlarPDF says that B.pdf is open in another
    window, and that nothing was saved. Click OK. Both files on the disk are as they were. Both documents still have their
    changes, not saved.
-2. In A.pdf, choose File ▸ Export ▸ Flattened PDF…, and choose B.pdf again. KlarPDF says the same.
+2. In A.pdf, choose File ▸ Export ▸ Flattened PDF…, and choose B.pdf again. An export may replace it. A.pdf keeps its name and its
+   change, not saved. Go to B.pdf. KlarPDF says that it has replaced B.pdf with the file that you exported, and not that another
+   program did. It asks whether to load it again. Choose Keep My Version. The turn is still there, and not saved.
 3. Close B.pdf, and choose Discard. Do step 1 once more. Now the file is saved, and B.pdf has five pages.
 
 Until M240, KlarPDF had two windows for B.pdf after step 1. When the second one was saved, the changes from A.pdf were gone.
