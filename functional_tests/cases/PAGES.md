@@ -25,6 +25,9 @@ PAGES-10 to PAGES-14 are for `organize_pages` ([M220](../../docs/milestones/M220
 pages the new file should hold, in order. These cases also use `long-report.pdf`, `annotations.pdf` and
 `form-fields.pdf`, described in the same place.
 
+PAGES-25 and PAGES-26 are for [M239](../../docs/milestones/M239.md): what a file keeps, and what it must not keep, after its
+pages were moved or deleted.
+
 ## PAGES-01: Turns add up, and four quarter turns are none (app)
 
 Open `six-pages.pdf`. Choose View ▸ Sidebar. In the Pages tab, click page 2, then Ctrl+click page 6.
@@ -345,3 +348,41 @@ instant just after you press it.
    file. Pages is still open in the sidebar, with page 4 marked.
 5. Click the tab Outline. "Settlement agreement" is still closed. Rotate the page, and choose File ▸ Revert to Saved.
    Outline is still open.
+
+## PAGES-25: A deleted page is gone from the file (app and bridge, not built yet)
+
+`mooring-permit.pdf` is a form of three pages, made with this case. Its fields are in groups, one for each page, as in the
+forms of many public offices: "permit.page1.name", "permit.page2.boat" and "permit.page3.reason". The field "permit.number"
+is on all three pages, and it is one field. Page 1 has a button that jumps to page 3. Page 3 has the word KESTREL in its
+text, and "Unpaid fines" is its answer to "Reason".
+
+1. Delete page 3. In the app, click it in the Pages tab, choose Edit ▸ Delete Pages, and save under a new name. In the
+   bridge, call `delete_pages` with `pages` [3].
+2. Make a file of page 1 alone. In the app, click it in the Pages tab, and choose File ▸ Export ▸ Selected Pages as PDF…. In
+   the bridge, call `split` with `ranges` ["1"].
+3. Put page 1 into another document. In the app, open `six-pages.pdf` too, and drag page 1 of the form into its Pages tab.
+   Save `six-pages.pdf`. In the bridge, call `merge` with `six-pages.pdf` and the file from step 2.
+
+No new file has KESTREL or "Unpaid fines" anywhere. The page does not show them, and no part of the file holds them. The test
+reads every part of the file for this, because a person cannot see it. The file has no page besides the ones it shows.
+
+The pages that stay have all their fields, with their names and answers. In the file from step 1, the button is still on page
+1. A click on it does nothing.
+
+Today KESTREL and "Unpaid fines" are in all of these files.
+
+## PAGES-26: Text in a layer that is off stays hidden (app and bridge, known defect #673)
+
+A PDF can hold text in a layer. A layer that is off does not show. In `settlement.pdf`, page 1 has a lawyer's remark in such
+a layer: "Harkness will take 18,000 if we …".
+
+1. Delete page 4 of `settlement.pdf`, and save under a new name. In the bridge, call `delete_pages` with `pages` [4]. Page 1
+   of the new file looks as it did before. The remark does not show.
+2. Copy the page of [`layers.pdf`](../pdfs/README.md#layerspdf). In the app, choose Edit ▸ Duplicate Pages, and save. In the
+   bridge, call `organize_pages` with `pages` [1, 1]. Both pages look like the one before.
+3. Put `layers.pdf` after `settlement.pdf`. In the app, choose Edit ▸ Insert Pages from File…, and save. In the bridge, call
+   `merge` with both. Every page looks as it does in its own file. The layers of one file do not change what the other shows.
+
+The new file of step 3 has the layers of both files, each on or off as before.
+
+Today the remark shows on page 1, in black letters, and so does the hidden text of `layers.pdf`.
