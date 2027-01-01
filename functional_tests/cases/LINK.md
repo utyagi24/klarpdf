@@ -7,6 +7,9 @@ This group has four cases so far: LINK-01 and LINK-02, written for [M236](../../
 [M238](../../docs/milestones/M238.md), and LINK-04, written for [M239](../../docs/milestones/M239.md). The rest is
 written later.
 
+Before you write a case about copied pages: a link or a bookmark to a page that is in the document more than once goes to the
+first one. That is the rule, and not a defect ([why](../../docs/closed-follow-ups.md)).
+
 LINK-01 uses [`offer.pdf`](../pdfs/README.md#offerpdf). Page 1 has links under "Contents", which go to other pages of the
 document, and links under "More". Of these, "Our website" goes to a web page, and "Write to us" to an email address. Both
 addresses are made up, so the browser finds no page there. LINK-02 uses [`odd-link.pdf`](../pdfs/README.md#odd-linkpdf).

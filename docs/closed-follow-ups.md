@@ -6,6 +6,13 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **Links and bookmarks in the second copy of a page or a file** ([#514](https://github.com/utyagi24/klarpdf/issues/514),
+  [#551](https://github.com/utyagi24/klarpdf/issues/551)) — decided on 2026-12-31 (the owner): this is how KlarPDF works, and
+  not a defect. **Do not report it again.** A link or a bookmark goes to its page. If that page is in the document more than
+  once, it goes to the first one, also from a copied page and in a file that is added to itself. If the page is not in the
+  document, the link or the bookmark is removed, also when one page is copied to another file. The owner asked for "one
+  consistent rule" and did not want to "overengineer it". Links that stay within each copy would need a second rule. Examples:
+  [M239](milestones/M239.md) §5.
 - **What should Sanitize do with a form field whose answer cannot be seen?** (M219.2, 2026-12-31) — decided the same day (the
   owner): it is listed as Hidden text, and only the answer goes. The field stays, and is empty. `docs/milestones/M219.md`
   §M219.2.
