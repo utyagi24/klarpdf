@@ -199,7 +199,7 @@ Done: [M221](docs/milestones/M221.md).
 
 Done: [M220](docs/milestones/M220.md).
 
-### 2026-12-22 · M213–M219 · Find, redaction, Flatten and Sanitize as the scope table says · Done
+### 2026-12-22 · M213–M219 · Find, redaction, Flatten and Sanitize as the scope table says · In progress
 
 Builds [`docs/redaction-scope.md`](docs/redaction-scope.md), which the owner decided from 2026-12-17
 to 2026-12-22. Build in number order. M216 and M217 both need M215, and can go in either order. The
@@ -220,8 +220,10 @@ file, what KlarPDF says before and after it applies the marks, and a lock on wha
 `mark_regions` and `apply_redactions` in place of `redact_text` and `redact_regions`, and `get_pictures`, which says
 where each picture is. [M218](docs/milestones/M218.md), Flatten and the other exports, in five parts, M218.1 to M218.5:
 what Flatten keeps and removes, what it says about it, and no export and no printing while the document has redaction marks.
-[M219](docs/milestones/M219.md), Sanitize in the app and in the bridge, in five parts, M219.1 to M219.5: it lists what the
-file holds and its pages do not show, by kind, and writes a copy without the kinds that the reader chooses.
+
+- **M219** · In progress · **Sanitize in the app and in the bridge** — it lists what the file holds and its pages do not show, by
+  kind, and writes a copy without the kinds that the reader chooses. M219.1 to M219.5 are done. M219.6 is left: in the app, a
+  panel that locks nothing in place of the window. [`docs/milestones/M219.md`](docs/milestones/M219.md).
 
 ### 2026-12-19 · M212 · Functional tests in the development process · Done
 
