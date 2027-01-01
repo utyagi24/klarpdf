@@ -20,7 +20,7 @@ import pymupdf as fitz
 
 from klarpdf.model.content_marks import apply_content_marks, is_content_mark
 from klarpdf.model.foreign_annots import ForeignDeletion, ForeignMove, ForeignRename
-from klarpdf.model.form_fields import apply_new_fields
+from klarpdf.model.form_fields import NewField, apply_new_fields
 from klarpdf.model.mark_ids import page_mark_ids
 from klarpdf.model.page_edits import Redaction, apply_annotations, apply_form_values
 from klarpdf.model.page_parts import PageParts, Part, parts_of
@@ -104,6 +104,16 @@ def _drawn(edits: tuple[PageEdit, ...], page: fitz.Page, values: dict[str, objec
     if apply_new_fields(sheet, edits):
         apply_form_values(sheet.parent, values)
     return list(parts_of(sheet))
+
+
+def draw_new_field(field: NewField, answer: object) -> fitz.Document:
+    """A document with one page, as large as ``field``, with the field as a save would draw it. Its box begins at the
+    corner of the page. ``answer``: what the reader gave since the field was added, or ``None``."""
+    doc = fitz.open()
+    apply_new_fields(doc.new_page(width=field.rect[2], height=field.rect[3]), (field,))
+    if answer is not None:
+        apply_form_values(doc, {field.name: answer})
+    return doc
 
 
 def _covering(shapes: list[Quad], page: fitz.Page) -> list[Part]:

@@ -154,6 +154,7 @@ def test_ctrl_a_does_not_hijack_a_focused_editor(qapp, a_pdf, tmp_path):
     QTest.keyClick(editor, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
     assert editor.selectedText() == "abc"               # the field selected its own text...
     assert win.view.selection.selected_words() == []    # ...and the document did not
+    win.view.form.commit_pending()   # an answer that is still being typed is a change too (M241)
     win.undo_stack.setClean()
     win.close()
 

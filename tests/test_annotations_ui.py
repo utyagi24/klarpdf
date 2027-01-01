@@ -32,6 +32,7 @@ def win(qapp, a_pdf, tmp_path):
     w.show()
     qapp.processEvents()
     yield w
+    w.view.annotations.finish_typing()   # a text box that a test left open is a change too (M241)
     w.undo_stack.setClean()  # avoid the dirty-close prompt blocking teardown
     w.close()
 

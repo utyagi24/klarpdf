@@ -8,13 +8,16 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
+import pymupdf as fitz
 import pytest
 
+from functional_tests.app.form import Form
 from functional_tests.app.sanitizing import GO_ON
 from functional_tests.app.window import User, Window
 from functional_tests.conftest import fingerprint
+from functional_tests.letters import line_at
 from functional_tests.locked_folder import no_new_files
-from functional_tests.saved_file import labels, turns
+from functional_tests.saved_file import answers, as_shown, highlight_notes, labels, text_boxes, turns
 
 
 @pytest.mark.case("SAVE-01")
@@ -352,3 +355,119 @@ def test_the_name_of_a_file_that_is_open(user: User, copy_pdf: Callable[..., Pat
     a.choose("File ▸ Save As…")
     assert a.title() == "B.pdf" and not a.is_changed()
     assert labels(b_path) == [f"Page {number}" for number in range(2, 7)] and fingerprint(a_path) == before
+
+
+def _type_box(window: Window, text: str, y: float, page: int = 1) -> None:
+    """Add a text box on a page, and type in it. Nothing is clicked after that."""
+    window.go_to_page(page)
+    window.choose("Tools ▸ Add Text Box")
+    window.click_on_page(page, 300, y)
+    window.type(text)
+
+
+def _shown(path: Path) -> list[str]:
+    """The lines that page 1 shows, with those of its text boxes."""
+    return [text for text, _way, _box in as_shown(path, 1)]
+
+
+@pytest.mark.case("SAVE-09")
+def test_what_is_typed_is_in_the_file(user: User, copy_pdf: Callable[..., Path], tmp_path: Path) -> None:
+    path = copy_pdf("six-pages.pdf")
+    window, watch = user.open(path), user.watch
+    _type_box(window, "Seen by Ms Abara", 200)
+    with window.pointer_on_font_bar():
+        window.save()
+    assert text_boxes(path, 1) == ["SeenbyMsAbara"] and not window.is_changed()
+
+    window.double_click_on_page(1, 305, 208)
+    window.press("Ctrl+A")
+    window.type("Read by Mr Okoro")
+    window.save()
+    assert text_boxes(path, 1) == ["ReadbyMrOkoro"] and not window.is_changed()
+
+    line = line_at(path, 2, "Page 2")
+    window.go_to_page(2)
+    window.highlight(2, line)
+    window.right_click_on_page(2, line.x0 + 5, (line.y0 + line.y1) / 2, "Add Note…")
+    window.type("Ask the harbour office")
+    window.save()
+    assert highlight_notes(path) == ["Ask the harbour office"] and not window.is_changed()
+    window.right_click_on_page(2, line.x0 + 5, (line.y0 + line.y1) / 2, "Edit Note…")
+    window.save()
+    assert window.open_note(), "a note that is only being read was closed"
+
+    _type_box(window, "For the council", 240)
+    watch.save_to(tmp_path / "council.pdf")
+    window.choose("File ▸ Save As…")
+    assert "For the council" in _shown(tmp_path / "council.pdf")
+
+
+@pytest.mark.case("SAVE-09")
+def test_what_is_typed_is_in_an_export(user: User, copy_pdf: Callable[..., Path], tmp_path: Path) -> None:
+    window, watch = user.open(copy_pdf("six-pages.pdf")), user.watch
+    messages = {"Flattened PDF…": ("File flattened", "Close"), "Reduced Size PDF…": ("Reduced Size PDF", "OK")}
+    for number, item in enumerate(("Selected Pages as PDF…", *messages)):
+        words, new = f"For copy {number}", tmp_path / f"copy{number}.pdf"
+        _type_box(window, words, 300 + 40 * number)
+        if item == "Reduced Size PDF…":
+            watch.read("Reduce File Size", "OK")
+        watch.save_to(new)
+        if item in messages:
+            watch.read(*messages[item])
+        window.choose(f"File ▸ Export ▸ {item}")
+        assert words in _shown(new), item
+
+    _type_box(window, "For the archive", 420)
+    window.sanitize.open()
+    assert "For the archive" in _shown(window.sanitize.write(tmp_path / "archive.pdf")[0])
+    window.sanitize.close()
+
+    window.choose("View ▸ Sidebar")
+    window.click_page(2)
+    window.click_page(3, ctrl=True)
+    _type_box(window, "For the picture", 460, page=3)
+    watch.save_to(tmp_path / "picture.png")
+    watch.type_in("Export Image", "72", "OK")
+    watch.read("Export Image", "OK")
+    window.choose("File ▸ Export ▸ Image…")
+    assert sorted(new.name for new in tmp_path.glob("picture*")) == ["picture-2.png", "picture-3.png"]
+    picture = fitz.Pixmap(str(tmp_path / "picture-3.png"))
+    drawn = [picture.pixel(x, y)[0] for x in range(300, 380) for y in range(460, 480)]
+    assert min(drawn) < 128, "no words in the picture"
+
+
+@pytest.mark.case("SAVE-09")
+def test_what_is_typed_is_not_lost(user: User, copy_pdf: Callable[..., Path]) -> None:
+    path, watch = copy_pdf("six-pages.pdf"), user.watch
+    window = user.open(path)
+    _type_box(window, "Closing remark", 200)
+    watch.answer("Cancel", "Save changes to six-pages.pdf")
+    window.choose("File ▸ Close")
+    assert window.is_open() and window.text_boxes(1) == [("Closing remark", "upright")]
+    watch.answer("Save", "Save changes to six-pages.pdf")
+    window.choose("File ▸ Close")
+    assert not window.is_open() and text_boxes(path, 1) == ["Closingremark"]
+
+    form = user.open(copy_pdf("form-fields.pdf"))
+    Form(form).click("client")
+    form.press("Ctrl+A")
+    form.type("Abara")
+    watch.answer("Save", "Save changes to form-fields.pdf")
+    form.choose("File ▸ Close")
+    assert answers(form.path, 1)["client"] == "Abara"
+
+    window = user.open(path)
+    _type_box(window, "Second remark", 300)
+    said = watch.read("File changed on disk", "Keep My Version")
+    shutil.copy(copy_pdf("settlement.pdf"), path)
+    user.step_done()
+    assert "discard your unsaved changes" in said.text
+    assert ("Second remark", "upright") in window.text_boxes(1) and window.is_changed()
+
+    window = user.open(copy_pdf("six-pages.pdf", "reverted.pdf"))
+    window.go_to_page(6)
+    window.choose("Edit ▸ Insert Blank Page")
+    _type_box(window, "Third remark", 300, page=7)
+    watch.answer("Discard", "Discard all changes")
+    window.choose("File ▸ Revert to Saved")
+    assert window.page_count_shown() == "of 6" and not window.is_changed()

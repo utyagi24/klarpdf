@@ -139,7 +139,9 @@ def test_one_window_for_printing_at_a_time(qapp, a_pdf, b_pdf, answers, monkeypa
     qapp.settings = Settings(tmp_path / "settings.json")
     a, b = qapp.open_document(a_pdf), qapp.open_document(b_pdf)
     a.view.goto_page(1)
+    a.view.annotations._open_editor(1, (100, 200, 260, 230), "Seen by Ms Abara")   # still being typed (M241)
     a._print()
+    assert [box.text for box in a.vdoc.page_annotations(1)] == ["Seen by Ms Abara"]
     b._print()
     assert dialog_of(b) is None and "is open in “A.pdf”" in answers.said.pop()
     window = dialog_of(a)
@@ -152,5 +154,6 @@ def test_one_window_for_printing_at_a_time(qapp, a_pdf, b_pdf, answers, monkeypa
     b._print()
     dialog_of(b).reject()
     assert len(printed) == len(answers.said) == 1
+    a.undo_stack.setClean()
     for window in (a, b):
         window.close()
