@@ -103,6 +103,16 @@ everything not yet done:
 17 packages are newer before v0.22.0. The bridge's replies say the same and are shorter, by 40 to 47% in the four that were measured.
 *Bridge only.* Done: [M246](docs/milestones/M246.md).
 
+### 2027-01-01 · M245 · Newer versions of pypdfium2 and cryptography · Done
+
+Both are the newest before v0.22.0. cryptography now brings OpenSSL 4.1.1. The PDFium inside pypdfium2 is the same as before.
+*App and bridge.* Done: [M245](docs/milestones/M245.md).
+
+### 2027-01-01 · M244 · A mark that is written inside the page is a mark like any other · Done
+
+In some files a comment or another mark is written inside the page, and not as a part of its own. Find then said "No results" for every
+word of the file, and the bridge's `search` failed (#677). *App and bridge.* Done: [M244](docs/milestones/M244.md).
+
 ### 2027-01-01 · M243 · Insert Pages from File says why a file cannot be opened · Done
 
 Edit ▸ Insert Pages from File… said nothing when the file could not be opened (#739). A dropped file gave a technical reason. Both now
@@ -938,6 +948,16 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **PyMuPDF 2, after v0.22.0** (the owner, 2027-01-01: "yes", to waiting). KlarPDF has 1.27.2.3. Tried on 2027-01-01 with 2.3: at least 64
+  unit tests fail, in redaction, search, marks that are read back, outlines and links. It brings 11 more packages, such as
+  numpy and onnxruntime, and its Windows file grows from 18 to 60 MB. So it is a milestone of its own. 1.28.2 is no step in between:
+  its `apply_redactions()` can leave text in the file that is shown with the `'` operator, and only 2.0 corrects that.
+- **PySide6 6.12, after v0.22.0** (the owner, 2027-01-01: "yes", to waiting). KlarPDF has 6.11.1. Tried on 2027-01-01 with 6.12.1 on Linux:
+  all unit tests and functional cases pass. It waits because it can change how the app looks on Windows, which only a check by
+  hand on Windows shows, and not because of a known fault.
+- **Newer tools for the checks and the build** (found 2027-01-01). Ruff 0.17.8 and vulture 2.17 pass as they are. mypy 2.5.0 reports one line,
+  `klarpdf/model/unseen.py:416`. Not tried: PyInstaller 6.22.3, pip-tools 7.7.0, and version 7 of GitHub's own `checkout`,
+  `setup-python` and `setup-node`. No user sees any of them. `RELEASE.md` §1 asks for one pull request for each of the first three.
 - **Should Find and Redact name a table line that only the edge of a mark covers?** (the owner, 2026-12-31: "I am not hugely
   concerned by this"). In a bill, the mark for a number in a table also covers a little of the line above it: the mark is
   16.6 points high, and the digits are 8.6. The number is gone, and the line stays. "Stays in the file" then says "1 drawn

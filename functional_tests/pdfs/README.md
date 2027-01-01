@@ -561,3 +561,10 @@ places is written inside its top-level object, and not as a part of its own.
 
 Made for M239, for FOREIGN-02 in [`FOREIGN.md`](../cases/FOREIGN.md). Two pages, US Letter, each with the line "Notice to
 skippers". Both list one and the same yellow highlight, by N. Lindqvist, which lies on that line. Its `id` is "shared-by-both".
+
+## marks-in-page.pdf
+
+Made for M244, for FOREIGN-04 in [`FOREIGN.md`](../cases/FOREIGN.md). One page, US Letter, with the title "Notice to skippers"
+and the line "The cutter Ashdown Rose leaves from berth 12." It has two marks by Priya: a sticky note to the right of the
+line, "Ask which cutter is meant.", and a redaction mark on "berth 12". Both are written inside the page. In most files, a mark
+is a part of its own, and the page points to it.

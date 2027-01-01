@@ -15,6 +15,8 @@ import pytest
 
 from app import PdfApp
 from klarpdf.model.edit_engine import PyMuPDFEngine
+from klarpdf.model.foreign_annots import ForeignDeletion
+from klarpdf.model.mark_ids import page_mark_ids
 from klarpdf.model.virtual_document import PasswordRequired, VirtualDocument
 from store.settings import Settings
 
@@ -45,6 +47,23 @@ def test_open_encrypted_with_correct_password(encrypted_pdf):
     src = vd.sources[vd.origin_source_id]
     assert not src.needs_pass                    # stored decrypted — no further password needed
     assert _SECRET in src[0].get_text()          # content is readable
+
+
+def test_a_note_that_is_written_inside_the_page_is_deleted(encrypted_pdf, tmp_path):
+    """Such a note has no number in the file (#677). The save of a file with a password starts from the bytes of the
+    file, and not from the document in memory, where the note has one."""
+    inside = str(tmp_path / "inside.pdf")
+    with fitz.open(encrypted_pdf) as doc:
+        doc.authenticate("secret")
+        doc.xref_set_key(doc[0].xref, "Annots", "[<</Type/Annot/Subtype/Text/Rect[30 30 50 50]/Contents(Ask Sam)>>]")
+        doc.save(inside, encryption=fitz.PDF_ENCRYPT_KEEP)
+    vd = VirtualDocument.from_path(inside, password_provider=_correct)
+    [note] = page_mark_ids(vd.page_of(vd.ordered[0])).values()
+    vd.add_annotation(0, ForeignDeletion(note))
+    out = str(tmp_path / "out.pdf")
+    PyMuPDFEngine().materialize(vd, out)
+    with fitz.open(out) as doc:
+        assert doc.authenticate("secret") and "Ask Sam" not in doc.xref_object(doc[0].xref)
 
 
 def test_open_encrypted_retries_after_wrong_password(encrypted_pdf):

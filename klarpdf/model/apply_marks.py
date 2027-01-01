@@ -34,7 +34,6 @@ from klarpdf.model.page_items import (
     is_sealed,
     kind_of,
     list_of,
-    number_items,
     of_kind,
     signers,
 )
@@ -151,7 +150,6 @@ class _Items:
 
     def settle(self) -> None:
         """Draw into the pages what is to stay of the items, and take the items out of the file."""
-        number_items(self._doc)
         for number in self.areas:
             for part in of_kind(self._doc, number, "Widget"):
                 if self._touched(number, part):

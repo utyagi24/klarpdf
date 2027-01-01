@@ -24,6 +24,7 @@ import pymupdf as fitz
 
 from klarpdf.model.crops import from_file, is_cropped, show_whole
 from klarpdf.model.destinations import RAW_TAIL_KEY, read_outline_destinations, xyz_tail
+from klarpdf.model.page_items import number_items
 from klarpdf.model.pdf_lock import (
     limits_change_in_place,
     limits_value,
@@ -448,6 +449,8 @@ class VirtualDocument:
                 # survive a write. The pin reaches `fresh_source` and so every route but the
                 # append, which reopens the file's own bytes and pins its own copy.
                 pin_file_id(doc)
+            # A mark is known by its number in the file, and one written in its page's own list has none (#677).
+            number_items(doc)
             self._source_encryption[source_id] = encryption
             self._source_restrictions[source_id] = restrictions
             self.sources[source_id] = doc
@@ -785,6 +788,7 @@ class VirtualDocument:
             doc.close()
             raise ValueError("the password that opened this document no longer opens its file")
         pin_file_id(doc)
+        number_items(doc)
         if self._permissions != self._origin_limits():
             try:
                 write_limits(doc, self._source_passwords.get(origin, ""), self._permissions)

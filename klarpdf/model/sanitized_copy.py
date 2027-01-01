@@ -25,7 +25,7 @@ from klarpdf.model.flattened_copy import NotClean
 from klarpdf.model.hidden_data import FORM_DATA, KINDS, HiddenData
 from klarpdf.model.hidden_data_removal import remove
 from klarpdf.model.marks_in_file import marks_in
-from klarpdf.model.page_items import break_seals, field_name, form_of, is_sealed, list_of, number_items, signers
+from klarpdf.model.page_items import break_seals, field_name, form_of, is_sealed, list_of, signers
 from klarpdf.model.page_parts import parts_of
 from klarpdf.model.redaction_checks import faults_in_file
 from klarpdf.model.shared_drawings import place_of
@@ -93,7 +93,6 @@ class SanitizedCopy:
                 raise ValueError("this document has redaction marks that are not applied: apply or remove them first")
             #: What the reader has to agree to first: that the signatures go.
             self.applied = Applied(signed_by=tuple(signers(self._doc).values()), reader_extensions=is_sealed(self._doc))
-            number_items(self._doc)
             self._signatures = _draw_signatures(self._doc)
             if vdoc.last_look is None or vdoc.last_look.state != vdoc.snapshot():
                 vdoc.last_look = Look(vdoc.snapshot(), [])
@@ -138,7 +137,6 @@ class SanitizedCopy:
         with fitz.open(stream=data, filetype="pdf") as written:
             if written.needs_pass:
                 written.authenticate(self._password or "")
-            number_items(written)
             again = HiddenData(written, (page.staying(kinds) for page in self._data.pages),
                                lambda part: self._step((1 + 2 * part) / 3))
             if left := [thing for thing in again.found if thing.kind in kinds]:

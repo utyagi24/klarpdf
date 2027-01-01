@@ -224,6 +224,8 @@ tells you *what* and *how severe*, and you do the bump yourself.
 **Look for a newer PDFium first** (M214). No advisory names `pypdfium2` when a flaw is found in
 PDFium, so neither `audit` nor Dependabot tells you. `pip index versions pypdfium2` shows the newest
 one. If it is newer than the pin in `requirements-core.in`, bump it as §1 says, in a PR of its own.
+A newer `pypdfium2` can hold the same PDFium, as 5.16.1 does (M245). `pypdfium2_raw/version.json` in the
+wheel says which one it holds.
 
 **Prereqs:** on an up-to-date `main`, working tree clean, headless suite green
 (`.\.venv\Scripts\python.exe -m pytest` — offscreen), **and the `audit` workflow green on `main`**:
