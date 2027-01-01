@@ -303,9 +303,9 @@ def test_viewer_renders_the_cropped_pixmap(app, pdf):
     assert abs(pixmap.width() - 300 * ds) <= 1 and abs(pixmap.height() - 250 * ds) <= 1
 
 
-def test_crop_drag_asks_scope_and_pushes_one_undo_step(app, pdf, monkeypatch):
+def test_crop_drag_asks_scope_and_pushes_one_undo_step(app, pdf, answers):
     win = _win(app, pdf)
-    monkeypatch.setattr(win, "_ask_crop_scope", lambda page_index: [0, 1, 2])  # "All Pages"
+    answers["Crop pages"] = "All Pages"
     win.view.arm(ArmedTool.CROP)
     rect = win.view.scene_rect_for_box(0, _CROP)
     assert win.view.begin_crop_drag(rect.topLeft()) is True
@@ -321,15 +321,13 @@ def test_crop_drag_asks_scope_and_pushes_one_undo_step(app, pdf, monkeypatch):
     assert all(r.crop_override is None for r in win.vdoc.ordered)
 
 
-def test_tiny_crop_drag_is_discarded(app, pdf, monkeypatch):
+def test_tiny_crop_drag_is_discarded(app, pdf):
     win = _win(app, pdf)
-    asked = []
-    monkeypatch.setattr(win, "_ask_crop_scope", lambda page_index: asked.append(page_index) or [0])
     win.view.arm(ArmedTool.CROP)
     pt = win.view.scene_rect_for_box(0, _CROP).topLeft()
     win.view.begin_crop_drag(pt)
     win.view.finish_crop_drag()  # no drag distance
-    assert asked == [] and win.vdoc.ordered[0].crop_override is None
+    assert win.vdoc.ordered[0].crop_override is None   # and a question would fail the test
 
 
 def test_escape_cancels_a_crop_drag(app, pdf):

@@ -45,7 +45,6 @@ from typing import Any
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QGuiApplication, QIcon, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QColorDialog,
     QHBoxLayout,
     QLabel,
     QMenu,
@@ -61,6 +60,7 @@ from PySide6.QtWidgets import (
 from klarpdf.model.markup_palette import HIGHLIGHT_COLORS as HIGHLIGHT_COLORS
 from klarpdf.model.markup_palette import TEXT_LINE_COLORS as TEXT_LINE_COLORS
 from klarpdf.model.tuples import Color
+from ui.asking import pick_color, starts
 
 # Stroke presets — the redline red default first, then a small spread that reads on white paper.
 _STROKE_PRESETS = (
@@ -156,10 +156,6 @@ class MarkupStyle:
         if isinstance(mark, InkStroke):
             return cls(mark.color, mark.width, None, mark.opacity, dashed=mark.dashed)
         return None
-
-
-def _rgb(color: QColor) -> tuple[float, float, float]:
-    return (color.redF(), color.greenF(), color.blueF())
 
 
 def swatch_icon(color: tuple[float, float, float] | None, size: int = 16) -> QIcon:
@@ -410,16 +406,17 @@ class _StyleButton(QToolButton):
     def _set_fill(self, fill: tuple[float, float, float] | None) -> None:
         self._apply(fill_color=fill)
 
-    def _pick_custom_color(self) -> None:
-        color = QColorDialog.getColor(QColor.fromRgbF(*self._style.color), self, "Border colour")
-        if color.isValid():
-            self._set_color(_rgb(color))
+    @starts
+    async def _pick_custom_color(self) -> None:
+        color = await pick_color(self, "Border colour", self._style.color)
+        if color is not None:
+            self._set_color(color)
 
-    def _pick_custom_fill(self) -> None:
-        start = self._style.fill_color or _FILL_PRESETS[0][1]
-        color = QColorDialog.getColor(QColor.fromRgbF(*start), self, "Fill colour")
-        if color.isValid():
-            self._apply(fill_color=_rgb(color))
+    @starts
+    async def _pick_custom_fill(self) -> None:
+        color = await pick_color(self, "Fill colour", self._style.fill_color or _FILL_PRESETS[0][1])
+        if color is not None:
+            self._apply(fill_color=color)
 
 
 class LineStylingButton(_StyleButton):

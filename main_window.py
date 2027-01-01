@@ -39,7 +39,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QDockWidget,
-    QFileDialog,
     QInputDialog,
     QLineEdit,
     QMainWindow,
@@ -111,7 +110,7 @@ from organize.thumbnail_panel import ThumbnailPanel
 from store.file_watch import FileWatcher
 from store.settings import Settings
 from ui import icons
-from ui.asking import ask, choose, dialog_of, name_to_save, number, say, start, starts, tell
+from ui.asking import ask, choose, dialog_of, name_to_open, name_to_save, number, say, start, starts, tell
 from ui.redact_panel import RedactPanel
 from ui.sanitize_panel import SanitizePanel
 from viewer.annotations import (
@@ -1229,8 +1228,9 @@ class MainWindow(QMainWindow):
                 self.view.restore_pixmaps()
         super().changeEvent(event)
 
-    def _open_dialog(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Open PDF", "", "PDF files (*.pdf)")
+    @starts
+    async def _open_dialog(self) -> None:
+        path = await name_to_open(self, "Open PDF", "PDF files (*.pdf)")
         if path:
             self._app.open_document(path)
 
@@ -1255,15 +1255,17 @@ class MainWindow(QMainWindow):
     # Imported lazily: the About/Licenses dialogs read the bundled licence texts off disk, and no
     # window should pay that on open. Mirrors the lazy `viewer.printing` import below.
 
-    def _show_about(self) -> None:
+    @starts
+    async def _show_about(self) -> None:
         from ui.about import AboutDialog
 
-        AboutDialog(self).exec()
+        await ask(AboutDialog(self))
 
-    def _show_licenses(self) -> None:
+    @starts
+    async def _show_licenses(self) -> None:
         from ui.about import LicensesDialog
 
-        LicensesDialog(self).exec()
+        await ask(LicensesDialog(self))
 
     def _open_source_url(self) -> None:
         """Open the repo in the system browser. User-initiated; the app opens no socket itself."""
@@ -1282,10 +1284,13 @@ class MainWindow(QMainWindow):
         ``viewer.links.OPENABLE_SCHEMES``' decision, made before the click — a ``file:`` or
         ``javascript:`` link never reaches here.
         """
+        start(self._ask_and_open(uri, address_shown=address_shown))
+
+    async def _ask_and_open(self, uri: str, *, address_shown: bool) -> None:
         from ui.about import _open_url
         from ui.link_question import may_open
 
-        if (address_shown and QUrl(uri).isValid()) or may_open(self, uri):
+        if (address_shown and QUrl(uri).isValid()) or await may_open(self, uri):
             _open_url(uri)
 
     def _open_donate_url(self) -> None:
@@ -1629,7 +1634,8 @@ class MainWindow(QMainWindow):
 
         start(edit())
 
-    def _password_protection(self) -> None:
+    @starts
+    async def _password_protection(self) -> None:
         """File ▸ Password Protection… (M54, M202.2): add, change or remove the opening password,
         and set the limits, each on its own. The dialog owns the type-twice + unrecoverable warning
         and requires the current password to change or remove it; whatever it stages becomes one
@@ -1638,19 +1644,18 @@ class MainWindow(QMainWindow):
         from ui.encrypt_dialog import PasswordDialog
 
         dialog = PasswordDialog(self.vdoc, self)
-        if not dialog.exec():
+        if not await ask(dialog):
             return
         staged = dialog.staged()
         if staged is not None:
             self.undo_stack.push(SetEncryptionCommand(self.vdoc, staged))
 
-    def _goto_page_dialog(self) -> None:
+    @starts
+    async def _goto_page_dialog(self) -> None:
         """View ▸ Go to Page… (Ctrl+G, M45): jump straight to an absolute page number."""
         count = self.vdoc.page_count
-        page, ok = QInputDialog.getInt(
-            self, "Go to Page", f"Page (1–{count}):", self.view.current_page + 1, 1, count, 1
-        )
-        if ok:
+        page = await number(self, "Go to Page", f"Page (1–{count}):", self.view.current_page + 1, 1, count)
+        if page is not None:
             self.view.goto_page(page - 1)
 
     # ---- page edits (all via the undo stack) ------------------------------------
@@ -1840,7 +1845,8 @@ class MainWindow(QMainWindow):
         self.view.arm(ArmedTool.STAMP)
         self._a_select.setChecked(True)
 
-    def _add_mark(self) -> None:
+    @starts
+    async def _add_mark(self) -> None:
         """Tools ▸ Stamp / Watermark… — compose one text mark, placed either way (M69.3).
 
         **One entry point, because they were never two features**: a watermark is a
@@ -1853,14 +1859,17 @@ class MainWindow(QMainWindow):
         launch is the kind of friction that sends people back to whatever they used before. The page
         range is deliberately *not* remembered — see :mod:`ui.mark_dialog`.
         """
+        from klarpdf.util.page_range import PageRangeError
         from ui.mark_dialog import MarkDialog
 
         dialog = MarkDialog(self, self.vdoc.page_count, self.view.current_page)
         dialog.restore(self._settings.get_pref(_MARK_STYLE_PREF, {}))
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        if not await ask(dialog):
             return
-        pages = dialog.selected_pages()
-        if pages is None:
+        try:
+            pages = dialog.selected_pages()
+        except PageRangeError as why:
+            tell(self, "Pages", str(why), QMessageBox.Icon.Warning)
             return
         self._settings.set_pref(_MARK_STYLE_PREF, dialog.style_state())
         if dialog.covers_page:
@@ -1890,7 +1899,8 @@ class MainWindow(QMainWindow):
             self.undo_stack.push(AddAnnotationCommand(self.vdoc, page_index, mark))
         self.undo_stack.endMacro()
 
-    def _add_image_stamp(self) -> None:
+    @starts
+    async def _add_image_stamp(self) -> None:
         """Tools ▸ Signature / Image… — choose + tune the image, then arm the placement drag (M63).
 
         Only the **path** is remembered, never the pixels: a signature is the most sensitive thing
@@ -1904,7 +1914,7 @@ class MainWindow(QMainWindow):
         recent = self._settings.recent_signatures()
         remembered = {path: self._settings.signature_settings(path) for path in recent}
         dialog = SignatureDialog(self, recent, remembered)
-        path = dialog.path() if dialog.exec() == QDialog.DialogCode.Accepted else None
+        path = dialog.path() if await ask(dialog) else None
         if not path:
             return
         stamp = dialog.image_stamp()
@@ -1978,12 +1988,15 @@ class MainWindow(QMainWindow):
         The result is an ordinary AcroForm field at save, so filling, printing and flattening work
         on it by construction rather than by anything written here.
         """
+        start(self._ask_for_a_field(kind))
+
+    async def _ask_for_a_field(self, kind: str) -> None:
         from klarpdf.model.page_edits import read_form_fields
         from ui.field_dialog import FieldDialog
 
         existing = {field.name for field in read_form_fields(self.vdoc)}
         dialog = FieldDialog(self, kind, existing)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        if not await ask(dialog):
             return
         self._overlay.pending_field = dialog.field()
         self.view.arm(ArmedTool.FIELD)
@@ -2636,7 +2649,7 @@ class MainWindow(QMainWindow):
                                  text=f"Delete {mark.label}")
         )
 
-    def _adopt_foreign_annotation(self, page_index: int, mark: ForeignAnnot) -> bool:
+    def _adopt_foreign_annotation(self, page_index: int, mark: ForeignAnnot) -> bool | None:
         """Double-click a foreign mark → make it an editable KlarPDF mark (M68).
 
         Adoption re-creates the annotation from our own descriptor, so anything the descriptor
@@ -2646,8 +2659,11 @@ class MainWindow(QMainWindow):
 
         The mechanism is entirely M66's: a :class:`ForeignDeletion` of the original plus the parsed
         descriptor, in one macro. At materialise the original is stripped and ours is re-added
-        author-tagged, so from then on it round-trips exactly like a mark we drew.
+        author-tagged, so from then on it round-trips exactly like a mark we drew. ``None`` while it asks.
         """
+        return start(self._adopt(page_index, mark))
+
+    async def _adopt(self, page_index: int, mark: ForeignAnnot) -> bool:
         from klarpdf.model.foreign_annots import (
             ForeignDeletion,
             ForeignRename,
@@ -2671,14 +2687,11 @@ class MainWindow(QMainWindow):
         if adopted is not None and renamed is not None:
             adopted = replace(adopted, id=renamed)
         if adopted is None:
-            QMessageBox.information(
-                self, "Edit annotation",
-                f"KlarPDF can't edit a {mark.kind_name} annotation.\n\n"
-                "You can still move it or delete it.",
-            )
+            tell(self, "Edit annotation", f"KlarPDF can't edit a {mark.kind_name} annotation.\n\n"
+                                          "You can still move it or delete it.")
             return False
         lost = degradations(annot)
-        if lost and not self._confirm_degrade(mark, lost):
+        if lost and not await self._confirm_degrade(mark, lost):
             return False
         # Carry the pending move (M67) onto the adopted descriptor, so adopting a mark you have
         # already dragged keeps it where you put it rather than snapping back.
@@ -2705,19 +2718,17 @@ class MainWindow(QMainWindow):
         self.undo_stack.endMacro()
         return True
 
-    def _confirm_degrade(self, mark: ForeignAnnot, lost: Sequence[str]) -> bool:
-        """Warn that editing will simplify this annotation. A separate seam so tests drive it."""
+    async def _confirm_degrade(self, mark: ForeignAnnot, lost: Sequence[str]) -> bool:
+        """Warn that editing will simplify this annotation."""
         listed = "\n".join(f"  • {item}" for item in lost)
-        return (
-            QMessageBox.warning(
-                self, "Editing will simplify this annotation",
-                f"This {mark.kind_name} uses features KlarPDF can't reproduce. Editing it will "
-                f"lose:\n\n{listed}\n\nEdit it anyway?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
-                QMessageBox.StandardButton.Cancel,
-            )
-            == QMessageBox.StandardButton.Yes
+        choice = await choose(
+            self, "Editing will simplify this annotation",
+            f"This {mark.kind_name} uses features KlarPDF can't reproduce. Editing it will "
+            f"lose:\n\n{listed}\n\nEdit it anyway?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
         )
+        return choice == QMessageBox.StandardButton.Yes
 
     def _move_foreign_annotation(self, page_index: int, mark: ForeignAnnot, dx: float, dy: float) -> None:
         """A foreign annotation was dragged (M67) — record the translation, undoably.
@@ -2744,14 +2755,16 @@ class MainWindow(QMainWindow):
 
     def _on_crop_dragged(self, page_index: int, rect: Box) -> None:
         """An armed-CROP drag finished (M48): ask the scope, then crop as one undo step."""
-        indices = self._ask_crop_scope(page_index)
+        start(self._ask_and_crop(page_index, rect))
+
+    async def _ask_and_crop(self, page_index: int, rect: Box) -> None:
+        indices = await self._ask_crop_scope(page_index)
         if indices:
             self.undo_stack.push(CropPagesCommand(self.vdoc, indices, rect))
 
-    def _ask_crop_scope(self, page_index: int) -> list[int]:
+    async def _ask_crop_scope(self, page_index: int) -> list[int]:
         """Which pages the dragged crop applies to — this page / the sidebar selection / all —
-        with the honesty wording (crop hides; Redact removes). Returns ``[]`` on cancel. A
-        separate seam so tests drive the choice without the modal."""
+        with the honesty wording (crop hides; Redact removes). Returns ``[]`` on cancel."""
         selection = self.thumbs.selected_rows()
         others = [r for r in selection if r != page_index]
         box = QMessageBox(self)
@@ -2770,7 +2783,7 @@ class MainWindow(QMainWindow):
         all_btn = box.addButton("All Pages", QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(this_btn)
-        box.exec()
+        await ask(box)
         clicked = box.clickedButton()
         if clicked is this_btn:
             return [page_index]
@@ -2854,7 +2867,7 @@ class MainWindow(QMainWindow):
             limits = "without limits on printing, copying or changes"
         else:
             limits = f"with this file's limits on printing, copying or changes, not {their}"
-        QMessageBox.information(
+        tell(
             self,
             "Pages added",
             f"{which} added. {those} a password to open, and this file does not, so it will save "
@@ -2862,8 +2875,9 @@ class MainWindow(QMainWindow):
             "limits you want in File ▸ Password Protection… before you save.",
         )
 
-    def _insert_from_file(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Insert Pages from PDF", "", "PDF files (*.pdf)")
+    @starts
+    async def _insert_from_file(self) -> None:
+        path = await name_to_open(self, "Insert Pages from PDF", "PDF files (*.pdf)")
         if not path:
             return
         # A file that needs a password is asked for it, as at open, and a cancelled prompt adds
@@ -2926,6 +2940,9 @@ class MainWindow(QMainWindow):
     def _on_files_dropped(self, paths: Sequence[str], before_index: int) -> None:
         """PDF(s) and/or image(s) dragged from Explorer onto the Pages panel — insert at the drop
         slot. An image (M35) is converted to a one-page PDF source; a PDF opens as-is."""
+        start(self._insert_dropped(paths, before_index))
+
+    async def _insert_dropped(self, paths: Sequence[str], before_index: int) -> None:
         refs: list[PageRef] = []
         protected: list[str] = []
         for path in paths:
@@ -2939,7 +2956,8 @@ class MainWindow(QMainWindow):
             except PasswordRequired:
                 continue  # the prompt was cancelled: nothing to report
             except Exception as exc:  # noqa: BLE001 — report the bad file and go on with the rest
-                QMessageBox.warning(self, "Insert file", f"Could not open {os.path.basename(path)}:\n{exc}")
+                await say(self, "Insert file", f"Could not open {os.path.basename(path)}:\n{exc}",
+                          QMessageBox.Icon.Warning)
                 continue
             refs.extend(self.vdoc.source_pages(source_id))  # with our marks (#493)
             if self.vdoc.source_needs_password(source_id):

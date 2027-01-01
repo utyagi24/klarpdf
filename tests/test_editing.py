@@ -6,7 +6,6 @@ from __future__ import annotations
 import pymupdf as fitz
 import pytest
 
-import main_window as mw
 from app import PdfApp
 from klarpdf.util.paths import normalize_path
 from main_window import MainWindow
@@ -90,9 +89,9 @@ def test_drop_cross_window_copies(app, a_pdf, b_pdf):
     assert dst.vdoc.page_count == 3
 
 
-def test_insert_from_file(app, a_pdf, b_pdf, monkeypatch):
+def test_insert_from_file(app, a_pdf, b_pdf, answers):
     win = _win(app, a_pdf)
-    monkeypatch.setattr(mw.QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (b_pdf, "")))
+    answers["Insert Pages from PDF"] = b_pdf
     win._insert_from_file()
     assert win.vdoc.page_count == 5  # 3 (A) + 2 (B)
     win.undo_stack.undo()

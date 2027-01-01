@@ -23,12 +23,14 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFont
 from PySide6.QtWidgets import (
-    QColorDialog,
     QHBoxLayout,
     QMenu,
     QToolButton,
     QWidget,
 )
+
+from klarpdf.model.tuples import Color
+from ui.asking import pick_color, starts
 
 if TYPE_CHECKING:  # named in annotations only
     from klarpdf.model.page_edits import TextBox
@@ -75,10 +77,6 @@ def qt_font(fontname: str, pixel_size: float) -> QFont:
     font.setStyleHint(hint)
     font.setPixelSize(max(1, int(round(pixel_size))))
     return font
-
-
-def _rgb(color: QColor) -> tuple[float, float, float]:
-    return (color.redF(), color.greenF(), color.blueF())
 
 
 class TextFormatBar(QWidget):
@@ -247,25 +245,30 @@ class TextFormatBar(QWidget):
                                    self._style.fill_color, self._style.border_width)
         self._emit()
 
-    def _pick_text_color(self) -> None:
+    async def _ask_for_color(self, title: str, now: Color) -> Color | None:
+        """The text box stays open meanwhile, and the reader can type on."""
         self._before_modal()
-        color = QColorDialog.getColor(QColor.fromRgbF(*self._style.color), self, "Text colour")
+        color = await pick_color(self, title, now)
         self._after_modal()
-        if color.isValid():
-            self._style = TextBoxStyle(self._style.fontname, self._style.fontsize, _rgb(color),
+        return color
+
+    @starts
+    async def _pick_text_color(self) -> None:
+        color = await self._ask_for_color("Text colour", self._style.color)
+        if color is not None:
+            self._style = TextBoxStyle(self._style.fontname, self._style.fontsize, color,
                                        self._style.fill_color, self._style.border_width)
             self._refresh_swatches()
             self._emit()
 
-    def _toggle_fill(self) -> None:
+    @starts
+    async def _toggle_fill(self) -> None:
         if self._fill_btn.isChecked():
-            self._before_modal()
-            color = QColorDialog.getColor(QColor.fromRgbF(*self._fill_rgb), self, "Box fill colour")
-            self._after_modal()
-            if not color.isValid():
+            color = await self._ask_for_color("Box fill colour", self._fill_rgb)
+            if color is None:
                 self._fill_btn.setChecked(False)  # cancelled → leave fill off
                 return
-            self._fill_rgb = _rgb(color)
+            self._fill_rgb = color
         self._refresh_swatches()
         self._emit()
 

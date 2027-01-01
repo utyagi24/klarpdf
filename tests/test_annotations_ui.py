@@ -365,8 +365,7 @@ def test_move_on_rotated_page_follows_cursor(win):
 
 # ---- M27 styled text boxes: the formatting bar + style threading ----------------
 #
-# Colour pickers are modal QColorDialogs (they can't run offscreen), so these drive style through
-# the overlay's current style + the bar's non-dialog controls (family / size / outline menus).
+# These drive style through the overlay's current style, and the bar's controls.
 
 _STYLED = TextBoxStyle(fontname="cour", fontsize=16.0, color=(1.0, 0.0, 0.0),
                        fill_color=(0.2, 0.4, 0.9), border_width=1.0)
@@ -408,6 +407,26 @@ def test_bar_controls_update_overlay_style_and_editor(win):
     assert ov.current_style.fontsize == 18.0
     assert ov.current_style.border_width == 1.0
     assert ov._editor.font().pixelSize() == max(1, round(18 * win.view.scene_scale))  # editor tracked size
+
+
+def test_a_colour_that_the_reader_chooses(win, answers):
+    """In the bar over a text box, and for shapes. Cancel leaves the box without a fill."""
+    red, blue = (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)
+    _place_box(win, "x")
+    ov, bar = win.view.annotations, win.view.annotations._format_bar
+    answers.update({"Text colour": red, "Box fill colour": "Cancel", "Border colour": red, "Fill colour": blue})
+    bar._text_btn.click()
+    bar._fill_btn.click()
+    assert (ov.current_style.color, ov.current_style.fill_color) == (red, None) and not bar._fill_btn.isChecked()
+    answers["Box fill colour"] = blue
+    bar._fill_btn.click()
+    assert (ov.current_style.color, ov.current_style.fill_color) == (red, blue)
+    assert ov._editor is not None and not ov._suppress_commit   # a click beside the box ends it again
+    for item in win._colors_button.menu().actions():
+        if item.text() in ("Custom Border…", "Custom Fill…"):
+            item.trigger()
+    shapes = win._colors_button.chosen_style()
+    assert (shapes.color, shapes.fill_color) == (red, blue)
 
 
 def test_reedit_loads_the_box_style_into_the_bar(win):

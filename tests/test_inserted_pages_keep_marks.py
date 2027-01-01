@@ -12,7 +12,6 @@ from __future__ import annotations
 import pymupdf as fitz
 import pytest
 
-import main_window as mw
 from app import PdfApp
 from klarpdf.model.edit_engine import PyMuPDFEngine
 from klarpdf.model.page_edits import KLARPDF_AUTHOR, Highlight
@@ -102,9 +101,8 @@ def test_a_file_added_to_itself_gives_the_second_copy_new_ids(marked_pdf, tmp_pa
 # ---- the app --------------------------------------------------------------------------------
 
 
-def test_insert_pages_from_file_keeps_our_marks(win, marked_pdf, tmp_path, monkeypatch):
-    monkeypatch.setattr(mw.QFileDialog, "getOpenFileName",
-                        staticmethod(lambda *a, **k: (marked_pdf, "")))
+def test_insert_pages_from_file_keeps_our_marks(win, marked_pdf, tmp_path, answers):
+    answers["Insert Pages from PDF"] = marked_pdf
     win._insert_from_file()
     inserted = win.vdoc.ordered[3]
     assert inserted.source_id == normalize_path(marked_pdf)

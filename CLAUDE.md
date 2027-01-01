@@ -567,11 +567,12 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   would paste before page 1 every time. Keep the `lambda:` that drops the flag. Ruff's `PLW0108`
   calls such a lambda needless and suggests exactly this change, so each one carries a `noqa` that
   says why (M170).
-- **Ask the reader with `ui/asking.py`, and not with a dialog's `exec()`** (M240). `exec()` waits in place. With a dialog open in
-  two windows, the first one goes on only when the second one is answered, and it locks every window. Write what the reader does
-  as an `async` function that says `await ask(dialog)`, and begin it with `start`, or mark the method with `@starts`. After an answer, read again what another window
-  can have changed meanwhile, such as which files are open. In a unit test, the fixture `answers` answers each window by its
-  title. The dialogs that M240.3 and M240.4 change still use `exec()`.
+- **Ask the reader with `ui/asking.py`, and not with a dialog's `exec()`** (M240). `exec()` waits in place. With a dialog
+  open in two windows, the first one goes on only when the second one is answered, and it locks every window. Write what the
+  reader does as an `async` function that says `await ask(dialog)`, and begin it with `start`, or mark the method with
+  `@starts`. After an answer, read again what another window can have changed meanwhile, such as which files are open. In a
+  unit test, the fixture `answers` answers each window by its title. A test in `tests/test_project_rules.py` fails when code
+  asks in the old way. It lists the three places that M240.4 still has to change.
 - **On WSLg, a Qt window that is hidden rather than closed stays on the desktop** (#388, #396,
   M153). `ui/popup_closer.py` closes any popup Qt only hid. Close the app's own windows rather than
   hide them. Run with `WAYLAND_DEBUG=1` to see what Qt sends. Check popups by hand: a script cannot

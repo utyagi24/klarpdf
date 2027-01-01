@@ -183,9 +183,6 @@ def test_editing_the_issue_395_shapes_in_the_app_keeps_their_borders(app, tmp_pa
     _issue_395_page(page)
     doc.save(src)
     doc.close()
-    warned = []
-    monkeypatch.setattr(MainWindow, "_confirm_degrade",
-                        lambda self, mark, lost: warned.append(lost) or True)
     window = MainWindow(app, src, app.settings)
     try:
         for mark in list(window.view.annotations.foreign_annotations(0)):
@@ -195,7 +192,6 @@ def test_editing_the_issue_395_shapes_in_the_app_keeps_their_borders(app, tmp_pa
     finally:
         window.undo_stack.setClean()
         window.close()
-    assert warned == []
     saved = fitz.open(out)
     try:
         page = saved[0]                                 # an annotation dies with its page object

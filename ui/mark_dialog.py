@@ -50,7 +50,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QCheckBox,
-    QColorDialog,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -67,7 +66,8 @@ from PySide6.QtWidgets import (
 )
 
 from klarpdf.model.content_marks import MARK_PRESETS, WHOLE_PAGE_DEFAULTS, Stamp
-from klarpdf.util.page_range import PageRangeError, parse_page_range
+from klarpdf.util.page_range import parse_page_range
+from ui.asking import pick_color, starts
 from viewer.markup_style import swatch_icon
 
 if TYPE_CHECKING:  # named in annotations only
@@ -135,12 +135,11 @@ class _ColorButton(QToolButton):
     def _refresh(self) -> None:
         self.setIcon(swatch_icon(self._color))
 
-    def _pick(self) -> None:
-        from PySide6.QtGui import QColor
-
-        chosen = QColorDialog.getColor(QColor.fromRgbF(*self._color), self, "Mark colour")
-        if chosen.isValid():
-            self.set_color((chosen.redF(), chosen.greenF(), chosen.blueF()))
+    @starts
+    async def _pick(self) -> None:
+        chosen = await pick_color(self, "Mark colour", self._color)
+        if chosen is not None:
+            self.set_color(chosen)
 
 
 class _PageRangeField(QWidget):
@@ -385,15 +384,9 @@ class MarkDialog(QDialog):
             opacity=self.opacity.value() / 100.0,
         )
 
-    def selected_pages(self) -> list[int] | None:
-        """The chosen pages, or ``None`` after reporting a bad range to the user."""
-        from PySide6.QtWidgets import QMessageBox
-
-        try:
-            return self.pages.pages()
-        except PageRangeError as exc:
-            QMessageBox.warning(self, "Pages", str(exc))
-            return None
+    def selected_pages(self) -> list[int]:
+        """The chosen pages. Raises :class:`PageRangeError` on a bad range."""
+        return self.pages.pages()
 
     # ---- sticky style (remembered across sessions) -------------------------------
 

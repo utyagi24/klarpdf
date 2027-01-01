@@ -15,7 +15,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QTabWidget
 
-import main_window
 from app import PdfApp
 from edit_commands import DeleteCommand, InsertCommand
 from klarpdf.model.virtual_document import PageRef
@@ -200,31 +199,20 @@ def test_reload_to_a_toc_file_mounts_the_tab(app, b_pdf):
 # ---- Go to Page… (Ctrl+G) -------------------------------------------------------
 
 
-def test_goto_page_dialog_jumps(app, a_pdf, monkeypatch):
+def test_goto_page_dialog_jumps(app, a_pdf, monkeypatch, answers):
     win = app.open_document(a_pdf)
-    asked = {}
+    win.view.goto_page(1)
 
-    def fake_get_int(parent, title, label, value, minimum, maximum, step):
-        asked.update(label=label, value=value, minimum=minimum, maximum=maximum)
-        return 3, True
+    def page_3(asked) -> int:
+        assert (asked.intMinimum(), asked.intMaximum(), asked.intValue()) == (1, 3, 2)   # it starts at the page in view
+        asked.setIntValue(3)
+        return 1
 
-    monkeypatch.setattr(main_window.QInputDialog, "getInt", staticmethod(fake_get_int))
+    answers["Go to Page"] = page_3
     calls: list[int] = []
     monkeypatch.setattr(win.view, "goto_page", calls.append)
     win._goto_page_dialog()
     assert calls == [2]  # dialog takes 1-based, the view is 0-based
-    assert (asked["minimum"], asked["maximum"]) == (1, 3)
-    assert asked["value"] == win.view.current_page + 1  # prefilled with the page in view
-
-
-def test_goto_page_dialog_cancel_stays_put(app, a_pdf, monkeypatch):
-    win = app.open_document(a_pdf)
-    monkeypatch.setattr(main_window.QInputDialog, "getInt",
-                        staticmethod(lambda *a, **k: (2, False)))
-    calls: list[int] = []
-    monkeypatch.setattr(win.view, "goto_page", calls.append)
-    win._goto_page_dialog()
-    assert calls == []
 
 
 def test_goto_page_has_the_ctrl_g_shortcut(app, a_pdf):

@@ -326,11 +326,11 @@ def test_change_requires_the_current_password_too(qapp, a_pdf):
 # ---- the menu wiring + the full GUI save loop --------------------------------
 
 
-def test_password_action_pushes_one_undoable_command(app, a_pdf, monkeypatch):
+def test_password_action_pushes_one_undoable_command(app, a_pdf, monkeypatch, answers):
     win = MainWindow(app, a_pdf, app.settings)
     import ui.encrypt_dialog as ed
 
-    monkeypatch.setattr(ed.PasswordDialog, "exec", lambda self: 1)
+    answers["Password Protection"] = 1
     monkeypatch.setattr(ed.PasswordDialog, "staged", lambda self: LockChange(-1, password="ui-pw"))
     win._password_protection()
     assert win.vdoc.password == "ui-pw"

@@ -33,14 +33,12 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QImage, QPixmap
+from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
-    QColorDialog,
     QDialog,
     QDialogButtonBox,
-    QFileDialog,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -54,6 +52,7 @@ from PySide6.QtWidgets import (
 
 from klarpdf.model.content_marks import ImageStamp, render_mark_document
 from klarpdf.model.tuples import Color
+from ui.asking import name_to_open, pick_color, starts
 from viewer.markup_style import swatch_icon
 
 if TYPE_CHECKING:  # named in annotations only
@@ -213,8 +212,9 @@ class SignatureDialog(QDialog):
         if item is not None:
             self.set_path(item.data(Qt.ItemDataRole.UserRole))
 
-    def _browse(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Choose a signature or image", "", IMAGE_FILTER)
+    @starts
+    async def _browse(self) -> None:
+        path = await name_to_open(self, "Choose a signature or image", IMAGE_FILTER)
         if path:
             self.recent.setCurrentItem(None)  # type: ignore[call-overload]  # Qt takes None; PySide6's types leave it out
             self.set_path(path)
@@ -270,12 +270,12 @@ class SignatureDialog(QDialog):
         self._sync_ink_buttons()
         self._refresh_preview()
 
-    def _pick_other_ink(self) -> None:
+    @starts
+    async def _pick_other_ink(self) -> None:
         """Other…: the colour picker, starting from the ink on screen. Cancel changes nothing."""
-        start = self._ink or (0.0, 0.0, 0.0)
-        chosen = QColorDialog.getColor(QColor.fromRgbF(*start), self, "Ink colour")
-        if chosen.isValid():
-            self._set_ink((chosen.redF(), chosen.greenF(), chosen.blueF()))
+        chosen = await pick_color(self, "Ink colour", self._ink or (0.0, 0.0, 0.0))
+        if chosen is not None:
+            self._set_ink(chosen)
         else:
             self._sync_ink_buttons()      # the click pressed Other…; put the pressed button back
 

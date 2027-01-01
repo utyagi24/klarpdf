@@ -60,7 +60,7 @@ Open A.pdf and B.pdf, two copies of `six-pages.pdf`. Delete page 2 of A.pdf, and
 4. Answer the one of B.pdf, with B2.pdf. The file has no page 5, and no page is turned.
 5. Do steps 1 to 4 once more with new names, and answer the one of B.pdf first.
 
-## SAVE-05: Every window that asks or tells you something locks only its own document (app, not built yet)
+## SAVE-05: Every window that asks or tells you something locks only its own document (app)
 
 Open A.pdf and B.pdf, two copies of `six-pages.pdf`. Open each window in the table from A.pdf. While it is open, turn page 1 of
 B.pdf and take that back with Edit ▸ Undo. Both work. A.pdf cannot be used. Then close the window with the button in the table.

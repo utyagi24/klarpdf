@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 import pytest
 
-from functional_tests.app.window import User
+from functional_tests.app.sanitizing import GO_ON
+from functional_tests.app.window import User, Window
 from functional_tests.conftest import fingerprint
 from functional_tests.locked_folder import no_new_files
 from functional_tests.saved_file import labels, turns
@@ -129,6 +132,138 @@ def test_two_documents_ask_at_the_same_time(user: User, copy_pdf: Callable[..., 
         user.watch.save_to(new[second])
         user.answer_left_open(asks[second])
         assert labels(new[second]) == pages[second] and turns(new[second])[0] == turned[second] % 360
+
+
+@dataclass
+class _Opens:
+    """A window that A.pdf opens: its title, the step that opens it, and the button that closes it."""
+
+    title: str
+    step: Callable[[], None]
+    close: str = "Cancel"
+    #: The windows that it opens itself, and the button for each.
+    inside: tuple[tuple[str, str], ...] = ()
+    #: Says what to answer in the window that comes before it.
+    first: Callable[[], object] = lambda: None
+    #: What shows that A.pdf can be used again. Without it, a turn does.
+    afterwards: Callable[[], None] | None = None
+
+
+def _from_the_menus(a: Window) -> Iterator[_Opens]:
+    for title, item in (("Open PDF", "File ▸ Open…"), ("Insert Pages from PDF", "Edit ▸ Insert Pages from File…"),
+                        ("Document Properties", "File ▸ Properties…"),
+                        ("Password Protection", "File ▸ Password Protection…"), ("Go to Page", "View ▸ Go to Page…"),
+                        ("Add Form Field", "Tools ▸ Add Form Field ▸ Text Field…")):
+        yield _Opens(title, partial(a.choose, item))
+    yield _Opens("Add Stamp or Watermark", partial(a.choose, "Tools ▸ Stamp / Watermark…"),
+                 inside=(("Mark colour", "Colour"),))
+    yield _Opens("Place Signature or Image", partial(a.choose, "Tools ▸ Signature / Image…"),
+                 inside=(("Choose a signature or image", "Choose Image…"), ("Ink colour", "Other…")))
+    for title, item in (("About KlarPDF", "About KlarPDF"), ("Open-Source Licenses", "Open-Source Licenses")):
+        yield _Opens(title, partial(a.choose, f"Help ▸ {item}"), close="Close")
+
+
+def _from_the_page(a: Window) -> Iterator[_Opens]:
+    a.choose("Tools ▸ Rectangle")
+    yield _Opens("Border colour", a.choose_custom_border)
+
+    a.choose("Tools ▸ Crop Pages")
+    yield _Opens("Crop pages", partial(a.drag_on_page, 1, (100, 300), (400, 600)))
+
+    def type_on() -> None:
+        assert a.typing()[0] == "North", "the letters are gone"
+        a.type(" quay")
+        assert a.typing()[0] == "North quay"
+
+    a.choose("Tools ▸ Add Text Box")
+    a.click_on_page(1, 300, 500)
+    a.type("North")
+    yield _Opens("Text colour", a.click_text_colour, afterwards=type_on)
+    a.click_on_page(1, 300, 700)
+    a.choose("Edit ▸ Undo")
+
+
+def _when_something_is_not_saved(a: Window) -> Iterator[_Opens]:
+    a.click_in_toolbar("Rotate Left")
+    yield _Opens("Revert to saved", partial(a.choose, "File ▸ Revert to Saved"))
+    yield _Opens("Unsaved changes", partial(a.choose, "File ▸ Close"))
+    a.choose("Edit ▸ Undo")
+    a.add_stamp(1, "Draft", at=(300, 500))
+    yield _Opens("Bake stamps into the pages?", a.save)
+    a.choose("Edit ▸ Undo")
+    a.draw_region(1, (100, 300, 400, 600))
+    yield _Opens("Apply redactions?", a.save)
+    yield _Opens("Apply the redaction marks first", partial(a.choose, "File ▸ Print…"))
+    a.choose("Edit ▸ Undo")
+
+
+def _from_the_exports(a: Window, new: Path) -> Iterator[_Opens]:
+    def export(item: str) -> Callable[[], None]:
+        return partial(a.choose, f"File ▸ Export ▸ {item}")
+
+    named = partial(a.user.watch.save_to, new)
+    yield _Opens("Reduce File Size", export("Reduced Size PDF…"))
+    yield _Opens("Export Reduced Size PDF", export("Reduced Size PDF…"),
+                 first=partial(a.user.watch.read, "Reduce File Size", "OK"))
+    for title, item in (("Export Selected Pages", "Selected Pages as PDF…"), ("Export Flattened PDF", "Flattened PDF…"),
+                        ("Export Image", "Image…")):
+        yield _Opens(title, export(item))
+    yield _Opens("Export Image", export("Image…"), first=named)
+    assert not new.exists()
+    yield _Opens("File flattened", export("Flattened PDF…"), first=named, close="Close")
+    a.sanitize.open()
+    yield _Opens("Export Sanitized PDF", partial(a.sanitize.click, GO_ON))
+    a.sanitize.close()
+
+
+@pytest.mark.case("SAVE-05")
+@pytest.mark.parametrize("windows", ["menus", "page", "not saved", "exports"])
+def test_each_window_locks_only_its_own_document(user: User, copy_pdf: Callable[..., Path], tmp_path: Path,
+                                                 windows: str) -> None:
+    paths = _copies(copy_pdf, tmp_path, "A", "B")
+    before = [fingerprint(path) for path in paths]
+    a, b = [user.open(path) for path in paths]
+    watch = user.watch
+
+    def turns(window: Window) -> bool:
+        """Turn page 1, and take it back. False if nothing happens."""
+        was, changed = window.shape_on_page(1), window.is_changed()
+        window.click_in_toolbar("Rotate Left")
+        if window.shape_on_page(1) == was:
+            return False
+        window.choose("Edit ▸ Undo")
+        assert window.shape_on_page(1) == was and window.is_changed() == changed
+        return True
+
+    def only_b_can_be_used(title: str) -> None:
+        assert turns(b), f"B.pdf cannot be used while A.pdf shows {title!r}"
+        assert not turns(a), f"A.pdf can be used while it shows {title!r}"
+
+    groups = {"menus": _from_the_menus, "page": _from_the_page, "not saved": _when_something_is_not_saved,
+              "exports": partial(_from_the_exports, new=tmp_path / "new.pdf")}
+    for one in groups[windows](a):
+        one.first()
+        asks = watch.leave_open(one.title)
+        one.step()
+        only_b_can_be_used(one.title)
+        for title, button in one.inside:
+            inner = watch.leave_open(title)
+            asks.click(button)
+            user.step_done()
+            only_b_can_be_used(title)
+            asks.click("Cancel")
+            assert asks.is_open(), f"{one.title!r} can be used while {title!r} is open"
+            watch.fill_in(title, "Cancel")
+            user.answer_left_open(inner)
+            assert not inner.is_open()
+        watch.fill_in(one.title, one.close)
+        user.answer_left_open(asks)
+        assert not asks.is_open()
+        if one.afterwards is not None:
+            one.afterwards()
+        else:
+            assert turns(a), f"A.pdf cannot be used after {one.title!r}"
+    assert not b.is_changed() and [fingerprint(path) for path in paths] == before
 
 
 @pytest.mark.case("SAVE-06")

@@ -385,7 +385,7 @@ a layer: "Harkness will take 18,000 if we …".
 
 The new file of step 3 has the layers of both files, each on or off as before.
 
-## PAGES-27: No page lands in a document that asks something (app, by hand, not built yet)
+## PAGES-27: No page lands in a document that asks something (app, by hand)
 
 KlarPDF must not change the pages of a document while it asks about them. The system decides where a drag can land, so a test
 cannot show this.

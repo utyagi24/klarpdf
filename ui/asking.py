@@ -23,7 +23,10 @@ from collections.abc import Callable, Coroutine, Generator
 from functools import wraps
 from typing import Any, TypeVar
 
-from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMessageBox, QWidget
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QColorDialog, QDialog, QFileDialog, QInputDialog, QMessageBox, QWidget
+
+from klarpdf.model.tuples import Color
 
 _Gives = TypeVar("_Gives")
 _Window = TypeVar("_Window")
@@ -118,6 +121,24 @@ async def number(parent: QWidget, title: str, text: str, suggested: int, least: 
     dialog.setIntRange(least, most)
     dialog.setIntValue(suggested)
     return dialog.intValue() if await ask(dialog) else None
+
+
+async def pick_color(parent: QWidget, title: str, now: Color) -> Color | None:
+    """Ask for a colour, beginning with the one that it has ``now``. ``None`` when the reader chose Cancel."""
+    dialog = QColorDialog(QColor.fromRgbF(*now), parent)
+    dialog.setWindowTitle(title)
+    if not await ask(dialog):
+        return None
+    chosen = dialog.selectedColor()
+    return chosen.redF(), chosen.greenF(), chosen.blueF()
+
+
+async def name_to_open(parent: QWidget, title: str, kinds: str) -> str:
+    """Ask for a file to read. Empty when the reader chose Cancel."""
+    dialog = QFileDialog(parent, title, "", kinds)
+    dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
+    dialog.setSupportedSchemes(["file"])
+    return dialog.selectedFiles()[0] if await ask(dialog) else ""
 
 
 async def name_to_save(parent: QWidget, title: str, suggested: str, kinds: str) -> tuple[str, str]:
