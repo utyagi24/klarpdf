@@ -1976,15 +1976,16 @@ class MainWindow(QMainWindow):
         self.view.arm(ArmedTool.FIELD)
         self._a_select.setChecked(True)
 
-    def _find_and_redact(self) -> None:
+    def _find_and_redact(self) -> bool:
         """Tools ▸ Find and Redact…: open its panel, or go to it. The find bar and the panel each put shapes over the
-        pages, so only one of them is open at a time."""
+        pages, so only one of them is open at a time. ``False`` when Sanitize stays, to go on writing its file."""
+        if self.sanitize_panel.isVisible() and not self.sanitize_panel.close():
+            return False
         self._back_to_redact = False
-        if self.sanitize_panel.isVisible():
-            self.sanitize_panel.close()
         if self.find_bar.isVisible():
             self.find_bar.hide_bar()
         self.redact_panel.open()
+        return True
 
     def _marks_come_first(self) -> bool:
         """True while the document has marks for redaction, the reader's own or another program's. Nothing is exported
@@ -1993,8 +1994,7 @@ class MainWindow(QMainWindow):
         from ui.redaction_question import marks_come_first
 
         marks = marks_not_applied(self.view)
-        if marks and marks_come_first(self, marks):
-            self._find_and_redact()
+        if marks and marks_come_first(self, marks) and self._find_and_redact():
             self.redact_panel.show_marks()
         return bool(marks)
 
@@ -3682,15 +3682,8 @@ class MainWindow(QMainWindow):
             QMessageBox.StandardButton.Save,
         )
 
-    def _confirm_stop_writing(self) -> bool:
-        return QMessageBox.question(
-            self, "Sanitize is not finished",
-            "KlarPDF is still writing the sanitized file. If you close this document now, there will be no new file.",
-            QMessageBox.StandardButton.Close | QMessageBox.StandardButton.Cancel,
-            QMessageBox.StandardButton.Cancel) == QMessageBox.StandardButton.Close
-
     def closeEvent(self, event: QCloseEvent) -> None:
-        if self.sanitize_panel.writes and not self._confirm_stop_writing():
+        if not self.sanitize_panel.may_close("document"):
             event.ignore()
             return
         if not self.undo_stack.isClean():

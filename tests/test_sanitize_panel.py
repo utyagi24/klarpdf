@@ -88,20 +88,24 @@ def says(panel):
 def test_closed_while_it_works(win, new_file, panel, failed, while_it, part, less_than, monkeypatch):
     """It stops there. A file with the name stays as it was, and no message says that something failed. Open the panel
     again, and it has its list, with the ticks as they were."""
+    asked = []
+    monkeypatch.setattr(QMessageBox, "question",
+                        lambda _on, _title, text, *_buttons: asked.append(text) or QMessageBox.StandardButton.Close)
     copies = []
     close = SanitizedCopy.close
     monkeypatch.setattr(SanitizedCopy, "close", lambda copy: copies.append(copy) or close(copy))
     if while_it == "writes":
         QApplication.processEvents()
         dict(panel._kinds())["properties"].setCheckState(0, Qt.CheckState.Unchecked)
-    once_past(panel, part, panel.close)
+    once_past(panel, part, panel.close)   # KlarPDF asks first, but only while it writes
     if while_it == "writes":
         panel._go_on.click()
     else:
         QApplication.processEvents()
     assert not panel.isVisible() and not panel._found.topLevelItemCount() and panel._bar.value() < less_than
     assert [one.read_text() for one in new_file.parent.iterdir()] == ["as it was"]
-    assert not failed and len(copies) == (while_it == "writes")
+    assert not failed and len(copies) == len(asked) == (while_it == "writes")
+    assert all("this panel" in text for text in asked)
     win._export_sanitized_pdf()
     QApplication.processEvents()
     ticks = {kind: row.checkState(0) == Qt.CheckState.Checked for kind, row in panel._kinds()}
@@ -166,6 +170,21 @@ def test_the_document_is_closed_while_it_writes(win, new_file, panel, answer, mo
     once_past(panel, 5, win.close)
     panel._go_on.click()
     assert win.isVisible() == (answer == "Cancel") and (new_file.read_bytes() == b"as it was") == (answer == "Close")
+
+
+def test_the_panel_stays_while_it_writes(win, new_file, panel, monkeypatch):
+    """The reader chose Find and Redact, and then Cancel. So the file is written, and the panel says so. Find and Redact
+    still comes back when the panel is closed, as before."""
+    monkeypatch.setattr(QMessageBox, "question", lambda *_asked: QMessageBox.StandardButton.Cancel)
+    win._back_to_redact = True
+    shown = []
+    QApplication.processEvents()
+    once_past(panel, 5, lambda: (win._find_and_redact(), shown.append((panel.writes, win.redact_panel.isVisible()))))
+    panel._go_on.click()
+    assert shown == [(True, False)]
+    assert panel.isVisible() and says(panel) == "KlarPDF wrote new.pdf." and new_file.read_bytes() != b"as it was"
+    panel.close()
+    assert win.redact_panel.isVisible()
 
 
 def test_a_check_fails(win, new_file, panel, failed, monkeypatch):

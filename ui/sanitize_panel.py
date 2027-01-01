@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QDockWidget,
     QFrame,
+    QMessageBox,
     QProgressBar,
     QScrollArea,
     QTreeWidget,
@@ -172,7 +173,19 @@ class SanitizePanel(QDockWidget):
         if self._work is None and not self.is_ready():
             self._look()
 
+    def may_close(self, what: str) -> bool:
+        """Whether ``what`` can close, the panel or its document. While the new file is being written, the reader
+        decides, because there would be no new file."""
+        return not self.writes or QMessageBox.question(
+            self.window(), "Sanitize is not finished",
+            f"KlarPDF is still writing the sanitized file. If you close this {what} now, there will be no new file.",
+            QMessageBox.StandardButton.Close | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel) == QMessageBox.StandardButton.Close
+
     def closeEvent(self, event: QCloseEvent) -> None:
+        if not self.may_close("panel"):
+            event.ignore()
+            return
         super().closeEvent(event)
         self.clear()
         self._view.setFocus()
