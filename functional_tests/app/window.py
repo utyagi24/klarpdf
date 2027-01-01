@@ -895,6 +895,10 @@ class Window:
         """Press Ctrl+C, and give what a text editor would then paste."""
         QGuiApplication.clipboard().clear()
         self.press("Ctrl+C")
+        return self.clipboard()
+
+    def clipboard(self) -> str:
+        """What a text editor would paste now."""
         return QGuiApplication.clipboard().text()
 
     def selected(self) -> list[Highlight]:

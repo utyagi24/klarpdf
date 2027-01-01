@@ -981,6 +981,9 @@ class AnnotationOverlay:
 
         A mark that does not show on screen is never under the pointer (M213.3). Acrobat keeps hidden ones on
         top of a note, and a click or a drag took hold of those instead.
+
+        A reply in the same place as the mark that it answers has no icon of its own to be seen. The pointer is then on
+        that mark, and not on the reply (#607).
         """
         from klarpdf.model.foreign_annots import is_free_placed
 
@@ -988,14 +991,28 @@ class AnnotationOverlay:
         if at is None:
             return None
         page_index, local = at
-        for annot in reversed(self.foreign_annotations(page_index)):
-            if not annot.on_screen or (free_placed_only and not is_free_placed(annot)):
-                continue
+        marks = {annot.id: annot for annot in self.foreign_annotations(page_index)
+                 if annot.on_screen and (is_free_placed(annot) or not free_placed_only)}
+        for annot in reversed(marks.values()):
             x0, y0, x1, y1 = annot.rect
             if (x0 - _HIT_PAD <= local.x() <= x1 + _HIT_PAD
                     and y0 - _HIT_PAD <= local.y() <= y1 + _HIT_PAD):
-                return page_index, annot
+                hit, answers = annot, dict(self._view._vdoc.replies_on(self._view._vdoc.ordered[page_index]))
+                while (answered := marks.get(answers.pop(hit.id, ""))) is not None and answered.rect == hit.rect:
+                    hit = answered
+                return page_index, hit
         return None
+
+    def with_replies_here(self, page_index: int, annot: ForeignAnnot) -> list[ForeignAnnot]:
+        """Another program's mark, and the replies to it in the same place, which move with it (#607). A reply that lies
+        elsewhere has an icon of its own, and stays there. One that does not show moves too."""
+        answers = self._view._vdoc.replies_on(self._view._vdoc.ordered[page_index])
+        here = {one.id: one for one in self.foreign_annotations(page_index) if one.rect == annot.rect}
+        thread = [annot]
+        for mark in thread:   # which grows meanwhile, by the replies to each
+            thread += [one for reply, answered in answers.items() if answered == mark.id
+                       and (one := here.get(reply)) is not None and one not in thread]
+        return thread
 
     def sticky_note_at(self, scene_pt: QPointF) -> tuple[int, ForeignAnnot] | None:
         """The ``(page_index, ForeignAnnot)`` of another program's sticky note whose icon is at ``scene_pt``."""

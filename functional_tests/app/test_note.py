@@ -9,7 +9,7 @@ import pytest
 from functional_tests.app.redact_panel import STAYS
 from functional_tests.letters import line_at
 from functional_tests.other_readers import replies, reply_to_highlight
-from functional_tests.saved_file import marks_of
+from functional_tests.saved_file import marks_of, places_on_paper
 
 if TYPE_CHECKING:
     from functional_tests.app.window import User, Window
@@ -154,3 +154,43 @@ def test_a_reply_to_our_highlight_stays(user: User, copy_pdf: CopyPdf) -> None:
     window.choose("Edit ▸ Redo")
     window.save()
     assert marks_of(path, 6) == []
+
+
+@pytest.mark.case("NOTE-05")
+def test_move_and_delete_a_note_together_with_its_replies(user: User, copy_pdf: CopyPdf) -> None:
+    path, there = copy_pdf("annotations.pdf"), (_ICON[0] + 144, _ICON[1])
+    before = places_on_paper(path, 1)["Text"]
+    window = user.open(path)
+
+    def opens(place: tuple[int, int]) -> str | None:
+        """What the note says that a click there opens. A second click closes it."""
+        window.click_on_page(1, *place)
+        note = window.open_note()
+        window.press("Escape")
+        return note.text if note is not None else None
+
+    window.drag_on_page(1, _ICON, there)
+    assert (opens(there), opens(_ICON)) == (_BOTH, None), "the whole icon moved"
+    window.choose("Edit ▸ Undo")
+    assert (opens(there), opens(_ICON)) == (None, _BOTH), "one step takes it all back"
+    window.choose("Edit ▸ Redo")
+    window.save()
+    window.choose("File ▸ Close")
+
+    window = user.open(path)
+    assert opens(there) == _BOTH
+    after = places_on_paper(path, 1)["Text"]
+    steps = [(now.x0 - was.x0, now.y0 - was.y0) for was, now in zip(before, after, strict=True)]
+    assert len(steps) == 2 and steps == [pytest.approx((144, 0), abs=2)] * 2
+    assert replies(path, 1) == [("The REPLYWORD figure is right.", "Ask Priya about the NOTEWORD figure.")]
+
+    window.right_click_on_page(1, *there, "Copy Comment Text")
+    assert window.clipboard() == _BOTH
+
+    window.right_click_on_page(1, *there, "Delete Text by Priya")
+    assert opens(there) is None
+    window.choose("Edit ▸ Undo")
+    assert opens(there) == _BOTH
+    window.choose("Edit ▸ Redo")
+    window.save()
+    assert "Text" not in marks_of(path, 1)
