@@ -84,8 +84,8 @@ class SanitizedCopy:
     nothing in ``vdoc`` has changed."""
 
     def __init__(self, vdoc: VirtualDocument, step: Callable[[float], None] = lambda part: None) -> None:
-        self._vdoc = vdoc
         self._step = step
+        self._keywords, self._password = PyMuPDFEngine().save_keywords(vdoc), vdoc.password   # ``vdoc`` can change
         self._share = 1.0   # how much of the work it is to go through the pages of the copy
         self._doc = PyMuPDFEngine().render_output(vdoc)
         try:
@@ -118,7 +118,7 @@ class SanitizedCopy:
         try:
             self._share = 1 / 3   # the look at the new file is the rest
             remove(self._data, self._doc, kinds, self._signatures, self._on_page)
-            self._doc.save(path, **PyMuPDFEngine().save_keywords(self._vdoc))
+            self._doc.save(path, **self._keywords)
             self._check(path, kinds)
         except BaseException:
             Path(path).unlink(missing_ok=True)
@@ -133,11 +133,11 @@ class SanitizedCopy:
 
     def _check(self, path: str, kinds: Collection[str]) -> None:
         data = Path(path).read_bytes()
-        if faults := faults_in_file(data, self._vdoc.password):
+        if faults := faults_in_file(data, self._password):
             raise NotClean(faults)
         with fitz.open(stream=data, filetype="pdf") as written:
             if written.needs_pass:
-                written.authenticate(self._vdoc.password or "")
+                written.authenticate(self._password or "")
             number_items(written)
             again = HiddenData(written, (page.staying(kinds) for page in self._data.pages),
                                lambda part: self._step((1 + 2 * part) / 3))

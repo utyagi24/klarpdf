@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QCloseEvent, QHideEvent, QKeyEvent, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -38,6 +38,7 @@ from ui.redact_parts import (
     ENTER,
     Group,
     LongText,
+    PanelBody,
     PlaceTree,
     Section,
     Sections,
@@ -146,7 +147,7 @@ class RedactPanel(QDockWidget):
         self._stays_part.column.addWidget(self._stays, 1)
         self._stays_part.column.addLayout(row_of(None, self._sanitize_button))
         self._parts = Sections([self._search_part, self._marks_part, self._stays_part])
-        body = _Body()
+        body = PanelBody()
         outer = QVBoxLayout(body)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
@@ -414,10 +415,3 @@ class RedactPanel(QDockWidget):
     def _name_all(self) -> None:
         self._all_names = True
         self._show_all()
-
-
-class _Body(QWidget):
-    """What is in the panel. It asks for the same width whatever it shows, so the page beside it stays where it is."""
-
-    def sizeHint(self) -> QSize:
-        return QSize(340, 480)

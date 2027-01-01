@@ -1,4 +1,4 @@
-"""The place that a window beside the document talks about: its page, and an outline around it (M219.3)."""
+"""The place that the Sanitize panel talks about: its page, and an outline around it (M219.3)."""
 
 from __future__ import annotations
 

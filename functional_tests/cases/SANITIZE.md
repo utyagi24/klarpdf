@@ -7,10 +7,10 @@ The cases are for [M219](../../docs/milestones/M219.md).
 
 **"Sanitize"** means this in every case here:
 
-* In the app, choose File ▸ Export ▸ Sanitized PDF…. A window opens, and KlarPDF reads every page. The window then lists
-  the kinds that it found, each with a number and a tick box. Change only the ticks that the case names. Click Sanitize
-  and Save As…, and save under the name that KlarPDF suggests. For `offer.pdf`, that is "offer (sanitized).pdf". Read the
-  message, and close it. Then open the new file.
+* In the app, choose File ▸ Export ▸ Sanitized PDF…. The Sanitize panel opens beside the page, and KlarPDF reads every page. The
+  panel then lists the kinds that it found, each with a number and a tick box. Change only the ticks that the case names.
+  Click Sanitize and Save As…, and save under the name that KlarPDF suggests. For `offer.pdf`, that is "offer
+  (sanitized).pdf". Read what the panel says then, and close the panel. Then open the new file.
 * In the bridge, call `sanitize` with the file as `path`. The reply lists the kinds that it found, and no file is written.
   Call it again, with a new name as `out`. As `remove`, give the kinds that the reply calls ticked, with the changes that
   the case names. Then look at the new file.
@@ -21,7 +21,7 @@ matches.
 
 **The kinds.** The scope table decides what each one holds: the Sanitize column of
 [`docs/redaction-scope.md`](../../docs/redaction-scope.md), and its decisions under "Sanitize". Those of the first table
-are ticked when the window opens:
+are ticked when the panel opens:
 
 | Kind | In the bridge | What goes | The number counts |
 | --- | --- | --- | --- |
@@ -40,7 +40,7 @@ are ticked when the window opens:
 | Links to files and programs | `file_links` | Links to something on the author's computer. The words stay | Each link |
 | Leftovers | `leftovers` | Stored small pictures of pages. A second version of a picture. Words for screen readers about something that is no longer on the page. Data of other programs | Each one |
 
-These have no tick when the window opens:
+These have no tick when the panel opens:
 
 | Kind | In the bridge | What goes | The number counts |
 | --- | --- | --- | --- |
@@ -50,19 +50,19 @@ These have no tick when the window opens:
 | Searchable text over a scan | `scan_text` | The text that a program read from a scan | Each page |
 | Invisible characters | `invisible_characters` | Characters that take no space, such as a zero-width space | Each character |
 
-**What stays.** Form fields, highlights, text boxes, stamps and drawn shapes stay as they are. The window says so, and says
+**What stays.** Form fields, highlights, text boxes, stamps and drawn shapes stay as they are. The panel says so, and says
 to use Flattened PDF first to make them a part of the page. The descriptions of pictures for screen readers stay too, and
 so do the links from one page to another.
 
 **What KlarPDF says after.** For each kind that was removed, its number. Then "Still in the file": each kind that was found
-and had no tick, with its number. The app shows this as a message. In the bridge it is in the reply, which also lists each
+and had no tick, with its number. In the app, the panel says it. In the bridge it is in the reply, which also lists each
 thing with its page.
 
 **See this after every case**, unless it says otherwise:
 
 * Each page looks as it did before, but for three things that go: the icons of sticky notes, the paperclips, and the still
   pictures of videos.
-* The numbers in the message are those of the window. In the bridge, those of the second reply are those of the first.
+* The numbers that the panel says are those of its list. In the bridge, those of the second reply are those of the first.
 * Sanitize the new file once more, and only look. The kinds that you removed are not in the list.
 * The form can still be filled in, and the text boxes and highlights can still be changed.
 * The file that you sanitized is unchanged.
@@ -100,7 +100,7 @@ Scope table: `sanitize-by-category`, `sanitize-looks-first`, `sanitize-categorie
    * Covered text and pictures has "I. Harkness, 5520-1187-0346" on page 2.
    * Cut-off text and pictures has the end of "for Imogen Harkness" on page 2, and three things below the edge of page 1:
      the name of a layout file, a date, and the printer's lines.
-4. Change no tick, and go on. The message has the nine kinds with their numbers. Under "Still in the file" is Form data
+4. Change no tick, and go on. The panel then says the nine kinds with their numbers. Under "Still in the file" is Form data
    that never shows, with 2.
 5. On page 1, the icon of the sticky note is gone, and "the dates given there" is still yellow. "Copy for the file" is still
    in its text box. On page 2, the black box is still there. On page 3, "Full name" can be filled in.
@@ -146,7 +146,7 @@ other kinds as still there.
 
 Scope table: `sanitize-looks-first`, `sanitize-summary`, `comments`, `bookmarks`, `field-filled`, `field-blank`
 
-1. Open `settlement.pdf`, and sanitize it. In the window, take the ticks off Comments and author names and Bookmarks, and
+1. Open `settlement.pdf`, and sanitize it. In the panel, take the ticks off Comments and author names and Bookmarks, and
    tick Form data that never shows.
 2. The message has eight kinds. Under "Still in the file" are Comments and author names, with 5, and Bookmarks, with 6. It
    also says that the field "received" on page 3 shows something else than it holds, and to use Flattened PDF for that.
@@ -344,8 +344,8 @@ Scope table: `signatures`, `flatten-confirm`, `sanitize-looks-first`, `images`, 
 
 `survey.pdf` is signed by Edda Varn. Its photograph says who took it and where, and has a second version for printing.
 
-1. In the app, choose File ▸ Export ▸ Sanitized PDF…. The window says that Edda Varn signed the file, and that the new file
-   will not have the signature. This line has no tick box. Choose Cancel. No file is written.
+1. In the app, choose File ▸ Export ▸ Sanitized PDF…. The panel says that Edda Varn signed the file, and that the new file
+   will not have the signature. This line has no tick box. Close the panel. No file is written.
 
    In the bridge, call `sanitize` with only `path`. The reply says the same. Call it with `remove` and `out`. The answer is
    the warning again, and it says to call `sanitize` with `confirm`. No file is written.
@@ -386,7 +386,7 @@ Use a copy of `settlement.pdf` that is protected as in step 1 of REDACT-40.
 Scope table: `sanitize-nothing-found`, `sanitize-two-calls`
 
 1. Sanitize `six-pages.pdf`. KlarPDF lists Document properties with 3, and Bookmarks with 6.
-2. Sanitize the new file. KlarPDF says that it found nothing to remove. In the app, the window has no list, and its button
+2. Sanitize the new file. KlarPDF says that it found nothing to remove. In the app, the panel has no list, and its button
    still works. In the bridge, the first reply has no kinds. In the second call, give `properties` and `bookmarks` as `remove`.
    That is no mistake, because an agent can use one list for many files.
 3. KlarPDF says that nothing was removed. The file is written, and has the same 6 pages.
@@ -414,11 +414,11 @@ Scope table: `sanitize-looks-first`, `outside-visible-area`, `field-hidden`, `hi
 
 Scope table: `flatten-open-file`, `clean-file`
 
-1. Open `settlement.pdf`, and choose File ▸ Export ▸ Sanitized PDF…. Go on with the ticks as they are. The name in the window
-   that opens is "settlement (sanitized).pdf". Choose settlement.pdf itself instead, and say that it may be replaced. KlarPDF
+1. Open `settlement.pdf`, and choose File ▸ Export ▸ Sanitized PDF…. Go on with the ticks as they are. The name that KlarPDF
+   suggests is "settlement (sanitized).pdf". Choose settlement.pdf itself instead, and say that it may be replaced. KlarPDF
    asks nothing more.
 2. The window now shows the new file. The sticky note is gone, and the sidebar has no Outline tab any more. KlarPDF does not say
-   that another program changed the file. Edit ▸ Undo is greyed out.
+   that another program changed the file. Edit ▸ Undo is greyed out. The panel is still open, and says what was removed.
 
 ## SANITIZE-21: From Find and Redact to Sanitize, and Cancel (app)
 
@@ -426,9 +426,10 @@ Scope table: `reports-only`, `export-while-marks-wait`, `sanitize-looks-first`
 
 1. Open `settlement.pdf`, and search for "Tobias Harkness". There is nothing to mark, and there are 5 reports. For 3 of them, the
    advice is "Run Sanitize". Beside it is a button, Sanitize….
-2. Click it. The same window opens as from the File menu, with the kinds of SANITIZE-01. Take the tick off Bookmarks. Click
-   Sanitize and Save As…, and choose Cancel where KlarPDF asks for the name. The window with the kinds is still open, and
-   Bookmarks still has no tick. Choose Cancel there too. No file is written, and nothing in the document has changed.
+2. Click it. The Sanitize panel opens in the place of Find and Redact, with the kinds of SANITIZE-01. Take the tick off
+   Bookmarks. Click Sanitize and Save As…, and choose Cancel where KlarPDF asks for the name. The panel is still open, and
+   Bookmarks still has no tick. Close the panel. No file is written, and nothing in the document has changed. Find and Redact
+   is back, with the reports for "Tobias Harkness".
 3. Search for "Harkness", and mark all 12 matches. Click Sanitize… in the panel. The window "Apply the redaction marks first"
    comes instead, and says 12 marks. Choose Cancel. Choose File ▸ Export ▸ Sanitized PDF…. The same window comes.
 4. Choose Edit ▸ Undo, so that the marks are gone. Click Sanitize… once more, and go on with the ticks as they are. Open the new
@@ -464,8 +465,8 @@ Scope table: `field-filled`, `hidden-text`, `sanitize-keeps-the-look`
 Scope table: `sanitize-looks-first`, `covered-content`, `comments`, `field-filled`, `bookmarks`, `metadata`
 
 1. Open `settlement.pdf`, and choose File ▸ Export ▸ Sanitized PDF…. Open the kinds, and click these findings, one after the
-   other. The window stays open. The document behind it goes to the page, and a purple outline shows the place. Only the last
-   one that you clicked has an outline.
+   other. The document goes to the page, and a purple outline shows the place. Only the last one that you clicked has an
+   outline.
 
    | Kind | Click | The document shows | The outline is around |
    | --- | --- | --- | --- |
@@ -477,7 +478,7 @@ Scope table: `sanitize-looks-first`, `covered-content`, `comments`, `field-fille
 2. Press the Up arrow. "p. 3 Claim form" is chosen, and the document shows page 3.
 3. Click "I. Harkness, 5520-1187-0346" again, and then "File  J. Abara" in Document properties. That one is about the whole
    file, and has no page. It cannot be chosen, the document stays at page 2, and there is no outline any more.
-4. Click "I. Harkness, 5520-1187-0346" again, and choose Cancel. The outline is gone. The document is still at page 2, and there
+4. Click "I. Harkness, 5520-1187-0346" again, and close the panel. The outline is gone. The document is still at page 2, and there
    is nothing to undo.
 5. Open `berth-form.pdf`. Choose Tools ▸ Crop Pages, drag over the part of page 1 from just above "Home port" to below
    "Postcode", and choose This Page. Do not save. Choose File ▸ Export ▸ Sanitized PDF…. In Form data that never shows, click
@@ -485,28 +486,31 @@ Scope table: `sanitize-looks-first`, `covered-content`, `comments`, `field-fille
 
 ## SANITIZE-25: The list follows the document (app)
 
-Scope table: `sanitize-looks-first`, `outside-visible-area`
+Scope table: `sanitize-looks-first`, `export-while-marks-wait`, `outside-visible-area`
 
 KlarPDF remembers what it found, and reads the pages again only when the document has changed. Unit tests check that it does not
-read them twice. This case checks that the list is never an old one.
+read them twice, and what happens to a change while it reads or writes. This case checks that the list is never an old one.
 
-1. Open `settlement.pdf`, and choose File ▸ Export ▸ Sanitized PDF…. The kinds and the numbers are as in SANITIZE-01. Choose
-   Cancel, and open the window again. The list is the same.
-2. Choose Cancel. Choose Tools ▸ Crop Pages, drag over the upper part of page 2, down to just below the table, and choose This
-   Page. Do not save. Open the window again. Cut-off text and pictures now has the line "Payments to Ms Harkness are made by
-   bank transfer", on page 2.
-3. Choose Cancel, and Edit ▸ Undo. Open the window again. The list is the one from step 1. Choose Sanitize and Save As…. The new
-   file is as in SANITIZE-01.
+1. Open `settlement.pdf`, and choose File ▸ Export ▸ Sanitized PDF…. The kinds and the numbers are as in SANITIZE-01. Take the
+   tick off Bookmarks. Close the panel, and open it again. The list is the same, and Bookmarks still has no tick.
+2. Leave the panel open. Choose Tools ▸ Crop Pages, drag over the upper part of page 2, down to just below the table, and choose
+   This Page. The panel says "The document has changed", and has a button Look Again. The list and Sanitize and Save As… are
+   greyed out.
+3. Choose Edit ▸ Undo. The document is as it was, so the list counts again, without Look Again.
+4. Choose Edit ▸ Redo, and click Look Again. Cut-off text and pictures now has the line "Payments to Ms Harkness are made by
+   bank transfer", on page 2. Bookmarks still has no tick.
+5. Choose Edit ▸ Undo, click Look Again, and put the tick back on Bookmarks. Choose Tools ▸ Redact, and drag over a word. The
+   panel says to apply the redaction marks first, and Sanitize and Save As… is greyed out. Choose Edit ▸ Undo.
+6. Choose Sanitize and Save As…. The new file is as in SANITIZE-01.
 
-## SANITIZE-26: The other documents stay usable (app)
+## SANITIZE-26: The documents stay usable (app)
 
 Scope table: `sanitize-looks-first`
 
-1. Open `settlement.pdf` and `six-pages.pdf`. In `settlement.pdf`, choose File ▸ Export ▸ Sanitized PDF…, and leave the window
-   open. A click in `settlement.pdf` does nothing.
+1. Open `settlement.pdf` and `six-pages.pdf`. In `settlement.pdf`, choose File ▸ Export ▸ Sanitized PDF…, and leave the panel
+   open. Go to page 3, choose View ▸ Zoom In, and type "Imogen Finch" in the field "Claimant". All of that works.
 2. In `six-pages.pdf`, choose Tools ▸ Add Text Box, click near the bottom of page 1, and type "Seen by Ms Abara". Click the page
-   box in the toolbar. The text is on the page, and Edit ▸ Undo can take it back. Go to page 3.
-3. Choose File ▸ Export ▸ Sanitized PDF… there too. Both windows are open now, and neither document takes a click.
-4. In the window of `settlement.pdf`, choose Sanitize and Save As…. The question for the name lies over that window. The new file
-   is as in SANITIZE-01. `settlement.pdf` takes clicks again, and `six-pages.pdf` still waits for its own window.
-5. Choose Cancel there. `six-pages.pdf` is still at page 3. Choose Edit ▸ Undo. The text box is gone.
+   box in the toolbar. The text is on the page, and Edit ▸ Undo can take it back. Choose Edit ▸ Undo.
+3. Choose File ▸ Export ▸ Sanitized PDF… there too. Each window has its own panel, with its own list.
+4. In `settlement.pdf`, choose Edit ▸ Undo until the field is as it was, and then Sanitize and Save As…. The question for the
+   name lies over that window. The new file is as in SANITIZE-01. The panel of `six-pages.pdf` has not changed.
