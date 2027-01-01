@@ -428,9 +428,9 @@ Scope table: `reports-only`, `export-while-marks-wait`, `sanitize-looks-first`
    advice is "Run Sanitize". Beside it is a button, Sanitize….
 2. Click it. The Sanitize panel opens in the place of Find and Redact, with the kinds of SANITIZE-01. Take the tick off
    Bookmarks. Click Sanitize and Save As…, and choose Cancel where KlarPDF asks for the name. The panel is still open, and
-   Bookmarks still has no tick. Close the panel. No file is written, and nothing in the document has changed.
-3. Choose Tools ▸ Find and Redact…. The reports for "Tobias Harkness" are still there. Search for "Harkness", and mark all 12
-   matches. Click Sanitize… in the panel. The window "Apply the redaction marks first"
+   Bookmarks still has no tick. Close the panel. No file is written, and nothing in the document has changed. Find and Redact
+   is back, with the reports for "Tobias Harkness".
+3. Search for "Harkness", and mark all 12 matches. Click Sanitize… in the panel. The window "Apply the redaction marks first"
    comes instead, and says 12 marks. Choose Cancel. Choose File ▸ Export ▸ Sanitized PDF…. The same window comes.
 4. Choose Edit ▸ Undo, so that the marks are gone. Click Sanitize… once more, and go on with the ticks as they are. Open the new
    file, and search for "Tobias Harkness". There are 2 reports, both Form data, and there is no button Sanitize….
