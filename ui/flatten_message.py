@@ -6,25 +6,39 @@
 
 from __future__ import annotations
 
+import os
 from collections import Counter
 from typing import TYPE_CHECKING, get_args
 
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QVBoxLayout, QWidget
+
 from klarpdf.model.flattened_copy import FlatKind
 from klarpdf.model.redaction_warnings import ADOBES_SEAL
-from ui.after_export import AfterExport
-from ui.redact_parts import count, listed
+from ui.redact_parts import count, listed, wrapped_text
 
 if TYPE_CHECKING:  # named in annotations only
     from collections.abc import Iterable, Iterator
 
-    from PySide6.QtWidgets import QWidget
-
     from klarpdf.model.flattened_copy import Flattened, Thing
 
 
-class AfterFlatten(AfterExport):
+class AfterFlatten(QDialog):
+    """Says which file was written, and then the summary, a paragraph for each line."""
+
     def __init__(self, parent: QWidget, done: Flattened, path: str) -> None:
-        super().__init__(parent, "File flattened", path, summary(done))
+        super().__init__(parent)
+        self.setWindowTitle("File flattened")
+        column = QVBoxLayout(self)
+        for number, words in enumerate((f"KlarPDF wrote {os.path.basename(path)}.", *summary(done))):
+            text = wrapped_text(bold=not number)
+            text.setText(words)
+            column.addWidget(text)
+        column.addStretch()
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(self.reject)
+        column.addWidget(buttons)
+        self.setMinimumSize(520, column.totalHeightForWidth(520))   # Qt leaves room for lines of a few words
+        self.resize(self.minimumSize())
 
 
 def summary(done: Flattened) -> Iterator[str]:

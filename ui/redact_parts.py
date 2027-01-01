@@ -442,6 +442,13 @@ class Sections(QSplitter):
         return done
 
 
+class PanelBody(QWidget):
+    """What is in a panel. It asks for the same width whatever it shows, so the page beside it stays where it is."""
+
+    def sizeHint(self) -> QSize:
+        return QSize(340, 480)
+
+
 class LongText(QScrollArea):
     """Text that can be long, such as a hundred words. It scrolls then, and leaves room for the lists. With no text, it
     does not show."""

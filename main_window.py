@@ -112,6 +112,7 @@ from store.file_watch import FileWatcher
 from store.settings import Settings
 from ui import icons
 from ui.redact_panel import RedactPanel
+from ui.sanitize_panel import SanitizePanel
 from viewer.annotations import (
     FOREIGN_NOTE_GREY,
     OBJECT_TYPES,
@@ -145,7 +146,6 @@ if TYPE_CHECKING:  # imported where they are built, so a document that needs nei
     from klarpdf.model.foreign_annots import ForeignAnnot
     from klarpdf.model.page_edits import Mark, PageEdit
     from klarpdf.model.redaction_warnings import Warned
-    from klarpdf.model.sanitized_copy import Sanitized
     from klarpdf.model.tuples import Box, Color, Point
     from organize.annotations_panel import AnnotationsPanel
     from organize.outline_panel import OutlinePanel
@@ -184,6 +184,7 @@ class _ChromeState(TypedDict):
     sidebar: bool
     findbar: bool
     redact: bool
+    sanitize: bool
     results: bool
     zoom: float
     fit: str | None
@@ -375,6 +376,11 @@ class MainWindow(QMainWindow):
         self.redact_panel.sanitizeWanted.connect(self._export_sanitized_pdf)
         self.view.to_redact = self.redact_panel.finds
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.redact_panel)
+        self.sanitize_panel = SanitizePanel(self.view, self)
+        self.sanitize_panel.saveWanted.connect(self._write_sanitized)
+        self.sanitize_panel.closed.connect(self._on_sanitize_closed)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.sanitize_panel)
+        self._back_to_redact = False   # Sanitize took the place of Find and Redact
         # Which optional tabs the reader has asked for (M79.1) — the sidebar button's ▾ menu writes
         # it; the menu itself is built in _build_actions, which runs after this first mount.
         self._sidebar_tab_actions: dict[str, QAction] = {}
@@ -1448,8 +1454,10 @@ class MainWindow(QMainWindow):
         button's own signal, as the sidebar-tab sync does, to avoid a show/hide feedback loop.
 
         The find bar and Find and Redact both put shapes over the pages, so opening the bar closes the panel."""
-        if visible and self.redact_panel.isVisible():
-            self.redact_panel.close()
+        if visible:
+            self._back_to_redact = False
+            if self.redact_panel.isVisible():
+                self.redact_panel.close()
         if self._a_find_toggle.isChecked() != visible:
             blocked = self._a_find_toggle.blockSignals(True)
             self._a_find_toggle.setChecked(visible)
@@ -1523,13 +1531,15 @@ class MainWindow(QMainWindow):
             "sidebar": self.pages_dock.isVisible(),
             "findbar": self.find_bar.isVisible(),
             "redact": self.redact_panel.isVisible(),
+            "sanitize": self.sanitize_panel.isVisible(),
             "results": self.search_results.isVisible(),
             "zoom": self.view.zoom,
             "fit": self.view._fit_mode,
             "slideshow": slideshow,
         }
         for widget in (self.menuBar(), self._main_toolbar, self.markup_bar,
-                       self.pages_dock, self.find_bar, self.search_results, self.redact_panel):
+                       self.pages_dock, self.find_bar, self.search_results, self.redact_panel,
+                       self.sanitize_panel):
             widget.hide()
         self.showFullScreen()
         if slideshow:
@@ -1552,6 +1562,7 @@ class MainWindow(QMainWindow):
         self.pages_dock.setVisible(state["sidebar"])
         self.find_bar.setVisible(state["findbar"])
         self.redact_panel.setVisible(state["redact"])
+        self.sanitize_panel.setVisible(state["sanitize"])
         self.search_results.setVisible(state["results"])
         if state["maximized"]:
             self.showMaximized()
@@ -1662,6 +1673,7 @@ class MainWindow(QMainWindow):
         self.view.reload(self._pages_moved(index))
         self.find_bar.refresh_after_edit()
         self.redact_panel.document_changed()
+        self.sanitize_panel.document_changed()
         # The counter's *total* is pushed from here rather than signalled: there is no
         # `pageCountChanged`, and insert / delete / undo change the count without moving the current
         # page, so binding it to `currentPageChanged` would leave "of 320" on screen after deleting
@@ -1964,12 +1976,16 @@ class MainWindow(QMainWindow):
         self.view.arm(ArmedTool.FIELD)
         self._a_select.setChecked(True)
 
-    def _find_and_redact(self) -> None:
+    def _find_and_redact(self) -> bool:
         """Tools ▸ Find and Redact…: open its panel, or go to it. The find bar and the panel each put shapes over the
-        pages, so only one of them is open at a time."""
+        pages, so only one of them is open at a time. ``False`` when Sanitize stays, to go on writing its file."""
+        if self.sanitize_panel.isVisible() and not self.sanitize_panel.close():
+            return False
+        self._back_to_redact = False
         if self.find_bar.isVisible():
             self.find_bar.hide_bar()
         self.redact_panel.open()
+        return True
 
     def _marks_come_first(self) -> bool:
         """True while the document has marks for redaction, the reader's own or another program's. Nothing is exported
@@ -1978,8 +1994,7 @@ class MainWindow(QMainWindow):
         from ui.redaction_question import marks_come_first
 
         marks = marks_not_applied(self.view)
-        if marks and marks_come_first(self, marks):
-            self._find_and_redact()
+        if marks and marks_come_first(self, marks) and self._find_and_redact():
             self.redact_panel.show_marks()
         return bool(marks)
 
@@ -3210,7 +3225,7 @@ class MainWindow(QMainWindow):
     def _is_the_open_file(self, path: str) -> bool:
         return self.vdoc.path is not None and normalize_path(path) == normalize_path(self.vdoc.path)
 
-    def _say_failed(self, title: str, path: str, why: Exception, on_top: QWidget) -> None:
+    def _say_failed(self, title: str, path: str, why: Exception) -> None:
         """Say that ``path`` was not written, and why. A check of the new file can be what stopped it."""
         said = f"“{os.path.basename(path)}” was not saved.\n\n{_why_not_written(why, path)}"
         if isinstance(why, NotRedacted):
@@ -3219,7 +3234,7 @@ class MainWindow(QMainWindow):
         elif isinstance(why, NotClean | StillThere):
             said = ("KlarPDF checked the new file and removed it again, because something is still in it that should "
                     f"be gone.\n\n{why}\n\nNothing was saved.")
-        QMessageBox.critical(on_top, title, said)
+        QMessageBox.critical(self, title, said)
 
     # ---- export (a derived copy, not the editable document) ---------------------
 
@@ -3247,26 +3262,24 @@ class MainWindow(QMainWindow):
             self._watcher.record_export()
         return made
 
-    def _ask_where(self, title: str, default_tag: str, *, on_top: QWidget | None = None) -> str | None:
-        """Ask for the file that an export writes. The name it suggests is that of the document, and ``default_tag``.
-        ``on_top``: the window of this document that stays open behind the question."""
+    def _ask_where(self, title: str, default_tag: str) -> str | None:
+        """Ask for the file that an export writes. The name it suggests is that of the document, and ``default_tag``."""
         if self._form_filler is not None:
             self._form_filler.commit_pending()  # flush an open inline field editor first
         default = self.vdoc.path or ""
         if default:
             base, _ext = os.path.splitext(default)
             default = f"{base} ({default_tag}).pdf"
-        path, _ = QFileDialog.getSaveFileName(on_top or self, title, default, "PDF files (*.pdf)")
+        path, _ = QFileDialog.getSaveFileName(self, title, default, "PDF files (*.pdf)")
         if not path:
             return None
         return path if path.lower().endswith(".pdf") else f"{path}.pdf"
 
-    def _put_in_place(self, path: str, make: Callable[[str], _Written | None], *, failed: str = "Export failed",
-                      on_top: QWidget | None = None) -> _Written | None:
+    def _put_in_place(self, path: str, make: Callable[[str], _Written | None], *, failed: str = "Export failed"
+                      ) -> _Written | None:
         """``make`` a file in the folder of ``path``, and give it that name when it is complete. A file that is there
         stays as it was when that fails, or when ``make`` gives ``None`` because the reader did not agree. A message
-        with the title ``failed`` says why it failed, over the window ``on_top`` when this document has one open. The
-        folder can be what refuses the new file (#697)."""
+        with the title ``failed`` says why it failed. The folder can be what refuses the new file (#697)."""
         try:
             tmp = new_file_beside(path)
             try:
@@ -3278,7 +3291,7 @@ class MainWindow(QMainWindow):
                 if os.path.exists(tmp):
                     os.remove(tmp)
         except Exception as exc:  # noqa: BLE001 — report any failure; an existing target is left intact
-            self._say_failed(failed, path, exc, on_top or self)
+            self._say_failed(failed, path, exc)
             return None
 
     def _export_flattened_pdf(self) -> None:
@@ -3305,32 +3318,37 @@ class MainWindow(QMainWindow):
         AfterFlatten(self, flattened, path).exec()
 
     def _export_sanitized_pdf(self) -> None:
-        """Export → Sanitized PDF… (M219.3): a copy without what the file holds and its pages do not show. A window
-        lists that first, by kind, and the reader chooses the kinds. The document in the window stays as it is. When
-        the reader replaces the file that is open, the window shows the new file, as with Flattened PDF."""
-        from ui.sanitize_window import AfterSanitize, SanitizeWindow
-
+        """Export → Sanitized PDF… (M219.6): a copy without what the file holds and its pages do not show. A panel lists
+        that first, by kind, and the reader chooses the kinds. It takes the place of Find and Redact, which comes back
+        when it is closed (the owner, 2026-12-31)."""
         if self._marks_come_first():
             return
         if self._form_filler is not None:
             self._form_filler.commit_pending()   # an answer that is still being typed counts
-        path: str | None = None
+        if self.redact_panel.isVisible():
+            self.redact_panel.hide()
+            self._back_to_redact = True
+        self.sanitize_panel.open()
 
-        def put_in_place(make: Callable[[str], Sanitized | None]) -> Sanitized | None:
-            nonlocal path
-            path = self._ask_where("Export Sanitized PDF", "sanitized", on_top=window)
-            return None if path is None else self._put_in_place(path, make, on_top=window)
+    def _on_sanitize_closed(self) -> None:
+        if self._back_to_redact:
+            self._back_to_redact = False
+            self.redact_panel.show()
 
-        def closed() -> None:
-            if window.sanitized is None or path is None:
-                return
-            if self._is_the_open_file(path):
-                self._reset_to_file(path)
-            AfterSanitize(self, window.sanitized, path).open()
-
-        window = SanitizeWindow(self, self.vdoc, self.view.shown_place, put_in_place)
-        window.finished.connect(closed)
-        window.open()   # it can stay open for minutes, and ``exec`` would lock the other documents too (M219.5)
+    def _write_sanitized(self) -> None:
+        """Sanitize and Save As…. The document in the window stays as it is. When the reader replaces the file that is
+        open, the window shows the new file, as with Flattened PDF."""
+        panel = self.sanitize_panel
+        path = self._ask_where("Export Sanitized PDF", "sanitized")
+        if path is None or not panel.is_ready():   # a text that was still being typed is a change
+            return
+        done = self._put_in_place(path, lambda tmp: panel.write(tmp, replaces=self._is_the_open_file(path)))
+        if done is None:
+            panel.nothing_written()
+            return
+        if self._is_the_open_file(path):
+            self._reset_to_file(path)
+        panel.show_done(done, path)
 
     def _export_selected_pages(self) -> None:
         """Export → Selected Pages as PDF… (M51): the selected pages — or the current page when
@@ -3470,6 +3488,7 @@ class MainWindow(QMainWindow):
         # _on_doc_changed, when clearing the history runs it, or below when the history was empty.
         self._search.file_reloaded()
         self.redact_panel.file_reloaded()
+        self.sanitize_panel.file_reloaded()
         self.undo_stack.clear()        # empties history; an empty stack is clean → title * clears
         # After a reload-in-place, memory matches disk by definition — resync the watcher here, in
         # the one shared place. Revert previously skipped this: reverting while the file had also
@@ -3479,6 +3498,7 @@ class MainWindow(QMainWindow):
         self.view.reload()
         self.find_bar.refresh_after_edit()
         self.redact_panel.document_changed()
+        self.sanitize_panel.document_changed()
         self.thumbs.populate()
         self._foreign_presence.clear()  # fresh bytes: the per-source-page foreign scan is stale
         self._mount_sidebar()  # the freshly-read file may have gained or lost outline / marks
@@ -3663,6 +3683,9 @@ class MainWindow(QMainWindow):
         )
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        if not self.sanitize_panel.may_close("document"):
+            event.ignore()
+            return
         if not self.undo_stack.isClean():
             choice = self._confirm_discard()
             if choice == QMessageBox.StandardButton.Save:
@@ -3688,5 +3711,6 @@ class MainWindow(QMainWindow):
         # it, so its search went on to the last page (TC-056 P2).
         self._search.clear()
         self.redact_panel.clear()
+        self.sanitize_panel.clear()
         self._app.forget_window(self.path)
         super().closeEvent(event)
