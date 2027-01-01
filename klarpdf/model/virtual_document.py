@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -164,6 +164,10 @@ class PageRef:
     ``uncropped`` (M228) shows the page whole although its file crops it: Remove Crop on a page that
     arrived cropped. The page is then read from a copy of the file without that crop
     (:meth:`VirtualDocument.page_of`), and its content coordinates start at the corner of the paper.
+
+    ``copied_ids`` (M239.3) is for a copy of a page: the ID that each of KlarPDF's marks has on the source page, with
+    the new one it got here. A reply in the file names the mark on the source page, and the save finds the new one with
+    this. Like a mark's ID, it does not count when two references are compared.
     """
 
     source_id: str
@@ -172,6 +176,7 @@ class PageRef:
     annotations: tuple[PageEdit, ...] = ()
     crop_override: Box | None = None
     uncropped: bool = False
+    copied_ids: tuple[tuple[str, str], ...] = field(default=(), compare=False)
 
     def with_rotation(self, angle: int | None) -> PageRef:
         if angle is not None:
@@ -1376,12 +1381,16 @@ class VirtualDocument:
         """
         from klarpdf.model.foreign_annots import ForeignDeletion, ForeignRename
         from klarpdf.model.mark_ids import new_mark_id
-        from klarpdf.model.page_edits import with_new_ids
+        from klarpdf.model.page_edits import mark_id, with_new_ids
 
         taken = self.mark_ids()
         result = []
         for ref in refs:
             annotations = with_new_ids(ref.annotations, taken)
+            given = {was: now for mark, copy in zip(ref.annotations, annotations, strict=True)
+                     if (was := mark_id(mark)) != (now := mark_id(copy)) and was and now}
+            known = dict(ref.copied_ids)
+            copied = {**given, **{first: given.get(now, now) for first, now in known.items()}}
             deleted = {m.mark_id for m in annotations if isinstance(m, ForeignDeletion)}
             renamed = {m.mark_id: m.new_id for m in annotations if isinstance(m, ForeignRename)}
             fresh: dict[str, str] = {}
@@ -1396,7 +1405,7 @@ class VirtualDocument:
                 kept = tuple(m for m in annotations
                              if not (isinstance(m, ForeignRename) and m.mark_id in fresh))
                 annotations = kept + tuple(ForeignRename(old, new) for old, new in fresh.items())
-            result.append(ref.with_annotations(annotations))
+            result.append(replace(ref, annotations=annotations, copied_ids=tuple(copied.items())))
         return result
 
     # Annotation edits match the target by **identity** first: descriptors are frozen value

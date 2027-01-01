@@ -2186,17 +2186,22 @@ class PdfView(QGraphicsView):
         page. Dropped with the rest on :meth:`reload`.
         """
         from klarpdf.model.foreign_annots import ForeignDeletion, ForeignMove, apply_foreign_edits
+        from klarpdf.model.page_copy import copy_pages
 
         # A `ForeignRename` (M112) is left out: a copy's new ID changes nothing on the page.
         if not any(isinstance(a, (ForeignDeletion, ForeignMove)) for a in ref.annotations):
             return None
         if index in self._foreign_docs:
             return self._foreign_docs[index][0]
-        base = self._render_source_page(ref)
-        source = base if base is not None else self._vdoc.page_of(ref)
+        key = ref.source_id, ref.uncropped
+        self._render_source_page(ref)
+        spare = self._render_docs[key]
+        if spare is None:   # the copying changes the file that it copies from
+            spare = self._render_docs[key] = self._vdoc.fresh_source(ref.source_id)
         doc = fitz.open()
-        doc.insert_pdf(source.parent, from_page=source.number, to_page=source.number,
-                       annots=True, widgets=True)
+        copy_pages(doc, [ref], lambda _source: spare)   # as the save does, so the screen shows what will be saved
+        if ref.uncropped:
+            show_whole(doc[0])
         apply_foreign_edits(doc[0], ref.annotations)
         self._foreign_docs[index] = (doc[0], doc)
         return doc[0]
@@ -2219,21 +2224,24 @@ class PdfView(QGraphicsView):
         if not has_fills and not has_ours:
             return None
         from klarpdf.model.page_edits import apply_form_values, strip_klarpdf_annotations
+        from klarpdf.model.pdf_objects import object_of
+        from klarpdf.model.replies import hold
 
         doc = self._vdoc.fresh_source(source_id)  # fresh copy keeps widgets (graft quirk)
         if has_fills:
             apply_form_values(doc, values)
         if has_ours:
             for page in doc.pages():
+                hold(object_of(doc, page.xref))   # or the replies to our marks go with them
                 strip_klarpdf_annotations(page)
         return doc
 
     def _drop_render_docs(self) -> None:
+        self._drop_foreign_docs()   # first, as their pages are copied from these
         for doc in self._render_docs.values():
             if doc is not None:  # a cached None means "fast path", nothing to close
                 doc.close()
         self._render_docs.clear()
-        self._drop_foreign_docs()
 
     def _pixmap_key(self, index: int) -> _StoreKey:
         """What identifies a rendered page in the store: the page and everything that changes its

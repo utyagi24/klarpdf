@@ -88,7 +88,8 @@ does nothing.
 ## What each change does
 
 **Deleting** removes the one mark. Every other mark on the page stays as it was, with its ID, its
-colour and its note. A mark from another program is deleted the same way as one of KlarPDF's.
+colour and its note. A mark from another program is deleted the same way as one of KlarPDF's. A reply
+to the deleted mark stays too, as a note of its own. To delete the reply, name its `id` as well.
 
 **Changing a colour or a note** keeps the mark where it is and keeps its ID. It does not merge the
 mark with another of the same colour that it now touches: an edit changes one mark, and only

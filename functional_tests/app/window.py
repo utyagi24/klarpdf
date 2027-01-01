@@ -629,7 +629,8 @@ class Window:
         self.step_done()
 
     def right_click_on_page(self, position: int, x: float, y: float, choose: str) -> list[str]:
-        """Right-click a place on a page, and choose an item of the menu that opens. Gives all that the menu says."""
+        """Right-click a place on a page, and choose an item of the menu that opens. Gives all that the menu says. A
+        highlight's menu has dots, and the tip of each says what it does, such as "Remove highlight"."""
         spot, viewport = self._on_screen(position, x, y), self.qt.view.viewport()
         offered: list[str] = []
 
@@ -640,8 +641,12 @@ class Window:
             # In a menu, "&" underlines the next letter, and "&&" shows as one "&".
             items = {re.sub("&(.)", r"\1", a.text()): a for a in menu.actions() if not a.isSeparator()}
             offered.extend(items)
+            dots = {dot.toolTip(): dot for dot in menu.findChildren(QAbstractButton)}
             if choose in items:
                 QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.actionGeometry(items[choose]).center())
+            elif choose in dots:
+                offered.append(choose)
+                QTest.mouseClick(dots[choose], Qt.MouseButton.LeftButton)
             else:
                 menu.close()
 

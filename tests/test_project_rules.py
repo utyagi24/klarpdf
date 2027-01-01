@@ -279,6 +279,28 @@ def test_shipped_code_reads_a_page_with_page_of():
     )
 
 
+# ---- pages are copied with copy_pages (M239.3) ------------------------------------------------------
+
+
+def _insert_pdf_uses(tree: ast.AST) -> list[int]:
+    """Lines that name PyMuPDF's ``insert_pdf``, called or not."""
+    return sorted(
+        node.lineno for node in ast.walk(tree) if isinstance(node, ast.Attribute) and node.attr == "insert_pdf")
+
+
+@needs_git
+def test_shipped_code_copies_pages_with_copy_pages():
+    found = [
+        path.relative_to(ROOT).as_posix()
+        for path in _shipped_modules()
+        for _line in _insert_pdf_uses(ast.parse(path.read_text("utf-8")))
+    ]
+    assert found == ["klarpdf/model/page_copy.py"], (   # copy_pages itself
+        f"insert_pdf is used in {found}. Use copy_pages in klarpdf/model/page_copy.py. insert_pdf by itself shows text "
+        "in layers that are off, loses replies, and brings along deleted pages."
+    )
+
+
 # ---- no BOM and no mis-decoded UTF-8 -------------------------------------------------------------
 
 # The lead byte of a UTF-8 character read as cp1252 or Latin-1, followed by the characters its

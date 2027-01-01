@@ -607,6 +607,7 @@ class PyMuPDFEngine:
             apply_annotations,
             strip_klarpdf_annotations,
         )
+        from klarpdf.model.replies import Replies
 
         # A source page that appears twice, as after Duplicate Pages, comes out of the graft with
         # both pages pointing at the same objects for other programs' marks (#498). A move or a new
@@ -631,11 +632,12 @@ class PyMuPDFEngine:
             own_foreign_copies(out, i)
 
         for i, ref in enumerate(vdoc.ordered):
+            to_draw = vdoc.marks_to_append(i) if appending else None
+            replies = Replies(out[i]) if to_draw is None else None   # first, as an ID can come from a mark's place
             if ref.rotation_override is not None:
                 out[i].set_rotation(ref.rotation_override)
             if ref.uncropped:
                 show_whole(out[i])   # the marks are measured on the whole page
-            to_draw = vdoc.marks_to_append(i) if appending else None
             if to_draw is None:
                 strip_klarpdf_annotations(out[i])
                 to_draw = ref.annotations
@@ -650,6 +652,8 @@ class PyMuPDFEngine:
                 # above page content — a stamp included, exactly as they do above the page's own ink.
                 apply_content_marks(out[i], ref.annotations)
                 apply_annotations(out[i], to_draw)
+            if replies is not None:
+                replies.give_back(out[i], dict(ref.copied_ids))
 
         # Create any new AcroForm fields (M69) **before** the fill pass, so a value typed into a
         # field created in this same session lands on it like any other fill.

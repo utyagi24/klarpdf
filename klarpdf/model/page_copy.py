@@ -29,6 +29,8 @@ different. So that is copied here too.
 
 **Pictures.** Some programs give all pages one list of pictures. A page takes along only the ones that it draws.
 
+**Replies.** ``insert_pdf`` leaves out each reply to a comment (#606). :mod:`klarpdf.model.replies` says how they stay.
+
 **Layers.** Text in a layer that is off does not show. The list that says which layers are on and off belongs to the
 file, so ``insert_pdf`` leaves it out, and a layer in no list shows (#673). So the new file gets a list of its own.
 
@@ -44,6 +46,7 @@ from typing import TYPE_CHECKING, Any
 import pymupdf as fitz
 
 from klarpdf.model.pdf_objects import entries_of, get, is_there, name_in, text_in
+from klarpdf.model.replies import hold
 
 if TYPE_CHECKING:  # named in annotations only
     from klarpdf.model.virtual_document import PageRef
@@ -139,7 +142,9 @@ class _Source:
         #: The names of the fields and groups on the pages that are copied.
         self.names: set[str] = set()
         for index in kept:
+            hold(self.pages[index])
             for annot in self.annots(index):
+                _mupdf.pdf_dict_dels(annot, "IRT")   # its mark is not on the page, so it stays as a mark of its own
                 self._cut_dead_jumps(annot)
                 if _is_box(annot):
                     self.names |= set(names_along(path_to(annot)))

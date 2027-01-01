@@ -27,6 +27,7 @@ from klarpdf.model.redaction_marks import Mark, Marking
 from klarpdf.model.reports import RedactionSearch
 from klarpdf.model.virtual_document import PageRef, VirtualDocument
 from store.settings import Settings
+from viewer.pdf_view import PdfView
 from viewer.redacting import as_edit
 from viewer.tools import ArmedTool
 
@@ -145,18 +146,18 @@ def arrived(tmp_path):
     vdoc.close()
 
 
-def test_remove_crop_keeps_what_was_done_to_another_programs_comments(arrived, tmp_path):
+def test_remove_crop_keeps_what_was_done_to_another_programs_comments(qapp, arrived, tmp_path):
     """A comment with no name is known by its place, among other things, and Remove Crop changes how places are
-    measured."""
+    measured. The window shows the same as the new file."""
     first, second = read_foreign_annotations(arrived.page_of(arrived.ordered[0]))
     arrived.add_annotation(0, ForeignDeletion(first.id, first.label))
     arrived.add_annotation(0, ForeignMove(second.id, 10, 0, second.label))
     arrived.reset_crop([0])
     PyMuPDFEngine().materialize(arrived, str(tmp_path / "out.pdf"))
     with _reopen(tmp_path / "out.pdf") as doc:
-        page = doc[0]
-        [left] = page.annots()
-        assert tuple(left.rect) == pytest.approx(fitz.Rect(second.rect) + (30.1, 30.3, 30.1, 30.3), abs=0.01)
+        for page in (doc[0], PdfView(arrived)._deleted_foreign_page(0, arrived.ordered[0])):
+            [left] = page.annots()
+            assert tuple(left.rect) == pytest.approx(fitz.Rect(second.rect) + (30.1, 30.3, 30.1, 30.3), abs=0.01)
 
 
 def test_remove_crop_keeps_a_redaction_mark_on_its_own_letters(arrived):

@@ -310,8 +310,11 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
 - **`insert_pdf` brings along whatever a page leads to, also a deleted page** (M239.1). A group of form fields, or a
   button that jumps to a page, brought that page with all its text. It also gives fields other names. It leaves out how
   a page mixes see-through colours, and the list of layers, so text in a layer that is off showed (M239.2). So a save
-  copies pages with `copy_pages` (`klarpdf/model/page_copy.py`), and never with `insert_pdf` by itself. To check a new
-  file, look for parts of the type `/Page` that are not in its list of pages.
+  copies pages with `copy_pages` (`klarpdf/model/page_copy.py`), and never with `insert_pdf` by itself: a test checks it.
+  To check a new file, look for parts of the type `/Page` that are not in its list of pages.
+- **PyMuPDF loses the replies to a mark** (M239.3, #606). `insert_pdf` leaves them out, and `Page.delete_annot` deletes them
+  with the mark, also when the mark is only taken off to be drawn again. Call `hold` first, and give them back with
+  `Replies` (`klarpdf/model/replies.py`).
 - **`insert_pdf` of one page twice shares its annotations.** When a save rebuilds the file and a
   source page appears twice (Duplicate Pages, a file merged with itself), both output pages point
   at the same annotation objects. Taking a mark out of one page's list is safe. Writing into the

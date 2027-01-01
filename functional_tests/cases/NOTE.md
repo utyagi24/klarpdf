@@ -51,7 +51,7 @@ Open `odd-link.pdf`. Highlight its title, "A link with an odd address". Right-cl
 
 Choose File ▸ Properties…. Beside "Creator", the program that made the file, it says `Offer <b>maker</b> 2`.
 
-## NOTE-03: The replies stay with their note when its page is moved (app and bridge, known defect #606)
+## NOTE-03: The replies stay with their note when its page is moved (app and bridge)
 
 At the top of `annotations.pdf` is Priya's note, and Sam has replied to it.
 
@@ -66,4 +66,17 @@ At the top of `annotations.pdf` is Priya's note, and Sam has replied to it.
 
 In every new file, Sam's text is stored as a reply to Priya's note on the same page. The test uses pypdf to see that.
 
-Today Sam's reply is gone after step 1, and nothing says so.
+## NOTE-04: A reply to your own highlight stays (app and bridge)
+
+Somebody can answer a highlight that you made in KlarPDF. KlarPDF draws its own marks again at most saves, and the answer must
+not get lost.
+
+1. Highlight "Page 1" on page 1 of `six-pages.pdf`, and save. In the bridge, call `annotate`.
+2. In another program, somebody replies to the highlight: "Agreed.". The test does this with pypdf.
+3. Turn page 3. In the app, open the file again, click page 3 in the Pages tab, choose Edit ▸ Rotate Right, and save. In the
+   bridge, call `rotate`. The file still has the reply, and it still answers the highlight on page 1.
+4. Move page 1 to the end. In the app, drag it below page 6 in the Pages tab, and save. In the bridge, call `organize_pages`.
+   The reply is on the last page, with the highlight.
+5. Delete the highlight. In the app, right-click it, click the dot with a line through it beside the colours of "Highlight",
+   and save. In the bridge, call `edit_annotations`. The reply is still there, as a note of its own, because nobody deleted
+   it.
