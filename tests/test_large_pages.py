@@ -101,7 +101,7 @@ def test_the_windows_pictures_have_a_limit(qapp, tmp_path, monkeypatch, drawn):
 
     assert drawn["_thumbnail"] <= 240 * 1008
     assert drawn["_draw_low_res"] <= MILLION
-    assert drawn["_content_mark_pixmap"] <= MILLION
+    assert drawn["_pixmap_of"] <= MILLION
     assert drawn["_render_pixmap"] <= 2 * MILLION
     assert len(view.annotations._mark_pixmaps) == 2, "each is 4 MB, and at most 9 MB are kept"
 

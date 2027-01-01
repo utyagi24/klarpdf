@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import math
 from collections import OrderedDict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -89,6 +89,7 @@ from klarpdf.model.pymupdf_constants import PDF_ANNOT_TEXT
 from klarpdf.model.tuples import Box, Color, Point
 from klarpdf.model.upright import turned_box, turned_point
 from viewer.blend import MultiplyPixmapItem, MultiplyRectItem
+from viewer.edited_page import draw_new_field
 from viewer.markup_style import MarkupStyle
 from viewer.note_editor import NoteEditor, wash
 from viewer.page_shapes import shape_item
@@ -371,7 +372,7 @@ class AnnotationOverlay:
         # Rasterised content-mark artwork, keyed by (mark, on-screen width). The descriptors are
         # frozen dataclasses, so a moved or restyled mark is a *different* key and can never collide
         # with the stale image of its previous self — the cache needs no explicit invalidation.
-        self._mark_pixmaps: OrderedDict[tuple[ContentMark, int], QPixmap] = OrderedDict()
+        self._mark_pixmaps: OrderedDict[tuple[Hashable, int], QPixmap] = OrderedDict()
         # The form field (M69) a properties dialog has composed, waiting for its box.
         self.pending_field: NewField | None = None
         # The foreign annotation being dragged (M67), as (page_index, ForeignAnnot). It
@@ -512,9 +513,12 @@ class AnnotationOverlay:
         for page_index in pages:
             if page_index in self._content_pages:
                 continue
-            for annot in vdoc.ordered[page_index].annotations:
+            annotations = vdoc.ordered[page_index].annotations
+            for index, annot in enumerate(annotations):
                 if isinstance(annot, CONTENT_MARK_TYPES):
                     self._paint_content_mark(scene, page_index, annot)
+                elif isinstance(annot, NewField):
+                    self._paint_new_field(page_index, annot, self._annot_z(index, len(annotations)))
             self._paint_foreign_notes(scene, page_index)
             self._content_pages.add(page_index)
 
@@ -568,11 +572,14 @@ class AnnotationOverlay:
                     self._paint_text_line(scene, page_index, annot, z)
                 elif isinstance(annot, _DRAWN_TYPES):
                     self._paint_drawn(scene, page_index, annot, z)
-                elif isinstance(annot, CONTENT_MARK_TYPES):
+                elif isinstance(annot, (*CONTENT_MARK_TYPES, NewField)):
                     # Deferred unless the page is near the viewport — see _paint_visible_content
-                    # for why this one mark type cannot afford to be painted document-wide.
+                    # for why these mark types cannot afford to be painted document-wide.
                     if self._content_band_contains(page_index, band):
-                        self._paint_content_mark(scene, page_index, annot)
+                        if isinstance(annot, NewField):
+                            self._paint_new_field(page_index, annot, z)
+                        else:
+                            self._paint_content_mark(scene, page_index, annot)
                         self._content_pages.add(page_index)
                 elif isinstance(annot, TextBox):
                     self._paint_textbox(scene, page_index, annot, z)
@@ -801,26 +808,47 @@ class AnnotationOverlay:
         item.setZValue(_WATERMARK_Z if annot.under else _CONTENT_MARK_Z)
         self._put(page_index, item)
 
+    def _paint_new_field(self, page_index: int, field: NewField, z: float) -> None:
+        """What a field that is not in the file yet holds, as the save will draw it (#721). The picture of the page
+        cannot have it, and the tint under it only says that it can be filled in."""
+        x0, y0, x1, y1 = field.rect
+        answer = self._view._vdoc.field_value(field.name)
+        size = (0.0, 0.0, round(x1 - x0, 6), round(y1 - y0, 6))
+        placed = replace(field, rect=size)
+        pixmap = self._pixmap_of((placed, repr(answer)), size, lambda: draw_new_field(placed, answer))
+        if pixmap is None:
+            return
+        item = QGraphicsPixmapItem(pixmap)
+        item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
+        item.setTransform(QTransform.fromScale((x1 - x0) / pixmap.width(), (y1 - y0) / pixmap.height())
+                          * QTransform.fromTranslate(x0, y0) * self._view.page_transform(page_index))
+        item.setZValue(z)
+        self._put(page_index, item)
+
     def _content_mark_pixmap(self, annot: ContentMark) -> QPixmap | None:
-        """Rasterise ``annot``'s artwork through the **same generator that bakes at save**.
+        """Rasterise ``annot``'s artwork through the **same generator that bakes at save**."""
+        # Without its position (M188): a moved mark keeps the picture it had, and is placed by
+        # the caller from its own rect.
+        placed = placed_at_origin(annot)
+        return self._pixmap_of(placed, placed.rect, lambda: render_mark_document(annot))
+
+    def _pixmap_of(self, what: Hashable, size: Box, draw: Callable[[], fitz.Document]) -> QPixmap | None:
+        """The picture of the page that ``draw`` makes, kept for the next time under ``what``.
 
         Resolution only — the placement maths lives in the caller. Returns None if the artwork could
         not be built: a stamp is never worth crashing the view over, and the mark stays in the model
         and still bakes at save.
         """
-        # Without its position (M188): a moved mark keeps the picture it had, and is placed by
-        # the caller from its own rect.
-        placed = placed_at_origin(annot)
-        art_rect = fitz.Rect(placed.rect)
+        art_rect = fitz.Rect(size)
         scale = _CONTENT_MARK_SCALE * max(self._view.scene_scale, 0.1)
         scale = zoom_within(art_rect, scale, MOST_HELPER_PIXELS)
-        key = (placed, round(scale * art_rect.width))
+        key = (what, round(scale * art_rect.width))
         hit = self._mark_pixmaps.get(key)
         if hit is not None:
             self._mark_pixmaps.move_to_end(key)      # LRU: keep what is actually on screen
             return hit
         try:
-            art = render_mark_document(annot)
+            art = draw()
         except Exception:  # noqa: BLE001 — a mark that cannot be drawn is left off the screen
             return None
         try:

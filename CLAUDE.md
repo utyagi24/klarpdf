@@ -572,6 +572,10 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
   as an `async` function that says `await ask(dialog)`, and begin it with `start`, or mark the method with `@starts`. After an answer, read again what another window
   can have changed meanwhile, such as which files are open. In a unit test, the fixture `answers` answers each window by its
   title. The dialogs that M240.3 and M240.4 change still use `exec()`.
+- **Call `MainWindow._finish_typing` before a step that writes the document, asks about losing changes, or adds, moves or deletes
+  pages** (M241). A text box, a note or a form answer that is still being typed is not in the document yet, and Ctrl+S or a menu does
+  not finish it. Read first which pages are marked in the sidebar: finishing a text is a change, and leaves one marked. A unit test
+  that leaves one open finishes it before it closes the window.
 - **On WSLg, a Qt window that is hidden rather than closed stays on the desktop** (#388, #396,
   M153). `ui/popup_closer.py` closes any popup Qt only hid. Close the app's own windows rather than
   hide them. Run with `WAYLAND_DEBUG=1` to see what Qt sends. Check popups by hand: a script cannot

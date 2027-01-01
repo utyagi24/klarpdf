@@ -590,7 +590,8 @@ def test_change_the_pages_while_you_type(user: User, copy_pdf: Callable[..., Pat
 
     window.click_page(1)
     window.choose("Edit ▸ Copy Pages")
-    for step, new in (("Insert Blank Page", ["?"]), ("Paste Pages", ["Page 1"]), ("Insert Pages from File…", ["?"] * 4)):
+    inserted = {"Insert Blank Page": ["?"], "Paste Pages": ["Page 1"], "Insert Pages from File…": ["?"] * 4}
+    for step, new in inserted.items():
         type_on(5, 1, 2)
         if "File" in step:
             user.watch.save_to(other, button="Open")

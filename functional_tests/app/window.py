@@ -667,11 +667,17 @@ class Window:
 
     def has_ink(self, position: int, area: fitz.Rect) -> bool:
         """Whether something dark is drawn in an area of a page, all of which is on screen."""
-        assert self.shows(position, area), f"{area} on page {position} is not on screen"
+        return self.ink_in(position, area) is not None
+
+    def ink_in(self, position: int, area: fitz.Rect) -> tuple[int, int, int, int] | None:
+        """Where the dark part of an area of a page begins and ends, in pixels from the area's top left corner on the
+        screen: left, top, right and bottom. ``None`` if nothing dark is there."""
         ends = [self._on_screen(position, *corner) for corner in (area.tl, area.br)]
         picture = self.qt.view.viewport().grab(QRect(*ends).normalized()).toImage()
-        return any(picture.pixelColor(x, y).lightness() < 100
-                   for x in range(picture.width()) for y in range(picture.height()))
+        dark = [(x, y) for x in range(picture.width()) for y in range(picture.height())
+                if picture.pixelColor(x, y).lightness() < 100]
+        across, down = [x for x, _y in dark], [y for _x, y in dark]
+        return (min(across), min(down), max(across), max(down)) if dark else None
 
     def _rows_shown(self, area: QRectF) -> Iterator[bytes]:
         """The colours in an area of the main view, row by row: four bytes for each pixel."""

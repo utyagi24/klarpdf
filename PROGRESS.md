@@ -98,11 +98,11 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
-### 2027-01-01 · M241 · What is still being typed is in the file · Done
+### 2027-01-01 · M241 · What you type is on the page and in the file · Done
 
 A text box or a note that was still being typed was missing from a file saved with Ctrl+S (#722). When the window was closed, KlarPDF did not
-ask, and the text was lost, also an answer in a form. Now every save, export, print and closing counts it. *App only.*
-Done: [M241](docs/milestones/M241.md).
+ask, and the text was lost, also an answer in a form. When its page was deleted, the text went to the next page. A new form field looked
+empty until the file was saved (#721). *App only.* Done: [M241](docs/milestones/M241.md).
 
 ### 2026-12-31 · M240 · A dialog locks only its own window · In progress
 
