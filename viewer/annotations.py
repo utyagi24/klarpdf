@@ -1319,10 +1319,16 @@ class AnnotationOverlay:
         editor = self._editor
         QTimer.singleShot(0, lambda: self._commit_textbox() if self._editor is editor else None)
 
-    def _commit_textbox(self) -> TextBox | None:
+    def finish_typing(self) -> None:
+        """Finish the text box or the note that is still being typed, before the document is written (M241)."""
+        self._commit_textbox(also_from_bar=True)
+        self.notes.finish_typing()
+
+    def _commit_textbox(self, *, also_from_bar: bool = False) -> TextBox | None:
         """Close the editor and commit what it holds. Returns the box now on the page, or ``None``
-        if there is none, which is also the answer when the commit was held back."""
-        if self._editor is None or self._suppress_commit or self._bar_is_interacting():
+        if there is none, which is also the answer when the commit was held back. ``also_from_bar``: do not hold
+        it back while the reader uses the formatting bar. The pointer can lie there when they press Ctrl+S."""
+        if self._editor is None or not also_from_bar and (self._suppress_commit or self._bar_is_interacting()):
             return None
         raw = self._editor.toPlainText()
         text = raw.strip()  # only to decide empty-vs-not; the box keeps the verbatim text

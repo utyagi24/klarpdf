@@ -1301,8 +1301,7 @@ class MainWindow(QMainWindow):
 
         if self._marks_come_first():
             return
-        if self._form_filler is not None:
-            self._form_filler.commit_pending()  # print what's on screen, incl. a pending fill
+        self._finish_typing()
         print_document(self.vdoc, self.view.current_page, self)
 
     def _copy_selection(self) -> None:
@@ -3122,6 +3121,14 @@ class MainWindow(QMainWindow):
 
     # ---- save (materialize-on-save) ---------------------------------------------
 
+    def _finish_typing(self) -> None:
+        """Finish the form answer, text box or note that is still being typed, so that it is a part of the document
+        (M241, #722). What writes the document does this first, and so does what asks whether changes may be lost. A
+        click elsewhere finishes them too, but the reader need not click: Ctrl+S leaves the keyboard where it is."""
+        if self._form_filler is not None:
+            self._form_filler.commit_pending()
+        self._overlay.finish_typing()
+
     def save(self) -> bool | None:
         """File ▸ Save. ``None`` while KlarPDF still waits for an answer of the reader."""
         return start(self._save())
@@ -3131,8 +3138,7 @@ class MainWindow(QMainWindow):
         return start(self._save_under(self.vdoc.path or ""))
 
     async def _save(self) -> bool:
-        if self._form_filler is not None:
-            self._form_filler.commit_pending()  # flush an open inline field editor (toolbar Save)
+        self._finish_typing()
         if self.vdoc.path is None:
             return await self._save_under("")
         if self._watcher.has_changed():  # the file changed on disk since we opened/last synced it
@@ -3156,8 +3162,7 @@ class MainWindow(QMainWindow):
 
     async def _save_under(self, suggested: str, *, redact: bool = False, agreed: bool = False) -> bool:
         """Ask for a name, and save the document there."""
-        if self._form_filler is not None:
-            self._form_filler.commit_pending()
+        self._finish_typing()
         path = await name_to_save(self, "Save PDF As", suggested, "PDF files (*.pdf)")
         if not path:
             return False
@@ -3292,8 +3297,7 @@ class MainWindow(QMainWindow):
 
     def _ask_where(self, title: str, default_tag: str) -> str | None:
         """Ask for the file that an export writes. The name it suggests is that of the document, and ``default_tag``."""
-        if self._form_filler is not None:
-            self._form_filler.commit_pending()  # flush an open inline field editor first
+        self._finish_typing()
         default = self.vdoc.path or ""
         if default:
             base, _ext = os.path.splitext(default)
@@ -3360,8 +3364,7 @@ class MainWindow(QMainWindow):
         when it is closed (the owner, 2026-12-31)."""
         if self._marks_come_first():
             return
-        if self._form_filler is not None:
-            self._form_filler.commit_pending()   # an answer that is still being typed counts
+        self._finish_typing()
         if self.redact_panel.isVisible():
             self.redact_panel.hide()
             self._back_to_redact = True
@@ -3462,8 +3465,7 @@ class MainWindow(QMainWindow):
         Pages sidebar (Ctrl+A) first."""
         if self._marks_come_first():
             return
-        if self._form_filler is not None:
-            self._form_filler.commit_pending()
+        self._finish_typing()
         indices = self.thumbs.selected_rows() or [self.view.current_page]
         default = ""
         if self.vdoc.path:
@@ -3543,6 +3545,7 @@ class MainWindow(QMainWindow):
         is disabled in both of those cases."""
         if self.vdoc.path is None or self.undo_stack.isClean():
             return
+        self._finish_typing()   # a text box that stays open would be on a page that may be gone
         start(self._revert(self.vdoc.path))
 
     async def _revert(self, path: str) -> None:
@@ -3583,6 +3586,7 @@ class MainWindow(QMainWindow):
             start(self._ask_to_reload())
 
     async def _ask_to_reload(self) -> None:
+        self._finish_typing()
         if await self._confirm_external_reload():
             self._reload_external()
         else:
@@ -3721,6 +3725,7 @@ class MainWindow(QMainWindow):
         """Ask what has to be asked before the window closes. ``True`` if it can."""
         if not await self.sanitize_panel.may_close("document"):
             return False
+        self._finish_typing()
         if self.undo_stack.isClean():
             return True
         choice = await self._confirm_discard()

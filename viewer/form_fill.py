@@ -191,11 +191,10 @@ class FormFiller:
             self._close_editor()
 
     def commit_pending(self) -> None:
-        """Commit an open inline text editor now (called before Save).
+        """Commit an open inline text editor now. ``MainWindow._finish_typing`` says when.
 
         Clicking the toolbar Save button does not move keyboard focus out of the editor, so its
-        ``editingFinished`` would not fire and the typed value would be lost; the File-menu Save
-        happens to move focus and commit. Forcing the commit here makes both paths consistent.
+        ``editingFinished`` would not fire and the typed value would be lost.
         """
         if self._editor is not None and not isinstance(self._editor, ListEditor):  # a list tells each change at once
             self._editor.commit()

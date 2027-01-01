@@ -115,3 +115,13 @@ def test_print_reflects_the_edits(qapp, vdoc, tmp_path):
     with fitz.open(out) as doc:
         assert doc.page_count == 2
         assert max(doc[0].get_pixmap(clip=(100, 220, 500, 680), colorspace=fitz.csGRAY).samples) < 60
+
+
+def test_print_takes_what_is_still_being_typed(qapp, a_pdf, monkeypatch):
+    """No test can answer the system's window for printing. This one looks at the document when it would open."""
+    window = qapp.open_document(a_pdf)
+    window.view.annotations._open_editor(0, (100, 200, 260, 230), "Seen by Ms Abara")
+    there = []
+    monkeypatch.setattr("viewer.printing.print_document", lambda vdoc, *_rest: there.extend(vdoc.page_annotations(0)))
+    window._print()
+    assert [box.text for box in there] == ["Seen by Ms Abara"]

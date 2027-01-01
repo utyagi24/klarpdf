@@ -279,6 +279,11 @@ class NoteEditor:
         """Save and close, as a focus-out would — the toggle-shut path."""
         self._commit()
 
+    def finish_typing(self) -> None:
+        """Save and close, if the reader changed the text. A note that is only being read stays open."""
+        if self._popup is not None and self._popup.document().isModified():
+            self.commit()
+
     def _commit(self, popup: _NotePopup | None = None, *, from_focus_out: bool = False) -> None:
         text = self.text
         on_commit = self._on_commit

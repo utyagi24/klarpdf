@@ -3,10 +3,12 @@
 Saving a document, and what KlarPDF does so that no work and no file is lost. In the app, these are File ▸ Save, Save As… and
 Revert to Saved, undo, and the warnings. In the bridge, each tool that writes makes a new file.
 
-This group has eight cases so far. SAVE-01 and SAVE-02 were written for [M237](../../docs/milestones/M237.md), and SAVE-03 to
-SAVE-08 for [M240](../../docs/milestones/M240.md). The rest is written later.
+This group has nine cases so far. SAVE-01 and SAVE-02 were written for [M237](../../docs/milestones/M237.md), SAVE-03 to
+SAVE-08 for [M240](../../docs/milestones/M240.md), and SAVE-09 for [M241](../../docs/milestones/M241.md). The rest is written
+later.
 
-All use [`six-pages.pdf`](../pdfs/README.md#six-pagespdf).
+All use [`six-pages.pdf`](../pdfs/README.md#six-pagespdf). SAVE-09 also uses
+[`form-fields.pdf`](../pdfs/README.md#form-fieldspdf).
 
 SAVE-01 and SAVE-02 also use a folder where you may not make files. Make the folder, and put `six-pages.pdf` in it. Then take
 away your right to make files there:
@@ -130,3 +132,28 @@ Open A.pdf and B.pdf, two copies of `six-pages.pdf`. Delete page 1 of A.pdf. Tur
 3. Close B.pdf, and choose Discard. Do step 1 once more. Now the file is saved, and B.pdf has five pages.
 
 Until M240, KlarPDF had two windows for B.pdf after step 1. When the second one was saved, the changes from A.pdf were gone.
+
+## SAVE-09: Save, export or close while you are still typing (app)
+
+What is on the screen is in the file, also when you have not clicked anywhere since you typed. So do not click after you type,
+in any step below. Use the keys for File ▸ Save, as opening a menu is a click.
+
+1. Open `six-pages.pdf`. Choose Tools ▸ Add Text Box, click page 1, and type "Seen by Ms Abara". Leave the pointer on the bar with
+   the font and the colours, over the box. Press Ctrl+S. The file has the text box, and the title shows no unsaved change.
+2. Double-click the text box, and type "Read by Mr Okoro" in its place. Press Ctrl+S. The file has the new text only.
+3. Highlight "Page 2" on page 2. Right-click it, choose Add Note…, and type "Ask the harbour office". Press Ctrl+S. The file has the
+   note. Open the note again, and press Ctrl+S without typing. The note stays open.
+4. Type one more text box on page 1, with other words each time, and then choose each of these: File ▸ Save As…, and under File ▸
+   Export Selected Pages as PDF…, Flattened PDF…, Reduced Size PDF…, Sanitized PDF… and Image…. Each new file has the words, and
+   the picture shows them.
+5. Type "Closing remark" in one more text box, and close the window. KlarPDF asks whether to save the changes. Choose Cancel. The
+   text box is on the page. Close the window again, and choose Save. The file has it.
+6. Open `form-fields.pdf`. Click the field "client", type "Abara", and close the window. KlarPDF asks here too. Choose Save. The file
+   has the answer.
+7. Open `six-pages.pdf` again, and type a text box. Replace the file on the disk with another PDF while you type. KlarPDF says that
+   another program changed it, and that loading it again discards your changes. Choose Keep My Version. The text box is still there.
+8. Open another copy of `six-pages.pdf`. Go to page 6, choose Edit ▸ Insert Blank Page, and type a text box on the new page. Choose
+   File ▸ Revert to Saved, and Discard. The page is gone, and the text box too.
+
+Until M241, a text box was in none of these files. A note was not in a file saved with Ctrl+S. When the window was closed, KlarPDF did
+not ask, and the text was lost, also an answer in a form. Step 8 ended in an error.
