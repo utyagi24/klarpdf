@@ -349,9 +349,9 @@ instant just after you press it.
 5. Click the tab Outline. "Settlement agreement" is still closed. Rotate the page, and choose File ▸ Revert to Saved.
    Outline is still open.
 
-## PAGES-25: A deleted page is gone from the file (app and bridge, not built yet)
+## PAGES-25: A deleted page is gone from the file (app and bridge)
 
-`mooring-permit.pdf` is a form of three pages, made with this case. Its fields are in groups, one for each page, as in the
+[`mooring-permit.pdf`](../pdfs/README.md#mooring-permitpdf) is a form of three pages, made with this case. Its fields are in groups, one for each page, as in the
 forms of many public offices: "permit.page1.name", "permit.page2.boat" and "permit.page3.reason". The field "permit.number"
 is on all three pages, and it is one field. Page 1 has a button that jumps to page 3. Page 3 has the word KESTREL in its
 text, and "Unpaid fines" is its answer to "Reason".
@@ -369,7 +369,7 @@ reads every part of the file for this, because a person cannot see it. The file 
 The pages that stay have all their fields, with their names and answers. In the file from step 1, the button is still on page
 1. A click on it does nothing.
 
-Today KESTREL and "Unpaid fines" are in all of these files.
+Until M239.1, KESTREL and "Unpaid fines" were in all of these files.
 
 ## PAGES-26: Text in a layer that is off stays hidden (app and bridge, known defect #673)
 

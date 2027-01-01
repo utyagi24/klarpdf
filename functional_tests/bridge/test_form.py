@@ -11,6 +11,7 @@ import pytest
 
 from functional_tests.bridge.conftest import Agent, Refused
 from functional_tests.form_page import ColourAt, Saved, chosen, marked, saved, shown_on, stands, stars
+from functional_tests.saved_file import answers, button_jumps_to
 
 CopyPdf = Callable[..., Path]
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
@@ -197,3 +198,27 @@ def test_a_field_on_two_pages_after_a_page_is_moved(agent: Agent, copy_pdf: Copy
     with fitz.open(fill(agent, moved, {"applicant": "Tobias Reed"})) as doc:
         shown = [shown_on(page, "applicant") for page in doc.pages()]
         assert [one.words if one else None for one in shown] == ["Tobias Reed"] * 2
+
+
+@pytest.mark.case("FORM-25")
+def test_move_and_copy_the_pages_of_a_form_in_groups(agent: Agent, copy_pdf: CopyPdf) -> None:
+    given = copy_pdf("mooring-permit.pdf")
+    before = [answers(given, page) for page in (1, 2, 3)]
+    moved, copied = given.with_name("moved.pdf"), given.with_name("copied.pdf")
+    agent.call("organize_pages", path=str(given), pages=[3, 1, 2], out=str(moved))
+    assert [answers(moved, page) for page in (2, 3, 1)] == before, "1. the names and the answers"
+    assert button_jumps_to(moved, 2, "to-office") == 1, "1. the button"
+
+    with fitz.open(fill(agent, moved, {"permit.number": "MP-2290"})) as doc:
+        shown = [shown_on(page, "permit.number") for page in doc.pages()]
+        assert [one.words if one else None for one in shown] == ["MP-2290"] * 3, "2. all three pages show it"
+
+    agent.call("organize_pages", path=str(given), pages=[1, 1, 2, 3], out=str(copied))
+    assert [answers(copied, page) for page in (1, 3, 4)] == before, "5. the fields of the first page 1 have their names"
+    names = list(answers(copied, 2))
+    assert all(new != old and new.startswith(old) for old, new in zip(before[0], names, strict=True)), f"5. {names}"
+    filled = fill(agent, copied, {names[1]: "Tobias Reed"})
+    with fitz.open(filled) as doc:
+        shown = [shown_on(doc[0], "permit.page1.name"), shown_on(doc[1], names[1])]
+        assert [one.words if one else None for one in shown] == ["Eleanor Whitcombe", "Tobias Reed"], "4. what shows"
+    assert answers(filled, 1) == before[0], "4. what the file stores"

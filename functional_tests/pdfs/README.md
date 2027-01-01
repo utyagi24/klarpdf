@@ -4,7 +4,7 @@ The cases in [`../cases/`](../cases/) use these files. We make them ourselves, w
 [`make_pdfs.py`](make_pdfs.py), [`documents.py`](documents.py), [`settlement.py`](settlement.py),
 [`overlaps.py`](overlaps.py), [`pieces.py`](pieces.py), [`survey.py`](survey.py),
 [`downwards.py`](downwards.py), [`released.py`](released.py), [`berth_form.py`](berth_form.py),
-[`inspection.py`](inspection.py), [`offer.py`](offer.py) and [`harbour_bill.py`](harbour_bill.py), and keep them here
+[`inspection.py`](inspection.py), [`mooring_permit.py`](mooring_permit.py), [`offer.py`](offer.py) and [`harbour_bill.py`](harbour_bill.py), and keep them here
 (M212):
 
 * **Only files we make.** A document such as a company's annual report is not ours to publish. Once
@@ -309,6 +309,21 @@ attached to the whole document.
 | Repair: 9,400 | A field "price", in the layer that is off | Nothing |
 | Turning circle, 14 metres | A text box, half of it past the right edge | It is cut off within its last word |
 | Old plan | A text box to the right of the page | Nothing |
+
+## mooring-permit.pdf
+
+Made for M239, for [PAGES-25](../cases/PAGES.md) and [FORM-25](../cases/FORM.md). Three pages, US Letter: a form whose fields
+are in groups, one for each page, as in the forms of many public offices. [`mooring_permit.py`](mooring_permit.py) makes it.
+
+| Page | Label | Name | Answer |
+| --- | --- | --- | --- |
+| 1, 2 and 3 | Permit number | permit.number | MP-1187. It is one field, with a box on each page |
+| 1 | Name | permit.page1.name | Eleanor Whitcombe |
+| 2 | Boat | permit.page2.boat | Meridian Star |
+| 3 | Reason | permit.page3.reason | Unpaid fines |
+
+Page 1 also has a button, "To the office's page", which jumps to page 3. Page 3 has the word KESTREL in its text. Neither
+KESTREL nor "Unpaid fines" is anywhere else in the file.
 
 ## offer.pdf
 

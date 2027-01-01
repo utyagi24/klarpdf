@@ -27,6 +27,7 @@ from downwards import downwards
 from edge_marks import edge_marks
 from harbour_bill import harbour_bill
 from inspection import inspection
+from mooring_permit import mooring_permit
 from offer import offer
 from overlaps import overlaps, two_labels
 from pieces import pieces
@@ -792,6 +793,7 @@ _FILES: dict[str, Callable[[Path], None]] = {
     "downwards.pdf": lambda path: _save(downwards(), path),
     "released.pdf": lambda path: _save(released(), path),
     "inspection.pdf": lambda path: _save(inspection(), path),
+    "mooring-permit.pdf": lambda path: _save(mooring_permit(), path),
     "offer.pdf": lambda path: offer().save(path, garbage=3, deflate=True),
     "harbour-bill.pdf": lambda path: _save(harbour_bill(), path),
     "odd-link.pdf": odd_link,

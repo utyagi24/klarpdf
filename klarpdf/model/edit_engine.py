@@ -14,14 +14,14 @@ from __future__ import annotations
 
 import os
 import tempfile
-from collections.abc import Iterable
 from pathlib import Path
 
 import pymupdf as fitz
 
 from klarpdf.model.crops import crop_to, show_whole
+from klarpdf.model.page_copy import copy_pages
 from klarpdf.model.pymupdf_constants import PDF_ENCRYPT_AES_256, PDF_ENCRYPT_KEEP
-from klarpdf.model.virtual_document import PageRef, VirtualDocument, pin_file_id
+from klarpdf.model.virtual_document import VirtualDocument, pin_file_id
 
 #: Keywords for ``Document.save``: cleanup levels and switches, and the passwords of an encrypted
 #: write (M174).
@@ -259,25 +259,6 @@ def _empty_locked_origin(vdoc: VirtualDocument) -> fitz.Document:
         doc.close()
         raise
     return doc
-
-
-def _contiguous_runs(ordered: Iterable[PageRef]) -> list[tuple[str, int, int]]:
-    """Collapse ``ordered`` into ``(source_id, from_page, to_page)`` runs of consecutive pages.
-
-    A run extends while the next ref is the same source and exactly one page later, so each run
-    becomes a single ``insert_pdf`` range copy.
-    """
-    runs: list[tuple[str, int, int]] = []
-    for ref in ordered:
-        if (
-            runs
-            and ref.source_id == runs[-1][0]
-            and ref.source_page_index == runs[-1][2] + 1
-        ):
-            runs[-1] = (runs[-1][0], runs[-1][1], ref.source_page_index)
-        else:
-            runs.append((ref.source_id, ref.source_page_index, ref.source_page_index))
-    return runs
 
 
 class PyMuPDFEngine:
@@ -581,7 +562,8 @@ class PyMuPDFEngine:
         return out
 
     def _apply_page_edits(
-        self, out: fitz.Document, vdoc: VirtualDocument, appending: bool = False
+        self, out: fitz.Document, vdoc: VirtualDocument, appending: bool = False,
+        renamed: dict[str, str] | None = None,
     ) -> None:
         """Apply every per-page edit to ``out``, where output page ``i`` is ``ordered[i]``.
 
@@ -597,6 +579,9 @@ class PyMuPDFEngine:
         that method will not vouch for. Everything else in this pass is unchanged, and unreachable
         from that route anyway — its predicate has already refused rotation, crop, redaction,
         content marks, foreign edits and form fields.
+
+        ``renamed`` has the fields of copied pages, each with the name it had. An answer typed since the file was opened
+        shows on every copy, so each copy gets it.
         """
         # Round-trip (M31): a copied page carries every source annotation, including the KlarPDF
         # marks a prior save baked in. The model now owns those (read back on open, with any move /
@@ -678,7 +663,11 @@ class PyMuPDFEngine:
         # sources are never touched.
         from klarpdf.model.page_edits import apply_form_values
 
-        apply_form_values(out, vdoc.form_values)
+        values = vdoc.form_values
+        for new, old in (renamed or {}).items():
+            if old in values:
+                values[new] = values[old]
+        apply_form_values(out, values)
 
     def _apply_crops(self, out: fitz.Document, vdoc: VirtualDocument) -> None:
         """Crop the pages the reader cropped. This comes last (M228): a crop moves the corner that every place on the
@@ -706,20 +695,8 @@ class PyMuPDFEngine:
             return fresh[source_id]
 
         try:
-            runs = _contiguous_runs(vdoc.ordered)
-            for i, (source_id, start, end) in enumerate(runs):
-                out.insert_pdf(
-                    source_copy(source_id),
-                    from_page=start,
-                    to_page=end,
-                    start_at=-1,
-                    links=True,
-                    annots=True,
-                    widgets=True,
-                    final=(i == len(runs) - 1),
-                )
-
-            self._apply_page_edits(out, vdoc)
+            renamed = copy_pages(out, vdoc.ordered, source_copy)
+            self._apply_page_edits(out, vdoc, renamed=renamed)
 
             # Rebuild internal GoTo links + the outline against the new page order (M33 / M1):
             # insert_pdf drops cross-run internal links and never copies the outline, so both are

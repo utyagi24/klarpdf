@@ -15,12 +15,16 @@ from functional_tests.app.window import User, Window
 from functional_tests.conftest import fingerprint
 from functional_tests.letters import line_at, plain
 from functional_tests.saved_file import (
+    answers,
     bookmarks,
     bookmarks_astray,
+    button_jumps_to,
     labels,
     marks_of,
     marks_on_paper,
     page_reads,
+    pages_not_shown,
+    parts_with,
     places_on_paper,
     shapes,
     stored,
@@ -471,3 +475,34 @@ def test_the_sidebar_stays_as_it_was(user: User, copy_pdf: Callable[..., Path]) 
     user.watch.answer("Discard")
     window.choose("File ▸ Revert to Saved")
     assert window.sidebar_tabs() == (tabs, "Outline")
+
+
+@pytest.mark.case("PAGES-25")
+def test_a_deleted_page_is_gone_from_the_file(user: User, copy_pdf: Callable[..., Path], tmp_path: Path) -> None:
+    given, six = copy_pdf("mooring-permit.pdf"), copy_pdf("six-pages.pdf")
+    shorter, alone = tmp_path / "shorter.pdf", tmp_path / "alone.pdf"
+    first = {"permit.number": "MP-1187", "permit.page1.name": "Eleanor Whitcombe", "to-office": ""}
+    second = {"permit.number": "MP-1187", "permit.page2.boat": "Meridian Star"}
+
+    window, other = user.open(given), user.open(six)
+    window.choose("View ▸ Sidebar")
+    other.choose("View ▸ Sidebar")
+    window.click_page(1)
+    window.drag_selected_pages(onto=other, below=6)
+    other.save()
+    user.watch.save_to(alone)
+    window.choose("File ▸ Export ▸ Selected Pages as PDF…")
+    window.click_page(3)
+    window.choose("Edit ▸ Delete Pages")
+    user.watch.save_to(shorter)
+    window.choose("File ▸ Save As…")
+
+    for path in (shorter, alone, six):
+        assert parts_with(path, "KESTREL", "Unpaid fines") == [], path.name
+        assert pages_not_shown(path) == 0, path.name
+    assert [answers(shorter, 1), answers(shorter, 2)] == [first, second]
+    assert answers(alone, 1) == answers(six, 7) == first
+    assert button_jumps_to(shorter, 1, "to-office") is None, "the button is there"
+    window.go_to_page(1)
+    window.click_on_page(1, *Form(window).middle_of("to-office"))
+    assert window.page_shown() == 1, "and does nothing"
