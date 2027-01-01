@@ -319,11 +319,13 @@ def test_a_search_that_begins_again(win, panel):
 
 
 def test_a_file_that_is_read_again(win, panel, path, tmp_path, monkeypatch):
-    """Another program can change it. So each search is made again."""
+    """Another program can change it. So each search is made again, and a tick that was taken off stays off."""
     panel.show_done(Done(1, 0, (), ()), show=True)
     for words in ("gamma", "alpha"):
         panel.words.setText(words)
         panel._search_button.click()
+    last = panel._matches.topLevelItem(2 * PAGES - 1)
+    last.setCheckState(0, Qt.CheckState.Unchecked)
     with fitz.open(path) as doc:
         doc.delete_page(0)
         doc.new_page(0).insert_image((50, 50, 90, 90), pixmap=fitz.Pixmap(fitz.csGRAY, (0, 0, 9, 9)))
@@ -335,6 +337,7 @@ def test_a_file_that_is_read_again(win, panel, path, tmp_path, monkeypatch):
     while panel.finds.is_running():
         panel.finds._step()
     assert len(_rows(panel)) == 2 * PAGES - 2 and [*_headings(panel._stays).values()] == [1]
+    assert len(panel.finds.to_mark()) == 2 * PAGES - 3
     assert panel._notes._label.text().startswith("Page 1 is a picture")
 
 

@@ -48,8 +48,7 @@ def test_cross_window_copy_registers_the_source_then_inserts(a_pdf, b_pdf):
     """The two steps MainWindow takes for a page pasted or dropped from another window."""
     dst = VirtualDocument.from_path(a_pdf)
     src = VirtualDocument.from_path(b_pdf)
-    ref = src.ordered[0]
-    dst.register_source(ref.source_id, src.sources[ref.source_id])
+    ref = dst.take_page(src.page_clip(0))
     dst.insert_pages(dst.page_count, [ref])
     assert dst.page_count == 4
     assert dst.ordered[-1].source_id == normalize_path(b_pdf)

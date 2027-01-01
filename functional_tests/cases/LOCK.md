@@ -35,6 +35,11 @@ Here the password is for something that you do in a document. So it locks that d
    password.
 4. Drag quay.pdf from File Explorer onto the Pages tab of A.pdf. KlarPDF asks for its password. Choose Cancel. A.pdf still has
    12 pages.
+5. Open tide.pdf, and type its password. Drag its page 1 onto the Pages tab of B.pdf, and close tide.pdf. Drag tide.pdf from File
+   Explorer onto the same place. Its six pages are added. KlarPDF does not ask for the password, because B.pdf has a page of
+   this file already.
+6. In File Explorer, copy quay.pdf over tide.pdf. Drag tide.pdf onto the same place again. It is another file now, so KlarPDF
+   asks. Type "quay-58". Six more pages are added.
 
 ## LOCK-03: Another file takes the place of one that is open (app)
 

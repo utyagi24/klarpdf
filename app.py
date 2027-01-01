@@ -24,16 +24,10 @@ from store.settings import Settings
 from ui.asking import ask, dialog_of, name_to_open, start
 
 if TYPE_CHECKING:  # named in annotations only
-    import pymupdf as fitz
-
     from klarpdf.model.page_edits import Mark
     from klarpdf.model.tuples import Box
-    from klarpdf.model.virtual_document import PageRef
+    from klarpdf.model.virtual_document import PageClip
     from main_window import MainWindow
-
-    #: One copied page: the page with its own edits, its source document, and whether its file needs a
-    #: password to open (M202; see :attr:`PdfApp.page_clipboard`).
-    PageClip = tuple[PageRef, fitz.Document, bool]
 
 _HANDOFF_TIMEOUT_MS = 400
 
@@ -134,10 +128,8 @@ class PdfApp(QApplication):
         # What KlarPDF asks or says about a file that is not open, by the key of the file: its password, or that it
         # cannot be opened.
         self._asked_about: dict[str, QDialog] = {}
-        # Page clipboard for cross-window cut/copy/paste (PLAN.md): each entry is
-        # the PageRef with its per-page edits, its source fitz.Document, and whether its file
-        # needs a password (M202). Holding the source doc lets the paste target register it and
-        # splice the PageRef losslessly.
+        # Page clipboard for cross-window cut/copy/paste (PLAN.md). Each page brings its edits and its
+        # open file, so the document it is pasted into can take both.
         self.page_clipboard: list[PageClip] = []
         # Object clipboard (M59; a **list** since M59.12): the copied free-placed marks (frozen
         # descriptor value objects — TextBox / InkStroke / Line / Shape), pasteable into any window

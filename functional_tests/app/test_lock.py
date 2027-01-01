@@ -127,6 +127,23 @@ def test_pages_from_a_file_with_a_password(user: User, copy_pdf: CopyPdf, locked
     a.click_page(1)
     assert _can_be_turned(a)
 
+    def drop_tide() -> str:
+        """Drop tide.pdf on B.pdf, and give the number of its pages then."""
+        watch.read("Pages added", "OK")
+        b.drop_file(locked["tide.pdf"], below=1)
+        return b.page_count_shown()
+
+    watch.type_in(ASKS, PASSWORDS["tide.pdf"], "OK")
+    tide = user.open(locked["tide.pdf"])
+    tide.click_page(1)
+    watch.read("Pages added", "OK")
+    tide.drag_selected_pages(onto=b, below=1)
+    tide.choose("File ▸ Close")
+    assert drop_tide() == "of 12"   # a question about the password would fail the case here
+    shutil.copy(locked["quay.pdf"], locked["tide.pdf"])
+    watch.type_in(ASKS, PASSWORDS["quay.pdf"], "OK")
+    assert drop_tide() == "of 18"
+
 
 @pytest.mark.case("LOCK-03")
 def test_another_file_takes_its_place(user: User, locked: dict[str, Path], tmp_path: Path) -> None:

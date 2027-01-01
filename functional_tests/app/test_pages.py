@@ -619,3 +619,42 @@ def test_change_the_pages_while_you_type(user: User, copy_pdf: Callable[..., Pat
     window.choose("Tools ▸ Remove Crop")
     window.save()
     assert marks_on_paper(path, 3) == {words: (pytest.approx(300, abs=2), pytest.approx(200, abs=2))}
+
+
+@pytest.mark.case("PAGES-29")
+def test_add_pages_again_from_a_file_that_has_changed(
+        user: User, copy_pdf: Callable[..., Path], tmp_path: Path) -> None:
+    window = user.open(copy_pdf("six-pages.pdf", as_name="B.pdf"))
+    window.choose("View ▸ Sidebar")
+
+    def drop(path: Path) -> list[str]:
+        """Put the pages of a file after the last one, and give the labels of the new ones."""
+        before = window.page_labels()
+        window.drop_file(path, below=len(before))
+        now = window.page_labels()
+        assert now[:len(before)] == before
+        return now[len(before):]
+
+    assert drop(copy_pdf("settlement.pdf", as_name="D.pdf")) == ["?"] * 4
+    assert drop(copy_pdf("six-pages.pdf", as_name="D.pdf")) == ALL
+
+    photo = tmp_path / "photo.png"
+    for width, height in ((90, 40), (40, 90)):
+        fitz.Pixmap(fitz.csGRAY, (0, 0, width, height), False).save(photo)
+        assert len(drop(photo)) == 1
+    assert [window.shape_on_page(page) for page in (17, 18)] == ["wide", "tall"]
+
+    given = user.open(copy_pdf("settlement.pdf", as_name="A.pdf"))
+    given.click_page(1)
+    given.drag_selected_pages(onto=window, below=18)
+    given.choose("Edit ▸ Copy Pages")
+    given.draw_region(1, tuple(line_at(given.path, 1, "Imogen") + (-2, -2, 2, 2)))
+    user.watch.read(QUESTION, "Apply and Save")
+    given.save()
+    given.click_page(1)
+    given.drag_selected_pages(onto=window, below=19)
+    window.click_page(20)
+    window.choose("Edit ▸ Paste Pages")
+    window.save()
+    name = ["Imogen" in page_reads(window.path, page) for page in (7, 19, 20, 21)]
+    assert name == [True, True, False, False], "pages 20 and 21 came after the redaction"
