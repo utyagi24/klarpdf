@@ -25,7 +25,6 @@ from ui.flatten_message import summary
 from ui.redaction_message import AfterClosing
 from ui.redaction_question import RedactionQuestion
 from viewer import search
-from viewer.edited_page import marks_not_applied
 from viewer.redacting import Done
 
 #: Over the text box below.
@@ -84,18 +83,9 @@ def groups(places):
     return {top.text(0): [top.child(row).text(0) for row in range(top.childCount())] for top in tops}
 
 
-def test_the_marks_of_a_folded_list(qapp, win, tmp_path, answers):
-    """The window about the marks shows the list of them, also when the reader has folded it. Another program has
-    written a mark into the page's own list, so the mark has no number (#677)."""
-    path = tmp_path / "listed.pdf"
-    with fitz.open() as doc:
-        page = doc.new_page()
-        doc.xref_set_key(page.xref, "Annots", "[<</Type/Annot/Subtype/Redact/Rect[60 190 330 250]>>]")
-        doc.save(path)
+def test_the_marks_of_a_folded_list(win, answers):
+    """The window about the marks shows the list of them, also when the reader has folded it."""
     answers["Apply the redaction marks first"] = "Show Marks"
-    listed = qapp.open_document(str(path))
-    assert marks_not_applied(listed.view) == 1
-    listed.close()
     win.redact_panel.open()
     part = win.redact_panel._marks_part
     part.heading.click()

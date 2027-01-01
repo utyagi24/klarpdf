@@ -122,10 +122,10 @@ def marks_in(doc: fitz.Document) -> list[MarkInFile]:
     found = []
     for number in range(doc.page_count):
         if parts := [*of_kind(doc, number, "Redact")]:
-            ids = page_mark_ids(parts[0].page)   # none for a mark that is written in the page's own list (#677)
+            ids = page_mark_ids(parts[0].page)
             for part in parts:
                 outlines = tuple(shape for _box, shape in part.shapes())
-                found.append(MarkInFile(ids.get(part.xref, ""), number, outlines, *_kept(part)))
+                found.append(MarkInFile(ids[part.xref], number, outlines, *_kept(part)))
     return found
 
 

@@ -54,6 +54,7 @@ from klarpdf.model.page_edits import (
     merge_markup,
     reorder_marks,
 )
+from klarpdf.model.replies import threads_on
 from klarpdf.model.virtual_document import VirtualDocument
 
 _MARK = Highlight(((72, 60, 200, 80),), (1.0, 0.86, 0.10))
@@ -683,6 +684,24 @@ def test_bringing_a_mark_to_the_front_still_writes_the_new_order(plain_pdf, tmp_
     assert VirtualDocument.from_path(out).ordered[0].annotations == vdoc.page_annotations(0)
     source = pathlib.Path(base).read_bytes()
     assert pathlib.Path(out).read_bytes()[: len(source)] == source, "and it is still an append"
+
+
+def test_a_reply_that_is_written_inside_the_page(plain_pdf, tmp_path):
+    """Such a reply has no number in the file (#677), and a save with nothing to write leaves it so. The append starts
+    from the bytes of the file. When it draws the mark that is answered again, the reply still answers it."""
+    inside = tmp_path / "inside.pdf"
+    with fitz.open(_marked_n(plain_pdf, 2, tmp_path, "two.pdf")) as doc:
+        [mark, other] = [xref for xref, *_rest in doc[0].annot_xrefs()]
+        reply = f"<</Type/Annot/Subtype/Text/Rect[300 300 320 320]/T(Sam)/Contents(Agreed.)/IRT {mark} 0 R>>"
+        doc.xref_set_key(doc[0].xref, "Annots", f"[{mark} 0 R {other} 0 R {reply}]")
+        doc.save(inside)
+    vdoc = VirtualDocument.from_path(str(inside))
+    assert pathlib.Path(_save(vdoc, tmp_path)).read_bytes() == inside.read_bytes()
+    first, second = vdoc.page_annotations(0)
+    vdoc.set_annotations(0, [second, first])
+    assert PyMuPDFEngine().appends(vdoc)
+    out = VirtualDocument.from_path(_save(vdoc, tmp_path))
+    assert [*threads_on(out.page_of(out.ordered[0])).values()] == [first.id]
 
 
 def test_the_fallback_is_per_page(plain_pdf, tmp_path):

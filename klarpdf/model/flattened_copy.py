@@ -38,7 +38,6 @@ from klarpdf.model.page_items import (
     kind_of,
     list_of,
     name_of_kind,
-    number_items,
     runs_a_script,
     signers,
 )
@@ -151,7 +150,6 @@ class FlattenedCopy:
 
 def flatten_all(doc: fitz.Document) -> Flattened:
     """Flatten all of ``doc``. It has no redaction marks. No page of it may be in use."""
-    number_items(doc)
     applying = Applying(doc)
     form = form_of(doc)
     found = _Found(doc, form)

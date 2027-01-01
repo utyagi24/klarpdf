@@ -15,7 +15,7 @@ from klarpdf.model.page_parts import parts_of
 from klarpdf.model.shared_drawings import place_of
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Iterator
+    from collections.abc import Iterable, Iterator
 
     from klarpdf.model.page_parts import Part
 
@@ -33,10 +33,14 @@ def list_of(doc: fitz.Document, number: int) -> Any:
     return _mupdf.pdf_dict_gets(_mupdf.pdf_new_indirect(pdf, doc.page_xref(number), 0), "Annots")
 
 
-def number_items(doc: fitz.Document) -> None:
-    """Give a number to each item that is written in its page itself. MuPDF works on a copy of one with none."""
+def number_items(doc: fitz.Document, pages: Iterable[int] | None = None) -> None:
+    """Give a number to each item that is written in its page itself: those of ``pages``, or of all of them.
+
+    KlarPDF and PyMuPDF know an item by its number, and MuPDF works on a copy of one with none. So each file gets this
+    when it is opened (:class:`~klarpdf.model.virtual_document.VirtualDocument`). A file with no such item stays as it
+    is."""
     pdf = _mupdf.pdf_document_from_fz_document(doc.this)
-    for number in range(doc.page_count):
+    for number in range(doc.page_count) if pages is None else pages:
         items = list_of(doc, number)
         for n in range(_mupdf.pdf_array_len(items)):
             item = _mupdf.pdf_array_get(items, n)
