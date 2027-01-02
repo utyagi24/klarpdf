@@ -82,6 +82,9 @@ class _Run:
         #: Whether the run ended before its first case, because of ``problems``.
         self.stopped = False
         self.started = time.monotonic()
+        #: Where a stuck case is printed. While a case runs, pytest keeps what is written to the usual place, and a
+        #: process that ends there takes it along. At this point it does not yet (M247).
+        self.stderr = os.dup(2)
 
     def pytest_ignore_collect(self, collection_path: Path) -> bool | None:
         """Leave out the other surface's folder, so a bridge-only run never imports the app."""
@@ -157,7 +160,7 @@ class _Run:
     @pytest.hookimpl(wrapper=True)
     def pytest_runtest_protocol(self, item: pytest.Item) -> Iterator[None]:
         """Stop a stuck run: after CASE_TIME_LIMIT_S, print where each thread is and end the process."""
-        faulthandler.dump_traceback_later(CASE_TIME_LIMIT_S, exit=True)
+        faulthandler.dump_traceback_later(CASE_TIME_LIMIT_S, exit=True, file=self.stderr)
         try:
             return (yield)
         finally:
@@ -296,8 +299,8 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 @pytest.hookimpl(optionalhook=True)
 def pytest_xdist_auto_num_workers() -> int:
-    """How many cases ``-n auto`` runs at once: two for each processor, because a case mostly waits for its window. Never
-    more than 8, as each process has an app of its own in memory (M247)."""
+    """How many cases ``-n auto`` runs at once: two for each processor, because a case mostly waits for its window.
+    Never more than 8, as each process has an app of its own in memory (M247)."""
     return min(2 * (os.cpu_count() or 1), 8)
 
 
