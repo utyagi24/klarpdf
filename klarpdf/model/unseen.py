@@ -4,7 +4,8 @@
 such things usually look like. The page is drawn with a thing and without it, and the two are compared.
 
 * **A letter** is judged as the search judges it (:mod:`klarpdf.model.letters_shown`).
-* **A shape** is unseen when the page looks the same without it.
+* **A shape** is unseen when a filled area or a picture is drawn over it later, and the page looks the same without it.
+  A shape that only other lines hide stays. A technical drawing has thousands of those, and they hide nothing (M248).
 * **A picture** is judged place by place. The page is drawn with a black and with a white surface instead of it. Where
   the two are the same, nothing of the picture shows.
 * **A mark or a field** is unseen when the page looks the same without it.
@@ -27,6 +28,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import pymupdf as fitz
 
 from klarpdf.model.content_filter import Cut
+from klarpdf.model.covers import Covers
 from klarpdf.model.crops import from_file
 from klarpdf.model.hidden_text import CLIPPED, COVERED, OUTSIDE
 from klarpdf.model.letters_shown import _PAGE_SIZE_PIXELS, Drawings, LettersShown, _too_large_by, _Without
@@ -491,7 +493,8 @@ class _Look:
 
     def _shapes_look(self) -> None:
         self.shapes: list[Shape] = []
-        under: list[_Drawn] = []
+        on_page: list[tuple[int, Box, frozenset[int]]] = []
+        covers = Covers(PageParts(self.page, self.drawn))
         for group in self._whole_shapes():
             box, calls = group[-1].call.box, [n for one in group for n in one.numbers]
             numbers = frozenset(n for n in calls if n is not None)
@@ -502,30 +505,48 @@ class _Look:
                 kind = LAYERS
             elif place is None:
                 kind = CUT_OFF
-            else:
-                one = _Drawn(len(self.shapes), place, numbers, self.drawings.calls_near(place))
-                if one.later:   # else nothing can cover it
-                    under.append(one)
+            elif covers.lies_over(self._place(box, 0) or place, max(numbers)):
+                on_page.append((len(self.shapes), place, numbers))
             is_gradient = group[0].call.name == "fill_shade" and not group[0].has_pattern
             in_mask = group[0].call.in_mask
             if is_gradient and in_mask:
                 # Gradients are told apart by their order, and a mask is drawn again for each thing that uses it.
                 kind = None
             self.shapes.append(Shape(box, is_gradient, kind, in_mask))
+        stayed = self._were_to_stay()
+        under = [_Drawn(at, place, numbers, self.drawings.calls_near(place)) for at, place, numbers in on_page
+                 if at not in stayed]
         for one in self._covered(under):
-            if not self._showed_before(self.shapes[one.at]):
-                self.shapes[one.at] = self.shapes[one.at]._replace(kind=COVERS)
+            self.shapes[one.at] = self.shapes[one.at]._replace(kind=COVERS)
         for kind in (COVERS, CUT_OFF, LAYERS):
             if boxes := [shape.box for shape in self.shapes if shape.kind == kind]:
                 self.pieces.append(Piece(kind, "Drawn shapes", tuple(self.outline_of(box) for box in boxes)))
 
-    def _showed_before(self, one: Shape) -> bool:
-        """Was every shape that is still in the place of ``one`` to stay?"""
+    def _were_to_stay(self) -> set[int]:
+        """The places among the shapes of those that the look at the old file left there. They are not looked at again.
+
+        Most pages have the same shapes in the same order. Else each shape that was to stay is given to the one that is
+        nearest to it now, the nearest first. A shape that is left over was to go. It can stand on the same place as
+        one that was to stay, and then nothing says which of the two it is. So all on its place are looked at (M248).
+        """
         if self._stayed is None:
-            return False
-        now, stayed = (sum(shape.in_mask == one.in_mask and _are_near(shape.box, one.box) for shape in shapes)
-                       for shapes in (self.shapes, self._stayed.shapes))
-        return now <= stayed
+            return set()
+        now, stayed = ([shape.box for shape in shapes] for shapes in (self.shapes, self._stayed.shapes))
+        if len(now) == len(stayed) and all(map(_are_near, now, stayed)):
+            return set(range(len(now)))
+        spots = Spots()
+        for n, box in enumerate(stayed):
+            spots.add(spot_of(box[:2]), n)
+        pairs = sorted((max(abs(a - b) for a, b in zip(box, stayed[n], strict=True)), at, n)
+                       for at, box in enumerate(now) for n in spots.near(spot_of(box[:2])) if _are_near(box, stayed[n]))
+        given: set[int] = set()
+        found: set[int] = set()
+        for _far, at, n in pairs:
+            if at not in found and n not in given:
+                found.add(at)
+                given.add(n)
+        left_over = [box for at, box in enumerate(now) if at not in found]
+        return {at for at in found if not any(_are_near(now[at], box) for box in left_over)}
 
     def _covered(self, under: list[_Drawn]) -> Iterator[_Drawn]:
         """Those of ``under`` that show nothing, and did when they were drawn. One that never showed is as white as the

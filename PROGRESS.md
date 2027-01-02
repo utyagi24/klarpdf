@@ -104,6 +104,12 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2027-01-01 · M248 · Sanitize looks for covers, and not at each line of a drawing · Done
+
+Sanitize needed many minutes for a document with large line drawings, and could then refuse to save a good file (#749). Now it tests only
+the shapes that a filled area or a picture was drawn over, and its check after a save compares the shapes with the list of what should be
+left. A shape that only other lines hide stays. *App and bridge.* Done: [M248](docs/milestones/M248.md).
+
 ### 2027-01-01 · M247 · The functional tests run several at once · Done
 
 There were five times as many functional tests as nine days before, and they ran one after the other, for 13 to 14 minutes. Now two
@@ -961,6 +967,12 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Should Sanitize pass over dots that lie on dots of the same shape?** (found 2027-01-01, in [M248](docs/milestones/M248.md)). A chart of
+  thousands of filled dots is still slow: one page of a Nature paper has about 15,700, and a trial of M248 was
+  stopped on it after 4 minutes. The idea: a shape does
+  not count as covered when everything over it has exactly the same outline and size. A signature under a white box is still found. It is not
+  tried, and it changes row 5 of `docs/redaction-scope.md`, so the owner decides. Details: the comment on
+  [#749](https://github.com/utyagi24/klarpdf/issues/749).
 - **What happens when the computer runs out of memory or disk space?** (the owner, 2027-01-01: "Some bugs surface only during system
   resource crunch"). [M247](docs/milestones/M247.md) ran all functional cases with the processors kept busy, and found no fault in the app or
   the bridge. Not tried: a disk that is full while a file is saved, a slow disk, and too little memory. No test covers them. To decide:
@@ -974,7 +986,7 @@ raising a question again.
   all unit tests and functional cases pass. It waits because it can change how the app looks on Windows, which only a check by
   hand on Windows shows, and not because of a known fault.
 - **Newer tools for the checks and the build** (found 2027-01-01). Ruff 0.17.8 and vulture 2.17 pass as they are. mypy 2.5.0 reports one line,
-  `klarpdf/model/unseen.py:416`. Not tried: PyInstaller 6.22.3, pip-tools 7.7.0, and version 7 of GitHub's own `checkout`,
+  `klarpdf/model/unseen.py:418`. Not tried: PyInstaller 6.22.3, pip-tools 7.7.0, and version 7 of GitHub's own `checkout`,
   `setup-python` and `setup-node`. No user sees any of them. `RELEASE.md` §1 asks for one pull request for each of the first three.
 - **Should Find and Redact name a table line that only the edge of a mark covers?** (the owner, 2026-12-31: "I am not hugely
   concerned by this"). In a bill, the mark for a number in a table also covers a little of the line above it: the mark is

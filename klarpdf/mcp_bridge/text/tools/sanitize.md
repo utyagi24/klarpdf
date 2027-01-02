@@ -118,7 +118,7 @@ looks through it again. If something that was to go is still there, the call fai
 | `bookmarks` | Bookmarks, the names of places in the file, and the names of pages. A link to a named place still works | Yes |
 | `attached_files` | Files attached to the document, or to a place on a page | Yes |
 | `hidden_text` | Text that is there and does not show, such as white text on white paper. Also the answer of a form field, when no letter of it shows. The field stays, and is empty | Yes |
-| `covered` | Text, pictures and shapes that something else covers | Yes |
+| `covered` | Text and pictures that something else covers, and drawn shapes under a filled area or a picture. A shape that only other lines hide stays, and is not in the list | Yes |
 | `cut_off` | Text, pictures and shapes outside the part of the page that shows, or cut off on it | Yes |
 | `hidden_layers` | Everything in a layer that is off | Yes |
 | `hidden_fields` | Form fields that no page shows, with their answers | Yes |
