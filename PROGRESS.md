@@ -22,7 +22,7 @@ file: `CLAUDE.md` §How we work → *Where things live*.
 
 ## Current release
 
-### v0.22.0 · 2027-01-02 · M112 and M170–M246, except M180–M187, M189, M190, M192, M194, M207 and M209 · Find, redact and clean a PDF
+### v0.22.0 · 2027-01-02 · M112 and M170–M249, except M180–M187, M189, M190, M192, M194, M207 and M209 · Find, redact and clean a PDF
 
 A **minor**: new features in the app and in the bridge. Four of the bridge's tools are replaced, so a saved prompt can need a change (part 2).
 Release: <https://github.com/utyagi24/klarpdf/releases/tag/v0.22.0>.
@@ -35,7 +35,8 @@ Release: <https://github.com/utyagi24/klarpdf/releases/tag/v0.22.0>.
 - **Find and Redact** is a panel beside the page. It lists the matches, the marks, and what stays in the file. Before the marks are applied,
   KlarPDF says what else goes. It checks the new file, and PDFium, the PDF engine of Chrome, reads it too (**M214**–**M216**, **M231**, **M235**).
 - **Sanitized PDF** is new in File ▸ Export: a copy without what the file holds and its pages do not show. You choose the kinds that go
-  (**M219**). **Flattened PDF** says what it changed (**M218**).
+  (**M219**). It can be stopped at any time. On a page where too many shapes lie on top of each other, it does not look for covered drawings,
+  and it names the page (**M248**, **M249**). **Flattened PDF** says what it changed (**M218**).
 - **Forms.** Dropdowns, lists, radio buttons, passwords and text with letters such as Ł or ř are filled in correctly (**M227**).
 - **Cropping.** Eight faults are corrected, such as a blank part after Remove Crop (**M228**).
 - **Moving, copying and deleting pages.** Replies to notes, layers that are off, and fields on several pages are kept (**M239**). Pages from
@@ -69,7 +70,7 @@ PySide6 and PyMuPDF are the same as in v0.21.0. PySide6 6.12 and PyMuPDF 2 come 
 **(5) How it is checked.** Functional tests use the app's window and the bridge's tools as a person or an agent does. They run on Linux
 and on Windows for every pull request (**M212**, **M222**). mypy checks the types of all shipped code (**M172**–**M174**).
 
-4,215 unit tests, and 517 functional tests for 254 cases. CI runs both on Linux and on Windows. 7 of the functional tests are marked as known
+4,223 unit tests, and 522 functional tests for 257 cases. CI runs both on Linux and on Windows. 7 of the functional tests are marked as known
 defects.
 
 Older release notes: [`docs/releases.md`](docs/releases.md).
