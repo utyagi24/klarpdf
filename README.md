@@ -46,9 +46,9 @@ this screenshot follows your GitHub one.</sub></p>
 **Status: `v0.22.0` shipped** — [download the installer or portable exe](https://github.com/utyagi24/klarpdf/releases/latest).
 **New in v0.22.0 — find, redact and clean a PDF:** Find also looks in text boxes, form fields, comments and hidden text, and says where each match is.
 **Find and Redact** is a panel beside the page: search, mark, see what stays in the file, then apply. KlarPDF checks the new file, and so does
-the PDF engine of Chrome. **Sanitize** is new: it lists what a file holds and its pages do not show, and writes a copy without it. Filling in forms, cropping, and
-moving or deleting pages are corrected in many places. A file keeps its passwords and limits when you save it. Each document works on its
-own while another asks you something. In the MCP bridge, four tools are replaced
+the PDF engine of Chrome. **Sanitize** is new: it lists what a file holds and its pages do not show, and writes a copy without it. **Save As
+and other dialogs** lock only their own document, so you can go on working in the others. Filling in forms, cropping, and moving or deleting
+pages are corrected in many places. A file keeps its passwords and limits when you save it. In the MCP bridge, four tools are replaced
 (see [Use it from an agent](#use-it-from-an-agent-mcp)).
 Full release notes live on
 [GitHub Releases](https://github.com/utyagi24/klarpdf/releases); live status — every roadmap

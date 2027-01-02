@@ -48,9 +48,13 @@ Release: <https://github.com/utyagi24/klarpdf/releases/tag/v0.22.0>.
 - **Cropping.** Eight faults are corrected, such as a blank part after Remove Crop (**M228**).
 - **Moving, copying and deleting pages.** Replies to notes, layers that are off, and fields on several pages are kept (**M239**). Pages from
   another file keep the marks that KlarPDF made on them (**M195**).
-- **Windows.** While one document asks for something, the others can be used (**M240**). What you are still typing is saved (**M241**). A web
-  link asks before it opens (**M236**). KlarPDF says so when a folder refuses a file, or a file to insert cannot be opened (**M237**, **M243**).
+- **Dialogs and Save As no longer block your other documents** (**M240**). Until now, an open dialog locked every window of KlarPDF. Now it
+  locks only the document it belongs to. With Save As open in one document, you can read, edit and save another, or open a new one from
+  File Explorer. The same is true of the exports, Properties, questions and messages. Two limits: only one Print window can be open at a time,
+  and Save As does not write over a file that is open in another window.
 - **Signatures.** The ink can get another colour, and soft edges keep their colour (**M188**, **M191**).
+- **Also.** What you are still typing is saved (**M241**). A web link asks before it opens (**M236**). KlarPDF says so when a folder refuses
+  a file, or a file to insert cannot be opened (**M237**, **M243**).
 
 **(2) In the bridge: 23 tools become 26.**
 
