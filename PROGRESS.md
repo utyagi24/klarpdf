@@ -961,6 +961,11 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **What happens when the computer runs out of memory or disk space?** (the owner, 2027-01-01: "Some bugs surface only during system
+  resource crunch"). [M247](docs/milestones/M247.md) ran all functional cases with the processors kept busy, and found no fault in the app or
+  the bridge. Not tried: a disk that is full while a file is saved, a slow disk, and too little memory. No test covers them. To decide:
+  whether this becomes a milestone. The first case to write would be a save on a full disk: the file that was there must still be whole, and
+  the reader must be told.
 - **PyMuPDF 2, after v0.22.0** (the owner, 2027-01-01: "yes", to waiting). KlarPDF has 1.27.2.3. Tried on 2027-01-01 with 2.3: at least 64
   unit tests fail, in redaction, search, marks that are read back, outlines and links. It brings 11 more packages, such as
   numpy and onnxruntime, and its Windows file grows from 18 to 60 MB. So it is a milestone of its own. 1.28.2 is no step in between:
