@@ -104,6 +104,12 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2027-01-01 · M247 · The functional tests run several at once · Done
+
+There were five times as many functional tests as nine days before, and they ran one after the other, for 13 to 14 minutes. Now two
+computers on each system share them, and each runs one for each processor at once. Every test still runs on every pull request. *CI and the
+tests only.* Done: [M247](docs/milestones/M247.md).
+
 ### 2027-01-01 · M246 · Newer versions of the MCP library and the packages it needs · Done
 
 17 packages are newer before v0.22.0. The bridge's replies say the same and are shorter, by 40 to 47% in the four that were measured.
@@ -955,6 +961,10 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
+- **Why did SAVE-09 fail once on a very busy computer?** (M247, 2027-01-01). A note that is only being read closed when the document was
+  saved. It happened in one of two runs on GitHub's Windows computer with eight cases at once on four processors, which CI does not do. It did
+  not happen in eight runs here on two processors. The cause is not known: the test, or the app on a slow computer. If it fails in CI, look
+  for it then.
 - **PyMuPDF 2, after v0.22.0** (the owner, 2027-01-01: "yes", to waiting). KlarPDF has 1.27.2.3. Tried on 2027-01-01 with 2.3: at least 64
   unit tests fail, in redaction, search, marks that are read back, outlines and links. It brings 11 more packages, such as
   numpy and onnxruntime, and its Windows file grows from 18 to 60 MB. So it is a milestone of its own. 1.28.2 is no step in between:
