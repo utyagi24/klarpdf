@@ -27,14 +27,6 @@ file: `CLAUDE.md` §How we work → *Where things live*.
 A **minor**: new features in the app and in the bridge. Four of the bridge's tools are replaced, so a saved prompt can need a change (part 2).
 Release: <https://github.com/utyagi24/klarpdf/releases/tag/v0.22.0>.
 
-**Files made with v0.21.0 or earlier that can hold more than they show:**
-
-- **A page that was deleted, split off or exported from some forms.** The other pages could still be in the new file, with their text and
-  answers, where nobody sees them (**M239**). Make the new file again from the original.
-- **A redaction in a file with tags for screen readers, or in a file that shows only part of its page.** Words could stay in the file
-  (**M200**, **M213**). Use Find and Redact (`mark_text` in the bridge) with the same words on the redacted file. It marks what is
-  left, or reports it under Stays in the file. Find alone leaves out text that is wholly cut off.
-
 **(1) In the app.**
 
 - **Find** also looks in text boxes, stamps, form fields and comments, and in text that is hidden, covered or partly cut off. A label says where
