@@ -31,6 +31,7 @@ from mooring_permit import mooring_permit
 from offer import offer
 from overlaps import overlaps, two_labels
 from pieces import pieces
+from pump_manual import pump_manual
 from references import references
 from released import released
 from settlement import settlement
@@ -832,6 +833,7 @@ _FILES: dict[str, Callable[[Path], None]] = {
     "tables.pdf": lambda path: _save(tables(), path),
     "scanned-letter.pdf": lambda path: _save(scanned_letter(), path),
     "references.pdf": lambda path: _save(references(), path),
+    "pump-manual.pdf": lambda path: _save(pump_manual(), path),
     "edge-marks.pdf": lambda path: _save(edge_marks(), path),
     "settlement.pdf": lambda path: settlement().save(path, garbage=3, deflate=True),
     "overlaps.pdf": lambda path: _save(overlaps(), path),

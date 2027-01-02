@@ -4,7 +4,8 @@ The cases in [`../cases/`](../cases/) use these files. We make them ourselves, w
 [`make_pdfs.py`](make_pdfs.py), [`documents.py`](documents.py), [`settlement.py`](settlement.py),
 [`overlaps.py`](overlaps.py), [`pieces.py`](pieces.py), [`survey.py`](survey.py),
 [`downwards.py`](downwards.py), [`released.py`](released.py), [`berth_form.py`](berth_form.py),
-[`inspection.py`](inspection.py), [`mooring_permit.py`](mooring_permit.py), [`offer.py`](offer.py) and [`harbour_bill.py`](harbour_bill.py), and keep them here
+[`inspection.py`](inspection.py), [`mooring_permit.py`](mooring_permit.py), [`offer.py`](offer.py),
+[`harbour_bill.py`](harbour_bill.py) and [`pump_manual.py`](pump_manual.py), and keep them here
 (M212):
 
 * **Only files we make.** A document such as a company's annual report is not ours to publish. Once
@@ -568,3 +569,15 @@ Made for M244, for FOREIGN-04 in [`FOREIGN.md`](../cases/FOREIGN.md). One page, 
 and the line "The cutter Ashdown Rose leaves from berth 12." It has two marks by Priya: a sticky note to the right of the
 line, "Ask which cutter is meant.", and a redaction mark on "berth 12". Both are written inside the page. In most files, a mark
 is a part of its own, and the page points to it.
+
+## pump-manual.pdf
+
+Made for M248, for SANITIZE-27 in [`SANITIZE.md`](../cases/SANITIZE.md). Three pages, US Letter.
+[`pump_manual.py`](pump_manual.py) makes it. Everything is a part of the page, and nothing is an annotation.
+
+* Pages 1 and 2 have the same drawing of a pump, of 2,008 lines. Each line is a shape of its own, as in a technical drawing. Each
+  of the 12 bolts has six rings and seven small lines, and over them a slot, which is one line, 4 points thick.
+* Page 2 also has the word "Approved", and beside it a blue signature of 49 short lines. A white box lies over the signature, and
+  "see the last page" is written on the box.
+* Page 3 has two black lines, each 30 points thick. The name "Ines Moreau" lies under the first one, and a signature like that on
+  page 2 under the second one.
