@@ -7,8 +7,8 @@ from collections.abc import Hashable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QEvent, QModelIndex, QPersistentModelIndex, QSize, Qt, Signal
-from PySide6.QtGui import QFont, QKeyEvent, QMouseEvent, QPainter, QResizeEvent
+from PySide6.QtCore import QEvent, QModelIndex, QPersistentModelIndex, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPalette, QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -50,6 +50,8 @@ NAMED = 10
 ENTER = (Qt.Key.Key_Return, Qt.Key.Key_Enter)
 #: What the button at the end of a row does.
 MARK, REMOVE = "Mark", "\u00d7"
+#: The ground and the edge of a warning, by whether the letters are light, as in a dark theme.
+WARNS = {False: (QColor("#fff1c2"), QColor("#d9a300")), True: (QColor("#4d3d0c"), QColor("#b88a00"))}
 #: The longest text of a row, in letters. An area can cover a whole page.
 _LONGEST = 300
 
@@ -544,6 +546,40 @@ def wrapped_text(*, bold: bool = False) -> QLabel:
     if bold:
         label.setFont(in_bold(label.font()))
     return label
+
+
+class WarningBox(QWidget):
+    """Something that the reader should know before they go on. It has the system's sign for a warning, and a ground of
+    its own, so that it stands out from the text around it. Without a text, there is nothing to see (M249)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._sign, self._words = QLabel(), wrapped_text()
+        side = self.style().pixelMetric(QStyle.PixelMetric.PM_ToolBarIconSize)
+        self._sign.setPixmap(self.style().standardIcon(QStyle.StandardPixmap.SP_MessageBoxWarning).pixmap(side, side))
+        self._sign.setAccessibleName("Warning")
+        row = QHBoxLayout(self)
+        row.setContentsMargins(8, 8, 8, 8)
+        row.setSpacing(8)
+        row.addWidget(self._sign, 0, Qt.AlignmentFlag.AlignTop)
+        row.addWidget(self._words, 1)
+        self.hide()
+
+    def text(self) -> str:
+        return self._words.text()
+
+    def say(self, text: str) -> None:
+        self._words.setText(text)
+        self.setVisible(bool(text))
+
+    def paintEvent(self, _event: QPaintEvent) -> None:
+        letters_are_light = self.palette().color(QPalette.ColorRole.WindowText).lightnessF() > 0.5
+        ground, edge = WARNS[letters_are_light]
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(edge)
+        painter.setBrush(ground)
+        painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4)
 
 
 def push_button(name: str, tip: str = "") -> QPushButton:

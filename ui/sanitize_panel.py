@@ -47,6 +47,7 @@ from klarpdf.model.sanitized_copy import SanitizedCopy
 from ui.asking import ask, start
 from ui.redact_parts import (
     PanelBody,
+    WarningBox,
     count,
     in_bold,
     listed,
@@ -59,7 +60,7 @@ from ui.redact_parts import (
 from viewer.edited_page import marks_not_applied
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Callable, Collection, Iterable, Iterator
 
     from klarpdf.model.apply_marks import Applied
     from klarpdf.model.hidden_data import NeedsFlatten, Thing
@@ -128,11 +129,17 @@ class SanitizePanel(QDockWidget):
         self._summary = wrapped_text()
         self._summary.setAlignment(Qt.AlignmentFlag.AlignTop)
         self._summary_area = QScrollArea()   # it can have more lines than the window has room for
-        self._summary_area.setWidget(self._summary)
+        #: Which fields and text boxes show something else than they hold.
+        self._differs = WarningBox()
+        after = QWidget()
+        lines = QVBoxLayout(after)
+        lines.setContentsMargins(0, 0, 0, 0)
+        lines.addWidget(self._differs)
+        lines.addWidget(self._summary, 1)
+        self._summary_area.setWidget(after)
         self._summary_area.setWidgetResizable(True)
         self._summary_area.setFrameShape(QFrame.Shape.NoFrame)
-        self._signed = wrapped_text()
-        self._left_out = wrapped_text()
+        self._signed, self._left_out = WarningBox(), WarningBox()
         self._bar = QProgressBar()
         self._bar.setTextVisible(False)
         self._how = wrapped_text()
@@ -316,7 +323,7 @@ class SanitizePanel(QDockWidget):
             raise
         self._work, self._copy, self._looked = None, found, work
         self._list(found.found, found.applied)
-        self._left_out.setText(_about_left_out(found.shapes_left_out) if found.shapes_left_out else "")
+        self._left_out.say(_about_left_out(found.shapes_left_out))
         self._show_state()
         if self.widget().hasFocus():   # not when the reader went on in the document meanwhile
             (self._found if found.found else self._go_on).setFocus()
@@ -352,6 +359,7 @@ class SanitizePanel(QDockWidget):
         self._drop_copy()
         self._wrote = f"KlarPDF wrote {os.path.basename(path)}."
         self._summary.setText("\n\n".join(summary(done)))
+        self._differs.say(about_differing(done.needs_flatten))
         self._show_state()
 
     # ---- what it shows -----------------------------------------------------------------------------
@@ -389,7 +397,7 @@ class SanitizePanel(QDockWidget):
             top.setCheckState(0, self._ticks.get(kind, Qt.CheckState.Unchecked if kind in NOT_TICKED
                                                  else Qt.CheckState.Checked))
             top.addChildren(things)
-        self._signed.setText(_about_signatures(applied))
+        self._signed.say(_about_signatures(applied))
         self._how.setVisible(any(row.thing.page is not None for things in rows.values() for row in things))
         if first := self._found.topLevelItem(0):
             self._found.setCurrentItem(first)
@@ -413,8 +421,9 @@ class SanitizePanel(QDockWidget):
         self._bar.setVisible(works)
         self._again_button.setVisible(not works and not marks and not fresh and not self._wrote)
         self._summary_area.setVisible(bool(self._wrote))
-        for about in (self._signed, self._left_out):
-            about.setVisible(has_list and bool(about.text()))
+        self._signed.setVisible(has_list and bool(self._signed.text()))
+        # It still counts once the file is written.
+        self._left_out.setVisible((has_list or bool(self._wrote)) and bool(self._left_out.text()))
         for thing in (self._found, self._stays):
             thing.setVisible(rows)
         if not rows:
@@ -437,9 +446,9 @@ def _about_signatures(applied: Applied) -> str:
     return " ".join(said)
 
 
-def _about_left_out(pages: Iterable[int]) -> str:
-    return (f"{pages_named(pages).capitalize()}: KlarPDF did not look for covered shapes, because too many lie on top "
-            "of each other.")
+def _about_left_out(pages: Collection[int]) -> str:
+    return (f"{pages_named(pages).capitalize()}: KlarPDF looked for covered text and pictures, but not for covered "
+            "drawings such as a signature, because too many shapes lie on top of each other.") if pages else ""
 
 
 # ---- after it wrote a file ---------------------------------------------------------------------------
@@ -452,11 +461,12 @@ def summary(done: Sanitized) -> Iterator[str]:
         yield f"Signature{'' if len(signed) == 1 else 's'} removed: {listed([name or 'no name' for name in signed])}"
     if done.still:
         yield "\n".join(["Still in the file, because it had no tick:", *_counts(done.still)])
-    if done.shapes_left_out:
-        yield _about_left_out(done.shapes_left_out)
-    if done.needs_flatten:
-        yield " ".join([*_needs_flatten(done.needs_flatten),
-                        "To keep only what shows, use Flattened PDF first, and sanitize the file that it writes."])
+
+
+def about_differing(things: Collection[NeedsFlatten]) -> str:
+    """What to do about fields and text boxes that show something else than they hold."""
+    return " ".join([*_needs_flatten(things), "To keep only what shows, use Flattened PDF first, and sanitize the file "
+                                              "that it writes."]) if things else ""
 
 
 def _counts(things: Iterable[Thing]) -> list[str]:

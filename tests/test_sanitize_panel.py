@@ -8,6 +8,7 @@ from pathlib import Path
 import pymupdf as fitz
 import pytest
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog
 
@@ -21,7 +22,8 @@ from store.settings import Settings
 from tests.built_pdf import sealed_pdf
 from ui import sanitize_panel
 from ui.asking import dialog_of
-from ui.sanitize_panel import summary
+from ui.redact_parts import WarningBox
+from ui.sanitize_panel import about_differing, summary
 
 
 @pytest.fixture(scope="session")
@@ -299,9 +301,19 @@ def test_a_file_that_adobe_sealed(qapp, panel, tmp_path):
 def test_what_the_message_says_of_two_signatures_and_many_fields():
     many = tuple(NeedsFlatten("form field", f"f{n}", (n,)) for n in range(7))
     boxes = (NeedsFlatten("text box", "Two\nlines", (0, 2)),)
-    assert list(summary(Sanitized((), (), ("Edda Varn", ""), False, (*many, *boxes)))) == [
-        "Nothing was removed.",
-        "Signatures removed: Edda Varn and no name",
+    assert list(summary(Sanitized((), (), ("Edda Varn", ""), False))) == [
+        "Nothing was removed.", "Signatures removed: Edda Varn and no name"]
+    assert about_differing((*many, *boxes)) == (
         "7 form fields show something else than they hold: “f0” on page 1, “f1” on page 2, “f2” on page 3, “f3” on "
         "page 4, “f4” on page 5 and 2 others. 1 text box shows only in part: “Two lines” on pages 1 and 3. To keep "
-        "only what shows, use Flattened PDF first, and sanitize the file that it writes."]
+        "only what shows, use Flattened PDF first, and sanitize the file that it writes.")
+
+
+def test_a_warning_can_be_read_in_a_dark_theme(qapp):
+    """The letters are light there, so the ground has to be dark. It still has a colour."""
+    box, theme = WarningBox(), QPalette()
+    theme.setColor(QPalette.ColorRole.WindowText, QColor("#f0f0f0"))
+    box.setPalette(theme)
+    box.resize(200, 60)
+    ground = box.grab().toImage().pixelColor(100, 50)
+    assert ground.lightnessF() < 0.3 and ground.hsvSaturationF() > 0.5

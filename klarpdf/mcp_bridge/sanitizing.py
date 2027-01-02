@@ -120,8 +120,9 @@ def _add_left_out(reply: SanitizeReply, pages: Sequence[int]) -> None:
     """Say on which ``pages``, counted from 0, KlarPDF did not look for covered shapes (M249)."""
     if pages:
         reply["shapes_not_checked"] = [page + 1 for page in pages]
-        reply["note"] += (" `shapes_not_checked` lists pages on which KlarPDF did not look for covered shapes, because "
-                          "too many lie on top of each other. Tell the user about it.")
+        reply["note"] += (" On the pages in `shapes_not_checked`, KlarPDF looked for covered text and pictures, but "
+                          "not for covered drawings such as a signature, because too many shapes lie on top of each "
+                          "other. Tell the user about it.")
 
 
 def _note(done: Sanitized) -> str:

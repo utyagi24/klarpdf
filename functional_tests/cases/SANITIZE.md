@@ -58,6 +58,10 @@ so do the links from one page to another.
 and had no tick, with its number. In the app, the panel says it. In the bridge it is in the reply, which also lists each
 thing with its page.
 
+**Warnings.** Three messages of the panel stand out. Each has the system's warning sign, on a yellow ground with an edge. They say
+that a signature goes, that KlarPDF did not look for covered drawings on a page, and that a field or a text box shows
+something else than it holds. See this in every case that has one of them.
+
 **See this after every case**, unless it says otherwise:
 
 * Each page looks as it did before, but for three things that go: the icons of sticky notes, the paperclips, and the still
@@ -542,8 +546,9 @@ Scope table: `covered-content`, `sanitize-summary`
   drawn with a pen, and a white box lies over it.
 * Page 2 has the same signature, under the same white box, and no chart.
 
-1. Sanitize it. In the app, the panel says above the list: "Page 1: KlarPDF did not look for covered shapes, because too many lie on
-   top of each other." In the bridge, `shapes_not_checked` has page 1, and `note` says to tell the user.
+1. Sanitize it. In the app, the panel warns above the list: "Page 1: KlarPDF looked for covered text and pictures, but not for covered
+   drawings such as a signature, because too many shapes lie on top of each other." In the bridge, `shapes_not_checked` has page 1, and
+   `note` says the same, and to tell the user.
 2. Covered text and pictures has 2: "Petra Vondrak" on page 1, and "Drawn shapes" on page 2. It has no "Drawn shapes" on page 1.
 3. The file is saved. KlarPDF says the same about page 1 once more.
 4. Look through every part of the new file. It does not hold "Petra Vondrak".

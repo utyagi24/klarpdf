@@ -39,7 +39,10 @@ _KIND_OF = {name: kind for kind, name in KINDS.items()}
 _HEADING = re.compile(r"^(?P<name>.*) \((?P<count>\d+)\)$")
 _ROW = re.compile(r"^(?:p\. (?P<page>\d+)|File)  (?P<text>.*)$", re.DOTALL)
 _NOT_CHECKED = re.compile(
-    r"^Page (\d+): KlarPDF did not look for covered shapes, because too many lie on top of each other\.$", re.MULTILINE)
+    r"^Page (\d+): KlarPDF looked for covered text and pictures, but not for covered drawings such as a signature, "
+    r"because too many shapes lie on top of each other\.$", re.MULTILINE)
+#: What the panel warns about.
+_WARNING = re.compile(r"signed this file|but not for covered drawings|use Flattened PDF first, and sanitize")
 _COUNTED = re.compile(r"^(?P<name>.*): (?P<count>\d+)$")
 #: Where the tick box of a row is, from its left end.
 _TICK_BOX = 8
@@ -164,7 +167,26 @@ class SanitizePanel:
 
     def says(self) -> str:
         """All that the panel says beside its list and buttons."""
-        return "\n".join(label.text() for label in self.qt.findChildren(QLabel) if label.isVisible())
+        said = "\n".join(label.text() for label in self._labels())
+        plain = [line for line in said.split("\n") if _WARNING.search(line) and line not in self._warns().split("\n")]
+        assert not plain, f"this does not stand out as a warning: {plain}"
+        return said
+
+    def _labels(self) -> list[QLabel]:
+        return [label for label in self.qt.findChildren(QLabel) if label.isVisible()]
+
+    def _warns(self) -> str:
+        """What the panel says with a sign beside it, and on a yellow ground."""
+        body = self.qt.widget()
+        picture = body.grab().toImage()
+
+        def is_yellow(label: QLabel) -> bool:
+            corner = label.mapTo(body, QPoint(0, 0)) * picture.devicePixelRatio()
+            colour = picture.pixelColor(corner)
+            return colour.red() - colour.blue() > 40 and colour.green() - colour.blue() > 30
+
+        signs = {label.parentWidget() for label in self._labels() if not label.pixmap().isNull()}
+        return "\n".join(one.text() for one in self._labels() if one.parentWidget() in signs and is_yellow(one))
 
     def _list(self) -> QTreeWidget | None:
         lists = [one for one in self.qt.findChildren(QTreeWidget) if one.isVisible()]
