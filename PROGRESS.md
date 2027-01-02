@@ -104,6 +104,12 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2027-01-01 · M249 · Sanitize can always be stopped, and leaves out a check that would take too long · Not started
+
+On a page with thousands of shapes on each other, a click on the X of the Sanitize panel does nothing for 50 seconds or more, and the scan
+does not end (#753). X will work at any time. When a page would have to be drawn more than 1,000 times, KlarPDF will not look for covered
+shapes on it, and will say so. *App and bridge.* Design: [M249](docs/milestones/M249.md).
+
 ### 2027-01-01 · M248 · Sanitize looks for covers, and not at each line of a drawing · Done
 
 Sanitize needed many minutes for a document with large line drawings, and could then refuse to save a good file (#749). Now it tests only
@@ -967,12 +973,6 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
-- **Should Sanitize pass over dots that lie on dots of the same shape?** (found 2027-01-01, in [M248](docs/milestones/M248.md)). A chart of
-  thousands of filled dots is still slow: one page of a Nature paper has about 15,700, and a trial of M248 was
-  stopped on it after 4 minutes. The idea: a shape does
-  not count as covered when everything over it has exactly the same outline and size. A signature under a white box is still found. It is not
-  tried, and it changes row 5 of `docs/redaction-scope.md`, so the owner decides. Details: the comment on
-  [#749](https://github.com/utyagi24/klarpdf/issues/749).
 - **What happens when the computer runs out of memory or disk space?** (the owner, 2027-01-01: "Some bugs surface only during system
   resource crunch"). [M247](docs/milestones/M247.md) ran all functional cases with the processors kept busy, and found no fault in the app or
   the bridge. Not tried: a disk that is full while a file is saved, a slow disk, and too little memory. No test covers them. To decide:

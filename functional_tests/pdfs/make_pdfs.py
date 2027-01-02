@@ -23,6 +23,7 @@ from documents import WIDTH as _WIDTH
 from documents import add_content as _add_content
 from documents import add_tags as _tag
 from documents import annual_report, draw_lines, scanned_letter, tables, wrap
+from dot_charts import sea_map, sightings
 from downwards import downwards
 from edge_marks import edge_marks
 from harbour_bill import harbour_bill
@@ -834,6 +835,8 @@ _FILES: dict[str, Callable[[Path], None]] = {
     "scanned-letter.pdf": lambda path: _save(scanned_letter(), path),
     "references.pdf": lambda path: _save(references(), path),
     "pump-manual.pdf": lambda path: _save(pump_manual(), path),
+    "sightings.pdf": lambda path: _save(sightings(), path),
+    "sea-map.pdf": lambda path: _save(sea_map(), path),
     "edge-marks.pdf": lambda path: _save(edge_marks(), path),
     "settlement.pdf": lambda path: settlement().save(path, garbage=3, deflate=True),
     "overlaps.pdf": lambda path: _save(overlaps(), path),
