@@ -12,7 +12,7 @@ in [M212](../docs/milestones/M212.md).
 ## Run them
 
 ```
-invoke functional                          # every group: the app's cases, then the bridge's
+invoke functional                          # every group, the app and the bridge
 invoke functional --group PAGES            # one group; give --group again for more
 invoke functional --surface bridge         # only the bridge's cases; or --surface app
 invoke functional --surface app --show     # the app's windows on screen, to watch each step
@@ -21,10 +21,15 @@ invoke functional --surface app --show     # the app's windows on screen, to wat
 Or with pytest itself: `pytest functional_tests --group PAGES --surface app`. The ordinary test run
 never reaches this folder, and none of `tests/conftest.py` applies here.
 
+**Several cases run at once** ([M247](../docs/milestones/M247.md)), with `invoke functional` and in CI: one for each processor.
+Each process has an app and a bridge of its own. So a case must not count on what another one left behind. With `--show`, and with plain pytest, one case runs after the other. To run several at once with pytest, add
+`-n auto --dist worksteal --max-worker-restart=0`.
+
 CI runs every group on every pull request and on every push to `main` that changes more than documents, on Linux and on
 Windows ([M222](../docs/milestones/M222.md)). When only the case documents or the scope table changed, it checks these
-documents and runs no case ([M230](../docs/milestones/M230.md)). The checks are `functional` and `functional-windows`, from the
-`functional` workflow. A failure blocks the merge. To run one group on GitHub, start it from the Actions tab or with
+documents and runs no case ([M230](../docs/milestones/M230.md)). On each system, two computers run every second test each, and
+each has a report of its own (`--part 1/2` and `--part 2/2`). The checks are `functional` and `functional-windows`, from the
+`functional` workflow. Each passes when both of its parts do. A failure blocks the merge. To run one group on GitHub, start it from the Actions tab or with
 `gh workflow run functional.yml --ref <branch> -f group=PAGES`.
 
 The app's windows are drawn where nobody sees them, so a run needs no display. To watch the app's
@@ -34,8 +39,8 @@ alone while it runs. `--show` was tried on WSL, with Wayland and with X11, and n
 
 ## Read the report
 
-At the end, the run prints each case's result and the seconds it took, the app's cases first. For
-example:
+At the end, the run prints each case's result and the seconds it took, the app's cases first. When several run at once,
+the seconds of a side are those of all its cases added up, and the last line says how long the run took. For example:
 
 ```
 The app: 5.7 s in all
@@ -71,9 +76,9 @@ Problems in the case documents and tests: none
   Redact and Redact to REDACT, Flatten to FLATTEN, Sanitize to SANITIZE. So a row that has a Find case and no Flatten
   case is listed for Flatten. A run of one group lists only that group's columns. A case that names a rule can still
   check it badly, so the list does not replace a review.
-* **Problems** fail the run: a case heading written wrongly, a test that names no case, a case
-  that names a row or a decision the scope table does not have, a mistake in the shape of the scope table, or a known
-  defect whose issue is closed.
+* **Problems** stop the run before its first case, and then it prints nothing else: a case heading written wrongly, a
+  test that names no case, a case that names a row or a decision the scope table does not have, a mistake in the shape
+  of the scope table, or a known defect whose issue is closed.
 
 ## What is here
 
@@ -133,7 +138,7 @@ leave out what you know is wrong. File an issue, and mark the case with it:
 * **When the issue is closed**, the run fails. If the case still fails, open the issue again. If KlarPDF
   will not change, correct the case.
 
-To see whether an issue is open, the run asks GitHub, and sends only the issue's number. With no
+To see whether an issue is open, the run asks GitHub before the first case, and sends only the issue's number. With no
 connection it says that it could not ask, and does not fail. On GitHub it must get an answer.
 
 **Start with hard cases for a feature that has been there for some time** (decision 12): values past
@@ -162,6 +167,9 @@ def test_rotate_a_page_then_drag_it_with_another(user: User, copy_pdf: Callable[
   They choose menu items by the names on screen, press keys such as `Ctrl+S`, and click and drag in
   the Pages tab. They read what the window shows. A step the window does not offer yet goes in
   `window.py`, written as a person does it, not by calling the app's code directly.
+* **Wait for what the step needs, and not for a time.** A test that passes alone can fail on a busy computer. Each step of `Window` ends when
+  the page is drawn and the search has read every page. A new step that opens something waits until it is there. To see whether a case is
+  steady, run about 12 copies of it at the same time on two processors ([M247](../docs/milestones/M247.md)).
 * **The one stand-in.** A real drag waits for the operating system to say where the mouse let go,
   which cannot happen in a window nobody sees. So `drag_selected_pages` lets the app start its own
   drag, and then delivers the drop where the test says. It gives back what the screen showed while
@@ -179,7 +187,7 @@ def test_rotate_a_page_then_drag_it_with_another(user: User, copy_pdf: Callable[
   own, PAGES-09, not a step in every case (decision 17).
 * **A window nobody expects**, such as a warning, is closed at once, and the case fails with its
   text. So a run cannot hang on one. A case that runs longer than five minutes stops the run, which
-  then prints where it was stuck.
+  then prints where it was stuck. The same happens when the app crashes, and the report says CRASHED.
 * **The bridge's tests** use `agent.call("rotate", path=..., degrees=90, out=...)`. It returns the
   reply, or raises `Refused` with the text the agent reads.
 * **Both** read saved files with [`saved_file.py`](saved_file.py), and work on copies of the test

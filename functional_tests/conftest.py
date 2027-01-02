@@ -5,7 +5,9 @@ Run it with ``invoke functional``, or with pytest itself::
     pytest functional_tests                    # every group, the app's cases, then the bridge's
     pytest functional_tests --group PAGES      # one group; give --group again for more
     pytest functional_tests --surface bridge   # only the bridge's cases; or --surface app
+    pytest functional_tests --part 1/2         # every second test, as each of CI's two computers runs them (M247)
     pytest functional_tests --show             # the app's windows on screen, a pause after each step
+    pytest functional_tests -n auto --dist worksteal --max-worker-restart=0   # several cases at once (M247)
 
 The ordinary test run never reaches this folder, and none of ``tests/conftest.py`` applies here: no
 instant search, no zoom without its pause. A functional test uses KlarPDF as it ships.
@@ -13,8 +15,8 @@ instant search, no zoom without its pause. A functional test uses KlarPDF as it 
 Each test names its case with ``@pytest.mark.case("PAGES-03")``. The folder it is in says the
 surface: ``app/`` or ``bridge/``. The report then lists, apart from the results, the cases run by a
 person, the cases not built yet, the known defects, the cases with no test, and every problem in the
-case documents. A problem fails the run. So does a known defect that passes, or whose issue is closed
-(M226).
+case documents. A problem stops the run before its first case, and so does a known defect whose issue is
+closed (M226, M247). A known defect that passes fails the run.
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ import shutil
 import time
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
-from typing import TypeVar
+from typing import Any, TypeVar
 
 import pytest
 
@@ -47,6 +49,9 @@ PASSES_NOW = "PASSES NOW"
 
 #: With ``--show``, how long the app waits after each step, so a person can follow it.
 SHOW_PAUSE_MS = 700
+
+#: What pytest-xdist calls itself in the process that starts the others, with ``-n``.
+_SEVERAL = "dsession"
 
 
 class _Run:
@@ -73,7 +78,18 @@ class _Run:
         self.spent: dict[str, float] = {}
         #: The issues of known defects that GitHub said nothing about.
         self.not_asked: list[int] = []
+        #: Which part of the tests runs here, and of how many (M247). The report names only these.
+        self.part: tuple[int, int] | None = config.getoption("--part")
+        #: (surface, case name) of each test that the other parts run.
+        self.in_other_parts: set[tuple[str, str]] = set()
+        #: The ids of the tests that gave a result.
+        self.ran: set[str] = set()
+        #: Whether the run ended before its first case, because of ``problems``.
+        self.stopped = False
         self.started = time.monotonic()
+        #: Where a stuck case is printed. While a case runs, pytest keeps what is written to the usual place, and a
+        #: process that ends there takes it along. At this point it does not yet (M247).
+        self.stderr = os.dup(2)
 
     def pytest_ignore_collect(self, collection_path: Path) -> bool | None:
         """Leave out the other surface's folder, so a bridge-only run never imports the app."""
@@ -82,6 +98,35 @@ class _Run:
         if collection_path == PDFS:
             return True
         return None
+
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_collection(self, session: pytest.Session) -> None:
+        """With ``-n``, other processes collect and run the tests, and this one only hears the results. It collects them
+        too (M247). Without that, it knows no test: the report is empty, and a test that names no case passes."""
+        if not session.config.pluginmanager.has_plugin(_SEVERAL):
+            return
+        session.perform_collect()
+        if session.testsfailed:   # as pytest itself does without ``-n``
+            raise session.Interrupted(f"{session.testsfailed} error(s) during collection")
+
+    def pytest_collection_finish(self, session: pytest.Session) -> None:
+        """Stop before the first case if something is wrong with the documents or the marks (M247). Finding it takes
+        seconds, and the cases take minutes.
+
+        GitHub is asked now, and not after the cases. An issue that is closed while they run was closed by a change
+        that this run does not have, so its mark is still right here."""
+        if _is_one_of_several(session.config):
+            return
+        if not session.config.option.collectonly:
+            closed, self.not_asked = check(
+                (case.where, case.name, issue) for case in self.cases.values() if case.group in self.chosen_groups
+                for issue in sorted({case.defects[s] for s in self.surfaces if s in case.defects}))
+            self.problems += closed
+            if self.not_asked and on_github():
+                self.problems.append(f"GitHub did not say whether these issues are open: {_numbers(self.not_asked)}")
+        if self.problems:
+            self.stopped = True
+            pytest.exit("no case was run: see the problems above", returncode=pytest.ExitCode.TESTS_FAILED)
 
     def pytest_collection_modifyitems(self, config: pytest.Config, items: list[pytest.Item]) -> None:
         """Tie each test to its case, keep the chosen groups, and put the app's cases first."""
@@ -112,21 +157,29 @@ class _Run:
                     strict=True, raises=AssertionError))
             self.tests[item.nodeid] = (surface, name)
             kept.append(item)
+        kept.sort(key=lambda item: SURFACES.index(_surface(item)))  # stable: each file keeps its order
+        if self.part:
+            number, parts = self.part
+            here = kept[number - 1::parts]   # not one half and then the other: the slow cases stand together
+            others = [item for item in kept if item not in here]
+            self.in_other_parts = {self.tests.pop(item.nodeid) for item in others}
+            dropped += others
+            kept = here
         if dropped:
             config.hook.pytest_deselected(items=dropped)
-        kept.sort(key=lambda item: SURFACES.index(_surface(item)))  # stable: each file keeps its order
         items[:] = kept
 
     @pytest.hookimpl(wrapper=True)
     def pytest_runtest_protocol(self, item: pytest.Item) -> Iterator[None]:
         """Stop a stuck run: after CASE_TIME_LIMIT_S, print where each thread is and end the process."""
-        faulthandler.dump_traceback_later(CASE_TIME_LIMIT_S, exit=True)
+        faulthandler.dump_traceback_later(CASE_TIME_LIMIT_S, exit=True, file=self.stderr)
         try:
             return (yield)
         finally:
             faulthandler.cancel_dump_traceback_later()
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
+        self.ran.add(report.nodeid)
         if report.nodeid not in self.tests:
             return
         surface, name = self.tests[report.nodeid]
@@ -139,6 +192,8 @@ class _Run:
             outcome = f"known defect #{defect}" if defect else "not built yet" if report.skipped else "passes now"
         elif report.failed and str(report.longrepr).startswith("[XPASS(strict)]"):
             outcome = PASSES_NOW
+        elif report.failed and report.when == "???":   # pytest-xdist: the process that ran it has ended
+            outcome = "CRASHED"
         elif report.failed:
             outcome = "FAILED" if report.when == "call" else f"ERROR ({report.when})"
         elif report.skipped and outcome == "passed":
@@ -146,23 +201,33 @@ class _Run:
         self.results[report.nodeid] = (outcome, seconds)
 
     def pytest_sessionfinish(self, session: pytest.Session) -> None:
-        worker = hasattr(session.config, "workerinput")   # one of several processes, with ``-n``
-        if not worker and not session.config.option.collectonly:
-            closed, self.not_asked = check(
-                (case.where, case.name, issue) for case in self.cases.values() if case.group in self.chosen_groups
-                for issue in sorted({case.defects[s] for s in self.surfaces if s in case.defects}))
-            self.problems += closed
-            if self.not_asked and on_github():
-                self.problems.append(f"GitHub did not say whether these issues are open: {_numbers(self.not_asked)}")
-        if self.problems and session.exitstatus == 0:
-            session.exitstatus = pytest.ExitCode.TESTS_FAILED
+        if _is_one_of_several(session.config):
+            session.config.workeroutput["start_up"] = self.start_up   # for pytest_testnodedown
+            return
+        if session.exitstatus == 0 and not session.config.option.collectonly:
+            chosen = {item.nodeid for item in session.items}
+            if self.ran != chosen:
+                self.problems.append(f"{len(self.ran - chosen)} tests ran that this report does not know, and "
+                                     f"{len(chosen - self.ran)} that it knows did not run")
+                session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+    @pytest.hookimpl(optionalhook=True)
+    def pytest_testnodedown(self, node: Any) -> None:
+        """With ``-n``, one of the processes is done. Each starts a bridge of its own."""
+        for surface, seconds in getattr(node, "workeroutput", {}).get("start_up", {}).items():
+            self.start_up[surface] = self.start_up.get(surface, 0.0) + seconds
 
     def pytest_terminal_summary(self, terminalreporter: pytest.TerminalReporter) -> None:
         write = terminalreporter.write_line
         chosen = [c for c in self.cases.values() if c.group in self.chosen_groups]
         terminalreporter.section("Functional tests")
+        if self.stopped:
+            self._write_problems(write)
+            return
         width = max((len(c.title) for c in chosen), default=20) + 22
-        tested: set[tuple[str, str]] = set()
+        tested = set(self.in_other_parts)
+        if self.part:
+            write(f"Part {self.part[0]} of {self.part[1]}. The other tests run elsewhere, and are not in this report.")
         for surface in self.surfaces:
             ids = [nodeid for nodeid, (s, _name) in self.tests.items() if s == surface]
             if not ids:
@@ -198,15 +263,21 @@ class _Run:
         listed("No test yet", [f"{c.name} ({s})" for c in chosen for s in self.surfaces
                                if c.runs_on(s) and (s, c.name) not in tested])
         self._write_what_no_case_names(write)
-        if self.problems:
-            write("Problems, which fail the run:", red=True)
-            for problem in self.problems:
-                write(f"  {problem}", red=True)
-        else:
-            write("Problems in the case documents and tests: none")
+        self._write_problems(write)
         outcomes = [o.partition(" #")[0] for o, _s in self.results.values()]   # without the number of a defect's issue
         counts = ", ".join(f"{outcomes.count(o)} {o}" for o in dict.fromkeys(outcomes))
-        write(f"{len(outcomes)} tests: {counts or 'none run'}. {time.monotonic() - self.started:.1f} s in all.")
+        config = terminalreporter.config
+        processes = config.option.numprocesses if config.pluginmanager.has_plugin(_SEVERAL) else None
+        write(f"{len(outcomes)} tests: {counts or 'none run'}. {time.monotonic() - self.started:.1f} s in all"
+              + (f", in {processes} processes." if processes else "."))
+
+    def _write_problems(self, write: Callable[..., None]) -> None:
+        if not self.problems:
+            write("Problems in the case documents and tests: none")
+            return
+        write("Problems, which fail the run:", red=True)
+        for problem in self.problems:
+            write(f"  {problem}", red=True)
 
     def _write_what_no_case_names(self, write: Callable[[str], None]) -> None:
         """The rows and decisions of the scope table that have no case yet. It does not fail the run (M229)."""
@@ -218,11 +289,24 @@ class _Run:
             write(f"  {what}{f', for {group} cases' if group else ''}: {', '.join(names)}")
 
 
+def _is_one_of_several(config: pytest.Config) -> bool:
+    """Whether this is one of the processes that ``-n`` starts to run the tests, and not the one that reports."""
+    return hasattr(config, "workerinput")
+
+
 def _numbers(issues: Sequence[int]) -> str:
     return ", ".join(f"#{issue}" for issue in issues)
 
 
 _PLUGIN = "klarpdf-functional-run"
+
+
+def _part(text: str) -> tuple[int, int]:
+    """Read ``--part``: "1/2" is the first of two."""
+    number, parts = (int(n) for n in text.split("/"))
+    if not 1 <= number <= parts:
+        raise ValueError(text)
+    return number, parts
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -231,6 +315,8 @@ def pytest_addoption(parser: pytest.Parser) -> None:
                       help="run only this feature group, such as PAGES. Give it again for more.")
     options.addoption("--surface", choices=SURFACES, default=None,
                       help="run only the app's cases, or only the bridge's.")
+    options.addoption("--part", type=_part, default=None, metavar="1/2",
+                      help="run only this part of the tests, as CI does on several computers.")
     options.addoption("--show", action="store_true", default=False,
                       help="show the app's windows on screen, and pause after each step to follow it.")
 

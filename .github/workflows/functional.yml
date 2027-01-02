@@ -8,6 +8,10 @@
 #
 # A failing case fails the job. The report at the end of each job's log lists every case, its result
 # and its time. The app's windows are drawn where nobody sees them, as in the ordinary suite.
+#
+# On each system, several computers share the tests, and each runs one for each processor at once (M247). When the run
+# gets too long, add a part: `part: [1, 2, 3]`. More at once on one computer helps little: six is 10% faster than four.
+# `--max-worker-restart=0`: a crash ends the run and names the case, as in test.yml.
 name: functional
 
 on:
@@ -45,14 +49,16 @@ env:
   GROUP: ${{ inputs.group }}
   SURFACE: ${{ inputs.surface }}
 
-# Two jobs, not a matrix, as with `bridge` and `bridge-windows`: a required check is matched by its exact
-# name, and a matrix renames it (.github/rulesets/README.md).
+# The required checks are `functional` and `functional-windows`, the two jobs at the end. A required check is matched by
+# its exact name, and a matrix renames its jobs (.github/rulesets/README.md). So each of the two reports for its parts.
 jobs:
-  functional:
-    # A run started by hand can be for one group only. Under the same name, its pass would count as the
-    # whole run's: on the pull request, and for the gate below.
-    name: functional${{ github.event_name == 'workflow_dispatch' && ' (by hand)' || '' }}
+  functional-parts:
+    name: functional tests on Linux, part ${{ matrix.part }} of ${{ strategy.job-total }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false   # a failure in one part does not hide those in the other
+      matrix:
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -92,19 +98,23 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}   # to read the issues of the known defects
+          PART: ${{ matrix.part }}/${{ strategy.job-total }}
           DOCUMENTS_ONLY: ${{ steps.gate.outputs.documents }}
         run: |
-          options=()
+          options=(--part "$PART")
           if [ -n "$GROUP" ]; then options+=(--group "$GROUP"); fi
           if [ -n "$SURFACE" ] && [ "$SURFACE" != both ]; then options+=(--surface "$SURFACE"); fi
           # Only documents changed: check that they fit each other and the tests, and run no case (M230).
           if [ "$DOCUMENTS_ONLY" = true ]; then options+=(--collect-only -q); fi
-          python -m pytest functional_tests "${options[@]}"
+          python -m pytest functional_tests -n auto --dist worksteal --max-worker-restart=0 "${options[@]}"
 
-  functional-windows:
-    # Named apart when started by hand, as above.
-    name: functional-windows${{ github.event_name == 'workflow_dispatch' && ' (by hand)' || '' }}
+  functional-windows-parts:
+    name: functional tests on Windows, part ${{ matrix.part }} of ${{ strategy.job-total }}
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -137,8 +147,34 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}   # to read the issues of the known defects
+          PART: ${{ matrix.part }}/${{ strategy.job-total }}
         run: |
-          options=()
+          options=(--part "$PART")
           if [ -n "$GROUP" ]; then options+=(--group "$GROUP"); fi
           if [ -n "$SURFACE" ] && [ "$SURFACE" != both ]; then options+=(--surface "$SURFACE"); fi
-          python -m pytest functional_tests "${options[@]}"
+          python -m pytest functional_tests -n auto --dist worksteal --max-worker-restart=0 "${options[@]}"
+
+  # `if: always()` on both: without it, GitHub skips the job when a part fails, and a skipped job counts as a pass.
+  functional:
+    # A run started by hand can be for one group only. Under the same name, its pass would count as the
+    # whole run's: on the pull request, and for the gate above.
+    name: functional${{ github.event_name == 'workflow_dispatch' && ' (by hand)' || '' }}
+    needs: functional-parts
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Did every part pass?
+        run: |
+          echo "The parts: ${{ needs.functional-parts.result }}"
+          [ "${{ needs.functional-parts.result }}" = success ]
+
+  functional-windows:
+    name: functional-windows${{ github.event_name == 'workflow_dispatch' && ' (by hand)' || '' }}
+    needs: functional-windows-parts
+    if: always()
+    runs-on: ubuntu-latest   # it only reads the result
+    steps:
+      - name: Did every part pass?
+        run: |
+          echo "The parts: ${{ needs.functional-windows-parts.result }}"
+          [ "${{ needs.functional-windows-parts.result }}" = success ]

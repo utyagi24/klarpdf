@@ -104,6 +104,12 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2027-01-01 · M247 · The functional tests run several at once · Done
+
+There were five times as many functional tests as nine days before, and they ran one after the other, for 13 to 14 minutes. Now two
+computers on each system share them, and each runs one for each processor at once. Every test still runs on every pull request. *CI and the
+tests only.* Done: [M247](docs/milestones/M247.md).
+
 ### 2027-01-01 · M246 · Newer versions of the MCP library and the packages it needs · Done
 
 17 packages are newer before v0.22.0. The bridge's replies say the same and are shorter, by 40 to 47% in the four that were measured.

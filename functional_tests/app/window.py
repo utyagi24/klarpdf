@@ -87,6 +87,9 @@ SETTLE_MS = 60
 #: How long a click holds the button down, and how long passes between the two clicks of a double-click.
 HELD_MS = 30
 
+#: A page that is not drawn after this many seconds fails the case.
+DRAWN_WITHIN_S = 30
+
 _LABEL = re.compile(r"\bPage (\d+)\b")
 
 
@@ -463,7 +466,7 @@ class User:
         window = self.window_of(path)
         assert window is not None, f"{path.name} did not open"
         window.qt.resize(1100, 900)
-        self.step_done()
+        window.step_done()
         return window
 
     def double_click(self, path: Path) -> None:
@@ -547,8 +550,13 @@ class Window:
 
     def step_done(self) -> None:
         """Wait after a step, as a person does. An edit can make an open find bar search again, page
-        by page, so wait for that too: how long it takes depends on the computer."""
+        by page, so wait for that too: how long it takes depends on the computer. So does drawing a page. One that is
+        slow to draw comes a moment later, or piece by piece (M152), and on a busy computer every page is slow."""
         self.user.step_done()
+        started, view = time.monotonic(), self.qt.view
+        while self.is_open() and (view._settle_timer.isActive() or view._pieces_on_screen_pending()):
+            assert time.monotonic() - started < DRAWN_WITHIN_S, "the page is not drawn"
+            settle()
         if QApplication.activeWindow() is None:   # after a dialog, a desktop makes the window active again
             self.qt.activateWindow()
         self.find_bar.wait_until_searched()
@@ -849,6 +857,9 @@ class Window:
             menu = QApplication.activePopupWidget()
             if not isinstance(menu, QMenu):
                 return
+            # A hidden window tells the app a moment later that the menu has the keyboard. On a busy computer, a click
+            # before that closes the menu first, and the keyboard then goes to a menu that is gone (M247).
+            settle(HELD_MS)
             # In a menu, "&" underlines the next letter, and "&&" shows as one "&".
             items = {re.sub("&(.)", r"\1", a.text()): a for a in menu.actions() if not a.isSeparator()}
             offered.extend(items)
