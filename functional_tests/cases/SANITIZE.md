@@ -58,6 +58,10 @@ so do the links from one page to another.
 and had no tick, with its number. In the app, the panel says it. In the bridge it is in the reply, which also lists each
 thing with its page.
 
+**Warnings.** Three messages of the panel stand out. Each has the system's warning sign, on a yellow ground with an edge. They say
+that a signature goes, that KlarPDF did not look for covered drawings on a page, and that a field or a text box shows
+something else than it holds. See this in every case that has one of them.
+
 **See this after every case**, unless it says otherwise:
 
 * Each page looks as it did before, but for three things that go: the icons of sticky notes, the paperclips, and the still
@@ -531,3 +535,34 @@ Scope table: `covered-content`, `vector-graphics`, `sanitize-keeps-the-look`
 3. Take the white box off page 2 with another program. There is nothing under it.
 4. Look through every part of the file. It does not hold "Ines Moreau".
 5. The second signature is still on page 3, under its thick line. Only a filled area or a picture counts as the cover of a drawing.
+
+## SANITIZE-28: A chart with too many dots on each other (app and bridge)
+
+Scope table: `covered-content`, `sanitize-summary`
+
+`sightings.pdf` has two pages.
+
+* Page 1 has a chart of 2,000 dots. 1,200 of them lie on one place. The name "Petra Vondrak" is under a black box. A signature was
+  drawn with a pen, and a white box lies over it.
+* Page 2 has the same signature, under the same white box, and no chart.
+
+1. Sanitize it. In the app, the panel warns above the list: "Page 1: KlarPDF looked for covered text and pictures, but not for covered
+   drawings such as a signature, because too many shapes lie on top of each other." In the bridge, `shapes_not_checked` has page 1, and
+   `note` says the same, and to tell the user.
+2. Covered text and pictures has 2: "Petra Vondrak" on page 1, and "Drawn shapes" on page 2. It has no "Drawn shapes" on page 1.
+3. The file is saved. KlarPDF says the same about page 1 once more.
+4. Look through every part of the new file. It does not hold "Petra Vondrak".
+5. Take the white boxes off with another program. On page 2, there is nothing under it. On page 1, the signature is still there. The chart
+   has all its dots.
+
+## SANITIZE-29: Closing the panel while a page takes long (app)
+
+Scope table: `sanitize-looks-first`
+
+`sea-map.pdf` has two pages. Page 2 has 20,000 dots, and KlarPDF needs more than a minute to read it. It stays just under the limit of
+SANITIZE-28: at most 40 dots lie on one place, and KlarPDF draws the page 992 times. So it looks at the page in full, and does not warn.
+
+1. Choose File ▸ Export ▸ Sanitized PDF…. The panel says "KlarPDF is reading the pages…", and its bar goes to the middle and stays there.
+2. Wait 3 seconds, and click the X of the panel. The panel closes within 2 seconds.
+3. Go to page 1, and choose View ▸ Zoom In. Both work at once. No file was written.
+4. Choose File ▸ Export ▸ Sanitized PDF… again, and press Esc after 3 seconds. The panel closes within 2 seconds.

@@ -12,9 +12,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QAbstractButton, QDockWidget, QLabel, QProgressBar, QTreeWidget, QTreeWidgetItem
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QApplication,
+    QDockWidget,
+    QLabel,
+    QProgressBar,
+    QTreeWidget,
+    QTreeWidgetItem,
+)
 
 from functional_tests.app.highlights import PURPLE, Highlight, highlights
 from functional_tests.sanitize_expected import KINDS, Found, Says
@@ -30,6 +38,11 @@ GO_ON, AGAIN = "Sanitize and Save As…", "Look Again"
 _KIND_OF = {name: kind for kind, name in KINDS.items()}
 _HEADING = re.compile(r"^(?P<name>.*) \((?P<count>\d+)\)$")
 _ROW = re.compile(r"^(?:p\. (?P<page>\d+)|File)  (?P<text>.*)$", re.DOTALL)
+_NOT_CHECKED = re.compile(
+    r"^Page (\d+): KlarPDF looked for covered text and pictures, but not for covered drawings such as a signature, "
+    r"because too many shapes lie on top of each other\.$", re.MULTILINE)
+#: What the panel warns about.
+_WARNING = re.compile(r"signed this file|but not for covered drawings|use Flattened PDF first, and sanitize")
 _COUNTED = re.compile(r"^(?P<name>.*): (?P<count>\d+)$")
 #: Where the tick box of a row is, from its left end.
 _TICK_BOX = 8
@@ -47,6 +60,17 @@ class Place:
     chosen: str
 
 
+@dataclass(frozen=True)
+class Closed:
+    """How the panel closed while KlarPDF was reading."""
+
+    #: How many seconds after the click, or after the key, the panel was gone.
+    took_s: float
+    #: What the panel said before, and how far its bar was, from 0 to 100.
+    said: str
+    bar: int
+
+
 @dataclass
 class Kinds:
     """What the panel showed once it had its list."""
@@ -55,6 +79,8 @@ class Kinds:
     found: list[Found]
     #: What the panel said beside the list.
     says: str
+    #: The pages on which the panel says that KlarPDF did not look for covered shapes.
+    not_checked: tuple[int, ...]
     #: What the document showed after each click on a finding.
     places: list[Place] = field(default_factory=list)
 
@@ -85,7 +111,27 @@ class SanitizePanel:
             self.window.choose(ITEM)
         assert self.is_open(), "the Sanitize panel did not open"
         self._wait()
-        return Kinds(self.found(), self.says())
+        return Kinds(self.found(), self.says(), _not_checked(self.says()))
+
+    def close_while_it_reads(self, after_s: float, key: str = "") -> Closed:
+        """Choose File ▸ Export ▸ Sanitized PDF…, and close the panel ``after_s`` seconds later, with the button in its
+        corner or with ``key``. As long as KlarPDF reads, the click waits until the window takes it."""
+        started, closed = time.monotonic(), []
+
+        def close() -> None:
+            [bar] = [one for one in self.qt.findChildren(QProgressBar) if one.isVisible()]
+            says, done = self.says(), bar.value()
+            if key:
+                QTest.keySequence(QApplication.focusWidget(), key)
+            else:
+                QTest.mouseClick(self._buttons("Close")[0], Qt.MouseButton.LeftButton)
+            assert not self.is_open(), "the panel is still open"
+            closed.append(Closed(time.monotonic() - started - after_s, says, done))
+
+        QTimer.singleShot(round(after_s * 1000), self.window.qt, close)
+        self.window.choose(ITEM)   # this comes back when KlarPDF has stopped reading
+        assert closed, f"KlarPDF did not read for {after_s} seconds"
+        return closed[0]
 
     def close(self) -> None:
         """Close the panel with the button in its corner."""
@@ -121,7 +167,26 @@ class SanitizePanel:
 
     def says(self) -> str:
         """All that the panel says beside its list and buttons."""
-        return "\n".join(label.text() for label in self.qt.findChildren(QLabel) if label.isVisible())
+        said = "\n".join(label.text() for label in self._labels())
+        plain = [line for line in said.split("\n") if _WARNING.search(line) and line not in self._warns().split("\n")]
+        assert not plain, f"this does not stand out as a warning: {plain}"
+        return said
+
+    def _labels(self) -> list[QLabel]:
+        return [label for label in self.qt.findChildren(QLabel) if label.isVisible()]
+
+    def _warns(self) -> str:
+        """What the panel says with a sign beside it, and on a yellow ground."""
+        body = self.qt.widget()
+        picture = body.grab().toImage()
+
+        def is_yellow(label: QLabel) -> bool:
+            corner = label.mapTo(body, QPoint(0, 0)) * picture.devicePixelRatio()
+            colour = picture.pixelColor(corner)
+            return colour.red() - colour.blue() > 40 and colour.green() - colour.blue() > 30
+
+        signs = {label.parentWidget() for label in self._labels() if not label.pixmap().isNull()}
+        return "\n".join(one.text() for one in self._labels() if one.parentWidget() in signs and is_yellow(one))
 
     def _list(self) -> QTreeWidget | None:
         lists = [one for one in self.qt.findChildren(QTreeWidget) if one.isVisible()]
@@ -248,4 +313,9 @@ def _says(text: str) -> Says:
             signed = line.partition(": ")[2]
         elif (found := _COUNTED.match(line)) and found["name"] in _KIND_OF:
             counts[part][_KIND_OF[found["name"]]] = int(found["count"])
-    return Says(counts["removed"], counts["still"], (signed,) if signed else (), text=text)
+    return Says(counts["removed"], counts["still"], (signed,) if signed else (), not_checked=_not_checked(text),
+                text=text)
+
+
+def _not_checked(text: str) -> tuple[int, ...]:
+    return tuple(int(page) for page in _NOT_CHECKED.findall(text))

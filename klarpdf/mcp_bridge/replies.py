@@ -384,6 +384,7 @@ class SanitizeReply(TypedDict):
     source: str
     source_unchanged: bool
     found: NotRequired[list[KindFound]]
+    shapes_not_checked: NotRequired[list[int]]
     when_sanitized: NotRequired[list[WhenApplied]]
     pages: NotRequired[int]
     bytes: NotRequired[int]

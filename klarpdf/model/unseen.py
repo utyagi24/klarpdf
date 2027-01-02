@@ -6,6 +6,8 @@ such things usually look like. The page is drawn with a thing and without it, an
 * **A letter** is judged as the search judges it (:mod:`klarpdf.model.letters_shown`).
 * **A shape** is unseen when a filled area or a picture is drawn over it later, and the page looks the same without it.
   A shape that only other lines hide stays. A technical drawing has thousands of those, and they hide nothing (M248).
+  When that would take more than :data:`MOST_DRAWINGS` drawings of the page, no shape is judged, and
+  :attr:`Seen.shapes_left_out` says so (M249).
 * **A picture** is judged place by place. The page is drawn with a black and with a white surface instead of it. Where
   the two are the same, nothing of the picture shows.
 * **A mark or a field** is unseen when the page looks the same without it.
@@ -23,6 +25,8 @@ import zlib
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from functools import cached_property
+from itertools import accumulate
+from operator import add
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import pymupdf as fitz
@@ -61,6 +65,15 @@ HIDDEN, COVERS, CUT_OFF, LAYERS, SCAN, INVISIBLE = (
 _BAND = 20
 #: Shapes that start in the same square of this many points are compared in one piece.
 _TILE = 100
+#: How many times a page is drawn to find its covered shapes, at most. The owner decided it on 2027-01-01. Drawings are
+#: counted, and not seconds, so that a file gives the same result on every computer (M249).
+MOST_DRAWINGS = 1000
+#: How many squares a page has at most, when the shapes on each are counted.
+_SQUARES = 1_000_000
+
+
+class _TooManyDrawings(Exception):
+    """It would take more than :data:`MOST_DRAWINGS`."""
 
 
 class _Flat(_Without):
@@ -115,12 +128,35 @@ class _Drawn(NamedTuple):
         return {n for n in self.near if n <= last}
 
 
-def _apart(several: Iterable[_Drawn]) -> list[list[_Drawn]]:
+def _highest_pile(places: Iterable[Box], page: fitz.Rect) -> int:
+    """How many of ``places`` lie over one and the same square of the page, where there are most. All of those touch
+    each other. So :func:`_apart` needs at least as many groups, and each group takes a drawing (M249)."""
+    side = max(1.0, math.sqrt(page.width * page.height / _SQUARES))
+    across, down = math.ceil(page.width / side), math.ceil(page.height / side)
+    # How much the count changes from a square to the one right of it, and that from a row to the next one.
+    changes = [[0] * (across + 1) for _ in range(down + 1)]
+    for x0, y0, x1, y1 in places:
+        left, top = math.ceil(x0 / side), math.ceil(y0 / side)
+        right, bottom = math.floor(x1 / side), math.floor(y1 / side)
+        if left < right and top < bottom:
+            changes[top][left] += 1
+            changes[top][right] -= 1
+            changes[bottom][left] -= 1
+            changes[bottom][right] += 1
+    highest, row = 0, [0] * (across + 1)
+    for change in changes:
+        row = list(map(add, row, change))
+        highest = max(highest, *accumulate(row))
+    return highest
+
+
+def _apart(several: Iterable[_Drawn], pause: Callable[[], None]) -> list[list[_Drawn]]:
     """``several`` in groups. The ones in a group do not touch, so one drawing without all of them says of each what a
     drawing without it alone would."""
     groups: list[list[_Drawn]] = []
     bands: dict[int, list[tuple[Box, int]]] = defaultdict(list)
     for one in several:
+        pause()
         x0, y0, x1, y1 = one.box
         rows = range(int(y0 // _BAND), int(y1 // _BAND) + 1)
         taken = {group for row in rows for other, group in bands[row]
@@ -134,7 +170,8 @@ def _apart(several: Iterable[_Drawn]) -> list[list[_Drawn]]:
     return groups
 
 
-def _by_what_comes_later(several: list[_Drawn]) -> Iterator[tuple[list[_Drawn], frozenset[int]]]:
+def _by_what_comes_later(several: list[_Drawn],
+                         pause: Callable[[], None]) -> Iterator[tuple[list[_Drawn], frozenset[int]]]:
     """``several``, which do not touch, in groups that can be seen as they were when they were drawn: each group, and
     the calls to leave out for that. A call that comes later than one can be what another is drawn on."""
     while several:
@@ -143,6 +180,7 @@ def _by_what_comes_later(several: list[_Drawn]) -> Iterator[tuple[list[_Drawn], 
         later: set[int] = set()
         earlier: set[int] = set()
         for one in several:
+            pause()
             if one.later & earlier or one.earlier & later:
                 rest.append(one)
             else:
@@ -217,6 +255,8 @@ class Stayed(NamedTuple):
 
     shapes: list[Shape]
     shots: list[Shot]
+    #: The look at the old file did not judge the shapes of the page, so neither does the look at the new one.
+    shapes_left_out: bool = False
 
 
 class Seen(NamedTuple):
@@ -227,6 +267,8 @@ class Seen(NamedTuple):
     letters: list[tuple[str, Point, str | None]]
     shapes: list[Shape]
     shots: list[Shot]
+    #: The page has too many shapes on each other, so the covered ones are not known.
+    shapes_left_out: bool = False
 
     def packed(self) -> bytes:
         """The same, as small as it gets quickly. A document can have thousands of pages, and all of them are kept."""
@@ -248,7 +290,7 @@ class PageUnseen:
                  packed: bytes | None = None) -> None:
         """``stayed`` is for a page of a file that was just written. MuPDF writes the numbers of a page again, so what
         showed by next to nothing can show by nothing at all. Such a thing does not count as unseen. ``pause`` is called
-        again and again, because one page can take a minute. ``packed`` is what an earlier look at the same page found.
+        again and again, because one page can take minutes. ``packed`` is what an earlier look at the same page found.
         Then it does not look again."""
         pause()
         self.page = page
@@ -280,7 +322,7 @@ class PageUnseen:
         """What is left when ``kinds`` go."""
         seen = self.seen
         return Stayed([shape for shape in seen.shapes if shape.kind not in kinds],
-                      [shot for shot in seen.shots if shot.kind not in kinds])
+                      [shot for shot in seen.shots if shot.kind not in kinds], seen.shapes_left_out)
 
     def outline(self, corners: Sequence[Point]) -> Quad:
         """Four ``corners``, as the file has them, on the unturned page."""
@@ -375,11 +417,13 @@ class _Look:
         self._zoom = zoom_within(of.page.rect, 1, _PAGE_SIZE_PIXELS)
         self.pieces: list[Piece] = []
         self.letters: list[tuple[str, Point, str | None]] = []
+        #: The covered shapes of the page are not looked for, because it has too many on each other.
+        self._shapes_left_out = False
         self._calls = PageCalls(self.page, self.to_file)
         self._letters_look()
         self._shapes_look()
         self._pictures_look()
-        self.seen = Seen(self.pieces, self.letters, self.shapes, self.shots)
+        self.seen = Seen(self.pieces, self.letters, self.shapes, self.shots, self._shapes_left_out)
 
     # ---- letters
 
@@ -393,6 +437,7 @@ class _Look:
         kinds: list[str | None] = [None] * len(letters.chars)
         scan: list[Piece] = []
         for line in letters.lines:
+            self._pause()
             ink = [i for i in line if not letters.chars[i].isspace()]
             shown.hidden(ink)   # all of a line at once: one by one takes many times as long
             none_shows = all(shown.hidden([i]) is not None for i in ink)
@@ -496,6 +541,7 @@ class _Look:
         on_page: list[tuple[int, Box, frozenset[int]]] = []
         covers = Covers(PageParts(self.page, self.drawn))
         for group in self._whole_shapes():
+            self._pause()
             box, calls = group[-1].call.box, [n for one in group for n in one.numbers]
             numbers = frozenset(n for n in calls if n is not None)
             if not calls or not box or box[0] > box[2] or box[1] > box[3]:
@@ -513,14 +559,34 @@ class _Look:
                 # Gradients are told apart by their order, and a mask is drawn again for each thing that uses it.
                 kind = None
             self.shapes.append(Shape(box, is_gradient, kind, in_mask))
-        stayed = self._were_to_stay()
-        under = [_Drawn(at, place, numbers, self.drawings.calls_near(place)) for at, place, numbers in on_page
-                 if at not in stayed]
-        for one in self._covered(under):
-            self.shapes[one.at] = self.shapes[one.at]._replace(kind=COVERS)
+        self._find_covered(on_page)
         for kind in (COVERS, CUT_OFF, LAYERS):
             if boxes := [shape.box for shape in self.shapes if shape.kind == kind]:
                 self.pieces.append(Piece(kind, "Drawn shapes", tuple(self.outline_of(box) for box in boxes)))
+
+    def _find_covered(self, on_page: list[tuple[int, Box, frozenset[int]]]) -> None:
+        """Judge the shapes ``on_page`` that have a cover: each its place among the shapes, where it is, and its calls.
+        None is judged when that takes too many drawings, so a page is looked at in full or left out (M249)."""
+        if self._stayed is not None:
+            self._shapes_left_out = self._stayed.shapes_left_out
+        elif len(on_page) > MOST_DRAWINGS:
+            places = (place for _at, place, _numbers in on_page)
+            self._shapes_left_out = _highest_pile(places, self.page.rect) > MOST_DRAWINGS
+        if self._shapes_left_out:
+            return
+        stayed = self._were_to_stay()
+        under = [_Drawn(at, place, numbers, self.drawings.calls_near(place)) for at, place, numbers in on_page
+                 if at not in stayed]
+        #: How many drawings there can be when the last one is made. The look at the new file has no limit: the one at
+        #: the old file was within it, and that one had more shapes.
+        self._last_drawing = math.inf if self._stayed is not None else self.drawings.made + MOST_DRAWINGS
+        try:
+            covered = [one.at for one in self._covered(under)]
+        except _TooManyDrawings:
+            self._shapes_left_out = True
+            return
+        for at in covered:
+            self.shapes[at] = self.shapes[at]._replace(kind=COVERS)
 
     def _were_to_stay(self) -> set[int]:
         """The places among the shapes of those that the look at the old file left there. They are not looked at again.
@@ -537,16 +603,21 @@ class _Look:
         spots = Spots()
         for n, box in enumerate(stayed):
             spots.add(spot_of(box[:2]), n)
-        pairs = sorted((max(abs(a - b) for a, b in zip(box, stayed[n], strict=True)), at, n)
-                       for at, box in enumerate(now) for n in spots.near(spot_of(box[:2])) if _are_near(box, stayed[n]))
+        pairs: list[tuple[float, int, int]] = []
+        for at, box in enumerate(now):
+            self._pause()
+            pairs += [(max(abs(a - b) for a, b in zip(box, stayed[n], strict=True)), at, n)
+                      for n in spots.near(spot_of(box[:2])) if _are_near(box, stayed[n])]
         given: set[int] = set()
         found: set[int] = set()
-        for _far, at, n in pairs:
+        for _far, at, n in sorted(pairs):
             if at not in found and n not in given:
                 found.add(at)
                 given.add(n)
-        left_over = [box for at, box in enumerate(now) if at not in found]
-        return {at for at in found if not any(_are_near(now[at], box) for box in left_over)}
+        for box in [box for at, box in enumerate(now) if at not in found]:
+            self._pause()
+            found -= {at for at in found if _are_near(now[at], box)}
+        return found
 
     def _covered(self, under: list[_Drawn]) -> Iterator[_Drawn]:
         """Those of ``under`` that show nothing, and did when they were drawn. One that never showed is as white as the
@@ -558,7 +629,7 @@ class _Look:
         whole, gone = self.drawings.of(), frozenset[int]()
         while under:
             before_this, not_yet = gone, []
-            hidden = [one for group in _apart(under)
+            hidden = [one for group in _apart(under, self._pause)
                       for one in _same(whole, self._less(gone, group), group, fine=False)]
             # Most can go together, which takes one comparison. Of two black boxes on one word, only one can. And a dot
             # that shows by very little keeps every large shape under it from passing. So the smallest are tried next.
@@ -566,13 +637,14 @@ class _Look:
             while waiting:
                 group = waiting.pop()
                 same = _same(whole, self._less(gone, group), group)
-                covered = {one.at for part in _apart(same) for one in self._did_show(part, gone)}
+                covered = {one.at for part in _apart(same, self._pause)
+                           for one in self._did_show(part, gone)}
                 yield from (one for one in same if one.at in covered)
                 not_yet += [one for one in same if one.at not in covered]
                 gone = gone.union(*(one.numbers for one in same if one.at in covered))
                 hides = {one.at for one in same}
                 left = sorted((one for one in group if one.at not in hides), key=lambda one: _size(_pixels(one.box)))
-                smallest, *others = _apart(left) or [[]]
+                smallest, *others = _apart(left, self._pause) or [[]]
                 if others:
                     waiting += [[one for part in others for one in part], smallest]
                 else:   # none of them touches another, so each shows by itself
@@ -581,12 +653,18 @@ class _Look:
             under = [one for one in not_yet if not (gone - before_this).isdisjoint(one.near)]
 
     def _less(self, gone: frozenset[int], several: list[_Drawn]) -> _Drawing:
-        return self.drawings.less(gone.union(*(one.numbers for one in several)))
+        return self._without(gone.union(*(one.numbers for one in several)))
+
+    def _without(self, calls: frozenset[int]) -> _Drawing:
+        """The page without ``calls``. Raises :class:`_TooManyDrawings` after the last one that it may take."""
+        if self.drawings.made >= self._last_drawing:
+            raise _TooManyDrawings
+        return self.drawings.less(calls)
 
     def _did_show(self, several: list[_Drawn], gone: frozenset[int]) -> Iterator[_Drawn]:
         """Those of ``several``, which do not touch, that showed when they were drawn."""
-        for group, later in _by_what_comes_later(several):
-            then = self.drawings.less(gone | later)
+        for group, later in _by_what_comes_later(several, self._pause):
+            then = self._without(gone | later)
             never = {one.at for one in _same(then, self._less(gone | later, group), group, fine=False)}
             yield from (one for one in group if one.at not in never)
 
@@ -601,6 +679,7 @@ class _Look:
         for (call, numbers, has_pattern) in self._calls.painted:
             if not call.is_picture or has_pattern or not call.box:
                 continue
+            self._pause()
             n = numbers[0]
             ctm = fitz.Matrix(*call.ctm)
             corners = _corners_of(ctm)
@@ -621,16 +700,17 @@ class _Look:
             self.shots.append(Shot(xref, corners, False, b"\2" * across * down, across, down, call.in_mask))
             if place:
                 shown.append(_Drawn(at, place, frozenset({n}), self.drawings.calls_near(place)))
-        for group in _apart(shown):
+        for group in _apart(shown, self._pause):
             final = self._showing(group, frozenset())
             partly = [one for one in group if not self._all(final, fitz.Rect(0, 0, 1, 1) * placed[one.at])]
             for one in group:
                 if one not in partly:
                     shot = self.shots[one.at]
                     self.shots[one.at] = shot._replace(cells=bytes(shot.across * shot.down))
-            for several, later in _by_what_comes_later(partly):
+            for several, later in _by_what_comes_later(partly, self._pause):
                 maps = [_wider(map_) for map_ in (final, self._showing(several, later) if later else final)]
                 for one in several:
+                    self._pause()
                     shot = self.shots[one.at]
                     self.shots[one.at] = shot._replace(cells=_cells(shot, placed[one.at], *maps))
         for at, was_there in showed.items():

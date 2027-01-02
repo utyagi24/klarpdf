@@ -44,6 +44,7 @@ if TYPE_CHECKING:  # named in annotations only
 
     from klarpdf.model.hidden_data import HiddenData
     from klarpdf.model.page_parts import Part
+    from klarpdf.model.tuples import Quad
 
 _mupdf = fitz.mupdf
 #: What a mark keeps besides its text: its author, its dates, the window of its note, and what it answers.
@@ -57,7 +58,7 @@ _KEPT_OUTSIDE = ("F", "FFilter", "FDecodeParms", "OPI", "Ref")
 def remove(data: HiddenData, doc: fitz.Document, kinds: Collection[str], gone: Collection[int],
            step: Callable[[float], None]) -> None:
     """Take ``kinds`` out of ``doc``, which ``data`` has looked through. ``gone`` are the numbers of the fields that are
-    off the pages already. ``step`` is called for each page, with the part of the pages that is done, from 0 to 1."""
+    off the pages already. ``step`` is called again and again, with the part of the pages that is done, from 0 to 1."""
     _Removal(data, doc, kinds).run(gone, step)
 
 
@@ -85,12 +86,17 @@ class _Removal:
     def run(self, gone: Collection[int], step: Callable[[float], None]) -> None:
         if BOOKMARKS in self._kinds:
             self._settle_places()
-        applying = Applying(self._doc)
+        done = 0.0
+        applying = Applying(self._doc, lambda: step(done))
         applying.gone |= set(gone)
-        areas = {xref: stays for xref in self._data.shots
-                 if (stays := self._data.what_stays(xref, self._kinds)) is not None}
+        areas: dict[int, list[Quad]] = {}
+        for xref in self._data.shots:
+            step(done)
+            if (stays := self._data.what_stays(xref, self._kinds)) is not None:
+                areas[xref] = stays
         for number, page in enumerate(self._data.pages):
-            step(number / len(self._data.pages))
+            done = number / len(self._data.pages)
+            step(done)
             under = UnderNothing(self._doc[number], page, self._kinds, areas)
             if under.any:
                 applying.cut(self._doc[number], under)

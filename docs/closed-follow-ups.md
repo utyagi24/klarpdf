@@ -6,6 +6,9 @@ Each keeps its reason, so that a settled question is not argued again. They move
 below keep the order and the wording they had in `PROGRESS.md`: a mention of a roadmap "above"
 means `PROGRESS.md` §Roadmap items.
 
+- **Should Sanitize pass over dots that lie on dots of the same shape?** (M248, 2027-01-01) — no. The owner chose a limit instead, on
+  2027-01-01: a page that needs more than 1,000 drawings is not looked through for covered shapes, and KlarPDF says so. It becomes
+  [M249](milestones/M249.md). The idea is in a comment on [#749](https://github.com/utyagi24/klarpdf/issues/749), and was not tried.
 - **Should a link that does something other than go to a page or an address stay when its page is moved?** (M239.2,
   2026-12-31) — no change (the owner, the same day). **Do not report it again.** A link can turn a layer on or off, run a
   script, hide a field or empty a form. When pages are moved, copied, deleted or added, and the document is saved, such a link

@@ -35,7 +35,7 @@ from klarpdf.model.redaction_marks import Outlines, overlap
 from klarpdf.model.shared_drawings import forget_undrawn, items_on_pages
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Iterable, Iterator, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Sequence
 
     from klarpdf.model.mark_words import Look
     from klarpdf.model.page_instructions import Drawing, Paint, Picture
@@ -77,8 +77,9 @@ class Applying:
     written without the parts that nothing uses.
     """
 
-    def __init__(self, doc: fitz.Document) -> None:
-        self._doc = doc
+    def __init__(self, doc: fitz.Document, pause: Callable[[], None] = lambda: None) -> None:
+        """``pause`` is called before each pass over a page. One pass over a large page takes about a second."""
+        self._doc, self._pause = doc, pause
         self._pdf = _mupdf.pdf_document_from_fz_document(doc.this)
         self._put_in = PutIn(self._pdf)
         #: The number of the first part that is added to the file from here on.
@@ -110,7 +111,7 @@ class Applying:
 
     def cut(self, page: fitz.Page, under: Under, areas: Sequence[Area] = ()) -> list[Box]:
         """Take what is ``under`` the marks off ``page``, and paint ``areas``."""
-        content = ReadyPage(page, under.outlines)
+        content = ReadyPage(page, under.outlines, self._pause)
         whole = content.prepare()
         copies = list(whole.every())
         uses = list(content.uses())

@@ -40,13 +40,17 @@ def sanitize(agent: Agent, path: Path, out: Path | None = None, remove: Collecti
     reply = call(agent, "sanitize", path=path, out=out, remove=given, **settings)
     if out is not None and not was_there:
         assert out.exists() == reply["written"], f"the reply says {reply['written']} about whether it wrote the file"
+    not_checked = tuple(reply.get("shapes_not_checked", ()))
+    about_them = reply["note"].partition("shapes_not_checked")[2]
+    assert ("Tell the user" in about_them) == bool(not_checked), reply["note"]
     if not reply["written"]:
-        return Reply(False, _kinds(reply["found"]), warned(reply.get("when_sanitized", [])), Says(text=reply["note"]))
+        return Reply(False, _kinds(reply["found"]), warned(reply.get("when_sanitized", [])), Says(
+            not_checked=not_checked, text=reply["note"]))
     removed, still = _kinds(reply["removed"]), _kinds(reply["still_there"])
     to_flatten = tuple(one["text"] for one in reply["needs_flatten"])
     return Reply(True, [], [], Says(
         {one.kind: one.count for one in removed}, {one.kind: one.count for one in still},
-        tuple(reply["signatures_removed"]), to_flatten, "\n".join([reply["note"], *to_flatten])))
+        tuple(reply["signatures_removed"]), to_flatten, not_checked, "\n".join([reply["note"], *to_flatten])))
 
 
 def _kinds(kinds: list[dict[str, Any]]) -> list[Found]:

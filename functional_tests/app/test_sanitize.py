@@ -39,6 +39,7 @@ from functional_tests.sanitize_expected import (
     Sanitizing,
     Says,
     wrong_list,
+    wrong_pages,
     wrong_second_look,
     wrong_words,
 )
@@ -66,7 +67,8 @@ def sanitized(window: Window, one: Sanitizing, to: Path | None = None) -> tuple[
     goes = one.goes(kinds.found)
     assert fingerprint(window.path) == before, "the file from before changed"
     assert "Flattened PDF first" in kinds.says or not kinds.found, "the panel does not say to use Flattened PDF first"
-    return out, kinds, says, [*wrong_list(kinds.found, one), *wrong_words(says, kinds.found, goes, one)]
+    return out, kinds, says, [*wrong_list(kinds.found, one), *wrong_pages(kinds.not_checked, one),
+                              *wrong_words(says, kinds.found, goes, one)]
 
 
 def wrong_file(user: User, one: Sanitizing, before: Path, after: Path, kinds: Kinds) -> tuple[Window, list[str]]:
@@ -279,6 +281,23 @@ def test_the_documents_stay_usable(user: User, copy_pdf: CopyPdf) -> None:
     wrong = wrong_words(says, kinds.found, goes, one) + wrong_in(one, window.path, out, goes)
     assert not wrong, "\n" + "\n".join(wrong)
     assert other.sanitize.found() == others and other.sanitize.can_click(GO_ON)
+
+
+@pytest.mark.case("SANITIZE-29")
+def test_the_panel_closes_while_a_page_takes_long(user: User, copy_pdf: CopyPdf) -> None:
+    path = copy_pdf("sea-map.pdf")
+    window = user.open(path)
+    sheet = fitz.Rect(5, 5, 600, 780)
+    for key in ("", "Esc"):
+        closed = window.sanitize.close_while_it_reads(3, key)
+        assert "KlarPDF is reading the pages…" in closed.said and 40 <= closed.bar <= 60, closed
+        assert closed.took_s < 2, f"the panel closed after {closed.took_s:.1f} s, with {key or 'its X'}"
+        window.go_to_page(1)
+        window.choose("View ▸ Fit Page")
+        assert window.shows(1, sheet)
+        window.choose("View ▸ Zoom In")
+        assert window.page_shown() == 1 and not window.shows(1, sheet)
+    assert [*path.parent.glob("*.pdf")] == [path], "a file was written"
 
 
 # ---- the panel with the kinds ------------------------------------------------------------------------

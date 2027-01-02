@@ -53,6 +53,8 @@ class Sanitized(NamedTuple):
     reader_extensions: bool = False
     #: What shows something else than it holds. Only Flatten removes what it holds.
     needs_flatten: tuple[NeedsFlatten, ...] = ()
+    #: The pages on which KlarPDF did not look for covered shapes, counted from 0.
+    shapes_left_out: tuple[int, ...] = ()
 
 
 class StillThere(Exception):
@@ -111,6 +113,11 @@ class SanitizedCopy:
         """Everything that the document holds and its pages do not show, by kind and then by page."""
         return tuple(self._data.found)
 
+    @property
+    def shapes_left_out(self) -> tuple[int, ...]:
+        """The pages with too many shapes on each other to look for the covered ones, counted from 0 (M249)."""
+        return tuple(self._data.shapes_left_out)
+
     def write(self, path: str, kinds: Collection[str]) -> Sanitized:
         """Write the copy to ``path``, without ``kinds``. It can be called once. Raises :class:`NotClean` or
         :class:`StillThere` when a check finds something, and no file is left there then."""
@@ -125,7 +132,8 @@ class SanitizedCopy:
         differs = self._data.differing_fields if FORM_DATA in kinds else []
         return Sanitized(tuple(thing for thing in self.found if thing.kind in kinds),
                          tuple(thing for thing in self.found if thing.kind not in kinds),
-                         self.applied.signed_by, self.applied.reader_extensions, (*self._data.cut_boxes, *differs))
+                         self.applied.signed_by, self.applied.reader_extensions, (*self._data.cut_boxes, *differs),
+                         self.shapes_left_out)
 
     def _on_page(self, part: float) -> None:
         self._step(part * self._share)

@@ -24,6 +24,7 @@ from functional_tests.sanitize_expected import (
     WORDS_OF,
     Sanitizing,
     wrong_list,
+    wrong_pages,
     wrong_second_look,
     wrong_words,
 )
@@ -48,7 +49,8 @@ def sanitized(agent: Agent, path: Path, out: Path, one: Sanitizing, **settings: 
     assert reply.written, f"no file was written: {reply.after.text}"
     assert fingerprint(path) == before, "the file given changed"
     again = sanitize(agent, out, **settings)
-    return reply, [*wrong_list(look.found, one), *wrong_words(reply.after, look.found, goes, one),
+    return reply, [*wrong_list(look.found, one), *wrong_pages(look.after.not_checked, one),
+                   *wrong_words(reply.after, look.found, goes, one),
                    *wrong_second_look(again.found, look.found, goes), *wrong_in(one, path, out, goes)]
 
 

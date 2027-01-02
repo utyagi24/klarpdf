@@ -213,8 +213,8 @@ def _gap_between(stands: Any, right: Any) -> float:
 class FilteredPage:
     """The instructions of ``page``, which can be passed through the filter again and again."""
 
-    def __init__(self, page: fitz.Page) -> None:
-        self._page = page
+    def __init__(self, page: fitz.Page, pause: Callable[[], None]) -> None:
+        self._page, self._pause = page, pause
         self._doc = page.parent
         self._pdf = _mupdf.pdf_document_from_fz_document(page.parent.this)
         self._own = _mupdf.pdf_page_from_fz_page(page.this)
@@ -272,6 +272,7 @@ class FilteredPage:
 
     def _through(self, cut: Cut | Places | None) -> Drawing:
         """The page after one pass."""
+        self._pause()
         before = self._contents()
         factory = _Factory(cut or _mupdf.PdfSanitizeFilterOptions())
         _mupdf.pdf_filter_page_contents(self._pdf, self._own, _options(factory))
@@ -290,6 +291,7 @@ class FilteredPage:
 
     def read(self) -> Drawing:
         """The page's instructions, as the filter left them."""
+        self._pause()
         return Drawing(self.object, _mupdf.pdf_dict_gets(self.object, "Resources"), self._page.read_contents())
 
     def write(self, drawing: Drawing, instructions: bytes, *, to_keep: bool = False) -> None:

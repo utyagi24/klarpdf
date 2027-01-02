@@ -171,6 +171,8 @@ class HiddenData:
         self.kept_scripts: set[str] = set()
         self.cut_boxes: list[NeedsFlatten] = []
         self.differing_fields: list[NeedsFlatten] = []
+        #: The pages with too many shapes on each other to look for the covered ones, counted from 0.
+        self.shapes_left_out: list[int] = []
         self._texts = FileTexts(doc)
         self._look()
 
@@ -189,6 +191,7 @@ class HiddenData:
             self._look_at_page(number, page, boxes)
             page.forget_drawings()
         for xref, several in self.shots.items():
+            self._step(1)
             self._look_at_picture(xref, [one for one in several if not one[1].in_layer_off])
         self._look_at_file()
         self._look_at_scripts()
@@ -203,6 +206,8 @@ class HiddenData:
 
     def _look_at_page(self, number: int, page: PageUnseen, boxes: dict[str, list[tuple[int, Part]]]) -> None:
         seen = page.seen
+        if seen.shapes_left_out:
+            self.shapes_left_out.append(number)
         for piece in seen.pieces:
             self._add(piece.kind, number, piece.text, piece.outlines)
         for shot in seen.shots:

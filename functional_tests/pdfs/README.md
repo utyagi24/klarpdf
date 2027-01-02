@@ -581,3 +581,18 @@ Made for M248, for SANITIZE-27 in [`SANITIZE.md`](../cases/SANITIZE.md). Three p
   "see the last page" is written on the box.
 * Page 3 has two black lines, each 30 points thick. The name "Ines Moreau" lies under the first one, and a signature like that on
   page 2 under the second one.
+
+## sightings.pdf
+
+Made for M249, for SANITIZE-28 in [`SANITIZE.md`](../cases/SANITIZE.md). Two pages, US Letter.
+[`dot_charts.py`](dot_charts.py) makes it. Everything is a part of the page, and nothing is an annotation.
+
+* Page 1, "Porpoises seen from the quay, 2024", has a chart of 2,000 dots. Each is a small filled square, and a shape of its own. 1,200 of
+  them lie on one place, within a point of each other. Below it, "Petra Vondrak" is under a black box. Beside "Approved", a white box lies
+  over a blue signature of 49 short lines.
+* Page 2, "Approval", has the same signature under the same white box.
+
+## sea-map.pdf
+
+Made for M249, for SANITIZE-29. Two pages, US Letter. [`dot_charts.py`](dot_charts.py) makes it. Page 1 has only its title, "Soundings
+off the harbour". Page 2 has 20,000 dots like those of `sightings.pdf`, in a band across the page.

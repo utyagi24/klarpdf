@@ -42,7 +42,7 @@ def _pump() -> str:
     return f"0 G {_THIN}{rings}{bolts}{pipe}"
 
 
-def _signature(x: float, y: float) -> str:
+def signature(x: float, y: float) -> str:
     """A blue pen stroke of 49 short lines."""
     at = [(x + 2.2 * n, y + 9 * math.sin(n * 0.9) * math.cos(n * 0.23)) for n in range(50)]
     return "0 0 .5 RG 1 w\n" + "".join(_line(*one, *other) for one, other in itertools.pairwise(at))
@@ -58,12 +58,12 @@ def pump_manual() -> fitz.Document:
     add_content(doc[0], _pump())
     page = doc[1]
     page.insert_text((72, 542), "Approved", fontsize=12)
-    add_content(page, _pump() + _signature(140, 250) + "1 g 130 232 130 36 re f\n")
+    add_content(page, _pump() + signature(140, 250) + "1 g 130 232 130 36 re f\n")
     page.insert_text((140, 542), "see the last page", fontsize=12)
 
     page = doc[2]
     page.insert_text((72, 296), "Name", fontsize=12)
     page.insert_text((72, 396), "Signature", fontsize=12)
     page.insert_text((165, 296), "Ines Moreau", fontsize=12)
-    add_content(page, _signature(155, 400) + "0 G 30 w\n" + _line(145, 500, 285, 500) + _line(145, 400, 285, 400))
+    add_content(page, signature(155, 400) + "0 G 30 w\n" + _line(145, 500, 285, 500) + _line(145, 400, 285, 400))
     return doc

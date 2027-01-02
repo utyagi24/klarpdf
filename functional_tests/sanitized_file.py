@@ -146,6 +146,10 @@ def check_the_rest(name: str, one: Sanitizing, before: Path, after: Path, goes: 
     elif name == "SANITIZE-27":
         # The pump on pages 1 and 2, and on page 3 the two thick lines. In blue, the signatures.
         assert (_lines(before), _lines(after)) == ([(2008, 0), (2008, 49), (2, 49)], [(2008, 0), (2008, 0), (2, 49)])
+    elif name == "SANITIZE-28":
+        # On page 1 the two axes of the chart, and its dots with the black and the white box. In blue, the signatures.
+        assert (_lines(before), _lines(after)) == ([(2, 49), (0, 49)], [(2, 49), (0, 0)])
+        assert (_areas(before), _areas(after)) == ([2002, 1], [2002, 1])
 
 
 def _lines(path: Path) -> list[tuple[int, int]]:
@@ -153,6 +157,12 @@ def _lines(path: Path) -> list[tuple[int, int]]:
     with fitz.open(path) as doc:
         drawn = [Counter(one["color"][2] > 0 for one in page.get_cdrawings() if one["type"] == "s") for page in doc]
     return [(one[False], one[True]) for one in drawn]
+
+
+def _areas(path: Path) -> list[int]:
+    """How many filled areas each page draws, also those that do not show."""
+    with fitz.open(path) as doc:
+        return [sum(one["type"] == "f" for one in page.get_cdrawings()) for page in doc]
 
 
 def _all_of(path: Path) -> bytes:
