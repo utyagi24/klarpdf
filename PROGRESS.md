@@ -104,6 +104,12 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
+### 2027-01-01 · M248 · Sanitize looks for covers, and not at each line of a drawing · Not started
+
+Sanitize needs many minutes for a document with large line drawings, and can then refuse to save a good file (#749). It will test only the
+shapes that a filled area or a picture was drawn over, and its check after a save will compare the shapes with the list of what should be
+left. *App and bridge.* Design: [M248](docs/milestones/M248.md).
+
 ### 2027-01-01 · M247 · The functional tests run several at once · Done
 
 There were five times as many functional tests as nine days before, and they ran one after the other, for 13 to 14 minutes. Now two

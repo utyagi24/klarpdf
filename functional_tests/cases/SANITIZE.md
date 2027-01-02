@@ -30,7 +30,7 @@ are ticked when the panel opens:
 | Bookmarks | `bookmarks` | Bookmarks, and the names that the file gives to places and to its pages | Each bookmark and each name of a place. The names of the pages count as 1 |
 | Attached files | `attached_files` | Attached files, and their paperclips | Each file |
 | Hidden text | `hidden_text` | Text that its own colour, size or transparency hides. The answer of a form field, when no letter of it shows. The field stays | Each piece of text on a line, and each such answer |
-| Covered text and pictures | `covered` | What lies under something else | Each piece of text on a line, and each picture. All the drawn shapes on a page count as 1 |
+| Covered text and pictures | `covered` | Text and pictures under something else. Drawn shapes under a filled area or a picture | Each piece of text on a line, and each picture. All the drawn shapes on a page count as 1 |
 | Cut-off text and pictures | `cut_off` | What is cut off, or lies outside the page | The same |
 | Hidden layers | `hidden_layers` | Everything in a layer that is off, and the layer's name | The same, and each comment, field and text box |
 | Hidden form fields | `hidden_fields` | Fields that no page shows | Each field |
@@ -514,3 +514,20 @@ Scope table: `sanitize-looks-first`
 3. Choose File ▸ Export ▸ Sanitized PDF… there too. Each window has its own panel, with its own list.
 4. In `settlement.pdf`, choose Edit ▸ Undo until the field is as it was, and then Sanitize and Save As…. The question for the
    name lies over that window. The new file is as in SANITIZE-01. The panel of `six-pages.pdf` has not changed.
+
+## SANITIZE-27: A line drawing, and a signature under a box (app and bridge)
+
+Scope table: `covered-content`, `vector-graphics`, `sanitize-keeps-the-look`
+
+`pump-manual.pdf` is a manual for a pump, with three pages.
+
+* Pages 1 and 2 have the same drawing, of about 2,000 lines. Each of its 12 bolts has a dark slot. The slot is one thick line. Small
+  lines and parts of the bolt's rings lie under it.
+* On page 2, a signature was drawn with a pen, as 49 short lines. A white box lies over it, with "see the last page" on it.
+* On page 3, one thick black line lies over the name "Ines Moreau". Another one lies over a second signature.
+
+1. Sanitize it. Covered text and pictures has 2: "Drawn shapes" on page 2, and "Ines Moreau" on page 3. It has nothing on page 1.
+2. The file is saved. In the new file, the drawing has all its lines on page 1 and on page 2, also the small ones under the slots.
+3. Take the white box off page 2 with another program. There is nothing under it.
+4. Look through every part of the file. It does not hold "Ines Moreau".
+5. The second signature is still on page 3, under its thick line. Only a filled area or a picture counts as the cover of a drawing.
