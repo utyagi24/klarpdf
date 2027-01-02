@@ -22,7 +22,7 @@ file: `CLAUDE.md` §How we work → *Where things live*.
 
 ## Current release
 
-### v0.22.0 · 2027-01-02 · M112 and M170–M246, except M180–M187, M189, M190, M192, M194, M207 and M209 · Find, redact and clean a PDF
+### v0.22.0 · 2027-01-02 · M112 and M170–M249, except M180–M187, M189, M190, M192, M194, M207 and M209 · Find, redact and clean a PDF
 
 A **minor**: new features in the app and in the bridge. Four of the bridge's tools are replaced, so a saved prompt can need a change (part 2).
 Release: <https://github.com/utyagi24/klarpdf/releases/tag/v0.22.0>.
@@ -69,7 +69,7 @@ PySide6 and PyMuPDF are the same as in v0.21.0. PySide6 6.12 and PyMuPDF 2 come 
 **(5) How it is checked.** Functional tests use the app's window and the bridge's tools as a person or an agent does. They run on Linux
 and on Windows for every pull request (**M212**, **M222**). mypy checks the types of all shipped code (**M172**–**M174**).
 
-4,215 unit tests, and 517 functional tests for 254 cases. CI runs both on Linux and on Windows. 7 of the functional tests are marked as known
+4,223 unit tests, and 522 functional tests for 257 cases. CI runs both on Linux and on Windows. 7 of the functional tests are marked as known
 defects.
 
 Older release notes: [`docs/releases.md`](docs/releases.md).
