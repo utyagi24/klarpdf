@@ -10,8 +10,8 @@
 # and its time. The app's windows are drawn where nobody sees them, as in the ordinary suite.
 #
 # On each system, several computers share the tests, and each runs one for each processor at once (M247). When the run
-# gets too long, add a part: `part: [1, 2, 3]`. Do not run more at once on one computer: six is 10% faster than four, and
-# cases then fail on Windows. `--max-worker-restart=0`: a crash ends the run and names the case, as in test.yml.
+# gets too long, add a part: `part: [1, 2, 3]`. More at once on one computer helps little: six is 10% faster than four.
+# `--max-worker-restart=0`: a crash ends the run and names the case, as in test.yml.
 name: functional
 
 on:

@@ -167,6 +167,9 @@ def test_rotate_a_page_then_drag_it_with_another(user: User, copy_pdf: Callable[
   They choose menu items by the names on screen, press keys such as `Ctrl+S`, and click and drag in
   the Pages tab. They read what the window shows. A step the window does not offer yet goes in
   `window.py`, written as a person does it, not by calling the app's code directly.
+* **Wait for what the step needs, and not for a time.** A test that passes alone can fail on a busy computer. Each step of `Window` ends when
+  the page is drawn and the search has read every page. A new step that opens something waits until it is there. To see whether a case is
+  steady, run about 12 copies of it at the same time on two processors ([M247](../docs/milestones/M247.md)).
 * **The one stand-in.** A real drag waits for the operating system to say where the mouse let go,
   which cannot happen in a window nobody sees. So `drag_selected_pages` lets the app start its own
   drag, and then delivers the drop where the test says. It gives back what the screen showed while
