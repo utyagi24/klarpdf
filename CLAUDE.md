@@ -655,7 +655,7 @@ Linux-ready seams. The bridge runs on Windows, macOS and Linux. What this means 
 
 ## Status
 
-**Current: v0.21.0 shipped.** 1.0 is deliberately not taken yet; the gate is in `PROGRESS.md`
+**Current: v0.22.0 shipped.** 1.0 is deliberately not taken yet; the gate is in `PROGRESS.md`
 §1.0 release readiness. What each release brought: `PROGRESS.md` §Current release for this one,
 `docs/releases.md` and GitHub Releases for earlier ones. Design and what comes next: `PLAN.md`.
 The Status text this replaced: `docs/why-the-rules.md` §The old Status section.

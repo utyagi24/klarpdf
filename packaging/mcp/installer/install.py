@@ -39,7 +39,7 @@ import venv
 from pathlib import Path
 
 # BEGIN GENERATED — packaging/mcp/installer/sync_installer.py, from klarpdf/version.py + pyproject.toml
-KLARPDF_VERSION = "0.21.0"
+KLARPDF_VERSION = "0.22.0"
 PYTHON_MIN = (3, 11)
 PYTHON_MAX = (3, 14)
 # END GENERATED
@@ -183,7 +183,7 @@ def install_package(venv_dir: Path, *, index_url: str | None, verbose: bool) -> 
         cmd += ["--index-url", index_url]
     if not verbose:
         cmd.append("--quiet")
-    print(f"  installing {PACKAGE}=={KLARPDF_VERSION} (all 29 dependencies are pinned by it)")
+    print(f"  installing {PACKAGE}=={KLARPDF_VERSION} (all 30 dependencies are pinned by it)")
     result = run(cmd, verbose=verbose)
     if result.returncode != 0:
         raise InstallError(

@@ -22,49 +22,59 @@ file: `CLAUDE.md` §How we work → *Where things live*.
 
 ## Current release
 
-### v0.21.0 · 2026-11-09 · M158–M169 · Files that open, text boxes that keep their look, and checks that keep the code clean
+### v0.22.0 · 2027-01-02 · M112 and M170–M246, except M180–M187, M189, M190, M192, M194, M207 and M209 · Find, redact and clean a PDF
 
-Nothing here is a new feature, so `RELEASE.md` §3's SemVer rule would make it a patch; the owner
-chose a **minor** for the amount of change since v0.20.0. Release:
-<https://github.com/utyagi24/klarpdf/releases/tag/v0.21.0>.
+A **minor**: new features in the app and in the bridge. Four of the bridge's tools are replaced, so a saved prompt can need a change (part 2).
+Release: <https://github.com/utyagi24/klarpdf/releases/tag/v0.22.0>.
 
-**(1) Fixes in the core, so in the app and the bridge alike.** An encrypted file with no `/ID` in
-its trailer could be saved into a copy that asked for a password nobody had set (**M161**). The key
-of an RC4 or AES-128 file is made from its `/ID`, and MuPDF wrote a new one on every save. Every
-route now writes a file that opens, keeping its encryption and restrictions. Text boxes: a box moved
-in Microsoft Edge kept KlarPDF's tag and came back as a solid black box (**M163**); a box's text
-saved 4.5 pt higher than KlarPDF showed it, and now saves where it shows (**M164**); and a box Edge
-had shrunk lost its last word below the edge, as did a long line typed near the page edge and a word
-wider than a fixed-width box (**M166**).
+**Files made with v0.21.0 or earlier that can hold more than they show:**
 
-**(2) In the app.** Toggling the sidebar on a one-page document could hang the window, because each
-fit showed or hid the scrollbar that set off the next fit (**M160**). Dragging a text box's handle
-while its editor was open lost the drag (**M165**).
+- **A page that was deleted, split off or exported from some forms.** The other pages could still be in the new file, with their text and
+  answers, where nobody sees them (**M239**). Make the new file again from the original.
+- **A redaction in a file with tags for screen readers, or in a file that shows only part of its page.** Words could stay in the file
+  (**M200**, **M213**). Use Find and Redact (`mark_text` in the bridge) with the same words on the redacted file. It marks what is
+  left, or reports it under Stays in the file. Find alone leaves out text that is wholly cut off.
 
-**(3) Dependencies.** In the bridge's lock, and so in the wheel on PyPI, which pins them exactly:
-`mcp` 2.0.0 → 2.3.0, `pyjwt` 2.14.0 → 2.15.1 and `opentelemetry-api` 1.44.0 → 1.45.2 (**M158**,
-**M162**). Since `mcp` 2.1 the SDK passes on only a `ToolError`'s text, so the bridge now raises one,
-and an agent reads the same refusal text it did on v0.20.0. The weekly `audit` job audits every lock
-again; it had stopped at the first lock with a finding (**M162**). The dev lock and the bridge's lock
-now pin the same versions, and a test keeps them so (**M159**).
+**(1) In the app.**
 
-**(4) Checks on the code itself** (M167–M169). Ruff runs on every change as the required `lint`
-check, and the project's written rules are checks now: no OS call outside `platform_integration.py`,
-no `print` in `klarpdf/`, Python 3.11 syntax everywhere, and a reason on every suppression. A dead-code
-test removed what only the tests used, among it a view rotation no release ever let a user reach.
-No behaviour a user could reach changed; the owner hand-checked M169.
+- **Find** also looks in text boxes, stamps, form fields and comments, and in text that is hidden, covered or partly cut off. A label says where
+  each match is (**M200**, **M203**, **M213**, **M224**, **M233**). Several words are searched as a phrase (**M211**). A search starts where
+  you are reading, and does not freeze the window (**M205**, **M206**).
+- **Find and Redact** is a panel beside the page. It lists the matches, the marks, and what stays in the file. Before the marks are applied,
+  KlarPDF says what else goes. It checks the new file, and PDFium, the PDF engine of Chrome, reads it too (**M214**–**M216**, **M231**, **M235**).
+- **Sanitized PDF** is new in File ▸ Export: a copy without what the file holds and its pages do not show. You choose the kinds that go
+  (**M219**). **Flattened PDF** says what it changed (**M218**).
+- **Forms.** Dropdowns, lists, radio buttons, passwords and text with letters such as Ł or ř are filled in correctly (**M227**).
+- **Cropping.** Eight faults are corrected, such as a blank part after Remove Crop (**M228**).
+- **Moving, copying and deleting pages.** Replies to notes, layers that are off, and fields on several pages are kept (**M239**). Pages from
+  another file keep the marks that KlarPDF made on them (**M195**).
+- **Windows.** While one document asks for something, the others can be used (**M240**). What you are still typing is saved (**M241**). A web
+  link asks before it opens (**M236**). KlarPDF says so when a folder refuses a file, or a file to insert cannot be opened (**M237**, **M243**).
+- **Signatures.** The ink can get another colour, and soft edges keep their colour (**M188**, **M191**).
 
-3,261 headless tests green on Windows (9 expected skips under PowerShell — see `RELEASE.md` §3).
+**(2) In the bridge: 23 tools become 26.**
 
-**Verified at release (2026-11-09).** The draft's four checksums match, `install.py` and the `.mcpb`
-both carry 0.21.0, and the tag's `audit` run is green. The owner smoke-tested the installer and ran
-`RELEASE.md` §4 row 9 in Claude Desktop through the one-click `.mcpb`: 23 tools, `get_info`,
-`redact_text` leaving its input byte-identical, and a refusal arriving as readable text on `mcp` 2.3.
-**Row 9's config-file route (Option B) was not checked this time.** Row 8's stdio check had failed
-since v0.20.0, because it expected 19 tools; it was fixed in the release PR and passed 13 of 13. The
-PyPI upload succeeded. Also found: `SHA256SUMS` has Windows line endings, so `sha256sum -c` fails on
-Linux and macOS, and v0.20.0's did too
-([#446](https://github.com/utyagi24/klarpdf/issues/446)).
+| Gone | Use instead |
+| --- | --- |
+| `reorder`, `extract_pages` | `organize_pages` (**M220**). `extract_pages` with `[3, 1]` gave pages 1 and 3. `organize_pages` gives 3, then 1. |
+| `redact_text`, `redact_regions` | `mark_text` or `mark_regions`, and then `apply_redactions` (**M217**). The marks can be looked at in between. |
+
+New as well: `edit_annotations` (**M112**), `get_pictures` (**M217**) and `sanitize` (**M219**). In the reply of `search`, `labels` replaces
+`invisible`. `search` with several words finds the phrase. Bad input is refused with the reason (**M199**). `klarpdf-mcp --version` works
+(**M176**). Replies are shorter with the new MCP library (**M246**).
+
+**(3) In both.** A file keeps its passwords and its limits in every save and export (**M202**). A mark can be added to a file that Brave saved
+(**M196**). A very large page can no longer use up the memory (**M232**). A comment that is written inside the page is found (**M244**).
+
+**(4) Dependencies.** The installer gains `cryptography` 51.0.1 (**M202**, **M245**) and `pypdfium2` 5.16.1 (**M214**, **M245**). In the bridge,
+`mcp` 2.3.0 → 2.4.1, and the packages it needs (**M246**). On a Mac, the bridge now needs macOS 13 or later, because of `pypdfium2`.
+PySide6 and PyMuPDF are the same as in v0.21.0. PySide6 6.12 and PyMuPDF 2 come after this release (§Open follow-ups).
+
+**(5) How it is checked.** Functional tests use the app's window and the bridge's tools as a person or an agent does. They run on Linux
+and on Windows for every pull request (**M212**, **M222**). mypy checks the types of all shipped code (**M172**–**M174**).
+
+4,215 unit tests, and 517 functional tests for 254 cases. CI runs both on Linux and on Windows. 7 of the functional tests are marked as known
+defects.
 
 Older release notes: [`docs/releases.md`](docs/releases.md).
 
@@ -393,8 +403,9 @@ skill, on reading a long PDF without wasting steps; try it by hand in Claude Cod
 Claude loads and follows it; and, only if it does, a second skill on making several edits in one
 call. *Bridge only.*
 
-From the owner's question: what is "Skills over MCP", and could it help the bridge? M187.1 waits for
-a release of the MCP library with skills support. M187.2 needs M179. Design:
+From the owner's question: what is "Skills over MCP", and could it help the bridge? M187.1 waited for
+a release of the MCP library with skills support. 2.4.0 has it, as an extra that is still provisional, and the bridge
+has 2.4.1 since [M246](docs/milestones/M246.md). M187.2 needs M179, which is done. Design:
 [`docs/milestones/M187.md`](docs/milestones/M187.md).
 
 ### 2026-11-25 · M186 · Files as tabs in one window · Not started
@@ -1440,6 +1451,8 @@ raising a question again.
   print both counts on failure, so the numbers stay discoverable without being pinned. Not decided.
   (The same drift already bit once in the other direction: `--read-only`'s own `--help` text said
   "six query tools" from before `get_annotations` was added until the same session fixed it.)
+  At v0.22.0 the count was wrong in five places again: the front page's link, `QUICKSTART.md`, the About text, and two lines of the
+  bridge's README.
 
 - **`klarpdf/mcp_bridge/README.md` is still shaped for someone who already knows the tools** — noticed
   2026-08-31 in the review that produced the visitor-first rewrite, and deliberately left out of that
