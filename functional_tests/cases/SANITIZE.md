@@ -559,7 +559,8 @@ Scope table: `covered-content`, `sanitize-summary`
 
 Scope table: `sanitize-looks-first`
 
-`sea-map.pdf` has two pages. Page 2 has 20,000 dots, and KlarPDF needs minutes to read it.
+`sea-map.pdf` has two pages. Page 2 has 20,000 dots, and KlarPDF needs more than a minute to read it. It stays just under the limit of
+SANITIZE-28: at most 40 dots lie on one place, and KlarPDF draws the page 992 times. So it looks at the page in full, and does not warn.
 
 1. Choose File ▸ Export ▸ Sanitized PDF…. The panel says "KlarPDF is reading the pages…", and its bar goes to the middle and stays there.
 2. Wait 3 seconds, and click the X of the panel. The panel closes within 2 seconds.
