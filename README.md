@@ -26,7 +26,7 @@
   <tr>
     <td><b>🏠 The app</b><br><sub>you are here</sub></td>
     <td><a href="klarpdf/mcp_bridge/QUICKSTART.md">🚀 <b>MCP — quick setup</b></a><br><sub>running in three commands</sub></td>
-    <td><a href="klarpdf/mcp_bridge/README.md">📖 <b>MCP — full reference</b></a><br><sub>23 tools · client config · restricting what it may touch</sub></td>
+    <td><a href="klarpdf/mcp_bridge/README.md">📖 <b>MCP — full reference</b></a><br><sub>26 tools · client config · restricting what it may touch</sub></td>
   </tr>
 </table>
 
@@ -43,13 +43,13 @@ the unit of audit; it ships as a pinned, fully offline Windows installer.
 <p align="center"><sub>The real app, captured from a real build — and it follows the Windows theme, so
 this screenshot follows your GitHub one.</sub></p>
 
-**Status: `v0.21.0` shipped** — [download the installer or portable exe](https://github.com/utyagi24/klarpdf/releases/latest).
-**New in v0.21.0 — files that open, and text boxes that keep their look:** a password-protected
-file without a document ID (some PDF tools leave it out) could be saved into a copy that asked for
-a password nobody had set; it now saves into a copy that opens, still protected. A text box moved or shrunk in Microsoft Edge keeps its
-look and all of its words, and a box's text is saved exactly where KlarPDF shows it. Toggling the
-sidebar on a one-page document no longer hangs the window. The MCP bridge gets the same fixes, and
-newer pinned dependencies (see [Use it from an agent](#use-it-from-an-agent-mcp)).
+**Status: `v0.22.0` shipped** — [download the installer or portable exe](https://github.com/utyagi24/klarpdf/releases/latest).
+**New in v0.22.0 — find, redact and clean a PDF:** Find also looks in text boxes, form fields, comments and hidden text, and says where each match is.
+**Find and Redact** is a panel beside the page: search, mark, see what stays in the file, then apply. KlarPDF checks the new file, and so does
+the PDF engine of Chrome. **Sanitize** is new: it lists what a file holds and its pages do not show, and writes a copy without it. **Save As
+and other dialogs** lock only their own document, so you can go on working in the others. Filling in forms, cropping, and moving or deleting
+pages are corrected in many places. A file keeps its passwords and limits when you save it. In the MCP bridge, four tools are replaced
+(see [Use it from an agent](#use-it-from-an-agent-mcp)).
 Full release notes live on
 [GitHub Releases](https://github.com/utyagi24/klarpdf/releases); live status — every roadmap
 with its status, and the open follow-ups — in [PROGRESS.md](PROGRESS.md); each milestone's
@@ -157,7 +157,7 @@ uv tool install klarpdf                       # pipx: pipx install klarpdf
 claude mcp add --scope user klarpdf -- ~/.local/bin/klarpdf-mcp   # other clients just need the path
 ```
 
-All 29 dependencies are pinned exactly in the published package, so an install gets the set our CI
+All 30 dependencies are pinned exactly in the published package, so an install gets the set our CI
 tests and our weekly audit scans — not whatever is newest that day.
 
 Full install options, the Claude Desktop config, and the one-click `.mcpb` bundle are in
@@ -173,6 +173,10 @@ whole. **Transform** — `organize_pages` (extract, delete, copy and reorder in 
 `mark_text`, `mark_regions`, `apply_redactions` — mark words and areas in a copy, look at the marks, and
 then physically remove what is under them. KlarPDF checks the new file, and so does PDFium, the PDF
 engine of Chrome. If text is left under a mark, the call fails and the marked copy stays as it was.
+
+**Coming from v0.21.0 or earlier?** Four tools are gone. `organize_pages` replaces `reorder` and `extract_pages`. `mark_text` and
+`mark_regions`, followed by `apply_redactions`, replace `redact_text` and `redact_regions`. A saved prompt or a permission setting that
+names an old tool needs the new name.
 
 **Follow a document's own links.** `get_links` reports every link a PDF carries — where it points
 (a page in this file, a web address, a `tel:` number, another document) and the words it is anchored

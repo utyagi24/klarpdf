@@ -14,7 +14,7 @@ and a suitable Python; every command below names its `pipx` equivalent.
 uv tool install klarpdf        # pipx: pipx install klarpdf
 ```
 
-Either way the bridge lands in an environment of its own, at the exact 29 dependency versions we
+Either way the bridge lands in an environment of its own, at the exact 30 dependency versions we
 test and scan.
 
 ### Then put that install's `bin` directory on your PATH
@@ -112,7 +112,7 @@ Using Claude Desktop instead? It installs from a downloadable bundle rather than
 
 ## 4. Check it worked
 
-In Claude Code, `/mcp` should list **klarpdf — 23 tools**.
+In Claude Code, `/mcp` should list **klarpdf — 26 tools**.
 
 **Not listed at all?** That is a scope question, not a broken server: you are in a directory the
 entry does not cover. `claude mcp list` shows what *this* directory sees, and `claude mcp get

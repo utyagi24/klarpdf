@@ -11,6 +11,50 @@ The date is the day the release was published on GitHub. The milestones are the 
 the previous published release, and the heading names any in the range that were not built. A
 release with none says "no milestone".
 
+### v0.21.0 · 2026-11-09 · M158–M169 · Files that open, text boxes that keep their look, and checks that keep the code clean
+
+Nothing here is a new feature, so `RELEASE.md` §3's SemVer rule would make it a patch; the owner
+chose a **minor** for the amount of change since v0.20.0. Release:
+<https://github.com/utyagi24/klarpdf/releases/tag/v0.21.0>.
+
+**(1) Fixes in the core, so in the app and the bridge alike.** An encrypted file with no `/ID` in
+its trailer could be saved into a copy that asked for a password nobody had set (**M161**). The key
+of an RC4 or AES-128 file is made from its `/ID`, and MuPDF wrote a new one on every save. Every
+route now writes a file that opens, keeping its encryption and restrictions. Text boxes: a box moved
+in Microsoft Edge kept KlarPDF's tag and came back as a solid black box (**M163**); a box's text
+saved 4.5 pt higher than KlarPDF showed it, and now saves where it shows (**M164**); and a box Edge
+had shrunk lost its last word below the edge, as did a long line typed near the page edge and a word
+wider than a fixed-width box (**M166**).
+
+**(2) In the app.** Toggling the sidebar on a one-page document could hang the window, because each
+fit showed or hid the scrollbar that set off the next fit (**M160**). Dragging a text box's handle
+while its editor was open lost the drag (**M165**).
+
+**(3) Dependencies.** In the bridge's lock, and so in the wheel on PyPI, which pins them exactly:
+`mcp` 2.0.0 → 2.3.0, `pyjwt` 2.14.0 → 2.15.1 and `opentelemetry-api` 1.44.0 → 1.45.2 (**M158**,
+**M162**). Since `mcp` 2.1 the SDK passes on only a `ToolError`'s text, so the bridge now raises one,
+and an agent reads the same refusal text it did on v0.20.0. The weekly `audit` job audits every lock
+again; it had stopped at the first lock with a finding (**M162**). The dev lock and the bridge's lock
+now pin the same versions, and a test keeps them so (**M159**).
+
+**(4) Checks on the code itself** (M167–M169). Ruff runs on every change as the required `lint`
+check, and the project's written rules are checks now: no OS call outside `platform_integration.py`,
+no `print` in `klarpdf/`, Python 3.11 syntax everywhere, and a reason on every suppression. A dead-code
+test removed what only the tests used, among it a view rotation no release ever let a user reach.
+No behaviour a user could reach changed; the owner hand-checked M169.
+
+3,261 headless tests green on Windows (9 expected skips under PowerShell — see `RELEASE.md` §3).
+
+**Verified at release (2026-11-09).** The draft's four checksums match, `install.py` and the `.mcpb`
+both carry 0.21.0, and the tag's `audit` run is green. The owner smoke-tested the installer and ran
+`RELEASE.md` §4 row 9 in Claude Desktop through the one-click `.mcpb`: 23 tools, `get_info`,
+`redact_text` leaving its input byte-identical, and a refusal arriving as readable text on `mcp` 2.3.
+**Row 9's config-file route (Option B) was not checked this time.** Row 8's stdio check had failed
+since v0.20.0, because it expected 19 tools; it was fixed in the release PR and passed 13 of 13. The
+PyPI upload succeeded. Also found: `SHA256SUMS` has Windows line endings, so `sha256sum -c` fails on
+Linux and macOS, and v0.20.0's did too
+([#446](https://github.com/utyagi24/klarpdf/issues/446)).
+
 ### v0.20.0 · 2026-09-30 · M138–M157, except M142 · Structure an agent can use, and a window that keeps up
 
 A **minor** under `RELEASE.md` §3's SemVer rule: new tools and app features, no
