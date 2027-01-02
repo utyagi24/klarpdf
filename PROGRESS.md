@@ -35,8 +35,7 @@ Release: <https://github.com/utyagi24/klarpdf/releases/tag/v0.22.0>.
 - **Find and Redact** is a panel beside the page. It lists the matches, the marks, and what stays in the file. Before the marks are applied,
   KlarPDF says what else goes. It checks the new file, and PDFium, the PDF engine of Chrome, reads it too (**M214**–**M216**, **M231**, **M235**).
 - **Sanitized PDF** is new in File ▸ Export: a copy without what the file holds and its pages do not show. You choose the kinds that go
-  (**M219**). It can be stopped at any time. On a page where too many shapes lie on top of each other, it does not look for covered drawings,
-  and it names the page (**M248**, **M249**). **Flattened PDF** says what it changed (**M218**).
+  (**M219**). **Flattened PDF** says what it changed (**M218**).
 - **Forms.** Dropdowns, lists, radio buttons, passwords and text with letters such as Ł or ř are filled in correctly (**M227**).
 - **Cropping.** Eight faults are corrected, such as a blank part after Remove Crop (**M228**).
 - **Moving, copying and deleting pages.** Replies to notes, layers that are off, and fields on several pages are kept (**M239**). Pages from
