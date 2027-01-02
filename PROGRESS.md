@@ -961,10 +961,10 @@ a follow-up here closes, move it to the top of
 [`docs/closed-follow-ups.md`](docs/closed-follow-ups.md), with its reason. Search that file before
 raising a question again.
 
-- **Why did SAVE-09 fail once on a very busy computer?** (M247, 2027-01-01). A note that is only being read closed when the document was
-  saved. It happened in one of two runs on GitHub's Windows computer with eight cases at once on four processors, which CI does not do. It did
-  not happen in eight runs here on two processors. The cause is not known: the test, or the app on a slow computer. If it fails in CI, look
-  for it then.
+- **Why do three cases fail now and then on a very busy Windows computer?** (M247, 2027-01-01). In SAVE-09, a note that is only being read
+  closed when the document was saved. In REDACT-38, nothing in the window took what was typed. FORM-26 failed too. It happened in 3 of 14
+  runs on GitHub with six or eight cases at once on four processors, which CI does not do. With four at once, none failed. SAVE-09 passed in
+  eight runs here on two busy processors. The cause is not known: the tests, or the app on a slow computer. If one fails in CI, look for it then.
 - **PyMuPDF 2, after v0.22.0** (the owner, 2027-01-01: "yes", to waiting). KlarPDF has 1.27.2.3. Tried on 2027-01-01 with 2.3: at least 64
   unit tests fail, in redaction, search, marks that are read back, outlines and links. It brings 11 more packages, such as
   numpy and onnxruntime, and its Windows file grows from 18 to 60 MB. So it is a milestone of its own. 1.28.2 is no step in between:

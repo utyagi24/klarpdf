@@ -9,9 +9,9 @@
 # A failing case fails the job. The report at the end of each job's log lists every case, its result
 # and its time. The app's windows are drawn where nobody sees them, as in the ordinary suite.
 #
-# On each system, two computers run half of the tests each, and one test for each processor at once (M247). More at
-# once made the Windows computer so busy that a case failed. `--max-worker-restart=0`: a crash ends the run and names
-# the case, as in test.yml.
+# On each system, several computers share the tests, and each runs one for each processor at once (M247). When the run
+# gets too long, add a part: `part: [1, 2, 3]`. Do not run more at once on one computer: six is 10% faster than four, and
+# cases then fail on Windows. `--max-worker-restart=0`: a crash ends the run and names the case, as in test.yml.
 name: functional
 
 on:
@@ -53,7 +53,7 @@ env:
 # its exact name, and a matrix renames its jobs (.github/rulesets/README.md). So each of the two reports for its parts.
 jobs:
   functional-parts:
-    name: functional tests on Linux, part ${{ matrix.part }} of 2
+    name: functional tests on Linux, part ${{ matrix.part }} of ${{ strategy.job-total }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false   # a failure in one part does not hide those in the other
@@ -98,10 +98,10 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}   # to read the issues of the known defects
-          PART: ${{ matrix.part }}
+          PART: ${{ matrix.part }}/${{ strategy.job-total }}
           DOCUMENTS_ONLY: ${{ steps.gate.outputs.documents }}
         run: |
-          options=(--part "$PART/2")
+          options=(--part "$PART")
           if [ -n "$GROUP" ]; then options+=(--group "$GROUP"); fi
           if [ -n "$SURFACE" ] && [ "$SURFACE" != both ]; then options+=(--surface "$SURFACE"); fi
           # Only documents changed: check that they fit each other and the tests, and run no case (M230).
@@ -109,7 +109,7 @@ jobs:
           python -m pytest functional_tests -n auto --dist worksteal --max-worker-restart=0 "${options[@]}"
 
   functional-windows-parts:
-    name: functional tests on Windows, part ${{ matrix.part }} of 2
+    name: functional tests on Windows, part ${{ matrix.part }} of ${{ strategy.job-total }}
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -147,9 +147,9 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}   # to read the issues of the known defects
-          PART: ${{ matrix.part }}
+          PART: ${{ matrix.part }}/${{ strategy.job-total }}
         run: |
-          options=(--part "$PART/2")
+          options=(--part "$PART")
           if [ -n "$GROUP" ]; then options+=(--group "$GROUP"); fi
           if [ -n "$SURFACE" ] && [ "$SURFACE" != both ]; then options+=(--surface "$SURFACE"); fi
           python -m pytest functional_tests -n auto --dist worksteal --max-worker-restart=0 "${options[@]}"
@@ -163,9 +163,9 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Did both parts pass?
+      - name: Did every part pass?
         run: |
-          echo "The two parts: ${{ needs.functional-parts.result }}"
+          echo "The parts: ${{ needs.functional-parts.result }}"
           [ "${{ needs.functional-parts.result }}" = success ]
 
   functional-windows:
@@ -174,7 +174,7 @@ jobs:
     if: always()
     runs-on: ubuntu-latest   # it only reads the result
     steps:
-      - name: Did both parts pass?
+      - name: Did every part pass?
         run: |
-          echo "The two parts: ${{ needs.functional-windows-parts.result }}"
+          echo "The parts: ${{ needs.functional-windows-parts.result }}"
           [ "${{ needs.functional-windows-parts.result }}" = success ]
