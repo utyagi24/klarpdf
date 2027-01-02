@@ -8,6 +8,9 @@
 #
 # A failing case fails the job. The report at the end of each job's log lists every case, its result
 # and its time. The app's windows are drawn where nobody sees them, as in the ordinary suite.
+#
+# Several cases run at once (M247). functional_tests/conftest.py says how many, and checks the documents and the
+# marks first. `--max-worker-restart=0`: a crash ends the run and names the case, as in test.yml.
 name: functional
 
 on:
@@ -99,7 +102,7 @@ jobs:
           if [ -n "$SURFACE" ] && [ "$SURFACE" != both ]; then options+=(--surface "$SURFACE"); fi
           # Only documents changed: check that they fit each other and the tests, and run no case (M230).
           if [ "$DOCUMENTS_ONLY" = true ]; then options+=(--collect-only -q); fi
-          python -m pytest functional_tests "${options[@]}"
+          python -m pytest functional_tests -n auto --dist worksteal --max-worker-restart=0 "${options[@]}"
 
   functional-windows:
     # Named apart when started by hand, as above.
@@ -141,4 +144,4 @@ jobs:
           options=()
           if [ -n "$GROUP" ]; then options+=(--group "$GROUP"); fi
           if [ -n "$SURFACE" ] && [ "$SURFACE" != both ]; then options+=(--surface "$SURFACE"); fi
-          python -m pytest functional_tests "${options[@]}"
+          python -m pytest functional_tests -n auto --dist worksteal --max-worker-restart=0 "${options[@]}"
