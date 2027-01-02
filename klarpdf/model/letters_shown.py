@@ -59,6 +59,8 @@ _ZOOM = 4
 #: 12.6 MB. Every page up to A1 fits. A larger page is judged at :data:`_ZOOM` alone: drawn whole at its
 #: own size, a page 200 inches square took 1.2 GB (TC-055 P1).
 _PAGE_SIZE_PIXELS = 2048 * 2048
+#: A larger piece than this is drawn in strips (:meth:`_Drawing._draw`).
+_STRIP_PIXELS = 1_000_000
 #: The most pixels a piece of the page at :data:`_ZOOM` may hold, 60 MB. An A3 page fits. Words that reach over more are
 #: judged letter by letter. A single letter that is larger still is drawn smaller: it has pixels enough (M232).
 _PIECE_PIXELS = 20_000_000
@@ -294,7 +296,7 @@ class LettersShown:
 
 class Drawings:
     """The drawings of a page, all it shows and less some of it, and what it draws where. Each is made once, for
-    all the letters judged with it. ``pause`` is called before each piece of work: one page can take a minute."""
+    all the letters judged with it. ``pause`` is called before each piece of work: one page can take minutes."""
 
     def __init__(self, parts: PageParts, pause: Callable[[], None] = lambda: None) -> None:
         self.page = parts.page
@@ -303,6 +305,8 @@ class Drawings:
         self._rect = parts.page.rect
         self._made: dict[tuple[bool, int | None], _Drawing] = {}
         self._less: tuple[frozenset[int], _Drawing] | None = None
+        #: How many drawings of the page were made.
+        self.made = 0
 
     def of(self, *, text: bool = True, until: int | None = None) -> _Drawing:
         """The page's drawing. With ``text`` off, without its text. With ``until``, only what is drawn up to
@@ -332,6 +336,7 @@ class Drawings:
         """The page's drawing as MuPDF records it, without its text, when ``text`` is off, without what is drawn after
         call ``until``, and without the calls in ``less``."""
         self._pause()
+        self.made += 1
         drawing = fitz.DisplayList(self.page.this.fz_bound_page())
         into = _mupdf.fz_new_list_device(drawing.this)
         if text and until is None and not less:
@@ -357,6 +362,7 @@ class Drawings:
         return sorted([*self._near(box, self._log[0]), *self._near(box, self._log[1])])
 
     def _near(self, box: Box, log: dict[int, list[tuple[int, Box]]]) -> list[int]:
+        self._pause()   # a page can have thousands of calls in one band, and be asked for the place of each
         return sorted({n for band in self._bands(box[1], box[3]) for n, one in log.get(band, ()) if _overlap(box, one)})
 
     def painted(self, part: Part | None) -> Spots:
@@ -472,6 +478,7 @@ class _Drawing:
     def differs_at_page_size(self, other: _Drawing, pixels: _Pixels, least: int) -> bool | None:
         """Does the page at its own size settle that they differ? As in :meth:`_varies_at_page_size`, it can only say
         that they do. ``None`` when the page is too large to say anything."""
+        self._pause()
         if self._whole is None or other._whole is None:
             return None
         return self._whole.differs(other._whole, _inside(pixels, _ZOOM), least)
@@ -508,9 +515,22 @@ class _Drawing:
         return self._draw(_ZOOM / smaller, fitz.Rect(x0 / _ZOOM, y0 / _ZOOM, x1 / _ZOOM, y1 / _ZOOM))
 
     def _draw(self, zoom: float, clip: fitz.Rect) -> _Piece:
-        self._pause()
-        drawn = self._drawing.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False, clip=clip & self._rect)
-        return _Piece(drawn.samples, drawn.stride, (drawn.x, drawn.y, drawn.x + drawn.width, drawn.y + drawn.height))
+        """What is in ``clip``. A large piece is drawn in strips, one below the other, because MuPDF draws each in one
+        go. A page full of see-through changes of colour took 5 seconds (M249)."""
+        clip &= self._rect
+        x0, y0, x1, y1 = (clip * zoom).round()
+        high = max(1, _STRIP_PIXELS // max(1, x1 - x0))
+        # MuPDF takes each pixel that a strip touches, so each ends a quarter of a pixel before its edges.
+        clips = [clip] if y1 - y0 <= high else [
+            fitz.Rect(x0 + 0.25, top + 0.25, x1 - 0.25, min(top + high, y1) - 0.25) * (1 / zoom)
+            for top in range(y0, y1, high)]
+        strips = []
+        for one in clips:
+            self._pause()
+            strips.append(self._drawing.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False, clip=one))
+        first, last = strips[0], strips[-1]
+        return _Piece(b"".join(strip.samples for strip in strips), first.stride,
+                      (first.x, first.y, first.x + first.width, last.y + last.height))
 
 
 class _Piece:

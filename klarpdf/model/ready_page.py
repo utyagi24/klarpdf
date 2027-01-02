@@ -35,7 +35,7 @@ from klarpdf.model.redaction_marks import TOUCHING, overlap
 from klarpdf.model.shared_drawings import Use, entries, paints_things, used_by
 
 if TYPE_CHECKING:  # named in annotations only
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Callable, Iterator, Sequence
 
     from klarpdf.model.page_instructions import Drawing, Filled, Inner, Move, Paint
     from klarpdf.model.tuples import Box, Quad
@@ -50,8 +50,8 @@ _SAID = ("LW", "LC", "LJ", "ML", "Font")
 class ReadyPage(FilteredPage):
     """A page on its way through the filter. ``marks`` are the outlines of the marks on it, as the file places them."""
 
-    def __init__(self, page: fitz.Page, marks: Sequence[Quad]) -> None:
-        super().__init__(page)
+    def __init__(self, page: fitz.Page, marks: Sequence[Quad], pause: Callable[[], None]) -> None:
+        super().__init__(page, pause)
         self._marks = marks
         self._in_file = Use(self.object)
         #: For each soft mask that is drawn as a shared drawing now, the name of the graphics state that is to set it.

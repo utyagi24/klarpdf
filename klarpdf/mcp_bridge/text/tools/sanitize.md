@@ -63,6 +63,9 @@ looks through it again. If something that was to go is still there, the call fai
     - `text` (string): what it says, or what it is.
   - `not_listed` (integer, sometimes): how many this reply leaves out, to stay short. Only when there
     are some.
+- `shapes_not_checked` (array of integers, sometimes): the pages, numbered from 1, on which KlarPDF did not
+  look for covered shapes, because too many lie on top of each other. Only when there are some, also after
+  the new PDF was written.
 - `when_sanitized` (array of objects, sometimes): what the user has to agree to. Only for a signed file
   that was not written. Each one has:
   - `kind` (string): the kind, `Signature`.
@@ -139,4 +142,6 @@ Each thing is in one kind only. What is in a layer that is off is in `hidden_lay
 
 * **A field or a text box that shows something else than it holds.** `needs_flatten` lists these. `flatten`
   keeps what shows and removes the rest. Run it first, and then `sanitize` on the file that it writes.
+* **Covered shapes on a page that has too many on top of each other**, such as a chart of thousands of dots.
+  `shapes_not_checked` names the page. Covered text and pictures on it still go.
 * **What a picture shows.** A name that is in a scan stays there.

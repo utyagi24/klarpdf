@@ -104,11 +104,11 @@ To list the current release and every roadmap with its status: `grep '^### ' PRO
 everything not yet done:
 `grep -E '· (Not started|In progress|Put off)' PROGRESS.md`.
 
-### 2027-01-01 · M249 · Sanitize can always be stopped, and leaves out a check that would take too long · Not started
+### 2027-01-01 · M249 · Sanitize can always be stopped, and leaves out a check that would take too long · Done
 
-On a page with thousands of shapes on each other, a click on the X of the Sanitize panel does nothing for 50 seconds or more, and the scan
-does not end (#753). X will work at any time. When a page would have to be drawn more than 1,000 times, KlarPDF will not look for covered
-shapes on it, and will say so. *App and bridge.* Design: [M249](docs/milestones/M249.md).
+On a page with thousands of shapes on each other, a click on the X of the Sanitize panel did nothing for 50 seconds or more, and the scan
+did not end (#753). Now X works at any time. When a page would have to be drawn more than 1,000 times, KlarPDF does not look for covered
+shapes on it, and says so. *App and bridge.* Done: [M249](docs/milestones/M249.md).
 
 ### 2027-01-01 · M248 · Sanitize looks for covers, and not at each line of a drawing · Done
 

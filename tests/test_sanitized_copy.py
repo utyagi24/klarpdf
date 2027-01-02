@@ -6,11 +6,13 @@ The cases in ``functional_tests/cases/SANITIZE.md`` check the rest from the outs
 from __future__ import annotations
 
 import gc
+import sys
+from collections import Counter
 
 import pymupdf as fitz
 import pytest
 
-from klarpdf.model import sanitized_copy, unseen
+from klarpdf.model import letters_shown, sanitized_copy, unseen
 from klarpdf.model.hidden_data import KINDS, NOT_TICKED, HiddenData
 from klarpdf.model.letters_shown import Drawings
 from klarpdf.model.page_letters import PageLetters
@@ -211,6 +213,66 @@ def test_only_shapes_under_a_cover_are_compared(monkeypatch):
         drawn.clear()
         HiddenData(doc, [page.staying(()) for page in first.pages])
         assert not drawn
+
+
+def _crowded():
+    """A page with 24 red squares side by side, each under a black one, and four grey ones on one place under another.
+    Two black squares lie on each other, with a white dot on them, and only one of the two can go. Beside them are five
+    lines of text, and three pictures on one place."""
+    file = File()
+    squares = [("1 0 0 rg", 20 + 30 * (n % 12), 20 + 150 * (n // 12)) for n in range(24)]
+    squares += [(f"0.{grey} g", 20, 60) for grey in (3, 5, 7, 9)]
+    over = [("0 g", x, y) for x, y in dict.fromkeys(square[1:] for square in squares)]
+    body = "".join(f"{colour} {x} {y} 20 20 re f " for colour, x, y in squares + over + [("0 g", 80, 60)] * 2)
+    lines = "".join(f"BT /C 9 Tf 20 {100 + 10 * n} Td (line) Tj ET " for n in range(5))
+    pictures = f"{SQUARE(300, 100, 'P')} " * 3
+    return file.pages(f"{body} 1 g 85 65 5 5 re f 0 g {lines} {pictures}".encode(),
+                      resources=f"/XObject<</P {file.picture()}>>")
+
+
+def test_a_page_that_takes_too_many_drawings(monkeypatch):
+    """Its shapes are judged all or not at all. The number of drawings decides, and not that of the shapes, here 30. The
+    look at the new file leaves the same page out, also when MuPDF has written its shapes in another way. And it judges
+    every page that the first look did (#753)."""
+    def found(one):
+        return one.seen.shapes_left_out, sum(shape.kind == "covered" for shape in one.seen.shapes)
+
+    page, looks = _crowded()[0], []
+    for most in range(2, 30, 3):
+        monkeypatch.setattr(unseen, "MOST_DRAWINGS", most)
+        looks.append(PageUnseen(page))
+    enough = [*map(found, looks)].count((False, 29))
+    assert 0 < enough < 7 and [*map(found, looks)] == [(True, 0)] * (10 - enough) + [(False, 29)] * enough
+    # Four shapes lie on one place, so two drawings cannot be enough, and none is made.
+    assert [one.drawings.made for one in looks[:3]] == [0, 5, 8]
+    monkeypatch.setattr(unseen, "MOST_DRAWINGS", 1)
+    assert found(PageUnseen(page, Stayed([], []))) == (False, 29)
+    assert found(PageUnseen(page, looks[0].staying(TICKED)._replace(shapes=[]))) == (True, 0)
+
+
+def test_every_long_step_calls_back(tmp_path, monkeypatch):
+    """The window takes no click until the core calls back. A page can have 20,000 shapes, so each loop over them calls
+    back for each. A pass that writes a large page anew takes a second, so each pass calls back too. One picture of a
+    page can take 5 seconds, so it is drawn in strips, and they give the same result (#753)."""
+    called = Counter()
+
+    def step(_part):
+        frame = sys._getframe(1)
+        while frame.f_code.co_name in ("<lambda>", "pause", "_on_page"):
+            frame = frame.f_back
+        called[frame.f_code.co_name] += 1
+
+    _crowded().save(tmp_path / "before.pdf")
+    in_one = SanitizedCopy(VirtualDocument.from_path(str(tmp_path / "before.pdf")))
+    in_one.close()
+    monkeypatch.setattr(letters_shown, "_STRIP_PIXELS", 3000)
+    copy = SanitizedCopy(VirtualDocument.from_path(str(tmp_path / "before.pdf")), step)
+    assert copy.found == in_one.found
+    copy.write(str(tmp_path / "after.pdf"), TICKED)
+    copy.close()
+    least = {"_shapes_look": 56, "_near": 30, "_apart": 30, "differs_at_page_size": 30, "_by_what_comes_later": 30,
+             "_draw": 200, "_letters_look": 5, "_pictures_look": 3, "_through": 1, "read": 1}
+    assert not {name: called[name] for name, times in least.items() if called[name] < times}
 
 
 def test_shapes_that_nearly_go(tmp_path):

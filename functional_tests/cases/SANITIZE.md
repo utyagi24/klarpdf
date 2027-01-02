@@ -532,7 +532,7 @@ Scope table: `covered-content`, `vector-graphics`, `sanitize-keeps-the-look`
 4. Look through every part of the file. It does not hold "Ines Moreau".
 5. The second signature is still on page 3, under its thick line. Only a filled area or a picture counts as the cover of a drawing.
 
-## SANITIZE-28: A chart with too many dots on each other (app and bridge, not built yet)
+## SANITIZE-28: A chart with too many dots on each other (app and bridge)
 
 Scope table: `covered-content`, `sanitize-summary`
 
@@ -542,15 +542,15 @@ Scope table: `covered-content`, `sanitize-summary`
   drawn with a pen, and a white box lies over it.
 * Page 2 has the same signature, under the same white box, and no chart.
 
-1. Sanitize it. KlarPDF says "Page 1: KlarPDF did not look for covered shapes, because too many lie on top of each other." In the app, the panel says it above the list. In the bridge,
-   `shapes_not_checked` has page 1, and `note` says to tell the user.
+1. Sanitize it. In the app, the panel says above the list: "Page 1: KlarPDF did not look for covered shapes, because too many lie on
+   top of each other." In the bridge, `shapes_not_checked` has page 1, and `note` says to tell the user.
 2. Covered text and pictures has 2: "Petra Vondrak" on page 1, and "Drawn shapes" on page 2. It has no "Drawn shapes" on page 1.
 3. The file is saved. KlarPDF says the same about page 1 once more.
 4. Look through every part of the new file. It does not hold "Petra Vondrak".
 5. Take the white boxes off with another program. On page 2, there is nothing under it. On page 1, the signature is still there. The chart
    has all its dots.
 
-## SANITIZE-29: Closing the panel while a page takes long (app, not built yet)
+## SANITIZE-29: Closing the panel while a page takes long (app)
 
 Scope table: `sanitize-looks-first`
 

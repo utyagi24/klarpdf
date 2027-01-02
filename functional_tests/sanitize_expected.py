@@ -58,6 +58,8 @@ class Says:
     signed: tuple[str, ...] = ()
     #: What it says to use Flattened PDF for. None in the app, where that is in the text.
     to_flatten: tuple[str, ...] | None = None
+    #: The pages on which it did not look for covered shapes.
+    not_checked: tuple[int, ...] = ()
     #: All of it as text.
     text: str = ""
 
@@ -78,6 +80,8 @@ class Sanitizing:
     untick: tuple[str, ...] = ()
     #: What KlarPDF says to use Flattened PDF for, by its name or its text.
     to_flatten: tuple[str, ...] = ()
+    #: The pages on which KlarPDF does not look for covered shapes, as it says before and after.
+    not_checked: tuple[int, ...] = ()
     #: The text boxes, stamps and fields that go, beside notes, paperclips and videos: how many of each, by the PDF's
     #: own name for the kind.
     items_gone: Mapping[str, int] = field(default_factory=dict)
@@ -140,7 +144,13 @@ def wrong_words(says: Says, found: Sequence[Found], goes: Collection[str], one: 
     if says.to_flatten not in (None, one.to_flatten) or ("Flatten" in says.text) != bool(one.to_flatten) or any(
             name not in says.text for name in one.to_flatten):
         wrong.append(f"what it says to flatten, {one.to_flatten}: {says.text!r}")
-    return wrong
+    return wrong + wrong_pages(says.not_checked, one)
+
+
+def wrong_pages(not_checked: tuple[int, ...], one: Sanitizing) -> list[str]:
+    """How the pages on which KlarPDF says that it did not look for covered shapes differ from the case."""
+    return [] if not_checked == one.not_checked else [
+        f"it says that it did not look for covered shapes on {not_checked}, not {one.not_checked}"]
 
 
 def wrong_second_look(again: Sequence[Found], found: Sequence[Found], goes: Collection[str]) -> list[str]:
@@ -314,6 +324,10 @@ CASES: dict[str, tuple[Sanitizing, ...]] = {
     "SANITIZE-27": (
         Sanitizing("pump-manual.pdf", {COVERS: 2}, lists=((COVERS, 2, ""), (COVERS, 3, "Ines Moreau")),
                    reads=((2, "see the last page"), (3, "Signature")), gone=("Ines Moreau",)),
+    ),
+    "SANITIZE-28": (
+        Sanitizing("sightings.pdf", {COVERS: 2}, lists=((COVERS, 1, "Petra Vondrak"), (COVERS, 2, "Drawn shapes")),
+                   not_checked=(1,), reads=((1, "Counted by"),), gone=("Petra Vondrak",)),
     ),
 }
 

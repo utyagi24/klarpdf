@@ -78,6 +78,7 @@ def sanitize(
             "needs_flatten": [{"kind": one.kind, "text": short(one.text), "pages": [page + 1 for page in one.pages]}
                               for one in done.needs_flatten],
         }
+    _add_left_out(reply, done.shapes_left_out)
     lists = Lists(max_chars)
     for kind in (*reply["removed"], *reply["still_there"]):
         lists.add(kind["things"], kind, "not_listed")
@@ -103,6 +104,7 @@ def _looked(vdoc: VirtualDocument, path: str, copy: SanitizedCopy, max_chars: in
         "source_unchanged": True,
         "found": _by_kind(copy.found),
     }
+    _add_left_out(reply, copy.shapes_left_out)
     lists = Lists(max_chars)
     for kind in reply["found"]:
         lists.add(kind["things"], kind, "not_listed")
@@ -112,6 +114,14 @@ def _looked(vdoc: VirtualDocument, path: str, copy: SanitizedCopy, max_chars: in
             lists.add(one["found"], one, "not_listed")
     lists.cut()
     return reply
+
+
+def _add_left_out(reply: SanitizeReply, pages: Sequence[int]) -> None:
+    """Say on which ``pages``, counted from 0, KlarPDF did not look for covered shapes (M249)."""
+    if pages:
+        reply["shapes_not_checked"] = [page + 1 for page in pages]
+        reply["note"] += (" `shapes_not_checked` lists pages on which KlarPDF did not look for covered shapes, because "
+                          "too many lie on top of each other. Tell the user about it.")
 
 
 def _note(done: Sanitized) -> str:

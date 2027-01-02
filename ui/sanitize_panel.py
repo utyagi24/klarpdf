@@ -132,6 +132,7 @@ class SanitizePanel(QDockWidget):
         self._summary_area.setWidgetResizable(True)
         self._summary_area.setFrameShape(QFrame.Shape.NoFrame)
         self._signed = wrapped_text()
+        self._left_out = wrapped_text()
         self._bar = QProgressBar()
         self._bar.setTextVisible(False)
         self._how = wrapped_text()
@@ -149,7 +150,7 @@ class SanitizePanel(QDockWidget):
         says = row_of(self._says, self._again_button)
         says.setStretch(0, 1)   # the text has all the room beside the button
         column.addLayout(says)
-        for thing in (self._bar, self._signed, self._how):
+        for thing in (self._bar, self._signed, self._left_out, self._how):
             column.addWidget(thing)
         column.addWidget(self._summary_area, 1)
         column.addWidget(self._found, 1)
@@ -315,6 +316,7 @@ class SanitizePanel(QDockWidget):
             raise
         self._work, self._copy, self._looked = None, found, work
         self._list(found.found, found.applied)
+        self._left_out.setText(_about_left_out(found.shapes_left_out) if found.shapes_left_out else "")
         self._show_state()
         if self.widget().hasFocus():   # not when the reader went on in the document meanwhile
             (self._found if found.found else self._go_on).setFocus()
@@ -411,7 +413,8 @@ class SanitizePanel(QDockWidget):
         self._bar.setVisible(works)
         self._again_button.setVisible(not works and not marks and not fresh and not self._wrote)
         self._summary_area.setVisible(bool(self._wrote))
-        self._signed.setVisible(has_list and bool(self._signed.text()))
+        for about in (self._signed, self._left_out):
+            about.setVisible(has_list and bool(about.text()))
         for thing in (self._found, self._stays):
             thing.setVisible(rows)
         if not rows:
@@ -434,6 +437,11 @@ def _about_signatures(applied: Applied) -> str:
     return " ".join(said)
 
 
+def _about_left_out(pages: Iterable[int]) -> str:
+    return (f"{pages_named(pages).capitalize()}: KlarPDF did not look for covered shapes, because too many lie on top "
+            "of each other.")
+
+
 # ---- after it wrote a file ---------------------------------------------------------------------------
 
 
@@ -444,6 +452,8 @@ def summary(done: Sanitized) -> Iterator[str]:
         yield f"Signature{'' if len(signed) == 1 else 's'} removed: {listed([name or 'no name' for name in signed])}"
     if done.still:
         yield "\n".join(["Still in the file, because it had no tick:", *_counts(done.still)])
+    if done.shapes_left_out:
+        yield _about_left_out(done.shapes_left_out)
     if done.needs_flatten:
         yield " ".join([*_needs_flatten(done.needs_flatten),
                         "To keep only what shows, use Flattened PDF first, and sanitize the file that it writes."])
