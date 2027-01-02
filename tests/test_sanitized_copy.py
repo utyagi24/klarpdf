@@ -17,7 +17,7 @@ from klarpdf.model.page_letters import PageLetters
 from klarpdf.model.sanitized_copy import SanitizedCopy, StillThere
 from klarpdf.model.unseen import PageUnseen, Stayed
 from klarpdf.model.virtual_document import VirtualDocument
-from tests.built_pdf import File, everything, letters, same, sealed_pdf, unspaced
+from tests.built_pdf import PDFS, File, everything, letters, same, sealed_pdf, unspaced
 from tests.test_apply_marks import FONT, SAYS, add, item, number_of, on_page
 from tests.test_flattened_copy import layers, with_a_form
 
@@ -83,11 +83,19 @@ def test_the_extensions_for_adobe_reader_go(tmp_path):
     assert after.xref_get_key(after.pdf_catalog(), "Perms")[0] == "null"
 
 
-def test_no_file_is_left_when_something_is_still_there(tmp_path, monkeypatch):
-    """KlarPDF looks through the new file again. Here, the removal does nothing."""
+@pytest.mark.parametrize(("page", "left"), [
+    pytest.param(b"1 g BT /C 9 Tf 9 9 Td (white) Tj ET", "Hidden text: white", id="text"),
+    pytest.param(b".5 g 20 20 40 40 re f 0 g 20 20 40 40 re f", "Covered text and pictures: Drawn shapes",
+                 id="a shape as large as its cover"),
+    pytest.param(b".3 g 20 20 40 40 re f .5 g 20 20 40.09 40.05 re f .7 g 20 20 40 40.14 re f 0 g 10 10 50 50 re f",
+                 "Covered text and pictures: Drawn shapes", id="a shape beside two that stay"),
+])
+def test_no_file_is_left_when_something_is_still_there(page, left, tmp_path, monkeypatch):
+    """KlarPDF looks through the new file again. Here, the removal does nothing. A shape can have one that stays on its
+    place, or in a row of two that are each less than 0.1 points from the next."""
     monkeypatch.setattr(sanitized_copy, "remove", lambda *_all: None)
-    doc = File().pages(b"1 g BT /C 9 Tf 9 9 Td (white) Tj ET")
-    with pytest.raises(StillThere, match=r"still in it: Hidden text: white\.$"):
+    doc = File().pages(page)
+    with pytest.raises(StillThere, match=rf"still in it: {left}\.$"):
         sanitized(doc, tmp_path)
     assert [one.name for one in tmp_path.iterdir()] == ["before.pdf"]
 
@@ -161,6 +169,48 @@ def test_shapes_under_other_shapes(tmp_path):
     shapes = [tuple(round(v) for v in one["rect"]) for one in doc[0].get_cdrawings()]
     assert shapes == [(10, 130, 70, 190), (90, 130, 150, 190), (190, 130, 250, 190), (300, 80, 320, 100)]
     assert letters(doc[0]) == "t"
+
+
+def test_what_covers_a_shape(tmp_path):
+    """A picture, a stencil, a gradient and a box that is an annotation each cover a red line, and these go. Three more
+    are under a thick line, and stay: one on a filled panel, one half a point from a picture that is cut off there, and
+    one beside the gradient, which would have no end without its frame."""
+    file = File()
+    stencil = file.picture("/Width 8/Height 8/ImageMask true/BitsPerComponent 1", bytes(8))
+    shade = ("<</ShadingType 2/ColorSpace/DeviceGray/Coords[200 0 260 0]/Extend[true true]"
+             "/Function<</FunctionType 2/Domain[0 1]/C0[0]/C1[.5]/N 1>>>>")
+    soft = file.drawing(b"1 g 0 0 400 200 re f", more="/Group<</S/Transparency/CS/DeviceGray>>")
+    red, thick = "1 0 0 RG 4 w {} {y} m {} {y} l S ".format, "0 G 20 w {} {y} m {} {y} l S ".format
+    doc = file.pages(" ".join([
+        red(30, 50, y=40), SQUARE(20, 20, "P"), red(110, 130, y=40), "0 g", SQUARE(100, 20, "M"),
+        ".9 g 300 20 60 40 re f", red(320, 340, y=40), thick(310, 350, y=40),
+        red(60, 80, y=140), thick(50, 80, y=140),
+        "q 82.5 100 28 80 re W n q /Soft gs 90 110 5 5 re f Q 100 0 0 100 20 90 cm /P Do Q",
+        red(130, 150, y=140), red(210, 230, y=40), red(320, 340, y=140), thick(310, 350, y=140),
+        "q 200 20 40 40 re W n /S sh Q"]).encode(),
+        resources=f"/XObject<</P {file.picture()}/M {stencil}>>/Shading<</S {shade}>>"
+                  f"/ExtGState<</Soft<</SMask<</S/Luminosity/G {soft}>>>>>>")
+    page = doc[0]
+    box = page.add_rect_annot((120, 50, 160, 70))
+    box.set_colors(stroke=(0, 0, 0), fill=(0, 0, 0))
+    box.update()
+    doc, found = sanitized(doc, tmp_path)
+    assert found == [("covered", 0, "Drawn shapes")]
+    assert [one["rect"][:2] for one in doc[0].get_cdrawings() if one.get("color") == (1, 0, 0)] == [
+        (320, 160), (60, 60), (320, 60)]
+
+
+def test_only_shapes_under_a_cover_are_compared(monkeypatch):
+    """A page with thousands of lines took minutes (#749). Page 1 has no filled area, so the page is never drawn without
+    some of its lines. Nor is page 2, when the file was just written and has all that was to stay."""
+    drawn, less = set(), Drawings.less
+    monkeypatch.setattr(Drawings, "less", lambda self, calls: drawn.add(self.page.number) or less(self, calls))
+    with fitz.open(PDFS / "pump-manual.pdf") as doc:
+        first = HiddenData(doc)
+        assert drawn == {1}
+        drawn.clear()
+        HiddenData(doc, [page.staying(()) for page in first.pages])
+        assert not drawn
 
 
 def test_shapes_that_nearly_go(tmp_path):
@@ -254,15 +304,16 @@ def test_what_a_soft_mask_draws(tmp_path):
 
 def test_what_shows_by_next_to_nothing(tmp_path):
     """MuPDF writes the numbers of a page again, and can round them. Then a grey line beside a black box, and the edge
-    of a picture, show no more. The look at the new file does not take them for something that was to go."""
+    of a picture, show no more. The look at the new file does not take them for something that was to go. Another shape
+    is 0.11 points from the grey one, and 0.05 in the new file. So it stands on the same place only there (#749)."""
     file = File()
-    pages = [f"0.5 g 20 20 40.{more} 40 re f 0 g 20 20 40 40 re f q 100 20 20.{more} 40 re W n "
-             + SQUARE(100, 20, "P") + " Q" for more in ("09", "00")]
+    pages = [f"0.2 g 20 20 40 40.{beside} re f 0.5 g 20 20 40.{more} 40 re f 0 g 20 20 40 40 re f "
+             f"q 100 20 20.{more} 40 re W n {SQUARE(100, 20, 'P')} Q" for more, beside in (("09", "11"), ("00", "05"))]
     doc = file.pages(*map(str.encode, pages), resources=f"/XObject<</P {file.picture()}>>")
     before = PageUnseen(doc[0])
     alone, after = PageUnseen(doc[1]), HiddenData(doc, [Stayed([], []), before.staying(TICKED)]).pages[1]
     assert [[shape.kind for shape in one.seen.shapes] for one in (before, alone, after)] == [
-        [None, None], ["covered", None], [None, None]]
+        [None, None, None], [None, "covered", None], [None, None, None]]
     assert after.seen.shots[0].cells == before.seen.shots[0].cells != alone.seen.shots[0].cells
 
 

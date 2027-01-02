@@ -143,6 +143,16 @@ def check_the_rest(name: str, one: Sanitizing, before: Path, after: Path, goes: 
         assert holds(after, "The trawler Corvina, LM 417, beside the fish quay")
     elif name == "SANITIZE-18":
         assert saved_file.labels(after) == saved_file.labels(before)
+    elif name == "SANITIZE-27":
+        # The pump on pages 1 and 2, and on page 3 the two thick lines. In blue, the signatures.
+        assert (_lines(before), _lines(after)) == ([(2008, 0), (2008, 49), (2, 49)], [(2008, 0), (2008, 0), (2, 49)])
+
+
+def _lines(path: Path) -> list[tuple[int, int]]:
+    """How many black and how many blue lines each page draws, also those that do not show."""
+    with fitz.open(path) as doc:
+        drawn = [Counter(one["color"][2] > 0 for one in page.get_cdrawings() if one["type"] == "s") for page in doc]
+    return [(one[False], one[True]) for one in drawn]
 
 
 def _all_of(path: Path) -> bytes:

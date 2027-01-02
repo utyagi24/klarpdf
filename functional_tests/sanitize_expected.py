@@ -311,6 +311,10 @@ CASES: dict[str, tuple[Sanitizing, ...]] = {
         Sanitizing("offer.pdf", {HIDDEN: 1}, lists=((HIDDEN, 4, "We can go down to 44,000 crowns."),),
                    reads=((4, "48000"),), gone=("44,000",)),
     ),
+    "SANITIZE-27": (
+        Sanitizing("pump-manual.pdf", {COVERS: 2}, lists=((COVERS, 2, ""), (COVERS, 3, "Ines Moreau")),
+                   reads=((2, "see the last page"), (3, "Signature")), gone=("Ines Moreau",)),
+    ),
 }
 
 #: SANITIZE-03: the words that go with each kind of whole-file.pdf.
