@@ -240,11 +240,12 @@ GATED_JOBS = {
     "bridge": ("bridge", "bridge"),
     "bridge-windows": ("bridge-windows", "bridge"),
     "bridge-pyver": ('"bridge-pyver (${{ matrix.python-version }})"', "bridge"),
-    "functional": ("functional", "functional"),
-    "functional-windows": ("functional-windows", "functional-windows"),
+    "functional-parts": ("functional", "functional"),
+    "functional-windows-parts": ("functional-windows", "functional-windows"),
 }
 """Each gated job, the name GitHub gives its check, and what it tests. A job's gate reads that check
-on the previous commit, so a wrong name would never find a pass and would only run more often."""
+on the previous commit, so a wrong name would never find a pass and would only run more often. The
+functional tests run in parts, and the check is that of the job that reports for them (M247)."""
 
 
 def test_every_gated_job_runs_the_gate_with_its_own_check_name():
@@ -261,11 +262,16 @@ def test_every_gated_job_runs_the_gate_with_its_own_check_name():
     assert found == GATED_JOBS
 
 
-def test_a_functional_run_started_by_hand_has_names_of_its_own():
-    """It can be for one group. Under the check's own name, its pass would count as the whole run's."""
-    names = re.findall(r"^    name: (.*)", FUNCTIONAL.read_text(encoding="utf-8"), re.M)
-    by_hand = "${{ github.event_name == 'workflow_dispatch' && ' (by hand)' || '' }}"
-    assert names == [f"functional{by_hand}", f"functional-windows{by_hand}"]
+@pytest.mark.parametrize("check", ["functional", "functional-windows"])
+def test_a_functional_check_reports_for_its_own_parts(check):
+    """Without ``always()``, GitHub skips the check when a part fails, and a skipped check lets the merge through.
+    Started by hand, a run can be for one group. Under the check's own name, its pass would count as the whole run's."""
+    job = re.search(rf"^  {check}:\n(.*?)(?=^  [a-z-]+:\n|\Z)", FUNCTIONAL.read_text(encoding="utf-8"), re.M | re.S)
+    assert job
+    keys = dict(re.findall(r"^    ([a-z-]+): (.+)$", job[1], re.M))
+    assert keys["name"] == check + "${{ github.event_name == 'workflow_dispatch' && ' (by hand)' || '' }}"
+    assert (keys["needs"], keys["if"]) == (f"{check}-parts", "always()")
+    assert f'[ "${{{{ needs.{check}-parts.result }}}}" = success ]' in job[1]
 
 
 @pytest.mark.parametrize("path", [WORKFLOW, FUNCTIONAL], ids=["test", "functional"])

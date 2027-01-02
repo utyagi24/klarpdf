@@ -21,15 +21,15 @@ invoke functional --surface app --show     # the app's windows on screen, to wat
 Or with pytest itself: `pytest functional_tests --group PAGES --surface app`. The ordinary test run
 never reaches this folder, and none of `tests/conftest.py` applies here.
 
-**Several cases run at once** ([M247](../docs/milestones/M247.md)), with `invoke functional` and in CI: two for each processor,
-and never more than 8. Each process has an app and a bridge of its own. So a case must not count on what another one left
-behind. With `--show`, and with plain pytest, one case runs after the other. To run several at once with pytest, add
+**Several cases run at once** ([M247](../docs/milestones/M247.md)), with `invoke functional` and in CI: one for each processor.
+Each process has an app and a bridge of its own. So a case must not count on what another one left behind. With `--show`, and with plain pytest, one case runs after the other. To run several at once with pytest, add
 `-n auto --dist worksteal --max-worker-restart=0`.
 
 CI runs every group on every pull request and on every push to `main` that changes more than documents, on Linux and on
 Windows ([M222](../docs/milestones/M222.md)). When only the case documents or the scope table changed, it checks these
-documents and runs no case ([M230](../docs/milestones/M230.md)). The checks are `functional` and `functional-windows`, from the
-`functional` workflow. A failure blocks the merge. To run one group on GitHub, start it from the Actions tab or with
+documents and runs no case ([M230](../docs/milestones/M230.md)). On each system, two computers run every second test each, and
+each has a report of its own (`--part 1/2` and `--part 2/2`). The checks are `functional` and `functional-windows`, from the
+`functional` workflow. Each passes when both of its parts do. A failure blocks the merge. To run one group on GitHub, start it from the Actions tab or with
 `gh workflow run functional.yml --ref <branch> -f group=PAGES`.
 
 The app's windows are drawn where nobody sees them, so a run needs no display. To watch the app's

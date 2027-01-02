@@ -5,6 +5,7 @@ Run it with ``invoke functional``, or with pytest itself::
     pytest functional_tests                    # every group, the app's cases, then the bridge's
     pytest functional_tests --group PAGES      # one group; give --group again for more
     pytest functional_tests --surface bridge   # only the bridge's cases; or --surface app
+    pytest functional_tests --part 1/2         # every second test, as each of CI's two computers runs them (M247)
     pytest functional_tests --show             # the app's windows on screen, a pause after each step
     pytest functional_tests -n auto --dist worksteal --max-worker-restart=0   # several cases at once (M247)
 
@@ -77,6 +78,10 @@ class _Run:
         self.spent: dict[str, float] = {}
         #: The issues of known defects that GitHub said nothing about.
         self.not_asked: list[int] = []
+        #: Which part of the tests runs here, and of how many (M247). The report names only these.
+        self.part: tuple[int, int] | None = config.getoption("--part")
+        #: (surface, case name) of each test that the other parts run.
+        self.in_other_parts: set[tuple[str, str]] = set()
         #: The ids of the tests that gave a result.
         self.ran: set[str] = set()
         #: Whether the run ended before its first case, because of ``problems``.
@@ -152,9 +157,16 @@ class _Run:
                     strict=True, raises=AssertionError))
             self.tests[item.nodeid] = (surface, name)
             kept.append(item)
+        kept.sort(key=lambda item: SURFACES.index(_surface(item)))  # stable: each file keeps its order
+        if self.part:
+            number, parts = self.part
+            here = kept[number - 1::parts]   # not one half and then the other: the slow cases stand together
+            others = [item for item in kept if item not in here]
+            self.in_other_parts = {self.tests.pop(item.nodeid) for item in others}
+            dropped += others
+            kept = here
         if dropped:
             config.hook.pytest_deselected(items=dropped)
-        kept.sort(key=lambda item: SURFACES.index(_surface(item)))  # stable: each file keeps its order
         items[:] = kept
 
     @pytest.hookimpl(wrapper=True)
@@ -213,7 +225,9 @@ class _Run:
             self._write_problems(write)
             return
         width = max((len(c.title) for c in chosen), default=20) + 22
-        tested: set[tuple[str, str]] = set()
+        tested = set(self.in_other_parts)
+        if self.part:
+            write(f"Part {self.part[0]} of {self.part[1]}. The other tests run elsewhere, and are not in this report.")
         for surface in self.surfaces:
             ids = [nodeid for nodeid, (s, _name) in self.tests.items() if s == surface]
             if not ids:
@@ -287,21 +301,24 @@ def _numbers(issues: Sequence[int]) -> str:
 _PLUGIN = "klarpdf-functional-run"
 
 
+def _part(text: str) -> tuple[int, int]:
+    """Read ``--part``: "1/2" is the first of two."""
+    number, parts = (int(n) for n in text.split("/"))
+    if not 1 <= number <= parts:
+        raise ValueError(text)
+    return number, parts
+
+
 def pytest_addoption(parser: pytest.Parser) -> None:
     options = parser.getgroup("functional", "KlarPDF's functional tests")
     options.addoption("--group", action="append", default=[], metavar="GROUP",
                       help="run only this feature group, such as PAGES. Give it again for more.")
     options.addoption("--surface", choices=SURFACES, default=None,
                       help="run only the app's cases, or only the bridge's.")
+    options.addoption("--part", type=_part, default=None, metavar="1/2",
+                      help="run only this part of the tests, as CI does on several computers.")
     options.addoption("--show", action="store_true", default=False,
                       help="show the app's windows on screen, and pause after each step to follow it.")
-
-
-@pytest.hookimpl(optionalhook=True)
-def pytest_xdist_auto_num_workers() -> int:
-    """How many cases ``-n auto`` runs at once: two for each processor, because a case mostly waits for its window.
-    Never more than 8, as each process has an app of its own in memory (M247)."""
-    return min(2 * (os.cpu_count() or 1), 8)
 
 
 def pytest_configure(config: pytest.Config) -> None:
