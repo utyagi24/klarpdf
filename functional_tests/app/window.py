@@ -466,7 +466,7 @@ class User:
         window = self.window_of(path)
         assert window is not None, f"{path.name} did not open"
         window.qt.resize(1100, 900)
-        self.step_done()
+        window.step_done()
         return window
 
     def double_click(self, path: Path) -> None:
